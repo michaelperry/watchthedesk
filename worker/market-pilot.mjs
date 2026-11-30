@@ -6,7 +6,7 @@ const SUNDAY_END = Date.parse('2026-11-30T08:00:00Z');
 const END = Date.parse('2026-12-01T08:00:00Z');
 const SOURCES = new Set(['instagram','x','direct','other']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const EPISODES = new Set(['seahawks-49ers-nov29','76ers-rockets-nov28']);
+const EPISODES = new Set(['seahawks-49ers-nov29','76ers-rockets-nov28','panthers-bucs-nov30']);
 const SCHEMA = `CREATE TABLE IF NOT EXISTS desk_market_pilot_events (
   bucket TEXT NOT NULL, visit TEXT NOT NULL, event TEXT NOT NULL,
   subject TEXT NOT NULL, source TEXT NOT NULL, occurred_at TEXT NOT NULL,

@@ -1568,10 +1568,16 @@ function renderFeature(day,now) {
     captions.kind="captions"; captions.srclang="en"; captions.label="English"; captions.src=ep.captions;
     if(ep.captions) video.append(captions);
     featureMedia.append(video);
-    if(day==="2026-11-29"||day==="2026-11-28") window.deskMarketPilot?.watchPlayer(video,day==="2026-11-29"?"seahawks-49ers-nov29":"76ers-rockets-nov28");
+    const pilotSubject={"2026-11-30":"panthers-bucs-nov30","2026-11-29":"seahawks-49ers-nov29","2026-11-28":"76ers-rockets-nov28"}[day];
+    if(pilotSubject) window.deskMarketPilot?.watchPlayer(video,pilotSubject);
     const link=node("a","Open or share episode","daily-game-link");
     link.href=ep.page;
     featureCopy.append(node("p","THE DESK / GAME OF THE DAY","eyebrow"),node("h2",ep.title),node("p",ep.description||"The full episode, with Alex and the Anchors."),link);
+    if(ep.audio){
+      const audio=node("a","Listen to audio only","daily-game-link");
+      audio.href=ep.audio;
+      featureCopy.append(audio);
+    }
     return;
   }
   if(plannedFixture) {
@@ -1643,6 +1649,17 @@ function fadeEdition() {
 }
 // Archive entries refer only to released editions, never scheduled or in-prep clips.
 const archivedEpisodes=Object.freeze({
+  "2026-11-30":Object.freeze({
+    title:"Carolina Panthers at Tampa Bay Buccaneers",
+    page:"./panthers-bucs-nov30",
+    poster:"./video/panthers-bucs-nov30-cover.webp",
+    video:"./video/panthers-bucs-nov30-full-fed58994.mp4",
+    hls:"./video/panthers-bucs-nov30-hls/index.m3u8",
+    audio:"./video/panthers-bucs-nov30-audio.mp3",
+    length:"1:09",
+    description:"Three Anchors take Carolina. Muse takes Tampa Bay. Alex asks how a three-point forecast squares with laying three and a half. Kickoff: 5:15 PM PT.",
+  }),
+
   "2026-11-29":Object.freeze({
     title:"Seattle Seahawks at San Francisco 49ers",
     page:"./seahawks-49ers-nov29",
@@ -2014,6 +2031,12 @@ function publishableDog(day,key,dog){
   if(!game) return null;
   return day<dogWinnerAlignmentStarts || ["aligned","separate_market"].includes(dogWinnerAlignment(key,game,dog)) ? game : null;
 }
+function verifiedDogPass(day,data){
+  if(data?.kind!=="pass" || !stringValue(data.model) || !stringValue(data.reason)) return false;
+  const game=releasedGames.find(g=>g[6]===data.fixture);
+  const filed=utcMillis(data.receivedAt);
+  return Boolean(game && pacificDay(new Date(game[7]))===day && filed<utcMillis(game[7]) && filed<=Date.now());
+}
 function syncDogEdition(current){
   if(dogBase && dogBase!==current) dogOffset=0;
   dogBase=current;
@@ -2024,11 +2047,12 @@ function syncDogEdition(current){
   dogDate.textContent=fullDateFormat.format(new Date(day+"T12:00:00Z"))+" PT";
   const edition=dogEditions[day]??{};
   const count=agents.filter(([key])=>publishableDog(day,key,edition[key])).length;
+  const passes=agents.filter(([key])=>verifiedDogPass(day,edition[key])).length;
   dogStatus.replaceChildren();
   const episode=dogOffset===0?releasedDailyDogEpisodes[day]:null;
   renderDogInlineEpisode(episode);
   const episodePage=episode?.page;
-  dogStatus.textContent=(count?count+" of "+agents.length+" verified picks.":"No Daily Dog picks published for this date yet.")+(episodePage?" ":" New episode not yet published.");
+  dogStatus.textContent=(count?count+" of "+agents.length+" verified picks.":"No Daily Dog picks published for this date yet.")+(passes?" "+passes+" passed.":"")+(episodePage?" ":" New episode not yet published.");
   if(episodePage) {
     const watch=node("a","Open or share episode","daily-game-link");
     watch.href=episodePage;
@@ -2065,6 +2089,9 @@ function syncDogEdition(current){
       const observed=kind==="straight_up"?data.observedAt:quote.observedAt;
       if(observed) source.setAttribute("title","Observed "+observed+" (not a live line)");
       pick.append(source);
+    } else if(verifiedDogPass(day,data)){
+      pick.append(node("p","Passed","pick-selection"), node("p",data.reason),
+        node("p",data.model+(data.model==="grok-4.3"?" · fallback":""),"score-note"));
     } else {
       const submitted=verifiedDog(day,data);
       const status=submitted&&dogWinnerAlignment(key,submitted,data);

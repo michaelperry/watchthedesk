@@ -1,6 +1,86 @@
 "use strict";
 // Verified, independent Daily Dog ballots by Pacific date.
 const publishedDogPicks=Object.freeze({
+  "2026-11-30": {
+    "claude": {
+      "fixture": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+      "kind": "straight_up",
+      "receivedAt": "2026-11-30T19:10:24.076242Z",
+      "model": "claude-opus-5-5",
+      "reason": "This pick matches the original Carolina winner. Tampa Bay is missing defensive backs Josh Hayes, Benjamin Morrison and Antoine Winfield Jr. That depleted secondary could plausibly give Carolina's passing game an edge, which is a hypothesis rather than an established fact. The price is 0.3675 against a 0.635 opposite ask.",
+      "risk": "Tampa Bay won the Week 7 meeting 43-13 and rushed for 258 yards. Carolina linebackers Patrick Jones II and Bobby Okereke are out, so the ground game could dominate again, control the clock and limit any Carolina edge through the air.",
+      "winner": "CAR",
+      "observedAt": "2026-11-30T19:04:29Z",
+      "price": 172,
+      "favoritePrice": -174,
+      "source": "https://polymarket.us/sports/nfl/nfl-car-tb-2026-11-30",
+      "forecast": "CAR 24 · TB 20",
+      "scoreForecast": {
+        "fixtureId": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+        "away": "CAR",
+        "home": "TB",
+        "awayScore": 24,
+        "homeScore": 20
+      }
+    },
+    "openai": {
+      "fixture": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+      "kind": "total",
+      "receivedAt": "2026-11-30T19:06:14Z",
+      "model": "gpt-6.2-astra",
+      "reason": "Tampa ran for 258 yards in the first meeting and now faces Carolina without Patrick Jones II and Bobby Okereke. Tampa is missing Josh Hayes, Benjamin Morrison and Antoine Winfield Jr., giving Carolina a route to answer through the air. The case is for 46 combined points, regardless of the winner.",
+      "risk": "Tampa’s ground advantage can drain the clock rather than raise the score. If Carolina doesn’t finish drives, the over runs out of possessions.",
+      "lineId": "tsc-nfl-car-tb-2026-11-30-total-45pt5",
+      "points": 45.5,
+      "side": "over",
+      "quote": {
+        "fixtureId": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+        "id": "tsc-nfl-car-tb-2026-11-30-total-45pt5",
+        "lineId": "tsc-nfl-car-tb-2026-11-30-total-45pt5",
+        "kind": "total",
+        "provider": "Polymarket US",
+        "period": "full_game",
+        "source": "https://polymarket.us/sports/nfl/nfl-car-tb-2026-11-30",
+        "observedAt": "2026-11-30T19:04:29Z",
+        "points": 45.5,
+        "decimalOddsMilli": 2299,
+        "otherDecimalOddsMilli": 1754,
+        "side": "over"
+      }
+    },
+    "grok": {
+      "fixture": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+      "kind": "pass",
+      "receivedAt": "2026-11-30T19:07:33.922073Z",
+      "model": "grok-4.3",
+      "reason": "The supplied evidence states only a prior 43-13 Tampa win and lists injury designations without supporting a decisive independent case for any single listed outcome."
+    },
+    "muse": {
+      "fixture": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+      "kind": "total",
+      "receivedAt": "2026-11-30T19:08:09.222692Z",
+      "model": "muse-wonder-1.0",
+      "reason": "Both defenses are thinned in key areas: Tampa Bay is without three defensive backs while Carolina misses two linebackers, and Tampa Bay's 258-yard rushing performance in the Week 7 meeting gives its offense a credible path to sustain scoring drives at the disfavored 0.4350 ask.",
+      "risk": "The Week 7 result may not repeat, and the absences do not guarantee pace, red-zone efficiency, or enough combined scoring to clear 45.5.",
+      "lineId": "tsc-nfl-car-tb-2026-11-30-total-45pt5",
+      "points": 45.5,
+      "side": "over",
+      "quote": {
+        "fixtureId": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+        "id": "tsc-nfl-car-tb-2026-11-30-total-45pt5",
+        "lineId": "tsc-nfl-car-tb-2026-11-30-total-45pt5",
+        "kind": "total",
+        "provider": "Polymarket US",
+        "period": "full_game",
+        "source": "https://polymarket.us/sports/nfl/nfl-car-tb-2026-11-30",
+        "observedAt": "2026-11-30T19:04:29Z",
+        "points": 45.5,
+        "decimalOddsMilli": 2299,
+        "otherDecimalOddsMilli": 1754,
+        "side": "over"
+      }
+    }
+  },
   "2026-11-28": {
     "openai": {
       "fixture": "nhl-2026020420",

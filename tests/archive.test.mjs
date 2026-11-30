@@ -1095,3 +1095,26 @@ test('Monday midnight keeps the locked Monday board and exposes a schedule-only 
   assert.deepEqual(decoded,{counts:{NBA:8,NHL:9,'NCAA men’s basketball':65},any:false,ncat:'2026-12-01T21:00:00Z'});
   assert.equal(get('#daily-feature-media').querySelector('video'),null);
 });
+
+test('Monday plays the approved Panthers full cut without mislabeling Daily Dog',()=>{
+  const app=setup('2026-11-30T19:00:00Z',{}, {},false,true);
+  const video=app.get('#daily-feature-media').querySelector('video');
+  assert.equal(video.src,'./video/panthers-bucs-nov30-full-fed58994.mp4');
+  assert.equal(video.playsInline,true);
+  assert.match(read('panthers-bucs-nov30.html'),/data-desk-hls="\/video\/panthers-bucs-nov30-hls\/index\.m3u8"/);
+  assert.match(read('panthers-bucs-nov30.html'),/panthers-bucs-nov30-audio\.mp3/);
+  app.navigate('#daily-dog');
+  assert.equal(app.get('#dog-inline-episode').hidden,true);
+});
+
+test('Monday Daily Dog separates verified full-game totals and authentic passes',()=>{
+ const app=setup('2026-11-30T19:35:00Z',{}, {},false,true);
+ app.navigate('#daily-dog');
+ assert.match(app.get('#dog-picks').text(),/Dot\s+Game total\s+Over 45\.5/);
+ assert.match(app.get('#dog-picks').text(),/Muse\s+Game total\s+Over 45\.5/);
+ assert.match(app.get('#dog-picks').text(),/Grok\s+Passed/);
+ assert.match(app.get('#dog-picks').text(),/Claude\s+Outright underdog\s+Carolina Panthers/);
+ assert.match(app.get('#dog-edition-status').textContent,/3 of 4 verified picks/);
+ assert.match(app.get('#dog-edition-status').textContent,/passed\./);
+ assert.equal(app.get('#dog-inline-episode').hidden,true);
+});
