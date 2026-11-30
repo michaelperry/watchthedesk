@@ -1,0 +1,32 @@
+/* Control-room graphics. Full-size in the rail, trimmed to the key call in PiP. */
+.desk-graphics{--graphic-ink:#f5f7ff;--graphic-lime:#d5ff85;--graphic-muted:#bfc7e2;color:var(--graphic-ink);border:1px solid #56658b;margin-block:8px;background:#121a32}
+.graphics-slate{display:flex;justify-content:space-between;gap:.5em;padding:6px 10px;background:#202c50;color:var(--graphic-muted);font-size:.71rem;font-weight:700;letter-spacing:.09em}
+.graphics-slate strong{color:var(--graphic-lime)}
+.graphics-card{position:relative;isolation:isolate;overflow:hidden;min-height:142px;padding:9px 10px;background:radial-gradient(ellipse at 82% 0%,#263970 0,transparent 65%),#0d1429;animation:graphics-in 300ms cubic-bezier(.18,.6,.24,1) both}
+.graphics-card:after{position:absolute;z-index:-1;content:"";inset:0;background:repeating-linear-gradient(130deg,transparent 0 14px,#869af20c 15px,transparent 16px 32px);pointer-events:none}
+.graphics-card[data-type=player]{background:radial-gradient(ellipse at 90% 0%,#155074 0,transparent 66%),#0d1429}
+.graphics-card[data-type=court]{background:radial-gradient(ellipse at 95% 0%,#584237 0,transparent 62%),#0d1429}
+.graphics-topic,.graphics-note{margin:0;color:var(--graphic-muted);font-size:.78rem;line-height:1.35}
+.graphics-topic{font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.graphics-title{margin:3px 0 8px;font-size:clamp(1.18rem,2.65vw,1.85rem);line-height:1.06;letter-spacing:-.06em}
+.graphics-stats{display:flex;gap:.75rem 1rem;flex-wrap:wrap;margin:0 0 7px}
+.graphics-stat{display:flex;flex-direction:column-reverse;min-width:0;padding-left:7px;border-left:2px solid #a6bafc;animation:graphics-rise 390ms cubic-bezier(.18,.6,.24,1) both}
+.graphics-stat:nth-child(2){animation-delay:70ms}.graphics-stat:nth-child(3){animation-delay:135ms}
+.graphics-stat dt{font-size:.72rem;color:var(--graphic-muted);font-weight:700}
+.graphics-stat dd{margin:0;font-size:clamp(1.35rem,2.6vw,1.75rem);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;color:var(--graphic-lime)}
+.graphics-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:0}
+.graphics-pick{display:grid;gap:2px;min-width:0;padding:4px 5px;border:1px solid #4c608d;background:#14203e;animation:graphics-rise 350ms cubic-bezier(.18,.6,.24,1) both}
+.graphics-pick:nth-child(2){animation-delay:65ms}.graphics-pick:nth-child(3){animation-delay:130ms}.graphics-pick:nth-child(4){animation-delay:195ms}
+.graphics-pick span{color:var(--graphic-muted);font-size:.72rem}.graphics-pick strong{font-size:1rem;color:var(--graphic-lime)}.graphics-pick[data-call=true]{border-color:var(--graphic-lime);background:#22313f}
+.graphics-court{position:absolute;right:9px;top:9px;width:min(31%,120px);color:#ddc6a5;opacity:.9;pointer-events:none}
+.graphics-court svg{display:block;width:100%}.court-mark{stroke:currentColor;fill:none}.court-paint{fill:#f9a55b34}.court-track{stroke:#f9bf7f;stroke-width:2;fill:none;stroke-dasharray:110;animation:graphics-draw 780ms 110ms cubic-bezier(.3,.7,.15,1) both}.court-ball{fill:#ffb972;animation:graphics-in 400ms 460ms both}
+#show-cc[aria-pressed=true],#show-cc[aria-pressed=true]:hover{background:#e3ecff;color:#172143;border-color:#e3ecff}
+#show-caption[hidden]{display:none}
+.desk-player[data-phase=paused] .graphics-card,.desk-player[data-phase=paused] .graphics-stat,.desk-player[data-phase=paused] .graphics-pick,.desk-player[data-phase=paused] .court-track,.desk-player[data-phase=paused] .court-ball{animation-play-state:paused}
+.desk-player.is-floating .graphics-card{min-height:0;padding-block:5px}.desk-player.is-floating .graphics-slate,.desk-player.is-floating .graphics-court,.desk-player.is-floating .graphics-note{display:none}
+.desk-player.is-floating .graphics-title{font-size:1.08rem;margin-bottom:4px}.desk-player.is-floating .graphics-topic{font-size:.68rem}.desk-player.is-floating .graphics-stats{margin-bottom:0}.desk-player.is-floating .graphics-stat dd{font-size:1.05rem}
+@keyframes graphics-in{from{opacity:.18}to{opacity:1}}
+@keyframes graphics-rise{from{opacity:.45;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes graphics-draw{from{stroke-dashoffset:110}to{stroke-dashoffset:0}}
+@media(max-width:400px){.graphics-picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.desk-graphics *{animation:none!important}}

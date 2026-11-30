@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+const file=readFileSync(new URL('../public/desk-subscribe.js',import.meta.url),'utf8');
+test('edition CTA allows one alert or future editions with one form; masthead keeps generic signup',async()=>{
+ const listeners={}; const fields={preference:{value:'all'},episode:{value:'',disabled:true}};
+ const button={disabled:false}, status={textContent:''}, title={textContent:'Get new episodes in your inbox.'};
+ const option={hidden:true};
+ const future={checked:false,addEventListener(k,v){listeners[k]=v;}};
+ const form={action:'/api/subscribe',elements:fields,querySelector(x){return ({'button[type=submit]':button,'[role=status]':status,'.desk-subscribe-choice':option,'#subscribe-future':future})[x];},addEventListener(k,v){listeners[k]=v;},reset(){future.checked=false;}};
+ const document={querySelector(x){return x==='#subscribe form'?form:title;},addEventListener(k,v){listeners[k]=v;}};
+ let request;
+ runInNewContext(file,{document,window:{fetch:true},URLSearchParams,FormData:function(){return Object.entries(fields).filter(([,v])=>!v.disabled).map(([k,v])=>[k,v.value]);},fetch:async(...x)=>{request=x;return{ok:true,json:async()=>({ok:true,message:'Saved; no email sent yet.'})};}});
+ listeners.click({target:{closest:()=>({dataset:{subscribeEpisode:'2026-11-25'}})}});
+ assert.match(title.textContent,/this episode/);assert.equal(option.hidden,false);
+ assert.equal(fields.preference.value,'next');assert.equal(fields.episode.value,'2026-11-25');
+ await listeners.submit({preventDefault(){}});
+ assert.equal(request[1].body.get('episode'),'2026-11-25');
+ assert.equal(status.textContent,'Saved; no email sent yet.');
+ future.checked=true;listeners.change();
+ assert.equal(fields.preference.value,'all');assert.equal(fields.episode.disabled,true);
+ listeners.click({target:{closest:()=>({dataset:{}})}});
+ assert.equal(option.hidden,true);assert.equal(fields.preference.value,'all');
+ assert.match(title.textContent,/new episodes/);
+});

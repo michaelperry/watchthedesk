@@ -1,0 +1,4 @@
+/video/76ers-rockets-nov28-hls/index.m3u8
+  Content-Type: application/vnd.apple.mpegurl
+/video/76ers-rockets-nov28-hls/p*.ts
+  Content-Type: video/mp2t

@@ -1,0 +1,1097 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { createContext, runInContext } from 'node:vm';
+
+const read = name => readFileSync(new URL('../public/' + name, import.meta.url), 'utf8');
+const home = read('index.html');
+const script = read('desk.js');
+const fixtures = read('desk-schedule.js');
+
+class Element {
+  constructor(tagName = '') {
+    this.tagName = tagName;
+    this.children = [];
+    this.hidden = false;
+    this.value = '';
+    this.dataset = {};
+    this.attrs = {};
+    this.events = {};
+    this.textContent = '';
+    this.paused = true;
+  }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(name, value) { this.attrs[name] = String(value); }
+  removeAttribute(name) { delete this.attrs[name]; }
+  addEventListener(event, fn) { this.events[event] = fn; }
+  fire(event) { this.events[event]?.(); }
+  pause() { this.paused = true; }
+  focus() { this.focused = true; }
+  scrollIntoView() { this.scrolled = true; }
+  all() { return this.children.flatMap(child => [child, ...child.all()]); }
+  querySelectorAll(tag) {
+    if (tag === '[data-rams-episode-note]') return this.all().filter(e => 'ramsEpisodeNote' in e.dataset);
+    return this.all().filter(e => e.tagName === tag);
+  }
+  querySelector(tag) { return this.querySelectorAll(tag)[0] ?? null; }
+  text() { return this.textContent + this.children.map(child => child.text()).join(' '); }
+}
+
+function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}) {
+  let current = new Date(clock).getTime();
+  class TestDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [current])); }
+    static now() { return current; }
+  }
+  const ids = new Map([...home.matchAll(/\bid="([^"]+)"/g)].map(match => ['#'+match[1], new Element()]));
+  const dateButtons = [0,1].map(day => {
+    const element = new Element('button');
+    element.dataset.day = String(day);
+    element.append(new Element('span'));
+    return element;
+  });
+  const filters = ['all','has','split'].map(filter => {
+    const element = new Element('button');
+    element.dataset.filter = filter;
+    return element;
+  });
+  const dogButtons=[0,1].map(day=>{
+    const button=new Element('button');
+    button.dataset.dogDay=String(day);
+    return button;
+  });
+  const get = id => ids.get(id);
+  get('#game-search').hidden=true;
+  get('#desk-archive').append(get('#archive-content'));
+  get('#daily-feature').append(get('#daily-feature-media'),get('#daily-feature-copy'));
+  const document = {
+    querySelector: get,
+    querySelectorAll: selector => selector === '.date-picker button[data-day]' ? dateButtons : selector === '.tabs button[data-filter]' ? filters : selector === '[data-dog-day]' ? dogButtons : [],
+    createElement: name => new Element(name),
+    createTextNode: value => Object.assign(new Element('#text'), { textContent:value }),
+    addEventListener() {},
+  };
+  const location = {
+    _hash:'',
+    get hash() { return this._hash; },
+    set hash(value) { this._hash = value && !String(value).startsWith('#') ? '#'+value : String(value); },
+  };
+  const window = { location, events:{}, addEventListener(name, handler) { this.events[name]=handler; } };
+  const context = createContext({ console, Date:TestDate, URL, document, window, setInterval(){}, requestAnimationFrame(fn){fn();} });
+  runInContext(fixtures, context);
+  runInContext(read("desk-market-quotes.js"), context);
+  runInContext(read("desk-picks-nov25.js"), context);
+  runInContext(read("desk-daily-dogs.js"), context);
+  runInContext(typeof weekend==="string"?weekend:weekend?read("desk-picks-nov27-28.js"):"const weekendGamesPicks=Object.freeze({});", context);
+  context.testSpreads=testSpreads;
+  context.testChoices=testChoices;
+  runInContext(read("desk-spreads.js").replace("const publishedSpreads = Object.freeze({});","const publishedSpreads = Object.freeze({...testSpreads});").replace(/const publishedAnchorChoices = Object\.freeze\([\s\S]*?\);/, "const publishedAnchorChoices = Object.freeze({...testChoices});"), context);
+  context.testFinals=testFinals;
+  const source=onlyTestFinals
+    ? script.replace(/const verifiedFinals = Object\.freeze\(\{[\s\S]*?\n\}\);/,
+      'const verifiedFinals = Object.freeze({...testFinals});')
+    : script.replace('\n});\nfunction finalFor',', ...testFinals\n});\nfunction finalFor');
+  runInContext(source, context);
+  return {
+    get, dateButtons, filters, dogButtons, window,
+    evaluate(code) { return runInContext(code, context); },
+    tick(iso) { current = new Date(iso).getTime(); window.events.focus(); },
+    navigate(hash) { window.location.hash=hash; window.events.hashchange(); },
+  };
+}
+
+test('homepage opens Today; Archive defaults to the latest known past edition with real Dallas assets and verified NBA finals', () => {
+  const { get, dateButtons } = setup();
+  assert.match(get('#daily-date').textContent,/November 25/);
+  assert.equal(get('#desk-archive').hidden,true);
+  const archive=get('#archive-button');
+  archive.fire('click');
+  assert.equal(archive.attrs['aria-expanded'],'true');
+  assert.equal(dateButtons[0].hidden,true);
+  assert.equal(dateButtons[1].hidden,false);
+  assert.equal(get('#games-panel').hidden,true);
+  assert.equal(get('#scoreboard').hidden,false);
+  assert.equal(get('#tab-record').attrs['aria-current'],'page');
+  assert.equal(get('#desk-archive').focused,true);
+  assert.match(home,/<section id="scoreboard"[\s\S]+<a id="archive-button"/);
+  assert.equal(get('#archive-date').max,'2026-11-24');
+  assert.equal(get('#archive-date').value,'2026-11-24');
+  const content=get('#archive-content');
+  assert.match(content.text(),/Tuesday, November 24, 2026/);
+  assert.match(content.text(),/Dallas at Denver/);
+  assert.match(content.text(),/Detroit 104, Orlando 86/);
+  assert.match(content.text(),/Boston 131, Washington 116/);
+  assert.match(content.text(),/Dallas 120, Denver 101/);
+  assert.doesNotMatch(content.text(),/Result not yet verified/);
+  assert.doesNotMatch(content.text(),/Pregame favorite|Packers/);
+  const names=content.all().filter(el=>el.tagName==='article').map(el=>el.dataset.fixture).sort();
+  assert.deepEqual(names,['0022600052','0022600053','0022600054']);
+  const video=content.querySelector('video');
+  assert.equal(video.src,'./video/dal-den-nov24-full-v2.mp4');
+  assert.equal(video.querySelector('track').src,'./video/dal-den-nov24-full-v2.en.vtt');
+  assert.match(read('dallas-denver.html'),/rel="canonical" href="https:\/\/[^"]+\/dallas-denver"/);
+});
+
+test('older, calendar-invalid and future days never show stale media or fabricated coverage', () => {
+  const { get }=setup();
+  get('#archive-button').fire('click');
+  const prior=get('#archive-content').querySelector('video'); prior.paused=false;
+  const date=get('#archive-date');
+  date.value='2026-11-23'; date.fire('change');
+  assert.equal(prior.paused,true);
+  assert.match(get('#archive-content').text(),/No archived coverage/);
+  assert.equal(get('#archive-content').querySelector('video'),null);
+  for (const rejected of ['2026-11-25','2026-11-26','2026-02-30']) {
+    date.value=rejected; date.fire('change');
+    assert.match(get('#archive-content').text(),/Choose a date before today/);
+  }
+  date.value=''; date.fire('change');
+  assert.match(get('#archive-content').text(),/Choose a past date to see what was published/);
+});
+
+test('switching to Tomorrow, Today, Daily Dog or Track Record preserves their own views and pauses archive video', () => {
+  const { get,dateButtons,navigate }=setup();
+  const open=()=>get('#archive-button').fire('click');
+  open();
+  const video=get('#archive-content').querySelector('video');
+  video.paused=false;
+  navigate('#games-panel');
+  dateButtons[1].fire('click');
+  assert.equal(dateButtons[1].hidden,true);
+  assert.equal(dateButtons[0].hidden,false);
+  assert.match(get('#daily-date').textContent,/November 26/);
+  assert.equal(get('#games-view').hidden,false);
+  assert.equal(get('#desk-archive').hidden,true);
+  assert.equal(video.paused,true);
+  assert.match(get('#games').text(),/Chicago Bears/);
+  dateButtons[0].fire('click');
+  assert.equal(dateButtons[0].hidden,true);
+  assert.equal(dateButtons[1].hidden,false);
+  assert.match(get('#daily-date').textContent,/November 25/);
+  assert.match(get('#daily-feature').text(),/Green Bay Packers at Los Angeles Rams/);
+  assert.match(home,/id="subscribe-email"/);
+  open();
+  video.paused=false;
+  navigate('#daily-dog');
+  assert.equal(video.paused,true);
+  assert.equal(get('#daily-dog').hidden,false);
+  assert.equal(get('#games-panel').hidden,true);
+  assert.match(get('#dog-picks').text(),/Calgary Flames/);
+  navigate('#track-record');
+  assert.equal(get('#scoreboard').hidden,false);
+  assert.notEqual(get('#score-rows').children.length,0);
+});
+
+test('the date cap changes at Pacific midnight, without resetting the selected historical date', () => {
+  const { get, tick }=setup('2026-11-26T07:59:58Z');
+  get('#archive-button').fire('click');
+  assert.equal(get('#archive-date').max,'2026-11-24');
+  tick('2026-11-26T08:00:00Z');
+  assert.equal(get('#archive-date').max,'2026-11-25');
+  assert.equal(get('#archive-date').value,'2026-11-24');
+});
+
+test('the subscribe shortcut focuses and scrolls to the footer without leaving the active tab', () => {
+  const { get, navigate }=setup();
+  navigate('#daily-dog');
+  navigate('#subscribe');
+  assert.equal(get('#daily-dog').hidden,false);
+  assert.equal(get('#games-panel').hidden,true);
+  assert.equal(get('#subscribe').focused,true);
+  assert.equal(get('#subscribe').scrolled,true);
+  assert.equal((home.match(/id="subscribe-email"/g)||[]).length,1);
+});
+
+test('date switch retains the video and copy containers and Tomorrow offers a subscription CTA', () => {
+  const {get,dateButtons}=setup('2026-11-25T04:45:00Z');
+  const media=get('#daily-feature-media'), copy=get('#daily-feature-copy'), dallas=media.querySelector('video');
+  assert.equal(dallas.src,'./video/dal-den-nov24-full-v2.mp4');
+  dallas.paused=false;
+  dateButtons[1].fire('click');
+  assert.equal(dallas.paused,true);
+  assert.equal(get('#daily-feature-media'),media);
+  assert.equal(get('#daily-feature-copy'),copy);
+  assert.match(copy.text(),/COMING SOON/);
+  assert.match(copy.text(),/9 a.m. PT/);
+  assert.equal(media.querySelector('a').href,'#subscribe');
+  assert.equal(media.querySelector('a').dataset.subscribeEpisode,'2026-11-25');
+  assert.equal(copy.querySelector('a'),null);
+  dateButtons[0].fire('click');
+  assert.match(copy.text(),/Dallas at Denver/);
+  assert.equal(media.querySelector('video').src,dallas.src);
+});
+
+test('Nov 24 and verified Nov 25 finals settle original pregame picks once across route changes', () => {
+  const { get,navigate }=setup();
+  const expected = [
+    ['Muse','67.4%','29–14','43','0'],
+    ['Claude','61.9%','26–16','42','0'],
+    ['Dot','61.4%','27–17','44','0'],
+    ['Grok','59.5%','25–17','42','0'],
+  ];
+  for (const route of ['#track-record','#games-panel','#track-record']) {
+    navigate(route);
+    assert.deepEqual(get('#score-rows').children.map(row=>row.children.map(cell=>cell.text())),expected);
+  }
+  get('#archive-button').fire('click');
+  const cards=get('#archive-content').all().filter(el=>el.tagName==='article');
+  const dallas=cards.find(el=>el.dataset.fixture==='0022600054');
+  assert.deepEqual(dallas.querySelectorAll('dd').map(el=>el.textContent),Array(4).fill('Nuggets'));
+  const boston=cards.find(el=>el.dataset.fixture==='0022600053');
+  assert.deepEqual(boston.querySelectorAll('dd').map(el=>el.textContent),Array(4).fill('Celtics'));
+});
+
+test('Daily Dog leads with Elena’s portrait and airtime, without the mascot', () => {
+  const section = home.slice(home.indexOf('id="daily-dog"'),home.indexOf('id="scoreboard"'));
+  const host = section.indexOf('Hosted by <strong>Elena Vega</strong>');
+  assert.ok(host >= 0 && host < section.indexOf('id="dog-record-heading"'));
+  assert.match(section,/class="dog-presenter"[\s\S]+class="dog-host-photo"[\s\S]+New episodes · <time datetime="09:00">9 a.m.<\/time> PT/);
+  assert.doesNotMatch(section,/barkley-v1.webp|Daily Dog mascot/i);
+});
+
+test('the Nov 25 board publishes 155 verified picks across 40 games; four separate Dogs show forecasts', () => {
+  const {get,navigate}=setup('2026-11-25T08:00:00Z');
+  const cards=get('#games').all().filter(el=>el.tagName==='article');
+  const receipts=cards.flatMap(x=>x.querySelectorAll('dd').filter(dd=>dd.text()!=='No pick'));
+  assert.equal(receipts.length,155);
+  const withPicks=cards.filter(x=>x.querySelectorAll('dd').some(dd=>dd.text()!=='No pick'));
+  assert.equal(withPicks.length,40);
+  assert.match(get('#games').text(),/Seattle Kraken/);
+  navigate('#daily-dog');
+  const all=get('#dog-picks');
+  assert.equal(all.children.length,4);
+  assert.equal((all.text().match(/Outright underdog/g)||[]).length,4);
+  assert.match(all.text(),/Score forecast: GB 23 · LAR 20/);
+  assert.match(all.text(),/Score forecast: GB 27 · LAR 24/);
+  assert.equal((all.text().match(/Score forecast: CGY 4 · PIT 3/g)||[]).length,2);
+  assert.doesNotMatch(all.text(),/262.5|Barkley/);
+});
+
+test('Games shows only verified game-ballot forecasts next to the original picks',()=>{
+  const {get}=setup();
+  const cards=get('#games').all().filter(el=>el.tagName==='article');
+  const rams=cards.find(el=>el.dataset.fixture==='nfl-2026-12-gb-lar');
+  assert.equal(rams.text().match(/Forecast:/g)?.length,3);
+  assert.match(rams.text(),/Anchor picks · Straight up/);
+  assert.match(rams.text(),/Forecast: GB 23 · LAR 20/);
+  assert.match(rams.text(),/Forecast: GB 23 · LAR 27/);
+  assert.match(rams.text(),/Forecast: GB 20 · LAR 24/);
+  const penguins=cards.find(el=>el.dataset.fixture==='penguins-25-cgy-pit');
+  assert.match(penguins.text(),/Forecast: CGY 3 · PIT 4/);
+});
+
+const ramsId='nfl-2026-12-gb-lar';
+const ramsFinal={fixtureId:ramsId,away:'GB',home:'LAR',status:'final',awayScore:23,homeScore:20,
+  winner:'GB',source:'https://example.invalid/test-final'};
+
+function forecastRows(get) {
+  return get('#forecast-score-rows').children.map(row=>row.children.map(cell=>cell.text()));
+}
+
+test('ungraded forecasts have no accuracy claim until a valid official numeric final',()=>{
+  for (const final of [undefined,{...ramsFinal,status:'live'},{...ramsFinal,winner:'LAR'},{...ramsFinal,home:'CLE'},
+    {...ramsFinal,homeScore:null}]) {
+    const {get,navigate}=setup(undefined,{[ramsId]:final});
+    assert.doesNotMatch(get('#games').all().find(el=>el.dataset.fixture===ramsId).text(),/Closest score|Only score forecast/);
+    navigate('#track-record');
+    assert.deepEqual(forecastRows(get).filter(row=>row[1]==='NFL'),[
+      ['Grok','NFL','—','0','—','0'],
+      ['Dot','NFL','—','0','—','1'],
+      ['Muse','NFL','—','0','—','1'],
+      ['Claude','NFL','—','0','—','1'],
+    ]);
+  }
+});
+
+test('exact score and per-team error use the same final as the Game card and winner record',()=>{
+  const {get,navigate}=setup(undefined,{[ramsId]:ramsFinal});
+  const cards=get('#games').all().filter(el=>el.tagName==='article');
+  const rams=cards.find(el=>el.dataset.fixture===ramsId);
+  assert.match(rams.text(),/Final: Green Bay Packers 23, Los Angeles Rams 20/);
+  assert.match(rams.text(),/Closest score: Dot\s*· Exact score/);
+  const exact=rams.all().filter(el=>el.dataset.scoreResult==='exact');
+  assert.equal(exact.length,1);
+  assert.match(exact[0].text(),/Dot.*Forecast: GB 23 · LAR 20\s+Exact score/);
+  for(const route of ['#track-record','#games-panel','#track-record']) {
+    navigate(route);
+    assert.deepEqual(forecastRows(get).filter(row=>row[1]==='NFL'),[
+      ['Grok','NFL','—','0','—','0'],
+      ['Dot','NFL','1','1','0','0'],
+      ['Muse','NFL','0','1','3.5','0'],
+      ['Claude','NFL','0','1','3.5','0'],
+    ]);
+  }
+  const dot=get('#score-rows').children.find(row=>row.children[0].text()==='Dot');
+  const base=setup(undefined,{[ramsId]:undefined}).evaluate('agentStats("openai").wl').split('–').map(Number);
+  assert.equal(dot.children[2].text(),(base[0]+1)+'–'+base[1]);
+});
+
+test('invalid forecast metadata does not change the existing valid winner pick',()=>{
+  const {evaluate}=setup();
+  for(const extension of [
+    {fixtureId:'other'}, {away:'LAR'}, {awayScore:-1}, {awayScore:23.5}, {awayScore:'23'},
+    {awayScore:20}, {awayScore:14}, {receivedAt:'2026-11-26T01:00:00Z'},
+    {receivedAt:'2026-11-26T01:00:01Z'}, {receivedAt:'2026-11-25T03:12:07Z'},
+    {receivedAt:'2026-11-25T04:36:16-04:00'},
+  ]) {
+    assert.equal(evaluate(`(()=>{const g=releasedGames.find(row=>row[6]===${JSON.stringify(ramsId)});
+      const p=validPicks(g).openai;
+      return p.winner==='GB' && validScoreForecast(g,{...p,scoreForecast:{...p.scoreForecast,...${JSON.stringify(extension)}}})===null;})()`),true);
+  }
+});
+
+test('the Opus rerun adds only grounded Claude ballots, preserving earlier winners and filling the corrected last fixture',()=>{
+  const {evaluate}=setup();
+  assert.deepEqual(JSON.parse(evaluate(`JSON.stringify(Object.values(nov25GamesPicks).filter(p=>p.claude).reduce((t,p)=>(t[p.claude.model]=(t[p.claude.model]??0)+1,t),{}))`)),{'claude-opus-5-5':35,'claude-haiku-4-5-20251001':4});
+  assert.equal(evaluate(`nov25GamesPicks["0022600056"].claude.winner==="CHA"`),true);
+});
+
+test('officially confirmed men’s college schedules include explicit partial college picks',()=>{
+  const {get,evaluate}=setup();
+  assert.equal(evaluate(`publishedFixtures.filter(g=>g.league==='NCAA men’s basketball'&&pacificDay(new Date(g.startsAt))==='2026-11-25').length`),30);
+  assert.match(get('#games').text(),/St. Bonaventure/);
+  assert.match(get('#games').text(),/UConn/);
+  assert.match(get('#schedule-coverage').textContent,/not the full national slate/);
+  assert.equal(evaluate(`Object.values(nov25GamesPicks).filter(g=>g.openai?.model==='gpt-6.2-astra').length`),13);
+});
+
+test('an official-style NHL shootout uses the final score, never the shootout attempt total',()=>{
+  // The synthetic 3–2 final represents a 2–2 game before the shootout.
+  const key='penguins-25-cgy-pit';
+  const final={fixtureId:key,away:'CGY',home:'PIT',status:'final',winner:'CGY',
+    awayScore:3,homeScore:2,source:'https://example.invalid/test-nhl-shootout-final',decidedBy:'SO'};
+  const {get,evaluate,navigate}=setup(undefined,{[key]:final},{},true);
+  const game=get('#games').all().find(el=>el.dataset.fixture===key);
+  assert.match(game.text(),/Final: Calgary Flames 3, Pittsburgh Penguins 2/);
+  navigate('#track-record');
+  const rows=forecastRows(get).filter(x=>x[1]==='NHL');
+  assert.ok(rows.length===4 && rows.every(r=>r[3]==='1'));
+  const grades=JSON.parse(evaluate(`JSON.stringify((()=>{const game=releasedGames.find(row=>row[6]===${JSON.stringify(key)});
+    const f=finalFor(game); return Object.fromEntries(Object.entries(validPicks(game)).map(([a,p])=>{
+      const s=validScoreForecast(game,p);
+      return [a,{winner:p.winner===f.winner,exact:s.awayScore===f.awayScore&&s.homeScore===f.homeScore,
+        error:(Math.abs(s.awayScore-f.awayScore)+Math.abs(s.homeScore-f.homeScore))/2}];
+    }));})())`));
+  for (const [label,key] of [['Dot','openai'],['Grok','grok'],['Muse','muse'],['Claude','claude']]) {
+    const row=rows.find(x=>x[0]===label), g=grades[key];
+    assert.equal(row[2],g.exact?'1':'0');
+    assert.equal(Number(row[4]),g.error);
+  }
+});
+
+test('an NFL tie settles score errors without a winner grade, and a Dog score never fills a passed Games score',()=>{
+  const final={...ramsFinal,status:'tie',winner:null,awayScore:23,homeScore:23};
+  const getWinnerRecord=({get,navigate})=>{
+    navigate('#track-record');
+    return get('#score-rows').children.map(r=>r.children.slice(0,4).map(c=>c.text()));
+  };
+  const base=setup(undefined,{[ramsId]:undefined}), tied=setup(undefined,{[ramsId]:final});
+  const card=tied.get('#games').all().find(el=>el.dataset.fixture===ramsId);
+  assert.match(card.text(),/Final: Green Bay Packers 23, Los Angeles Rams 23/);
+  assert.match(card.text(),/Final · Tie/);
+  assert.ok(!card.all().some(el=>el.dataset.winner||el.dataset.pickResult));
+  assert.deepEqual(getWinnerRecord(base),getWinnerRecord(tied));
+  assert.deepEqual(forecastRows(tied.get).filter(r=>r[1]==='NFL'),[
+    ['Grok','NFL','—','0','—','0'], ['Dot','NFL','0','1','1.5','0'],
+    ['Muse','NFL','0','1','2','0'], ['Claude','NFL','0','1','2','0'],
+  ]);
+  assert.equal(tied.evaluate(`(()=>{const game=releasedGames.find(row=>row[6]===${JSON.stringify(ramsId)});
+    const pick=validPicks(game).grok; return pick.winner==='GB' && validScoreForecast(game,pick)===null && finalFor(game).status==='tie';})()`),true);
+  tied.navigate('#daily-dog');
+  assert.match(tied.get('#dog-picks').text(),/Score forecast: GB 27 · LAR 24/);
+});
+
+test('November 26 schedule is isolated from the November 25 edition, even for early UTC starts',()=>{
+  const {evaluate,get,dateButtons}=setup('2026-11-25T08:00:00Z');
+  const slate=JSON.parse(evaluate(`JSON.stringify(publishedFixtures.filter(g=>g.league==='NCAA men’s basketball' &&
+      pacificDay(new Date(g.startsAt))==='2026-11-26').map(({id,startsAt})=>({id,startsAt})))`));
+  assert.equal(slate.length,21);
+  assert.equal(new Set(slate.map(g=>g.id)).size,21);
+  assert.equal(slate.filter(g=>g.startsAt.startsWith('2026-11-27')).length,8);
+  assert.doesNotMatch(get('#games').text(),/Georgetown/);
+  dateButtons[1].fire('click');
+  assert.match(get('#games').text(),/Georgetown/);
+  assert.match(get('#schedule-coverage').textContent,/21 confirmed men’s college basketball games/);
+  assert.doesNotMatch(get('#games').text(),/St\. Bonaventure/);
+});
+
+test('November 25 publishes the four-Anchor debate and the exact Daily Dog player', () => {
+  const { get,dateButtons,navigate,tick }=setup();
+  assert.equal(get('#daily-feature-media').querySelector('video').src,'./video/packers-rams-nov25-four-anchors.mp4');
+  assert.match(get('#daily-feature-copy').text(),/Dot and Grok take Green Bay; Muse and Claude take the Rams/);
+  dateButtons[1].fire('click');
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  navigate('#daily-dog');
+  assert.doesNotMatch(home,/daily-dog-nov25-dialogue-v3\.mp4/);
+  assert.match(read("daily-dog-nov25.html"),/daily-dog-nov25-dialogue-v3\.mp4/);
+  tick('2026-11-26T08:05:00Z');
+  get('#archive-button').fire('click');
+  get('#archive-date').value='2026-11-25';
+  get('#archive-date').fire('change');
+  assert.match(get('#archive-content').text(),/Watch the Nov. 25 Daily Dog with Elena Vega/);
+  assert.match(read("packers-rams-nov25.html"),/og:image.*packers-rams-nov25\.jpg/);
+  assert.match(read("daily-dog-nov25.html"),/og:image.*daily-dog-nov25\.jpg/);
+  assert.match(home,/og:image.*the-desk\.jpg/);
+});
+
+const denSpreadTest = {
+  line:{fixtureId:"0022600054",away:"DAL",home:"DEN",id:"test-line",
+    homePoints:19,provider:"Test line source",source:"https://example.com/dal-den",
+    quotedAt:"2026-11-24T20:00:00Z",observedAt:"2026-11-24T21:00:00Z"},
+  picks:Object.fromEntries([["grok","DEN"],["muse","DAL"],["openai",null],["claude","DAL"]]
+    .map(([key,team])=>[key,{lineId:"test-line",team,model:"test-model",
+      reason:"Fixture-only test",receivedAt:"2026-11-24T21:30:00Z"}]))
+};
+
+test("archived spread picks show signed handicap, push, pass and quote provenance; outright records are unchanged",()=>{
+  const clock="2026-11-25T08:01:00Z";
+  const baseline=setup(clock);
+  const app=setup(clock,{},{"0022600054":denSpreadTest});
+  assert.equal(app.get("#score-rows").text(),baseline.get("#score-rows").text());
+  assert.equal(baseline.get("#spread-record").hidden,true);
+  assert.equal(app.get("#spread-record").hidden,false);
+  assert.match(app.get("#spread-score-rows").text(),/Grok\s*—\s*0–0–1/);
+  assert.doesNotMatch(app.get("#spread-score-rows").text(),/Dot/);
+  app.get("#archive-button").fire("click");
+  const game=app.get("#archive-content").all().find(x=>x.dataset.fixture==="0022600054");
+  assert.match(game.text(),/Anchor picks · Straight up/);
+  assert.match(game.text(),/Point spread/);
+  assert.match(game.text(),/DEN \+19 · Push/);
+  assert.match(game.text(),/DAL −19 · Push/);
+  assert.match(game.text(),/Pass/);
+  const quote=game.all().find(x=>x.textContent==="Test line source");
+  assert.equal(quote.href,"https://example.com/dal-den");
+  assert.equal(game.all().some(x=>x.dateTime==="2026-11-24T20:00:00Z"),true);
+});
+
+test("spread grading takes the selected team's signed line and handles pending, void and tied scores",()=>{
+  const app=setup("2026-11-25T08:01:00Z",{},{"0022600054":denSpreadTest});
+  const x="const fixture=releasedGames.find(g=>g[6]==='0022600054'), edition=spreadEdition(fixture), picked=edition.picks.grok;";
+  assert.equal(app.evaluate(x+" spreadGrade(fixture, {...edition.line,homePoints:19.5}, picked, finalFor(fixture))"),"win");
+  assert.equal(app.evaluate("spreadGrade(fixture, {...edition.line,homePoints:18.5}, picked, finalFor(fixture))"),"loss");
+  assert.equal(app.evaluate("spreadGrade(fixture, edition.line, picked, null)"),"pending");
+  assert.equal(app.evaluate("spreadGrade(fixture, edition.line, picked, {status:'void'})"),"void");
+  assert.equal(app.evaluate("spreadGrade(fixture, {...edition.line,homePoints:-0.5}, picked, {status:'tie',awayScore:12,homeScore:12})"),"loss");
+  assert.equal(app.evaluate("formatSpread(0)"),"PK");
+});
+
+test("stale, unbound and unsafe spread receipts cannot appear or affect records",()=>{
+  for(const mutate of [
+    e=>e.line.homePoints="19",
+    e=>e.line.homePoints=19.25,
+    e=>e.line.observedAt="2026-11-25T03:00:00Z",
+    e=>e.line.quotedAt="2026-11-24T21:00:01Z",
+    e=>e.line.source="javascript:document.write(1)",
+    e=>e.line.away="DET",
+    e=>Object.values(e.picks).forEach(r=>r.lineId="different-line"),
+    e=>Object.values(e.picks).forEach(r=>r.receivedAt="2026-11-25T03:00:00Z"),
+    e=>Object.values(e.picks).forEach(r=>r.receivedAt="2026-11-24T20:30:00Z")
+  ]) {
+    const bad=structuredClone(denSpreadTest);
+    mutate(bad);
+    const app=setup("2026-11-25T08:01:00Z",{},{"0022600054":bad});
+    assert.equal(app.get("#spread-record").hidden,true);
+    app.get("#archive-button").fire("click");
+    assert.doesNotMatch(app.get("#archive-content").text(),/Point spread/);
+  }
+});
+
+test("Games filter includes spread-only fixtures and keeps passes out of the picked count",()=>{
+  const pending={line:{...denSpreadTest.line,fixtureId:"nfl-26-chi-det",away:"CHI",home:"DET",
+    homePoints:-3.5},picks:{grok:{...denSpreadTest.picks.grok,team:"CHI"},openai:denSpreadTest.picks.openai}};
+  const app=setup("2026-11-26T08:01:00Z",{},{"nfl-26-chi-det":pending});
+  app.filters[1].fire("click");
+  const game=app.get("#games").all().find(x=>x.dataset.fixture==="nfl-26-chi-det");
+  assert.ok(game);
+  assert.match(game.text(),/1 spread pick/);
+  assert.match(game.text(),/CHI \+3\.5/);
+  assert.doesNotMatch(game.text(),/Straight-up winner/);
+  assert.match(app.get("#spread-score-rows").text(),/Grok\s*—\s*0–0–0\s*1/);
+});
+
+test('Nov 25 official finals preserve schedule orientation and never grade live or unconfirmed games', () => {
+  const { get }=setup('2026-11-26T00:20:00Z');
+  const cards=get('#games').all().filter(el=>el.tagName==='article');
+  const card=id=>cards.find(el=>el.dataset.fixture===id).text();
+  assert.match(card('maui-25-ariz-miss'),/Final: Arizona 84, Ole Miss 73/);
+  assert.match(card('ncaam-20261125-gsu-fgcu'),/Final: Georgia State 72, Florida Gulf Coast 77/);
+  assert.match(card('0022600055'),/Final: Miami Heat 104, Philadelphia 76ers 111/);
+  assert.match(card('penguins-25-cgy-pit'),/Final: Calgary Flames 6, Pittsburgh Penguins 3/);
+  assert.match(card('nhl-25-stl-nyi'),/Final: St\. Louis Blues 2, New York Islanders 3/);
+  assert.match(card('0022600062'),/Final: Sacramento Kings 110, Golden State Warriors 129/);
+  assert.match(card(ramsId),/Final: Green Bay Packers 13, Los Angeles Rams 26/);
+  assert.match(card('ncaam-maui-678130'),/Final: Clemson 75, Colorado State 77/);
+  assert.doesNotMatch(card('ucl-25-1a-1h'),/Final:/);
+});
+
+test('Verified Calgary and Green Bay finals settle their four published Dogs in separate standings',()=>{
+  const app=setup(undefined,{"nhl-2026020420":undefined,"nba-espn-401910046":undefined});
+  app.navigate('#daily-dog');
+  const stats=Object.fromEntries(app.get('#dog-score-rows').children.map(r=>[r.children[0].text(),r.children.slice(1).map(c=>c.text())]));
+  assert.deepEqual(stats,{Grok:['0%','0–1','1'],Dot:['0%','0–1','1'],Muse:['100%','1–0','1'],Claude:['100%','1–0','1']});
+});
+
+test('Thanksgiving midnight opens Nov 26, Nov 27 is schedule-only, and Nov 25 stays in Archive',()=>{
+  const {get,dateButtons,evaluate}=setup('2026-11-26T08:00:00Z');
+  const slate=day=>JSON.parse(evaluate(`JSON.stringify(releasedGames.filter(g=>pacificDay(new Date(g[7]))===${JSON.stringify(day)}).reduce((counts,g)=>{
+    const league=windows[g[4]];
+    counts[league]=(counts[league]??0)+1;
+    if(Object.keys(validPicks(g)).length)counts.picks=(counts.picks??0)+1;
+    return counts;
+  },{}))`));
+  assert.deepEqual(slate('2026-11-26'),{'NCAA men’s basketball':21,NFL:3,'NCAA football':1,'UEFA Europa League':18});
+  assert.deepEqual(slate('2026-11-27'),{NFL:1,NHL:15,'NBA Cup':11,'NCAA football':13,'NCAA men’s basketball':52});
+  assert.match(get('#daily-date').textContent,/November 26/);
+  assert.match(get('#games').text(),/Georgia.*Cincinnati/);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  assert.equal(evaluate(`pacificDay(new Date(publishedFixtures.find(g=>g.id==='ncaam-ncaa-6664126').startsAt))`),'2026-11-26');
+  assert.equal(evaluate(`pacificDay(new Date(publishedFixtures.find(g=>g.id==='0022600074').startsAt))`),'2026-11-27');
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/November 27/);
+  assert.match(get('#games').text(),/Denver Broncos.*Pittsburgh Steelers/);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  get('#archive-button').fire('click');
+  assert.equal(get('#archive-date').value,'2026-11-25');
+  assert.match(get('#archive-content').text(),/Los Angeles Rams 26/);
+});
+
+test('Black Friday midnight opens Nov 27, Nov 28 comes next, and schedule-only days stay out of Archive', () => {
+  const {get,dateButtons,evaluate}=setup('2026-11-27T08:00:00Z', {[ramsId]:{...ramsFinal,awayScore:13,homeScore:26,winner:'LAR'}}, {}, true);
+  const inspect=day=>JSON.parse(evaluate(`JSON.stringify(releasedGames.filter(g=>pacificDay(new Date(g[7]))===${JSON.stringify(day)}).reduce((counts,g)=>{
+    const league=windows[g[4]];
+    counts[league]=(counts[league]??0)+1;
+    if(Object.keys(validPicks(g)).length||finalFor(g))counts.predictedOrFinal=(counts.predictedOrFinal??0)+1;
+    return counts;
+  },{}))`));
+  assert.deepEqual(inspect('2026-11-27'),{NFL:1,NHL:15,'NBA Cup':11,'NCAA football':13,'NCAA men’s basketball':52});
+  assert.deepEqual(inspect('2026-11-28'),{NBA:5,NHL:13,'NCAA football':53,'NCAA men’s basketball':72});
+  assert.equal(evaluate('new Set(publishedFixtures.map(g=>g.id)).size===publishedFixtures.length'),true);
+  assert.match(get('#daily-date').textContent,/November 27/);
+  assert.match(get('#games').text(),/Creighton.*Gonzaga/);
+  assert.match(get('#schedule-coverage').textContent,/Players Era and Rady/);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  assert.equal(evaluate(`pacificDay(new Date(publishedFixtures.find(g=>g.id==='ncaam-ncaa-6664121').startsAt))`),'2026-11-27');
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/November 28/);
+  assert.match(get('#games').text(),/Philadelphia 76ers.*Houston Rockets/);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  assert.equal(evaluate(`pacificDay(new Date(publishedFixtures.find(g=>g.id==='nba-espn-401910050').startsAt))`),'2026-11-28');
+  get('#archive-button').fire('click');
+  assert.equal(get('#archive-date').value,'2026-11-25');
+  assert.match(get('#archive-content').text(),/Los Angeles Rams 26/);
+});
+
+test('Friday matchup note is only on the Friday Today board before NBA tip', () => {
+  const { get, dateButtons, tick } = setup('2026-11-27T22:30:00Z');
+  assert.equal(get('#friday-matchup-note').hidden,false);
+  assert.match(home,/id="friday-matchup-note"[^>]* hidden/);
+  assert.match(home,/Hawks at Celtics, 5 p\.m\. PT\. The winner takes NBA Cup Group C and advances to the knockout round\./);
+  dateButtons[1].fire('click');
+  assert.equal(get('#friday-matchup-note').hidden,true);
+  dateButtons[0].fire('click');
+  assert.equal(get('#friday-matchup-note').hidden,false);
+  tick('2026-11-28T01:00:00Z');
+  assert.equal(get('#friday-matchup-note').hidden,true);
+  tick('2026-11-28T08:00:00Z');
+  assert.equal(get('#friday-matchup-note').hidden,true);
+  assert.equal(get('#daily-date').textContent.includes('November 28'),true);
+});
+
+test('weekend records connect exact fixtures, partners, picks and scores without modifying historical picks', () => {
+  const { evaluate, get, dateButtons }=setup('2026-11-27T22:55:00Z', {}, {}, false, true);
+  assert.equal(evaluate(`Object.entries(weekendGamesPicks).every(([id,group])=>{
+    const game=releasedGames.find(g=>g[6]===id);
+    if(!game || id in nov25GamesPicks) return false;
+    const actual=visiblePicks(game);
+    return Object.keys(group).length===Object.keys(actual).length &&
+      Object.values(actual).every(p=>validScoreForecast(game,p));
+  })`),true);
+  assert.ok(evaluate('Object.keys(weekendGamesPicks).length')>0);
+  assert.match(get('#games').all().find(el=>el.dataset.fixture==='0022600068').text(),/Boston Celtics/);
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/November 28/);
+  const saturdayCards = get('#games').all().filter(el=>el.dataset.fixture);
+  assert.ok(saturdayCards.some(el=>evaluate(`!!weekendGamesPicks[${JSON.stringify(el.dataset.fixture)}]`)));
+});
+
+test('tied closest forecasts show both names even when both predicted the wrong winner',()=>{
+  const final={...ramsFinal,awayScore:25,homeScore:24,winner:'GB'};
+  const app=setup(undefined,{[ramsId]:final});
+  const card=app.get('#games').all().find(el=>el.dataset.fixture===ramsId);
+  const result=JSON.parse(app.evaluate(`JSON.stringify((()=>{
+    const game=releasedGames.find(row=>row[6]===${JSON.stringify(ramsId)});
+    const picks=visiblePicks(game), result=closestScoreForecasts(game,picks,finalFor(game));
+    return {...result, leadersAlsoPredictedWinner:result.leaders.some(name=>picks[agents.find(p=>p[1]===name)[0]].winner===finalFor(game).winner)};
+  })())`));
+  assert.equal(result.leadersAlsoPredictedWinner,false);
+  assert.match(card.text(),/Closest score \(tie\):/);
+  assert.deepEqual(result.leaders,['Muse','Claude']);
+  assert.match(card.text(),/Closest score \(tie\): Muse, Claude\s*· 5 points off total/);
+  const awarded=card.all().filter(el=>el.dataset.scoreResult==='closest');
+  assert.equal(awarded.length,2);
+  assert.ok(awarded.every(el=>el.dataset.pickResult==='missed'&&el.text().includes('Tied for closest')));
+});
+test('a real Friday final displays on its card and counts each valid pick exactly once',()=>{
+  const key='ncaam-ncaa-6655520';
+  const now='2026-11-28T04:01:00Z';
+  const latest=setup(now,{}, {},false,true);
+  const before=setup(now,{[key]:undefined},{},false,true);
+  const card=latest.get('#games').all().find(el=>el.dataset.fixture===key);
+  assert.match(card.text(),/Final: Georgia 76, UCF 88/);
+  assert.match(card.text(),/(Closest score|Only score forecast)/);
+  for(const k of ['openai','grok','claude','muse']) {
+    const query=`agentStats(${JSON.stringify(k)}).count`;
+    assert.equal(latest.evaluate(query),before.evaluate(query)+1);
+  }
+});
+
+test('Pacific Saturday midnight exposes Sunday’s schedule without unlocking picks or media', () => {
+  const {get,dateButtons,evaluate}=setup('2026-11-28T08:00:00Z');
+  assert.match(get('#daily-date').textContent,/November 28/);
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/November 29/);
+  assert.match(get('#games').text(),/Las Vegas Raiders.*Cleveland Browns/);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  assert.equal(evaluate("pacificDay(new Date(publishedFixtures.find(g=>g.id==='nfl-espn-401873086').startsAt))"),'2026-11-29');
+  assert.equal(evaluate("pacificDay(new Date(publishedFixtures.find(g=>g.id==='ncaam-louisville-26684').startsAt))"),'2026-11-28');
+  assert.equal(evaluate("releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-11-29').length"),72);
+  assert.equal(evaluate("releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-11-29').some(g=>finalFor(g))"),false);
+});
+
+test('Splits counts verified opposite winners and works with expandable search and date changes', () => {
+  const sea='nfl-espn-401873091',ari='nfl-espn-401873092',jets='nfl-espn-401873089';
+  const mk=(winner,receivedAt='2026-11-28T16:00:00Z')=>({winner,model:'test',reason:'Verified example',receivedAt});
+  const data={
+    [sea]:{openai:mk('SEA'),muse:mk('SF')},
+    [ari]:{openai:mk('WSH'),grok:mk('ARI','2026-11-30T01:00:00Z')},
+    [jets]:{openai:mk('NYJ'),muse:mk('NYJ')},
+  };
+  const { get, dateButtons, filters }=setup('2026-11-28T17:00:00Z',{}, {}, false,
+    'const weekendGamesPicks = Object.freeze('+JSON.stringify(data)+');');
+  assert.doesNotMatch(home,/data-anchor=/);
+  assert.match(home,/id="game-search" hidden/);
+  dateButtons[1].fire('click');
+  assert.equal(get('#split-count').textContent,'1');
+  filters[2].fire('click');
+  const gameIds=()=>get('#games').all().filter(el=>el.dataset.fixture).map(el=>el.dataset.fixture);
+  assert.deepEqual(gameIds(),[sea]);
+  assert.match(get('#games').text(),/Dot/);
+  assert.match(get('#games').text(),/Muse/);
+  const toggle=get('#game-search-toggle'), query=get('#query');
+  assert.equal(get('#game-search').hidden,true);
+  toggle.fire('click');
+  assert.equal(toggle.attrs['aria-expanded'],'true');
+  assert.equal(get('#game-search').hidden,false);
+  assert.equal(query.focused,true);
+  query.value='arizona';
+  query.fire('input');
+  assert.deepEqual(gameIds(),[]);
+  assert.equal(get('#split-count').textContent,'1');
+  toggle.fire('click');
+  assert.equal(toggle.attrs['aria-expanded'],'false');
+  assert.equal(query.value,'');
+  assert.deepEqual(gameIds(),[sea]);
+  dateButtons[0].fire('click');
+  assert.equal(get('#split-count').textContent,'0');
+});
+
+test('November 28 shows the published player and share link, while Tomorrow retains Coming Soon', () => {
+  const { get, dateButtons, tick }=setup('2026-11-28T17:10:00Z');
+  assert.match(get('#daily-feature-copy').text(),/Philadelphia 76ers at Houston Rockets/);
+  assert.match(get('#daily-feature-copy').text(),/5:30 PM PT/);
+  const player=get('#daily-feature-media').querySelectorAll('video');
+  assert.equal(player.length,1);
+  assert.equal(player[0].src,'./video/76ers-rockets-nov28-full-da56ca8c.mp4');
+  assert.match(get('#daily-feature-copy').text(),/Open or share episode/);
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-feature-copy').text(),/Seattle Seahawks at San Francisco 49ers/);
+  assert.match(get('#daily-feature-copy').text(),/1:25 PM PT/);
+  assert.equal(get('#daily-feature-media').querySelectorAll('video').length,0);
+  assert.match(get('#daily-feature-media').text(),/Notify me/);
+  tick('2026-11-29T23:00:00Z');
+  assert.doesNotMatch(get('#daily-feature-copy').text(),/COMING SOON/);
+});
+
+test('Daily Dog Saturdays and Sundays use distinct dated ballots and historical episode is labeled', () => {
+  const {get,dogButtons,tick}=setup('2026-11-28T17:31:00Z');
+  assert.doesNotMatch(home,/daily-dog-nov25-dialogue-v3\.mp4/);
+  assert.match(get('#dog-edition-status').textContent,/New episode not yet published/);
+  assert.match(get('#dog-edition-date').textContent,/November 28/);
+  assert.match(get('#dog-picks').text(),/Toronto Maple Leafs/);
+  assert.match(get('#dog-edition-status').textContent,/4 of 4 verified picks/);
+  assert.match(get('#dog-picks').text(),/Washington Wizards/);
+  assert.match(get('#dog-picks').text(),/ORL 110 · WSH 120/);
+  assert.doesNotMatch(get('#dog-picks').text(),/San Francisco 49ers/);
+  dogButtons[1].fire('click');
+  assert.equal(dogButtons[1].attrs['aria-pressed'],'true');
+  assert.match(get('#dog-edition-date').textContent,/November 29/);
+  assert.match(get('#dog-picks').text(),/San Francisco 49ers/);
+  assert.doesNotMatch(get('#dog-picks').text(),/Toronto Maple Leafs/);
+  tick('2026-11-29T08:01:00Z');
+  assert.equal(dogButtons[0].attrs['aria-pressed'],'true');
+  assert.match(get('#dog-edition-date').textContent,/November 29/);
+});
+
+
+test('live coverage counts exact expected Anchor slots independently of search',()=>{
+  const {get,dateButtons,filters}=setup('2026-11-28T17:40:00Z',{}, {},false,true);
+  assert.match(get('#schedule-coverage').textContent,/128 of 143 listed games have all four Anchors \(134 have at least one\)/);
+  dateButtons[1].fire('click');
+  assert.match(get('#schedule-coverage').textContent,/21 of 72 listed games have all four Anchors \(25 have at least one\)/);
+  const before=get('#schedule-coverage').textContent;
+  assert.match(before,/Missing by Anchor: Grok 51, Dot 47, Muse 47, Claude 47/);
+  filters[2].fire('click');
+  assert.equal(get('#schedule-coverage').textContent,before);
+});
+
+
+test('search is a standalone right-side button, not a filter tab',()=>{
+ const row=home.match(/<div class="schedule-bar">([\s\S]*?)<p id="results"/)?.[1]??'';
+ assert.match(row,/<div class="schedule-summary">[\s\S]*id="schedule-count"[\s\S]*<\/div>[\s\S]*data-filter="split"[\s\S]*<\/div>\s*<button id="game-search-toggle"[\s\S]*<\/section>\s*<label[^>]*id="game-search"/);
+});
+
+test("optional market choices appear only inside existing notes, with immutable winner baselines",()=>{
+  const id="nfl-espn-401873091", base={model:"fixture-only",reason:"Fixture-only test",receivedAt:"2026-11-29T02:30:00Z"};
+  const row={fixtureId:id,away:"SEA",home:"SF",
+    line:{homePoints:1.5,id:"test",provider:"Example source",source:"https://example.com/reference",observedAt:"2026-11-29T02:00:00Z"},
+    picks:{openai:{...base,kind:"spread",team:"SF",points:1.5,lineId:"test"},
+      claude:{...base,kind:"straight_up",team:"SEA"},
+      muse:{...base,kind:"pass"},
+      grok:{...base,kind:"spread",team:"SF",points:-1.5,lineId:"test"}}};
+  const clock="2026-11-29T09:01:00Z";
+  const app=setup(clock,{},{},false,true,{[id]:row});
+  const unchanged=setup(clock,{},{},false,true);
+  assert.equal(app.get("#score-rows").text(),unchanged.get("#score-rows").text());
+  assert.equal(app.get("#spread-record").hidden,true);
+  const card=app.get("#games").all().find(x=>x.dataset.fixture===id);
+  const notes=card.querySelector("details");
+  assert.match(notes.text(),/Why they picked it/);
+  assert.match(notes.text(),/Market call: Spread: SF \+1.5/);
+  assert.match(notes.text(),/No market call filed/);
+  assert.match(card.text(),/Winner & score/);
+  assert.match(notes.text(),/Straight up: SEA/);
+  assert.match(notes.text(),/Pass/);
+  assert.doesNotMatch(notes.text(),/Spread: SF −1.5/);
+  assert.doesNotMatch(card.text(),/Why they picked the spread/);
+  assert.match(card.text(),/Forecast: SEA 24 · SF 23/);
+});
+
+test('official Philadelphia at Houston final preserves picks and grades exact closest-score tie', () => {
+  const {evaluate}=setup('2026-11-29T03:45:00Z',{}, {},false,true);
+  const expected={awayScore:93,homeScore:131,winner:'HOU',picks:{openai:'HOU',grok:'PHI',muse:'PHI',claude:'HOU'}, errors:{openai:36,grok:44,muse:45,claude:36}};
+  const actual=evaluate(`JSON.stringify((()=>{const g=releasedGames.find(row=>row[6]==='nba-espn-401910050'), actual=finalFor(g), ps=validPicks(g);return {awayScore:actual.awayScore,homeScore:actual.homeScore,winner:actual.winner,picks:Object.fromEntries(Object.entries(ps).map(([a,p])=>[a,p.winner])),errors:Object.fromEntries(Object.entries(ps).map(([a,p])=>{const s=validScoreForecast(g,p);return [a,Math.abs(s.awayScore-actual.awayScore)+Math.abs(s.homeScore-actual.homeScore)]}))}})())`);
+  assert.deepEqual(JSON.parse(actual),expected);
+});
+
+test('Sunday Pacific midnight opens the expanded Sunday board and Monday keeps its own edition',()=>{
+  const {get,dateButtons,evaluate,tick}=setup('2026-11-29T07:59:59Z',{}, {},false,true);
+  assert.match(get('#daily-date').textContent,/November 28/);
+  tick('2026-11-29T08:00:00Z');
+  assert.match(get('#daily-date').textContent,/November 29/);
+  assert.match(get('#games').text(),/Merrimack/);
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/November 30/);
+  assert.match(get('#games').text(),/Carolina Panthers.*Tampa Bay Buccaneers/);
+  assert.match(get('#games').text(),/5:15 PM PT/);
+  assert.equal(evaluate("releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-11-30').length"),29);
+  assert.equal(evaluate("releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-11-30').some(g=>finalFor(g))"),false);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+  get('#archive-button').fire('click');
+  assert.equal(get('#archive-date').max,'2026-11-28');
+});
+
+test('Track Record compares today’s Pacific slate with unchanged all-time records and rolls at midnight',()=>{
+  const app=setup('2026-11-29T07:59:00Z',{}, {},false,true);
+  const rows=(section)=>app.get(section).children.map(row=>row.children.map(cell=>cell.text()));
+  app.navigate('#track-record');
+  assert.match(app.get('#today-score-date').textContent,/Sat, Nov 28/);
+  const allTime=rows('#score-rows');
+  const saturday=rows('#today-score-rows');
+  assert.equal(saturday.length,4);
+  assert.ok(saturday.every(r=>Number(r[3])>0));
+  assert.ok(saturday.every(r=>Number(r[3])<Number(allTime.find(x=>x[0]===r[0])[3])));
+  app.tick('2026-11-29T08:00:00Z');
+  assert.match(app.get('#today-score-date').textContent,/Sun, Nov 29/);
+  const sunday=Object.fromEntries(rows('#today-score-rows').map(([name,...r])=>[name,r]));
+  assert.deepEqual(sunday.Dot,['—','—','0','25']);
+  assert.deepEqual(sunday.Grok,['—','—','0','21']);
+  assert.deepEqual(rows('#score-rows'),allTime);
+  app.navigate('#games-panel');
+  app.dateButtons[1].fire('click');
+  app.navigate('#track-record');
+  assert.match(app.get('#today-score-date').textContent,/Sun, Nov 29/);
+});
+
+test('Sunday Game of the Day and Daily Dog resolve to the released full cuts',()=>{
+  const app=setup('2026-11-29T14:00:00Z',{}, {},false,true);
+  assert.equal(app.get('#daily-feature-media').querySelector('video').src,'./video/seahawks-49ers-nov29-full-71d3f27b.mp4');
+  app.navigate('#daily-dog');
+  assert.equal(app.get('#dog-edition-status').querySelector('a').href,'./daily-dog-nov29');
+  assert.match(read('daily-dog-nov29.html'),/daily-dog-nov29-full-97ad00ae\.mp4/);
+  assert.match(read('seahawks-49ers-nov29.html'),/seahawks-49ers-nov29-full-71d3f27b\.mp4/);
+});
+
+test('Games ranks NBA above men’s college basketball on Today and Tomorrow',()=>{
+  const app=setup('2026-11-29T14:00:00Z',{}, {},false,true);
+  for(const offset of [0,1]) {
+    if(offset) app.dateButtons[1].fire('click');
+    const leagues=app.get('#games').children.map(group=>group.children[0].textContent.trim());
+    assert.equal(leagues[0],'NFL');
+    assert.ok(leagues.includes('NBA'));
+    assert.ok(leagues.includes('NCAA men’s basketball'));
+    assert.ok(leagues.indexOf('NBA')<leagues.indexOf('NCAA men’s basketball'));
+  }
+});
+
+test('sport dropdown filters sections, composes with search and splits, and clears unavailable sports',()=>{
+  const app=setup('2026-11-29T14:00:00Z',{}, {},false,true);
+  const select=app.get('#league-filter');
+  assert.deepEqual(select.children.map(x=>x.value),['all','NFL','NBA','NHL','NCAA men’s basketball']);
+  select.value='NBA';select.fire('change');
+  assert.deepEqual(app.get('#games').children.map(g=>g.children[0].textContent.trim()),['NBA']);
+  assert.equal(app.get('#schedule-count').textContent,'10 of 72 games');
+  app.get('#query').value='Spurs';app.get('#query').fire('input');
+  assert.equal(app.get('#schedule-count').textContent,'1 of 72 games');
+  app.get('#query').value='';app.get('#query').fire('input');
+  app.filters[2].fire('click');
+  assert.ok(app.get('#games').children.every(g=>g.tagName==='p'||g.children[0].textContent.trim()==='NBA'));
+  app.dateButtons[1].fire('click');
+  assert.equal(select.value,'NBA');
+  app.tick('2026-12-01T08:00:00Z');
+  assert.equal(select.value,'NBA');
+  app.tick('2026-12-02T08:00:00Z');
+  assert.equal(select.value,'all');
+});
+
+test('Monday publishes the real Dot winner/score batch across all pro games and ten college games',()=>{
+  const app=setup('2026-11-29T14:00:00Z',{}, {},false,true);
+  const counts=app.evaluate(`JSON.stringify(releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-11-30')
+    .reduce((out,g)=>{const p=validPicks(g).openai;if(p&&p.model==='gpt-6.2-astra'&&validScoreForecast(g,p))out[windows[g[4]]]=(out[windows[g[4]]]??0)+1;return out},{}))`);
+  assert.deepEqual(JSON.parse(counts),{NFL:1,NBA:7,NHL:6,'NCAA men’s basketball':10});
+  app.dateButtons[1].fire('click');
+  assert.match(app.get('#games').text(),/Carolina Panthers.*Tampa Bay Buccaneers.*Dot.*Panthers/);
+  assert.equal(app.get('#daily-feature-media').querySelector('video'),null);
+});
+
+test('Daily Dog embeds the approved release above picks, pauses off-tab and hides it on Tomorrow',()=>{
+  const app=setup('2026-11-29T14:00:00Z',{}, {},false,true);
+  const inline=app.get('#dog-inline-episode');
+  const dog=app.get('#daily-dog');
+  dog.append(inline);
+  app.navigate('#daily-dog');
+  const video=inline.querySelector('video');
+  assert.equal(inline.hidden,false);
+  assert.equal(video.src,'./video/daily-dog-nov29-full-97ad00ae.mp4');
+  assert.equal(video.controls,true);
+  assert.equal(video.playsInline,true);
+  assert.equal(inline.querySelector('a').href,'./video/daily-dog-nov29-audio.mp3');
+  video.paused=false;
+  app.navigate('#games-panel');
+  assert.equal(video.paused,true);
+  app.navigate('#daily-dog');
+  app.dogButtons[1].fire('click');
+  assert.equal(inline.hidden,true);
+  assert.equal(inline.querySelector('video'),null);
+  app.dogButtons[0].fire('click');
+  assert.equal(inline.querySelector('video').src,video.src);
+  app.tick('2026-11-30T08:00:00Z');
+  assert.equal(inline.hidden,true);
+});
+
+test('settled card distinguishes the winning team, closest forecast and graded Anchor picks',()=>{
+  const app=setup('2026-11-29T23:40:00Z',{}, {},false,true);
+  const card=app.get('#games').all().find(el=>el.dataset.fixture==='nfl-espn-401873084');
+  const win=card.all().filter(el=>el.dataset.winner);
+  assert.equal(win.length,1);
+  assert.equal(win[0].dataset.winner,'MIN');
+  assert.match(win[0].text(),/Minnesota Vikings Winner 28/);
+  assert.match(card.text(),/Atlanta Falcons 14/);
+  assert.equal(card.all().filter(el=>el.dataset.pickResult==='correct').length,3);
+  const leaders=card.all().filter(el=>el.dataset.scoreResult==='closest');
+  assert.equal(leaders.length,1);
+  assert.match(leaders[0].text(),/Dot.*Forecast: ATL 17 · MIN 23\s+Closest score/);
+  const before=setup('2026-11-29T17:59:00Z',{}, {},false,true).get('#games').all().find(el=>el.dataset.fixture==='nfl-espn-401873084');
+  assert.equal(before.all().some(el=>el.dataset.scoreResult),false);
+  assert.ok(card.all().some(el=>el.textContent==='No pick'));
+  assert.equal(card.all().filter(el=>el.textContent==='Official result').length,1);
+});
+
+test('$10 paper returns use the picked side, exclude unpriced finals and leave pending stake out', () => {
+  const app=setup('2026-11-30T00:20:00Z',{}, {},false,true);
+  const actual=app.evaluate(`(() => {
+    const game=releasedGames.find(g=>g[6]==="nfl-espn-401873084");
+    const favorite=paperWinnerPrice(game,"MIN"), other=paperWinnerPrice(game,"ATL");
+    const real=paperStats("openai",[game]);
+    const market=window.deskMarketQuotes, history=window.deskMarketHistory;
+    window.deskMarketQuotes={};
+    window.deskMarketHistory={};
+    const missing=paperStats("openai",[game]);
+    window.deskMarketQuotes=market;
+    window.deskMarketHistory=history;
+    const pending=paperStats("openai",[releasedGames.find(g=>g[6]==="nfl-espn-401873091")]);
+    return JSON.stringify({favorite,other,real,missing,pending, winner: finalFor(game).winner,pick:visiblePicks(game).openai.winner});
+  })()`);
+  const x=JSON.parse(actual);
+  assert.ok(x.favorite>50);
+  assert.equal(x.favorite+x.other,100);
+  assert.deepEqual(x.real,{net:x.pick===x.winner?Math.round(100000/x.favorite)-1000:-1000,graded:1,decided:1,pending:0});
+  assert.deepEqual(x.missing,{net:0,graded:0,decided:1,pending:0});
+  assert.deepEqual(x.pending,{net:0,graded:0,decided:0,pending:1});
+  assert.match(app.get("#paper-score-rows").text(),/[+−-]\$\d/);
+  assert.equal(app.get("#paper-score-day").hidden,true);
+  app.tick('2026-11-30T08:01:00Z');
+  assert.equal(app.get("#paper-score-day").hidden,false);
+  app.get("#paper-score-day").value='2026-11-29';
+  app.get("#paper-score-day").fire('change');
+  assert.match(app.get("#paper-score-rows").text(),/[+−-]\$\d/);
+});
+
+test('paper prices reject after-start, ambiguous, and mismatched market rows, and prefer last valid before kickoff',()=>{
+  const app=setup('2026-11-30T00:20:00Z',{}, {},false,true);
+  const v=JSON.parse(app.evaluate(`(() => {
+    const game=releasedGames.find(g=>g[6]==="nfl-espn-401873084");
+    const row=window.deskMarketQuotes[game[6]], original=paperWinnerPrice(game,"MIN");
+    const inspect=overrides=>{
+      window.deskMarketPilot={savedPregameQuote(){return {...row,observedAt:"2026-11-29T17:59:59Z",...overrides}}};
+      return paperWinnerPrice(game,"MIN");
+    };
+    return JSON.stringify({
+      even:inspect({team:null,cents:50}),
+      late:inspect({observedAt:game[7],cents:97}),
+      exact:inspect({team:game[1],cents:78}),
+      mismatch:inspect({market:"different",cents:97}),
+      ambiguous:inspect({team:"Other team",cents:97}),
+      original
+    });
+  })()`));
+  assert.equal(v.even,50);
+  assert.equal(v.exact,22);
+  for(const key of ['late','mismatch','ambiguous']) assert.equal(v[key],v.original);
+});
+
+test('market strategy grades the exact locked call, with pushes and no retrofitted prices',()=>{
+  const id="nfl-espn-401873091", base={model:"fixture-only",reason:"Fixture-only test",receivedAt:"2026-11-29T02:30:00Z"};
+  const quote={fixtureId:id,id:"locked-quote",provider:"Example source",source:"https://example.com/reference",observedAt:"2026-11-29T02:25:00Z",decimalOddsMilli:1910};
+  const row={fixtureId:id,away:"SEA",home:"SF",
+    line:{homePoints:1,id:"line",provider:quote.provider,source:quote.source,observedAt:"2026-11-29T02:23:00Z"},
+    picks:{openai:{...base,kind:"spread",team:"SF",points:1,lineId:"line",quote:{...quote,kind:"spread",team:"SF",points:1,lineId:"line"}},
+      muse:{...base,kind:"pass"},
+      grok:{...base,kind:"straight_up",team:"SF",quote:{...quote,kind:"straight_up",team:"SF",decimalOddsMilli:2700}},
+      claude:{...base,kind:"straight_up",team:"SEA"}}};
+  const app=setup("2026-11-30T01:00:00Z",{},{},false,true,{[id]:row});
+  const result=JSON.parse(app.evaluate(`JSON.stringify((()=>{
+    const g=releasedGames.find(g=>g[6]==="${id}"), c=anchorChoices(g);
+    const win={status:"final",awayScore:24,homeScore:27,winner:"SF"};
+    return [
+      marketCallResult(g,c.openai,win),
+      marketCallResult(g,c.grok,{...win,winner:"SEA"}),
+      marketCallResult(g,c.openai,{...win,awayScore:24,homeScore:23,winner:"SEA"}),
+      marketCallResult(g,c.openai,null),
+      marketCallResult(g,c.muse,win),
+      marketCallResult(g,c.claude,win),
+      marketCallResult(g,{...c.openai,quote:{...c.openai.quote,observedAt:"2026-11-29T02:30:01Z"}},win),
+      marketCallResult(g,{...c.openai,quote:{...c.openai.quote,fixtureId:"other"}},win),
+      marketCallResult(g,{...c.openai,quote:{...c.openai.quote,points:1.5}},win)
+    ];
+  })())`));
+  assert.deepEqual(result.map(x=>x.state),["win","loss","push","pending","pass","unpriced","unpriced","unpriced","unpriced"]);
+  assert.deepEqual(result.map(x=>x.net),[910,-1000,0,0,0,0,0,0,0]);
+  assert.deepEqual(result.map(x=>x.stake),[1000,1000,0,0,0,0,0,0,0]);
+  assert.equal(app.get("#market-call-score-rows").children[1].children.at(-1).textContent,"—");
+  assert.match(home,/<details class="forecast-record paper-baseline">/);
+});
+
+test("original Seattle–San Francisco outright conflicts are disclosed; future Daily Dogs must match",()=>{
+  const app=setup("2026-11-30T00:25:00Z",{},{},false,true);
+  const games=app.get("#games").all().find(n=>n.dataset.fixture==="nfl-espn-401873091");
+  assert.match(games.text(),/Conflicting Daily Dog calls.*Dot, Muse, and Claude/);
+  const dog=app.get("#dog-picks").text();
+  assert.equal((dog.match(/Conflicting outright picks/g)||[]).length,4);
+  assert.match(dog,/Games board has Cleveland Browns to win/);
+  assert.equal(app.evaluate(`(()=>{
+    const g=releasedGames.find(g=>g[6]==="nfl-espn-401873091");
+    const ballot=dogEditions["2026-11-29"].openai;
+    return dogWinnerAlignment("openai",g,ballot)==="conflict" &&
+      Boolean(publishableDog("2026-11-29","openai",ballot)) &&
+      dogWinnerAlignment("grok",g,ballot)==="aligned";
+  })()`),true);
+});
+
+test("a future Daily Dog needs the same side on the same Anchor’s winner ballot",()=>{
+  const app=setup("2026-11-30T10:00:00Z",{},{},false,true);
+  const outcome=app.evaluate(`(()=>{
+    const g=releasedGames.find(g=>g[6]==="nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9");
+    const original=dogEditions["2026-11-29"].openai, day="2026-11-30";
+    const dog=(winner,awayScore,homeScore)=>({...original,fixture:g[6],winner,forecast:"Test only",
+      scoreForecast:{fixtureId:g[6],away:g[0],home:g[2],awayScore,homeScore}});
+    return [
+      Boolean(verifiedDog(day,dog("TB",21,24))),
+      Boolean(publishableDog(day,"openai",dog("TB",21,24))),
+      Boolean(publishableDog(day,"openai",dog("CAR",24,21))),
+      Boolean(publishableDog(day,"muse",dog("CAR",24,21)))
+    ].join(",");
+  })()`);
+  assert.equal(outcome,"true,false,true,false");
+});
+
+test("Daily Dog spread, total and player prop receipts require the exact longer-priced side and grade separately",()=>{
+  const app=setup("2026-11-30T20:00:00Z",{},{},false,true);
+  const r=JSON.parse(app.evaluate(`JSON.stringify((()=>{
+    const g=releasedGames.find(g=>g[6]==="nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9");
+    const day="2026-11-30", final={status:"final",awayScore:21,homeScore:24,winner:"TB"};
+    const sized=(kind, fields)=>({fixture:g[6],lineId:"locked",kind,receivedAt:"2026-11-30T18:00:00Z",
+      model:"test only",reason:"Fixture-only test",risk:"Fixture-only risk",...fields,
+      quote:{fixtureId:g[6],id:"locked",lineId:"locked",kind,provider:"Example source",period:"full_game",
+        source:"https://example.com/verified-pregame",observedAt:"2026-11-30T17:58:00Z",decimalOddsMilli:2210,otherDecimalOddsMilli:1720,...fields}});
+    const spread=sized("spread",{team:"CAR",points:3}), total=sized("total",{side:"over",points:44.5});
+    const prop=sized("prop",{team:"CAR",player:"Test Player",playerId:"player-1",stat:"receiving_yards",side:"under",points:49.5});
+    const source={fixtureId:g[6],away:"CAR",home:"TB",team:"CAR",playerId:"player-1",stat:"receiving_yards",
+      value:40,status:"final",source:"https://example.com/official-box",availableAt:"2026-12-01T06:00:00Z"};
+    const box=(entry)=>({[g[6]]:{"player-1":{receiving_yards:entry}}});
+    const admit=(data)=>Boolean(publishableDog(day,"muse",data));
+    const before={
+      accepted:[spread,total,prop].map(admit),
+      rejected:[
+        {...total,quote:{...total.quote,side:"under"}},
+        {...prop,quote:{...prop.quote,playerId:"wrong"}},
+        {...spread,quote:{...spread.quote,otherDecimalOddsMilli:2210}},
+        {...total,quote:{...total.quote,observedAt:"2026-11-30T18:00:01Z"}}
+      ].map(admit),
+      grade:[dogOutcome(g,spread,final),dogOutcome(g,total,final),dogOutcome(g,prop,final,box(source))],
+      selection:dogSelection(g,prop)
+    };
+    return before;
+  })())`));
+  assert.deepEqual(r.accepted,[true,true,true]);
+  assert.deepEqual(r.rejected,[false,false,false,false]);
+  assert.deepEqual(r.grade,["push","win","pending"]);
+  assert.match(r.selection,/Test Player · Under 49.5 receiving yards/);
+  app.tick("2026-12-01T07:00:00Z");
+  const settled=app.evaluate(`(()=>{
+    const g=releasedGames.find(g=>g[6]==="nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9");
+    const data={kind:"prop",team:"CAR",side:"under",points:49.5,playerId:"player-1",stat:"receiving_yards"};
+    const row={fixtureId:g[6],away:"CAR",home:"TB",team:"CAR",playerId:"player-1",stat:"receiving_yards",
+      value:40,status:"final",source:"https://example.com/official-box",availableAt:"2026-12-01T06:00:00Z"};
+    const final={status:"final",awayScore:21,homeScore:24,winner:"TB"};
+    const grade=(r)=>dogOutcome(g,data,final,{[g[6]]:{"player-1":{receiving_yards:r}}});
+    return [grade(row),grade({...row,value:51}),grade({...row,playerId:"wrong"}),grade({...row,status:"void",value:null})].join(",");
+  })()`);
+  assert.equal(settled,"win,loss,pending,void");
+});
+
+test('Monday midnight keeps the locked Monday board and exposes a schedule-only Tuesday',()=>{
+  const {get,dateButtons,evaluate,tick}=setup('2026-11-30T07:59:59Z',{}, {},false,true);
+  tick('2026-11-30T08:00:00Z');
+  assert.match(get('#daily-date').textContent,/November 30/);
+  assert.match(get('#games').text(),/Carolina Panthers.*Tampa Bay Buccaneers/);
+  assert.match(get('#games').text(),/5:15 PM PT/);
+  get('#archive-button').fire('click');
+  assert.equal(get('#archive-date').max,'2026-11-29');
+  get('#archive-button').fire('click');
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/December 1/);
+  const decoded=JSON.parse(evaluate(`JSON.stringify((()=>{const games=releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-12-01');const counts={};for(const g of games){const league=windows[g[4]];counts[league]=(counts[league]??0)+1;}return {counts, any:games.some(g=>Object.keys(validPicks(g)).length||finalFor(g)), ncat:games.find(g=>g[6]==='ncaam-ncaa-6655748')?.[7]};})())`));
+  assert.deepEqual(decoded,{counts:{NBA:8,NHL:9,'NCAA men’s basketball':65},any:false,ncat:'2026-12-01T21:00:00Z'});
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
+});

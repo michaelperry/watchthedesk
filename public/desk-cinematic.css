@@ -1,0 +1,33 @@
+.desk-cinematic{width:100%;margin:0;background:#090b16}
+.desk-cinematic[hidden]{display:none}
+.desk-cinematic video{display:block;width:100%;aspect-ratio:16 / 9;height:auto;object-fit:contain;background:#090b16}
+#desk-live[data-cinematic="ready"] > :is(.desk-player-slot,#live-set,#live-show){display:none}
+.desk-cinematic :is(video,.desk-cinematic-cover)[hidden]{display:none}
+#desk-live[data-cinematic-cover="ready"] > .live-match{display:none}
+#desk-live[data-cinematic-cover="ready"] > .live-header .live-kicker{display:none}
+.desk-cinematic-cover{border:0;display:block;position:relative;isolation:isolate;width:100%;aspect-ratio:16/9;margin:0;padding:0;overflow:hidden;text-align:left;color:#fff;background:#15131f;cursor:pointer}
+.desk-cinematic-cover:focus-visible{outline:3px solid #d5ff85;outline-offset:-5px}
+.desk-cinematic-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.desk-cinematic-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#080a19e8 0%,#080a19bd 33%,#080a1930 60%,transparent 80%),linear-gradient(0deg,#080a19ab,transparent 60%);pointer-events:none}
+.desk-cinematic-info{position:absolute;z-index:1;left:clamp(1rem,4.4vw,3.2rem);bottom:clamp(.9rem,4.7vw,3.4rem);max-width:min(56%,34rem);display:grid;justify-items:start;gap:clamp(.3rem,1.25vw,.8rem);text-shadow:0 2px 15px #080a19}
+.desk-cinematic-host{font:750 clamp(.69rem,1.6vw,1rem)/1.25 system-ui,sans-serif;letter-spacing:.09em;text-transform:uppercase;color:#e6ebf8}
+.desk-cinematic-headline{font:850 clamp(1.45rem,4.8vw,4.6rem)/1.03 system-ui,sans-serif;letter-spacing:-.042em;text-wrap:balance}
+.desk-cinematic-action{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.35rem .78rem;border-radius:999px;color:#15162a;background:#d5ff85;font:750 clamp(.76rem,1.5vw,.95rem)/1 system-ui,sans-serif;text-shadow:none;white-space:nowrap}
+.desk-cinematic-action::before{content:"";width:.52em;height:.67em;display:block;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+.desk-cinematic-cover:hover .desk-cinematic-action{background:#e9ffcb}
+@media(max-width:460px){
+  .desk-cinematic-info{bottom:.68rem;left:.78rem;max-width:60%}
+  .desk-cinematic-action{padding:.35rem .6rem}
+  .desk-cinematic-cover::after{background:linear-gradient(90deg,#080a19eb 0%,#080a19ab 45%,transparent 90%),linear-gradient(0deg,#080a1990,transparent 55%)}
+}
+/* The designed cover already includes the matchup, date and Alex's credit. */
+.desk-cinematic-cover.is-designed{aspect-ratio:auto}
+.desk-cinematic-cover.is-designed .desk-cinematic-art{position:static;display:block;aspect-ratio:16/9;height:auto;object-fit:contain}
+.desk-cinematic-cover.is-designed::after{display:none}
+.desk-cinematic-cover.is-designed .desk-cinematic-info{position:static;display:flex;align-items:center;justify-content:center;max-width:none;padding:.52rem .9rem;border-top:1px solid #514d65;background:#0d0f1a}
+.desk-cinematic-cover.is-designed :is(.desk-cinematic-host,.desk-cinematic-headline){display:none}
+#desk-live[data-cinematic-cover="ready"] > .live-header{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:460px){
+  .desk-cinematic-cover.is-designed .desk-cinematic-info{justify-content:space-between;gap:.65rem}
+  .desk-cinematic-cover.is-designed .desk-cinematic-host{display:block}
+}

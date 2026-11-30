@@ -1,0 +1,177 @@
+"use strict";
+// Verified, independent Daily Dog ballots by Pacific date.
+const publishedDogPicks=Object.freeze({
+  "2026-11-28": {
+    "openai": {
+      "fixture": "nhl-2026020420",
+      "winner": "TOR",
+      "receivedAt": "2026-11-28T17:29:00.082584947Z",
+      "model": "gpt-6.2-astra",
+      "observedAt": "2026-11-28T17:27:00Z",
+      "price": 110,
+      "favoritePrice": -130,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/?tb_eg=42133",
+      "forecast": "TOR 4 · PIT 3",
+      "reason": "Toronto's path is to establish a forecheck early, extend shifts in Pittsburgh's zone, and make the Penguins chase. Pittsburgh is 1–3–0 in second legs of back-to-backs and 0–3–1 in its last four against Toronto.",
+      "risk": "If Pittsburgh breaks the forecheck cleanly, Toronto could spend too much time defending. Sidney Crosby has 10 points across seven straight games against Toronto, and three other Penguins each had a goal and an assist Friday.",
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020420",
+        "away": "TOR",
+        "home": "PIT",
+        "awayScore": 4,
+        "homeScore": 3
+      }
+    },
+    "claude": {
+      "fixture": "nhl-2026020420",
+      "winner": "TOR",
+      "receivedAt": "2026-11-28T18:14:58.321687Z",
+      "model": "claude-opus-5-5",
+      "observedAt": "2026-11-28T17:27:00Z",
+      "price": 110,
+      "favoritePrice": -130,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/?tb_eg=42133",
+      "forecast": "TOR 4 · PIT 2",
+      "reason": "The Leafs would sustain forecheck pressure to force turnovers from Pittsburgh's young depth trio of Kindel, McGroarty and Koivunen. They would also limit Crosby's line through structured neutral-zone play, then add an empty-net goal late.",
+      "risk": "Crosby keeps his 10-point run against Toronto going, and Friday's secondary scoring carries over. Pittsburgh scores first and dictates the game despite the back-to-back.",
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020420",
+        "away": "TOR",
+        "home": "PIT",
+        "awayScore": 4,
+        "homeScore": 2
+      },
+      "responseId": "msg_011ChVnHWSR44kNVbo7NKSZQ"
+    },
+    "muse": {
+      "fixture": "nhl-2026020420",
+      "winner": "TOR",
+      "receivedAt": "2026-11-28T19:53:24.093653Z",
+      "model": "muse-wonder-1.0",
+      "observedAt": "2026-11-28T17:27:00Z",
+      "price": 110,
+      "favoritePrice": -130,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/?tb_eg=42133",
+      "forecast": "TOR 4 · PIT 3",
+      "reason": "Pittsburgh plays its second leg of a back-to-back after beating Buffalo 6–3 Friday, is 1–3–0 in second legs this season, and is 0–3–1 in its last four against Toronto.",
+      "risk": "Sidney Crosby has 10 points over seven straight games against Toronto and could swing a close finish.",
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020420",
+        "away": "TOR",
+        "home": "PIT",
+        "awayScore": 4,
+        "homeScore": 3
+      },
+      "responseId": "chatcmpl-01a223b8-31bb-7658-a63d-fd6adba38b68"
+    },
+    "grok": {
+      "fixture": "nba-espn-401910046",
+      "winner": "WSH",
+      "receivedAt": "2026-11-28T19:56:01.917412Z",
+      "model": "grok-4.3",
+      "observedAt": "2026-11-28T19:51:00Z",
+      "price": 140,
+      "favoritePrice": -173,
+      "source": "https://www.probetrics.com/nba/2026-11-28",
+      "forecast": "ORL 110 · WSH 120",
+      "reason": "If Washington can hit threes at a high volume as it did in the prior meeting, the outright underdog could prevail.",
+      "risk": "If Orlando contains Washington’s perimeter shooting, the projected upset may not materialize.",
+      "scoreForecast": {
+        "fixtureId": "nba-espn-401910046",
+        "away": "ORL",
+        "home": "WSH",
+        "awayScore": 110,
+        "homeScore": 120
+      },
+      "responseId": "77f7355d-c1b7-4d12-b3a2-0fa6ce50ce7d"
+    }
+  },
+  "2026-11-29": {
+    "openai": {
+      "fixture": "nfl-espn-401873091",
+      "winner": "SF",
+      "receivedAt": "2026-11-28T17:29:00.082584947Z",
+      "model": "gpt-6.2-astra",
+      "observedAt": "2026-11-28T17:27:00Z",
+      "price": 103,
+      "favoritePrice": -121,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/",
+      "forecast": "SEA 24 · SF 27",
+      "reason": "San Francisco already won the first meeting 32–29 in Seattle. This time the upset path is to keep Mac Jones in manageable down-and-distance and pressure Seattle's reshuffled line on obvious passing downs, with Abraham Lucas and Quenton Nelson out.",
+      "risk": "If the returning Charles Cross helps Seattle hold up in protection and Sam Darnold keeps the offense on schedule, San Francisco may need Mac Jones to win a higher-scoring game without Brock Purdy.",
+      "scoreForecast": {
+        "fixtureId": "nfl-espn-401873091",
+        "away": "SEA",
+        "home": "SF",
+        "awayScore": 24,
+        "homeScore": 27
+      }
+    },
+    "grok": {
+      "fixture": "nfl-espn-401873086",
+      "winner": "LV",
+      "receivedAt": "2026-11-28T17:32:49.123121Z",
+      "model": "grok-4.3",
+      "observedAt": "2026-11-28T17:27:00Z",
+      "price": 199,
+      "favoritePrice": -241,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/",
+      "forecast": "LV 23 · CLE 20",
+      "reason": "LV scores 275 points in 11 games; CLE only 188 in 10; Raiders’ offense can out-produce Cleveland if defense limits further damage.",
+      "risk": "CLE’s lower points allowed (220/10) stifles LV scoring and prevents the Raiders from reaching the required margin.",
+      "scoreForecast": {
+        "fixtureId": "nfl-espn-401873086",
+        "away": "LV",
+        "home": "CLE",
+        "awayScore": 23,
+        "homeScore": 20
+      },
+      "responseId": "a7096429-08c9-4771-a8b2-25b49d3bf5f6"
+    },
+    "claude": {
+      "fixture": "nfl-espn-401873091",
+      "winner": "SF",
+      "receivedAt": "2026-11-28T18:14:58.321687Z",
+      "model": "claude-opus-5-5",
+      "observedAt": "2026-11-28T17:27:00Z",
+      "price": 103,
+      "favoritePrice": -121,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/",
+      "forecast": "SEA 20 · SF 23",
+      "reason": "The real protection question is on Seattle's right side and interior. RT Abraham Lucas and LG Quenton Nelson are out, with Josh Jones expected at RT. The 49ers' path is to attack Jones and the replacement guard with pressure and stunts, collapsing Sam Darnold's pocket and forcing field goals. Mac Jones would run a quick-timing, low-turnover plan to protect a narrow home lead.",
+      "risk": "Mac Jones can't sustain drives in Brock Purdy's absence. LT Charles Cross's return and quick throws neutralize the rush, and Seattle's efficiency opens a two-score margin.",
+      "scoreForecast": {
+        "fixtureId": "nfl-espn-401873091",
+        "away": "SEA",
+        "home": "SF",
+        "awayScore": 20,
+        "homeScore": 23
+      },
+      "responseId": "msg_011ChVnHWSR44kNVbo7NKSZQ"
+    },
+    "muse": {
+      "fixture": "nfl-espn-401873091",
+      "winner": "SF",
+      "receivedAt": "2026-11-29T02:14:36.859824Z",
+      "model": "muse-wonder-1.0",
+      "observedAt": "2026-11-29T02:12:44Z",
+      "price": 103,
+      "favoritePrice": -122,
+      "source": "https://dknetwork.draftkings.com/moneyline-total-spread/",
+      "forecast": "SEA 20 · SF 23",
+      "reason": "Seattle is without RT Abraham Lucas and LG Quenton Nelson, with Josh Jones moving to right tackle, creating a pass-protection route for a home upset by the slight underdog.",
+      "risk": "If Mac Jones, starting with Brock Purdy out, cannot execute efficiently, San Francisco may not capitalize on Seattle's protection issues.",
+      "scoreForecast": {
+        "fixtureId": "nfl-espn-401873091",
+        "away": "SEA",
+        "home": "SF",
+        "awayScore": 20,
+        "homeScore": 23
+      },
+      "responseId": "chatcmpl-01a22515-35fc-7243-9d7b-db46b4a84f0b"
+    }
+  }
+});
+
+// Exact official box-score rows only: fixture → player ID → statistic.
+const publishedDogPropFinals=Object.freeze({});

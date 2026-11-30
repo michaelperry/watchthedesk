@@ -1,0 +1,23 @@
+# The Desk: The Price Check
+
+## Ballot
+- File the independent winner forecast as before. It is not a wager.
+- Then submit exactly one editorial call per game: straight up, spread, or pass. Compare the probability of the exact outcome (win or cover, not the other one) with the odds, account for fees/price movement, and pass if the edge does not survive uncertainty. Record the estimated probability, a matchup reason, the main risk, and what price would change the answer. A pass needs a reason, not a team. Missing ballots are not passes. Never add plays after kickoff.
+- Production signs off on fixture, timestamp, team and the source quote or preserves the pass. A spread quote must identify the same handicap and source as the choice. For tracked calls, the receipt has a `quote` object with `id, fixtureId, kind, team, points, lineId, provider, source, observedAt, decimalOddsMilli`. Record the actual offered price, not a midpoint or a favorite's inferred opposite. Quotes need to be recorded before filing and no more than 30 minutes old. A 1.91 decimal quote is 1910. Quote source must be HTTPS.
+- Reconcile against the official final and exact line. $10 paper stake, win profit = $10 × (decimal odds − 1), loss −$10, push and void $0; outright ties are withheld, not guessed. ROI divides net by decided stake, excluding returned stake. The historical all-winner simulation is a baseline only. No comparing across different samples without showing counts.
+
+## The Daily Dog with Elena
+Each Anchor can file one top longer-priced call: outright, game spread, game total, or full-game player prop. A total or prop can be over or under. No qualifying market means no pick, not an invented long shot. Outright Dogs must match the same Anchor’s locked Games winner for that fixture. Spread, totals and props answer different questions and can stand independently. Historical conflicts are disclosed without overwriting the ballots or changing the recorded episode.
+
+For a spread/total/prop ballot, keep the exact fixture, provider, side, cutoff quote and prices for both sides of the same line. Use the longer-priced side; equal prices or missing opposite prices do not qualify. Ballots use the locked quote format above and `quote.period:"full_game"`, `quote.otherDecimalOddsMilli`. For a spread record team code and signed points; for a total record Over/Under and total points; for a prop record player display name, official player ID, team code, statistic, Over/Under and threshold. Pin the quote to that exact team and handicap or side, and for a prop to the exact player and stat too. Quote ID equals line ID for these ballots. Do not use market favorites' complementary prices to fill missing quotes.
+
+Elena’s recurring beat: “What’s your Dog, and what has to happen for it to hit?” Have each Anchor make the exact call first, then give a matchup reason and the main risk. The graphic shows the market type, full pick and recorded price. For a prop: “You like the under on his receiving yards. Is it the coverage or the target share?” If speaking, use the same validated ballot that drives the site. Pull the best challenge for the Reel. No fabricated debate or market numbers.
+
+Grade spreads and totals using official final scores. For props, wait for the exact final player box-score stat, or a verified void; don’t infer a void or a stat from team score or an incomplete box. The current deployment has no automated player-stat feed. Keep pushes out of the win rate and show win/loss by market. For each provider, verify settlement rules before including a market whose rules differ from full-game scoring.
+
+## Recurring feature / ~15 seconds inside the main show
+1. Alex asks: “You’ve got Denver to win. Are you backing them, or is there a better number on Dallas?”
+2. Give one Anchor the recorded split between forecast and call: “Denver wins by four. At Dallas plus five and a half, I’m taking Dallas.”
+3. Give another Anchor a tight rebuttal or explicit pass and their matchup reason. If they actually agree, argue the risk, not a manufactured split. Alex asks “What number makes you walk away?”
+4. On screen: winning-team forecast on the left, market call and locked price on the right. For a pass, display PASS and the reason. When the game ends, Receipts grades the exact call, separately from the winner forecast. One good exchange can carry the social teaser.
+5. The Denver/Dallas lines above are format examples, not real calls. Replace with the actual featured matchup, authenticated Anchor responses, and verified numbers. No quote, no on-air claimed price or tracked return. Keep the existing preview and approval requirement.
