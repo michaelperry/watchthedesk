@@ -11145,6 +11145,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 2,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
       }
+    },
+    "grok": {
+      "winner": "OTT",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Ottawa 17-8-3 has more wins than Nashville 14-6-6 and Tim Stutzle leads with 33 points.",
+      "counterpoint": "If Nashville penalty kill at 89.6% neutralizes Ottawa power play, Predators could win.",
+      "sources": [
+        "https://www.nhl.com/predators/news/game-day-senators-vs-preds-november-30-2026-11-30",
+        "https://www.nhl.com/news/nhl-nationally-televised-games-for-week-of-november-30-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020430",
+        "away": "OTT",
+        "home": "NSH",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "nhl-2026020431": {
@@ -11206,6 +11225,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 2,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
       }
+    },
+    "grok": {
+      "winner": "CAR",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Carolina 20-3-3 with 4.08 goals scored/game and 2.19 allowed versus NYR 14-11-1 allowing 2.69 goals/game.",
+      "counterpoint": "If Adam Fox 28 points in 26 games leads Rangers power play, NYR could upset at home.",
+      "sources": [
+        "https://www.nhl.com/hurricanes/news/topic/press-releases/preview-november-30-at-ny-rangers",
+        "https://www.nhl.com/news/nhl-nationally-televised-games-for-week-of-november-30-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020431",
+        "away": "CAR",
+        "home": "NYR",
+        "awayScore": 4,
+        "homeScore": 2,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "0022600313": {
@@ -11246,6 +11284,25 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 118,
         "homeScore": 110,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
+      }
+    },
+    "grok": {
+      "winner": "DEN",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Denver 11-7 has Jokic who scored 24 points in recent loss and Detroit lost rebounding 51-31.",
+      "counterpoint": "If Denver coach rests regulars, Pistons could win despite Cunningham, Duren, Robinson expected out.",
+      "sources": [
+        "https://www.nba.com/game/den-vs-det-0022600313",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_45AM.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600313",
+        "away": "DEN",
+        "home": "DET",
+        "awayScore": 124,
+        "homeScore": 116,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -11350,6 +11407,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 20,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
       }
+    },
+    "grok": {
+      "winner": "CAR",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Carolina 5-5 has more wins than Tampa Bay 3-7 and Bryce Young averages 265 passing yards.",
+      "counterpoint": "If Carolina linebackers Patrick Jones II and Bobby Okereke remain out, Buccaneers rushing attack could dominate.",
+      "sources": [
+        "https://amp.nfl.com/news/nfl-week-12-injury-report-2026-season",
+        "https://www.buccaneers.com/news/2026-game-preview-panthers-buccaneers-week-12"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",
+        "away": "CAR",
+        "home": "TB",
+        "awayScore": 27,
+        "homeScore": 23,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "0022600312": {
@@ -11411,6 +11487,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 104,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
       }
+    },
+    "grok": {
+      "winner": "WAS",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Washington 7-13 has three more wins than Charlotte 4-14 and Davis averaged 27 points in prior meetings.",
+      "counterpoint": "If Washington Champagnie, Vukcevic, Watkins remain out, Hornets could win at home.",
+      "sources": [
+        "https://www.nba.com/game/was-vs-cha-0022600312",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_45AM.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600312",
+        "away": "WAS",
+        "home": "CHA",
+        "awayScore": 118,
+        "homeScore": 112,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "nhl-2026020432": {
@@ -11451,6 +11546,25 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 3,
         "homeScore": 4,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
+      }
+    },
+    "grok": {
+      "winner": "PIT",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Pittsburgh scored 3+ in 25 of past 32 versus Columbus; Ben Kindel three-game point streak.",
+      "counterpoint": "If Columbus 9-14-1 plays above season form, Blue Jackets could win on the road.",
+      "sources": [
+        "https://www.nhl.com/penguins/news/game-preview-11-30-26-vs-columbus-blue-jackets",
+        "https://www.nhl.com/hurricanes/"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020432",
+        "away": "CBJ",
+        "home": "PIT",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -11554,6 +11668,27 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 4,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
       }
+    },
+    "grok": {
+      "winner": "TOR",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Toronto home with Auston Matthews 34 points, 14 goals; Philadelphia 10-13-6 with Michkov 20 points.",
+      "counterpoint": "If Toronto Chris Tanev on injured reserve weakens defense, Flyers could win on road.",
+      "sources": [
+        "https://www.nhl.com/mapleleafs/news/game-day-vs-flyers-nov-30-2026",
+        "https://www.nhl.com/flyers/",
+        "https://www.nhl.com/mapleleafs/",
+        "https://www.nhl.com/news/nhl-status-report-news-and-notes-november-29-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020433",
+        "away": "PHI",
+        "home": "TOR",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "nhl-2026020434": {
@@ -11595,6 +11730,26 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 2,
         "homeScore": 4,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
+      }
+    },
+    "grok": {
+      "winner": "WPG",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Winnipeg home with Gabriel Vilardi 21 points and five points in five games; Chicago on five-game win streak.",
+      "counterpoint": "If Chicago November power play 42.4% continues and Patrick Kane injury doesn't impact, Blackhawks could win.",
+      "sources": [
+        "https://www.nhl.com/blackhawks/news/preview-blackhawks-carry-win-streak-into-matchup-with-jets",
+        "https://www.nhl.com/news/nhl-status-report-news-and-notes-november-29-2026",
+        "https://www.nhl.com/jets/news/game-information-november-30-winnipeg-jets-vs-chicago-blackhawks"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020434",
+        "away": "CHI",
+        "home": "WPG",
+        "awayScore": 2,
+        "homeScore": 5,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -11638,6 +11793,25 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 112,
         "homeScore": 118,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
+      }
+    },
+    "grok": {
+      "winner": "DAL",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Dallas 12-7 with five straight wins and Flagg 24.8 PPG; Boston 12-8 lost 126-105 Sunday.",
+      "counterpoint": "If Dallas Lively out and Gafford questionable, Boston could win despite lost Sunday.",
+      "sources": [
+        "https://www.nba.com/game/bos-vs-dal-0022600316",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_45AM.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600316",
+        "away": "BOS",
+        "home": "DAL",
+        "awayScore": 112,
+        "homeScore": 124,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -11723,6 +11897,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 4,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
       }
+    },
+    "grok": {
+      "winner": "MTL",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Montreal 14-9-4 won first meeting 5-4 OT; Utah 14-11-3 with Cooley 15 goals.",
+      "counterpoint": "If Utah Cooley eight points in last five games continues, Utah could win at home.",
+      "sources": [
+        "https://www.nhl.com/utah/news/utah-returns-home-to-host-montreal-game-preview-11-30-26",
+        "https://www.nhl.com/canadiens/news/mtl-uta-what-you-need-to-know-nov-30-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020435",
+        "away": "MTL",
+        "home": "UTA",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "0022600318": {
@@ -11767,6 +11960,26 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 117,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
       }
+    },
+    "grok": {
+      "winner": "NOP",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "New Orleans 6-15 with Trey Murphy III 30 points; Sacramento 2-17 allowed 62 paint points and scored 38.",
+      "counterpoint": "If both teams played Sunday causes fatigue, either team could win in low-scoring game.",
+      "sources": [
+        "https://www.nba.com/game/nop-vs-sac-0022600318",
+        "https://www.nba.com/game/nop-vs-por-0022600309",
+        "https://www.nba.com/game/min-vs-sac-0022600311"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600318",
+        "away": "NOP",
+        "home": "SAC",
+        "awayScore": 112,
+        "homeScore": 108,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "ncaam-ncaa-6651360": {
@@ -11807,6 +12020,24 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 62,
         "homeScore": 84,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
+      }
+    },
+    "grok": {
+      "winner": "UCONN",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "UConn 4-0 at home versus Rider 2-7 with Mullins 19.3 PPG and Demary 15.7 PPG.",
+      "counterpoint": "If Rider Brisco 11.2 PPG and Farmer 10.9 PPG combine for hot shooting, Rider could upset.",
+      "sources": [
+        "https://uconnhuskies.com/news/2026/11/29/mens-basketball-huskies-host-rider-on-campus-for-monday-night-hoops"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651360",
+        "away": "RIDER",
+        "home": "UCONN",
+        "awayScore": 78,
+        "homeScore": 92,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -11867,6 +12098,24 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 76,
         "homeScore": 73,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
+      }
+    },
+    "grok": {
+      "winner": "FDU",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "FDU 3-0 home with five wins in six games versus Binghamton 5-3 who shot 61% beating Lehigh.",
+      "counterpoint": "If Binghamton Lilley 15.4 rebounds/game and five double-doubles continue, Bearcats could win.",
+      "sources": [
+        "https://binghamtonbearcats.com/news/2026/11/28/mens-basketball-mens-basketball-closes-november-at-fdu.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653994",
+        "away": "BINGHA",
+        "home": "FDU",
+        "awayScore": 71,
+        "homeScore": 79,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -11971,6 +12220,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 72,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
       }
+    },
+    "grok": {
+      "winner": "HOUCHR",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "HCU 5-1 with 38-22 paint edge and nine turnovers; Western Illinois 2-7 after 57-60 loss.",
+      "counterpoint": "If HCU allows Western Illinois Jack Riley 15 points and three threes, Leathernecks could upset.",
+      "sources": [
+        "https://goleathernecks.com/news/2026/11/28/mens-basketball-leathernecks-fall-in-a-battle-vs-coastal-carolina.aspx",
+        "https://hcuhuskies.com/news/2026/11/24/mens-basketball-mbb-huskies-get-early-feast-in-convincing-win-at-ulm.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653581",
+        "away": "W ILL",
+        "home": "HOUCHR",
+        "awayScore": 66,
+        "homeScore": 78,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "ncaam-ncaa-6653736": {
@@ -12012,6 +12280,24 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 72,
         "homeScore": 84,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
+      }
+    },
+    "grok": {
+      "winner": "AZ ST",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Arizona State 5-2 with Murauskas 26.6 PPG 8.6 rebounds; Montana 3-3 with 49.3% three-point attempts.",
+      "counterpoint": "If Arizona State allows Montana 9.3 made threes/game, Grizzlies could upset on road.",
+      "sources": [
+        "https://gogriz.com/news/2026/11/27/mens-basketball-griz-embark-on-three-game-road-trip"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653736",
+        "away": "MONT",
+        "home": "AZ ST",
+        "awayScore": 72,
+        "homeScore": 86,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   },
@@ -12135,6 +12421,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 74,
         "receivedAt": "2026-11-30T15:57:18.114355Z"
       }
+    },
+    "grok": {
+      "winner": "MO ST",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Missouri State 5-1 with Acimovic 16 points 13 rebounds and 38-32 rebound edge; Lindenwood 2-6 with 17 turnovers.",
+      "counterpoint": "If Lindenwood Green 14 points continues hot shooting, Lions could upset on road.",
+      "sources": [
+        "https://lindenwoodlions.com/news/2026/11/25/mens-basketball-drops-fifth-straight-contest-in-stony-brook-classic-finale.aspx",
+        "https://missouristatebears.com/news/2026/11/28/mens-basketball-late-rally-pushes-oru-past-bears-in-tulsa"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6648905",
+        "away": "LINWOD",
+        "home": "MO ST",
+        "awayScore": 64,
+        "homeScore": 78,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "ncaam-ncaa-6651990": {
@@ -12243,6 +12548,25 @@ const weekendGamesPicks = Object.freeze({
         "homeScore": 79,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
       }
+    },
+    "grok": {
+      "winner": "MURRAY",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Murray beat Wisconsin 70-53 with Domon 26 points; WSU beat Idaho 69-61 with Harrison 20 points 13 rebounds.",
+      "counterpoint": "If Murray allows WSU 23/29 free throws and 34-10 paint edge, Cougars could win on road.",
+      "sources": [
+        "https://goracers.com/news/2026/11/28/mens-basketball-racers-return-home-for-monday-night-matchup",
+        "https://wsucougars.com/news/2026/11/27/harrisons-dominant-performance-leads-cougs-to-69-61-victory-over-vandals"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654637",
+        "away": "WASHST",
+        "home": "MURRAY",
+        "awayScore": 68,
+        "homeScore": 82,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
+      }
     }
   },
   "ncaam-ncaa-6655175": {
@@ -12284,6 +12608,25 @@ const weekendGamesPicks = Object.freeze({
         "awayScore": 70,
         "homeScore": 76,
         "receivedAt": "2026-11-30T15:53:31.805132Z"
+      }
+    },
+    "grok": {
+      "winner": "EVANS",
+      "model": "grok-4.3",
+      "receivedAt": "2026-11-30T16:22:26.146038Z",
+      "reason": "Evansville Bryce Quinet 7.43 assists/game and Caden Symons 17.7 PPG; Chicago State 3-6 after 57-49 win.",
+      "counterpoint": "If Evansville allows Chicago State 41-33 rebound edge, Cougars could upset on road.",
+      "sources": [
+        "https://www.gocsucougars.com/news/2026/11/29/chicago-state-mens-basketball-snaps-four-game-skid-defeats-bradley-for-first-time.aspx",
+        "https://gopurpleaces.com/news/2026/11/29/mens-basketball-mens-basketball-hosts-chicago-state-on-monday.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655175",
+        "away": "CHI ST",
+        "home": "EVANS",
+        "awayScore": 68,
+        "homeScore": 82,
+        "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
   }
