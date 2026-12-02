@@ -1,0 +1,73 @@
+name: Desk Gemini 4 Neon benchmark (one fixture)
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-gemini-benchmark
+  cancel-in-progress: false
+jobs:
+  gemini:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Generate one independent benchmark forecast
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, datetime, json, os, subprocess, sys, urllib.error, urllib.request
+          
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          
+          def now():
+              return datetime.datetime.now(datetime.timezone.utc)
+          
+          def go():
+              key = os.environ.get("GEMINI_API_KEY")
+              if not key:
+                  sys.exit("Missing GEMINI_API_KEY in the desk-ballots environment.")
+              model = "gemini-4-neon"
+              row = json.loads("[\"nfl-2026-13-kc-lar\",\"KC\",\"LAR\",\"2026-12-04T01:15:00Z\",[\"Official matchup is Kansas City (8–3) at Los Angeles (7–4), at SoFi Stadium Thursday; 5:15 p.m. PST / 01:15 UTC on Friday.\",\"In the Rams’ 26–13 win over Green Bay, Blake Corum ran 32 times for 184 yards and the Rams had 23:45 of second-half possession. One-game, opponent-specific evidence.\",\"Kansas City allowed 16.0 points per game and owned a +8 turnover margin entering Week 13.\"]]")
+              kickoff = datetime.datetime.fromisoformat(row[3].replace("Z","+00:00"))
+              if now() >= kickoff:
+                  sys.exit("Fixture has already started.")
+              prompt = "Independently forecast the game. The input row is [fixture ID, away team code, home team code, start UTC, grounded context]. Reply ONLY with one JSON array [fixture ID, projected away score, projected home score, short matchup rationale]. No ties, odds, or props. Use only supplied context. Keep reason under 160 characters. Input: " + json.dumps(row)
+              body = {"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"maxOutputTokens":2048,"responseMimeType":"application/json"}}
+              req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",data=json.dumps(body).encode(),
+                  method="POST",headers={"x-goog-api-key":key,"Content-Type":"application/json"})
+              try:
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=55) as resp:
+                      raw = resp.read(200000)
+              except urllib.error.HTTPError as err:
+                  sys.exit(f"Gemini generation returned HTTP {err.code}.")
+              d=json.loads(raw)
+              stamp=now()
+              if stamp >= kickoff or d.get("modelVersion") != model or not d.get("responseId") or not d.get("usageMetadata"):
+                  sys.exit("Exact Neon model, pregame time or response receipt could not be verified.")
+              candidate=d["candidates"][0]
+              if candidate.get("finishReason") != "STOP":
+                  sys.exit("Gemini did not finish the response.")
+              answer=json.loads("".join(p.get("text","") for p in candidate["content"]["parts"] if not p.get("thought")))
+              if not isinstance(answer,list) or len(answer)!=4:
+                  sys.exit("Invalid benchmark forecast.")
+              fixture,a,h,reason=answer
+              if fixture!=row[0] or a==h or not all(type(x) is int and 0<=x<=80 for x in (a,h)) or not isinstance(reason,str) or not 0<len(reason)<=400:
+                  sys.exit("Invalid benchmark forecast.")
+              crt="-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n"
+              with open("desk-benchmark-receipt.crt","w",encoding="utf-8") as out:
+                  out.write(crt)
+              payload={"model":model,"benchmark":True,"receivedAt":stamp.isoformat().replace("+00:00","Z"),"sourceFixture":row,"ballot":answer,"raw":d}
+              result=subprocess.run(["openssl","cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-benchmark-receipt.crt"],input=json.dumps(payload).encode(),check=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+              print("Validated pregame forecast from Gemini 4 Neon.")
+              print("DESK_ENCRYPTED_RECEIPT "+base64.b64encode(result.stdout).decode("ascii"))
+          
+          try:
+              go()
+          except Exception:
+              sys.exit("Gemini request or validation failed without logging any provider response.")
+          PY
