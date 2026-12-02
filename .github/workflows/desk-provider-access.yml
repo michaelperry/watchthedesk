@@ -120,3 +120,41 @@ jobs:
               sys.exit("Grok returned a different model than requested.")
           print("Grok API authentication and exact Grok 4.7 model access verified.")
           PY
+  gemini:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 2
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - name: Verify key and exact Gemini model (no generation)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.request
+
+          key = os.environ.get("GEMINI_API_KEY")
+          if not key:
+              sys.exit("Missing GEMINI_API_KEY in the desk-ballots environment.")
+          model = "gemini-4-neon"
+          request = urllib.request.Request(
+              "https://generativelanguage.googleapis.com/v1beta/models/" + model,
+              headers={"x-goog-api-key": key},
+          )
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          try:
+              with urllib.request.build_opener(NoRedirect).open(request, timeout=15) as response:
+                  identity = json.load(response).get("name")
+          except urllib.error.HTTPError as err:
+              sys.exit(f"Gemini models endpoint returned HTTP {err.code}. No generation attempted.")
+          except (OSError, ValueError):
+              sys.exit("Gemini models endpoint was unavailable. No generation attempted.")
+          if identity != "models/" + model:
+              sys.exit("Gemini returned a different model than requested.")
+          print("Gemini API authentication and exact Gemini 4 Neon model access verified.")
+          PY
