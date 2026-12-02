@@ -14,7 +14,7 @@ jobs:
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
-      - name: Verify key and exact Claude model (no generation)
+      - name: Verify key and exact Fable 5.2 model (no generation)
         shell: bash
         run: |
           python3 - <<'PY'
@@ -23,7 +23,7 @@ jobs:
           key = os.environ.get("ANTHROPIC_API_KEY")
           if not key:
               sys.exit("Missing ANTHROPIC_API_KEY in the desk-ballots environment.")
-          model = "claude-opus-5-5"
+          model = "claude-fable-5-2"
           request = urllib.request.Request(
               "https://api.anthropic.com/v1/models/" + model,
               headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
@@ -42,7 +42,7 @@ jobs:
               sys.exit("Claude models endpoint was unavailable. No generation attempted.")
           if identity != model:
               sys.exit("Claude returned a different model than requested.")
-          print("Claude API authentication and exact Opus 5.5 model access verified.")
+          print("Claude API authentication and exact Fable 5.2 model access verified.")
           PY
   muse:
     if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main'
