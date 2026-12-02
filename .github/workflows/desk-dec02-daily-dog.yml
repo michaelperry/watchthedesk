@@ -1,0 +1,128 @@
+name: Desk December 2 Daily Dog ballots
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-dec02-daily-dog
+  cancel-in-progress: false
+jobs:
+  claude:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PROVIDER: claude
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - shell: bash
+        name: Collect one independent Daily Dog decision
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import {execFileSync} from "node:child_process";
+          const config={claude:["ANTHROPIC_API_KEY","https://api.anthropic.com/v1/messages","claude-fable-5-2"],grok:["XAI_API_KEY","https://api.x.ai/v1/responses","grok-4.7"],muse:["MUSE_API_KEY","https://api.meta.ai/v1/responses","muse-wonder-1.0"]};
+          async function go(){
+           const p=process.env.PROVIDER;if(!Object.hasOwn(config,p))throw Error("Unknown provider.");
+           const [name,url,model]=config[p],key=process.env[name];if(!key)throw Error("Missing secret.");
+           const allowed=[{"id":"3002604","fixture":"nhl-2026020445","selection":"Tampa Bay Lightning (TBL) to win","ask":45,"kick":"2026-12-03T00:30:00Z","facts":["Montreal entered 0–4–1 over its last five and Tampa Bay had the better overall record.","Nikita Kucherov, Brandon Hagel and Victor Hedman were ruled out for Tampa Bay."]},{"id":"3002806","fixture":"nhl-2026020447","selection":"Winnipeg Jets (WPG) to win","ask":47,"kick":"2026-12-03T02:30:00Z","facts":["Winnipeg was 10–4–1 in November and won the Nov. 23 meeting 4–2.","Utah is home and the Jets lost their last game 3–2 to Chicago."]}].filter(f=>(p!=="muse"||f.id==="3002604")&&Date.parse(f.kick)>Date.now()+120000);
+           if(!allowed.length)throw Error("No eligible fixtures.");
+           const input="Independently choose one Daily Dog from these verified underdog winner calls that agree with your already-filed winner predictions. Do not place any transaction. Use only supplied context. Return a bare JSON object with id (exact option ID or PASS), probability (integer estimated winning percent; 0 if PASS), reason (one concise sentence), risk (one concise sentence). Only pick if you genuinely estimate win probability strictly above the ask. No forced selection; if none clear, return PASS with reason and risk. "+JSON.stringify(allowed);
+           const headers=p==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+           const body=p==="claude"?{model,max_tokens:2000,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:input}]}:{model,max_output_tokens:2300,...p==="muse"?{reasoning:{effort:"low"}}:{},input};
+           const r=await fetch(url,{method:"POST",headers:{...headers,"content-type":"application/json"},redirect:"error",signal:AbortSignal.timeout(85000),body:JSON.stringify(body)});
+           if(!r.ok)throw Error("Generation HTTP "+r.status);
+           const raw=await r.text(),d=JSON.parse(raw),stamp=new Date().toISOString(),rid=r.headers.get("request-id")||r.headers.get("x-request-id")||d.id;
+           if(d.model!==model||!rid||!d.usage)throw Error("Unverified served model.");
+           if(p==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+           const t=p==="claude"?d.content.filter(c=>c.type==="text").map(c=>c.text).join(""):d.output.filter(c=>c.type==="message").flatMap(c=>c.content).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+           const pick=JSON.parse(t),match=allowed.find(f=>f.id===pick.id);
+           if(![pick.reason,pick.risk].every(x=>typeof x==="string"&&x.length>0&&x.length<=450)||
+           (pick.id==="PASS"?pick.probability!==0:!match||Date.parse(stamp)>=Date.parse(match.kick)||!Number.isInteger(pick.probability)||pick.probability<=match.ask||pick.probability>=100))throw Error("Invalid response.");
+           fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n",{mode:0o600});
+           const e=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({p,model,pick,stamp,rid,raw}),stdio:["pipe","pipe","ignore"]});
+           console.log("Daily Dog decision verified.");
+           console.log("DESK_ENCRYPTED_RECEIPT "+e.toString("base64"));
+          }
+          go().catch(e=>{const safe=/^(Unknown provider\.|Missing secret\.|No eligible fixtures\.|Generation HTTP \d{3}|Unverified served model\.|Incomplete response\.|Invalid response\.)$/; console.error(safe.test(e.message)?e.message:"Generation or validation failed without logging provider output.");process.exitCode=1;});
+          DESK_SCRIPT
+  muse:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PROVIDER: muse
+      MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+    steps:
+      - shell: bash
+        name: Collect one independent Daily Dog decision
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import {execFileSync} from "node:child_process";
+          const config={claude:["ANTHROPIC_API_KEY","https://api.anthropic.com/v1/messages","claude-fable-5-2"],grok:["XAI_API_KEY","https://api.x.ai/v1/responses","grok-4.7"],muse:["MUSE_API_KEY","https://api.meta.ai/v1/responses","muse-wonder-1.0"]};
+          async function go(){
+           const p=process.env.PROVIDER;if(!Object.hasOwn(config,p))throw Error("Unknown provider.");
+           const [name,url,model]=config[p],key=process.env[name];if(!key)throw Error("Missing secret.");
+           const allowed=[{"id":"3002604","fixture":"nhl-2026020445","selection":"Tampa Bay Lightning (TBL) to win","ask":45,"kick":"2026-12-03T00:30:00Z","facts":["Montreal entered 0–4–1 over its last five and Tampa Bay had the better overall record.","Nikita Kucherov, Brandon Hagel and Victor Hedman were ruled out for Tampa Bay."]},{"id":"3002806","fixture":"nhl-2026020447","selection":"Winnipeg Jets (WPG) to win","ask":47,"kick":"2026-12-03T02:30:00Z","facts":["Winnipeg was 10–4–1 in November and won the Nov. 23 meeting 4–2.","Utah is home and the Jets lost their last game 3–2 to Chicago."]}].filter(f=>(p!=="muse"||f.id==="3002604")&&Date.parse(f.kick)>Date.now()+120000);
+           if(!allowed.length)throw Error("No eligible fixtures.");
+           const input="Independently choose one Daily Dog from these verified underdog winner calls that agree with your already-filed winner predictions. Do not place any transaction. Use only supplied context. Return a bare JSON object with id (exact option ID or PASS), probability (integer estimated winning percent; 0 if PASS), reason (one concise sentence), risk (one concise sentence). Only pick if you genuinely estimate win probability strictly above the ask. No forced selection; if none clear, return PASS with reason and risk. "+JSON.stringify(allowed);
+           const headers=p==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+           const body=p==="claude"?{model,max_tokens:2000,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:input}]}:{model,max_output_tokens:2300,...p==="muse"?{reasoning:{effort:"low"}}:{},input};
+           const r=await fetch(url,{method:"POST",headers:{...headers,"content-type":"application/json"},redirect:"error",signal:AbortSignal.timeout(85000),body:JSON.stringify(body)});
+           if(!r.ok)throw Error("Generation HTTP "+r.status);
+           const raw=await r.text(),d=JSON.parse(raw),stamp=new Date().toISOString(),rid=r.headers.get("request-id")||r.headers.get("x-request-id")||d.id;
+           if(d.model!==model||!rid||!d.usage)throw Error("Unverified served model.");
+           if(p==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+           const t=p==="claude"?d.content.filter(c=>c.type==="text").map(c=>c.text).join(""):d.output.filter(c=>c.type==="message").flatMap(c=>c.content).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+           const pick=JSON.parse(t),match=allowed.find(f=>f.id===pick.id);
+           if(![pick.reason,pick.risk].every(x=>typeof x==="string"&&x.length>0&&x.length<=450)||
+           (pick.id==="PASS"?pick.probability!==0:!match||Date.parse(stamp)>=Date.parse(match.kick)||!Number.isInteger(pick.probability)||pick.probability<=match.ask||pick.probability>=100))throw Error("Invalid response.");
+           fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n",{mode:0o600});
+           const e=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({p,model,pick,stamp,rid,raw}),stdio:["pipe","pipe","ignore"]});
+           console.log("Daily Dog decision verified.");
+           console.log("DESK_ENCRYPTED_RECEIPT "+e.toString("base64"));
+          }
+          go().catch(e=>{const safe=/^(Unknown provider\.|Missing secret\.|No eligible fixtures\.|Generation HTTP \d{3}|Unverified served model\.|Incomplete response\.|Invalid response\.)$/; console.error(safe.test(e.message)?e.message:"Generation or validation failed without logging provider output.");process.exitCode=1;});
+          DESK_SCRIPT
+  grok:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PROVIDER: grok
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+    steps:
+      - shell: bash
+        name: Collect one independent Daily Dog decision
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import {execFileSync} from "node:child_process";
+          const config={claude:["ANTHROPIC_API_KEY","https://api.anthropic.com/v1/messages","claude-fable-5-2"],grok:["XAI_API_KEY","https://api.x.ai/v1/responses","grok-4.7"],muse:["MUSE_API_KEY","https://api.meta.ai/v1/responses","muse-wonder-1.0"]};
+          async function go(){
+           const p=process.env.PROVIDER;if(!Object.hasOwn(config,p))throw Error("Unknown provider.");
+           const [name,url,model]=config[p],key=process.env[name];if(!key)throw Error("Missing secret.");
+           const allowed=[{"id":"3002604","fixture":"nhl-2026020445","selection":"Tampa Bay Lightning (TBL) to win","ask":45,"kick":"2026-12-03T00:30:00Z","facts":["Montreal entered 0–4–1 over its last five and Tampa Bay had the better overall record.","Nikita Kucherov, Brandon Hagel and Victor Hedman were ruled out for Tampa Bay."]},{"id":"3002806","fixture":"nhl-2026020447","selection":"Winnipeg Jets (WPG) to win","ask":47,"kick":"2026-12-03T02:30:00Z","facts":["Winnipeg was 10–4–1 in November and won the Nov. 23 meeting 4–2.","Utah is home and the Jets lost their last game 3–2 to Chicago."]}].filter(f=>(p!=="muse"||f.id==="3002604")&&Date.parse(f.kick)>Date.now()+120000);
+           if(!allowed.length)throw Error("No eligible fixtures.");
+           const input="Independently choose one Daily Dog from these verified underdog winner calls that agree with your already-filed winner predictions. Do not place any transaction. Use only supplied context. Return a bare JSON object with id (exact option ID or PASS), probability (integer estimated winning percent; 0 if PASS), reason (one concise sentence), risk (one concise sentence). Only pick if you genuinely estimate win probability strictly above the ask. No forced selection; if none clear, return PASS with reason and risk. "+JSON.stringify(allowed);
+           const headers=p==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+           const body=p==="claude"?{model,max_tokens:2000,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:input}]}:{model,max_output_tokens:2300,...p==="muse"?{reasoning:{effort:"low"}}:{},input};
+           const r=await fetch(url,{method:"POST",headers:{...headers,"content-type":"application/json"},redirect:"error",signal:AbortSignal.timeout(85000),body:JSON.stringify(body)});
+           if(!r.ok)throw Error("Generation HTTP "+r.status);
+           const raw=await r.text(),d=JSON.parse(raw),stamp=new Date().toISOString(),rid=r.headers.get("request-id")||r.headers.get("x-request-id")||d.id;
+           if(d.model!==model||!rid||!d.usage)throw Error("Unverified served model.");
+           if(p==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+           const t=p==="claude"?d.content.filter(c=>c.type==="text").map(c=>c.text).join(""):d.output.filter(c=>c.type==="message").flatMap(c=>c.content).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+           const pick=JSON.parse(t),match=allowed.find(f=>f.id===pick.id);
+           if(![pick.reason,pick.risk].every(x=>typeof x==="string"&&x.length>0&&x.length<=450)||
+           (pick.id==="PASS"?pick.probability!==0:!match||Date.parse(stamp)>=Date.parse(match.kick)||!Number.isInteger(pick.probability)||pick.probability<=match.ask||pick.probability>=100))throw Error("Invalid response.");
+           fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n",{mode:0o600});
+           const e=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({p,model,pick,stamp,rid,raw}),stdio:["pipe","pipe","ignore"]});
+           console.log("Daily Dog decision verified.");
+           console.log("DESK_ENCRYPTED_RECEIPT "+e.toString("base64"));
+          }
+          go().catch(e=>{const safe=/^(Unknown provider\.|Missing secret\.|No eligible fixtures\.|Generation HTTP \d{3}|Unverified served model\.|Incomplete response\.|Invalid response\.)$/; console.error(safe.test(e.message)?e.message:"Generation or validation failed without logging provider output.");process.exitCode=1;});
+          DESK_SCRIPT
