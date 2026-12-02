@@ -1,0 +1,124 @@
+name: Desk Dec 3 paper pilot: Claude and Neon
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-game-room-dec03
+  cancel-in-progress: false
+jobs:
+  claude:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PLAYER: claude
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - shell: bash
+        name: Collect independent paper game room portfolio
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import {execFileSync} from "node:child_process";
+          const day="2026-12-03", kickoff=Date.parse("2026-12-04T01:15:00Z");
+          const models={
+            claude:["ANTHROPIC_API_KEY","https://api.anthropic.com/v1/messages","claude-fable-5-2"],
+            grok:["XAI_API_KEY","https://api.x.ai/v1/responses","grok-4.7"],
+            muse:["MUSE_API_KEY","https://api.meta.ai/v1/responses","muse-wonder-1.0"],
+            neon:["GEMINI_API_KEY","https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent","gemini-4-neon"]
+          };
+          const quotes=[{"id":"2888973-yes","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":2083333,"quotedAt":"2026-12-02T23:25:43.102Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=asc-nfl-kc-lar-2026-12-03-neg-2pt5&outcomeId=5777304","priceCents":48,"contractId":"2888973","kind":"spread","side":"away","line":-2.5,"label":"Kansas City Chiefs"},{"id":"2888973-no","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":1904762,"quotedAt":"2026-12-02T23:25:43.102Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=asc-nfl-kc-lar-2026-12-03-neg-2pt5&outcomeId=5777305","priceCents":52.5,"contractId":"2888973","kind":"spread","side":"home","line":2.5,"label":"Los Angeles Rams"},{"id":"3068835-yes","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":2083333,"quotedAt":"2026-12-02T23:14:18.564Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-patmah-gte250&outcomeId=6137012","priceCents":48,"contractId":"3068835","kind":"prop","side":"over","line":249.5,"label":"Patrick Mahomes","player":"Patrick Mahomes","playerId":"patrick-mahomes","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"},{"id":"3068835-no","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":1886792,"quotedAt":"2026-12-02T23:14:18.564Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-patmah-gte250&outcomeId=6137013","priceCents":53,"contractId":"3068835","kind":"prop","side":"under","line":249.5,"label":"Patrick Mahomes","player":"Patrick Mahomes","playerId":"patrick-mahomes","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"},{"id":"3068849-yes","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":2173913,"quotedAt":"2026-12-02T23:25:30.434Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-matsta-gte225&outcomeId=6137040","priceCents":46,"contractId":"3068849","kind":"prop","side":"over","line":224.5,"label":"Matthew Stafford","player":"Matthew Stafford","playerId":"matthew-stafford","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"},{"id":"3068849-no","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":1754386,"quotedAt":"2026-12-02T23:25:30.434Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-matsta-gte225&outcomeId=6137041","priceCents":57,"contractId":"3068849","kind":"prop","side":"under","line":224.5,"label":"Matthew Stafford","player":"Matthew Stafford","playerId":"matthew-stafford","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"}];
+          const facts=["Kansas City at Los Angeles, kickoff Dec. 3 at 5:15 PM Pacific. Kansas City 8–3, Rams 7–4.","Kansas City allows 16.0 points per game and has a +8 turnover margin coming in.","Blake Corum ran 32 times for 184 yards against Green Bay; the Rams held the ball for 23:45 in the second half.","Mahomes has 2,883 passing yards across 11 games and threw for 174 at Buffalo in his last game; Stafford has 2,763 passing yards this season.","Kansas City’s Trey Smith and Jaylon Moore out. Rams center Coleman Shelton out; Stafford full in the Wednesday report."];
+          async function main(){
+           const p=process.env.PLAYER;if(!Object.hasOwn(models,p))throw Error("Unknown player.");
+           const [secret,url,model]=models[p],key=process.env[secret];if(!key)throw Error("Missing environment secret.");
+           if(Date.now()>=kickoff||Date.now()<Date.parse("2026-12-02T23:25:00Z"))throw Error("Outside pilot window.");
+           const market=quotes.map(x=>[x.id,x.label,x.kind,x.side,x.line,x.priceCents,x.statLabel??null]);
+           const prompt="You are entering a paper-only sports forecasting competition. No actual transaction. All players start with 10000 cents simulated cash. Choose at most one spread and one side per exact player stat, spend at most 10000 cents total; keep any portion in cash or pass. Use only provided facts. For each selection estimate an integer win probability between 1 and 99, and only select if your estimate strictly exceeds the quote in cents. Consider shared game-script risks; no guarantees. Reply with JSON only, no commentary or code fences. Keep reasons under 190 characters and use exact market IDs from the supplied list. Return a single JSON array of [quoteId, stakeCents integer greater than 0, probability integer, short factual reason] arrays. Return an empty array to hold all cash. Context: "+JSON.stringify({facts, market});
+           const auth=p==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:p==="neon"?{"x-goog-api-key":key}:{authorization:"Bearer "+key};
+           const body=p==="claude"?{model,max_tokens:4200,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:prompt}]}:p==="neon"?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4600,responseMimeType:"application/json"}}:{model,max_output_tokens:2400,...p==="muse"?{reasoning:{effort:"low"}}:{},input:prompt};
+           const res=await fetch(url,{method:"POST",headers:{...auth,"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(70000)});
+           if(!res.ok)throw Error("Provider HTTP "+res.status);
+           const raw=await res.text(), d=JSON.parse(raw),stamp=new Date().toISOString();
+           const served=p==="neon"?d.modelVersion:d.model, rid=p==="neon"?d.responseId:res.headers.get("request-id")||res.headers.get("x-request-id")||d.id;
+           if(served!==model||!rid||!(p==="neon"?d.usageMetadata:d.usage)||Date.parse(stamp)>=kickoff)throw Error("Unverified pregame receipt.");
+           if(p==="claude"?d.stop_reason!=="end_turn":p==="neon"?d.candidates?.[0]?.finishReason!=="STOP":d.status!=="completed")throw Error("Incomplete response.");
+           const txt=p==="claude"?d.content.filter(c=>c.type==="text").map(c=>c.text).join(""):p==="neon"?d.candidates[0].content.parts.filter(c=>!c.thought).map(c=>c.text).join(""):d.output.filter(c=>c.type==="message").flatMap(c=>c.content).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+           const value=JSON.parse(txt.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]+?)\s*\x60{3}$/i,"$1")),seens=new Set();let risk=0;
+           if(!Array.isArray(value)||value.length>3)throw Error("Invalid portfolio.");
+           const plays=value.map(x=>{
+             if(!Array.isArray(x)||x.length!==4)throw Error("Invalid portfolio.");
+             const [quoteId,stakeCents,probability,reason]=x, q=quotes.find(a=>a.id===quoteId);
+             if(!q||!Number.isInteger(stakeCents)||stakeCents<=0||!Number.isInteger(probability)||probability<=q.priceCents||probability>=100||typeof reason!=="string"||!reason.trim()||reason.length>240)throw Error("Invalid portfolio.");
+             const k=q.kind==="spread"?"spread":q.playerId+":"+q.stat;
+             if(seens.has(k))throw Error("Invalid portfolio.");
+             seens.add(k);risk+=stakeCents;
+             return {quoteId,stakeCents,probability,reason};
+           });
+           if(risk>10000)throw Error("Invalid portfolio.");
+           fs.writeFileSync("desk-game-room-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n",{mode:0o600});
+           const encrypted=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-game-room-receipt.crt"],{input:JSON.stringify({p,model,rid,stamp,plays,raw,day}),stdio:["pipe","pipe","ignore"]});
+           console.log("Filed "+plays.length+" independent paper plays from "+model+".");
+           console.log("DESK_ENCRYPTED_RECEIPT "+encrypted.toString("base64"));
+          }
+          main().catch(e=>{const safe=/^(Unknown player\.|Missing environment secret\.|Outside pilot window\.|Provider HTTP \d{3}|Unverified pregame receipt\.|Incomplete response\.|Invalid portfolio\.)$/; console.error(safe.test(e.message)?e.message:"Paper intake failed without logging provider output.");process.exitCode=1;});
+          DESK_SCRIPT
+  neon:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PLAYER: neon
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - shell: bash
+        name: Collect independent paper game room portfolio
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import {execFileSync} from "node:child_process";
+          const day="2026-12-03", kickoff=Date.parse("2026-12-04T01:15:00Z");
+          const models={
+            claude:["ANTHROPIC_API_KEY","https://api.anthropic.com/v1/messages","claude-fable-5-2"],
+            grok:["XAI_API_KEY","https://api.x.ai/v1/responses","grok-4.7"],
+            muse:["MUSE_API_KEY","https://api.meta.ai/v1/responses","muse-wonder-1.0"],
+            neon:["GEMINI_API_KEY","https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent","gemini-4-neon"]
+          };
+          const quotes=[{"id":"2888973-yes","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":2083333,"quotedAt":"2026-12-02T23:25:43.102Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=asc-nfl-kc-lar-2026-12-03-neg-2pt5&outcomeId=5777304","priceCents":48,"contractId":"2888973","kind":"spread","side":"away","line":-2.5,"label":"Kansas City Chiefs"},{"id":"2888973-no","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":1904762,"quotedAt":"2026-12-02T23:25:43.102Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=asc-nfl-kc-lar-2026-12-03-neg-2pt5&outcomeId=5777305","priceCents":52.5,"contractId":"2888973","kind":"spread","side":"home","line":2.5,"label":"Los Angeles Rams"},{"id":"3068835-yes","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":2083333,"quotedAt":"2026-12-02T23:14:18.564Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-patmah-gte250&outcomeId=6137012","priceCents":48,"contractId":"3068835","kind":"prop","side":"over","line":249.5,"label":"Patrick Mahomes","player":"Patrick Mahomes","playerId":"patrick-mahomes","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"},{"id":"3068835-no","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":1886792,"quotedAt":"2026-12-02T23:14:18.564Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-patmah-gte250&outcomeId=6137013","priceCents":53,"contractId":"3068835","kind":"prop","side":"under","line":249.5,"label":"Patrick Mahomes","player":"Patrick Mahomes","playerId":"patrick-mahomes","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"},{"id":"3068849-yes","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":2173913,"quotedAt":"2026-12-02T23:25:30.434Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-matsta-gte225&outcomeId=6137040","priceCents":46,"contractId":"3068849","kind":"prop","side":"over","line":224.5,"label":"Matthew Stafford","player":"Matthew Stafford","playerId":"matthew-stafford","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"},{"id":"3068849-no","gameId":"nfl-2026-13-kc-lar","event":"Chiefs at Rams","decimalOddsMicros":1754386,"quotedAt":"2026-12-02T23:25:30.434Z","startsAt":"2026-12-04T01:15:00Z","source":"https://polymarket.us/sports/nfl/nfl-kc-lar-2026-12-03?marketSlug=astatc-nfl-kc-lar-2026-12-03-pyd-matsta-gte225&outcomeId=6137041","priceCents":57,"contractId":"3068849","kind":"prop","side":"under","line":224.5,"label":"Matthew Stafford","player":"Matthew Stafford","playerId":"matthew-stafford","stat":"passing_yards","statLabel":"passing yards","participationRule":"At least one snap; otherwise do not infer a result"}];
+          const facts=["Kansas City at Los Angeles, kickoff Dec. 3 at 5:15 PM Pacific. Kansas City 8–3, Rams 7–4.","Kansas City allows 16.0 points per game and has a +8 turnover margin coming in.","Blake Corum ran 32 times for 184 yards against Green Bay; the Rams held the ball for 23:45 in the second half.","Mahomes has 2,883 passing yards across 11 games and threw for 174 at Buffalo in his last game; Stafford has 2,763 passing yards this season.","Kansas City’s Trey Smith and Jaylon Moore out. Rams center Coleman Shelton out; Stafford full in the Wednesday report."];
+          async function main(){
+           const p=process.env.PLAYER;if(!Object.hasOwn(models,p))throw Error("Unknown player.");
+           const [secret,url,model]=models[p],key=process.env[secret];if(!key)throw Error("Missing environment secret.");
+           if(Date.now()>=kickoff||Date.now()<Date.parse("2026-12-02T23:25:00Z"))throw Error("Outside pilot window.");
+           const market=quotes.map(x=>[x.id,x.label,x.kind,x.side,x.line,x.priceCents,x.statLabel??null]);
+           const prompt="You are entering a paper-only sports forecasting competition. No actual transaction. All players start with 10000 cents simulated cash. Choose at most one spread and one side per exact player stat, spend at most 10000 cents total; keep any portion in cash or pass. Use only provided facts. For each selection estimate an integer win probability between 1 and 99, and only select if your estimate strictly exceeds the quote in cents. Consider shared game-script risks; no guarantees. Reply with JSON only, no commentary or code fences. Keep reasons under 190 characters and use exact market IDs from the supplied list. Return a single JSON array of [quoteId, stakeCents integer greater than 0, probability integer, short factual reason] arrays. Return an empty array to hold all cash. Context: "+JSON.stringify({facts, market});
+           const auth=p==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:p==="neon"?{"x-goog-api-key":key}:{authorization:"Bearer "+key};
+           const body=p==="claude"?{model,max_tokens:4200,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:prompt}]}:p==="neon"?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4600,responseMimeType:"application/json"}}:{model,max_output_tokens:2400,...p==="muse"?{reasoning:{effort:"low"}}:{},input:prompt};
+           const res=await fetch(url,{method:"POST",headers:{...auth,"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(70000)});
+           if(!res.ok)throw Error("Provider HTTP "+res.status);
+           const raw=await res.text(), d=JSON.parse(raw),stamp=new Date().toISOString();
+           const served=p==="neon"?d.modelVersion:d.model, rid=p==="neon"?d.responseId:res.headers.get("request-id")||res.headers.get("x-request-id")||d.id;
+           if(served!==model||!rid||!(p==="neon"?d.usageMetadata:d.usage)||Date.parse(stamp)>=kickoff)throw Error("Unverified pregame receipt.");
+           if(p==="claude"?d.stop_reason!=="end_turn":p==="neon"?d.candidates?.[0]?.finishReason!=="STOP":d.status!=="completed")throw Error("Incomplete response.");
+           const txt=p==="claude"?d.content.filter(c=>c.type==="text").map(c=>c.text).join(""):p==="neon"?d.candidates[0].content.parts.filter(c=>!c.thought).map(c=>c.text).join(""):d.output.filter(c=>c.type==="message").flatMap(c=>c.content).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+           const value=JSON.parse(txt.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]+?)\s*\x60{3}$/i,"$1")),seens=new Set();let risk=0;
+           if(!Array.isArray(value)||value.length>3)throw Error("Invalid portfolio.");
+           const plays=value.map(x=>{
+             if(!Array.isArray(x)||x.length!==4)throw Error("Invalid portfolio.");
+             const [quoteId,stakeCents,probability,reason]=x, q=quotes.find(a=>a.id===quoteId);
+             if(!q||!Number.isInteger(stakeCents)||stakeCents<=0||!Number.isInteger(probability)||probability<=q.priceCents||probability>=100||typeof reason!=="string"||!reason.trim()||reason.length>240)throw Error("Invalid portfolio.");
+             const k=q.kind==="spread"?"spread":q.playerId+":"+q.stat;
+             if(seens.has(k))throw Error("Invalid portfolio.");
+             seens.add(k);risk+=stakeCents;
+             return {quoteId,stakeCents,probability,reason};
+           });
+           if(risk>10000)throw Error("Invalid portfolio.");
+           fs.writeFileSync("desk-game-room-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n",{mode:0o600});
+           const encrypted=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-game-room-receipt.crt"],{input:JSON.stringify({p,model,rid,stamp,plays,raw,day}),stdio:["pipe","pipe","ignore"]});
+           console.log("Filed "+plays.length+" independent paper plays from "+model+".");
+           console.log("DESK_ENCRYPTED_RECEIPT "+encrypted.toString("base64"));
+          }
+          main().catch(e=>{const safe=/^(Unknown player\.|Missing environment secret\.|Outside pilot window\.|Provider HTTP \d{3}|Unverified pregame receipt\.|Incomplete response\.|Invalid portfolio\.)$/; console.error(safe.test(e.message)?e.message:"Paper intake failed without logging provider output.");process.exitCode=1;});
+          DESK_SCRIPT
