@@ -16,12 +16,14 @@ if not D.is_dir() or not days:
 ALIAS={
 'nba':dict(NY='NYK',GS='GSW',PHO='PHX',NO='NOP',SA='SAS'),
 'nfl':dict(ARI='ARZ'),
-'nhl':dict(MON='MTL',NAS='NSH'),
-'cbb':dict(CENCON='CCONN',NDAK='NODAK',GB='GRNBAY',TENST='TENNST',OKST='OKLAST',UWG='WGA',SCUP='SCUPS',BING='BINGHA',FAIRDK='FDU',FLAM='FLAM',KENEST='KENSAW',JAC='LINWOD',MSRST='MOST',MONST='MONTST',SDAK='SODAK',ARZST='AZST',SEMST='SEMO',MURST='MURRAY',WILL='WILL',HOUBAP='HOUCHR',FLATL='FAU',NTX='NOTEX',WYOM='WYO',FLGC='FGCU',NO='UNO',GRMBST='GRAMB',SOUMIS='SMISS',HAMP='HAMPTN',AMERCN='AMER',HOWRD='HOWARD',CHAR='COFC',IUPUI='IUINDY',LEMYN='LEMOYN',LAFAY='LAFAYE',OHIOST='OHST',MDES='UMES',MHST='MOREST',ETNST='ETSU',NDKST='NDST',NHAMP='UNH',HOLY='HOLYCR',NICHLS='NICHST',SACRED='SACHRT',NORFST='NORFLK',QUEEN='QUEENS',QUIN='QUINN',SDKST='SDAKST',FREST='FRESNO',SFL='USF',TARL='TARLET',TXS='TXSOU',UTAHST='UTST',NMX='NMEX',VERM='VERMNT',HOFST='HOFSTR',WBD='MILWKE',OREGST='OREST',CHARLT='CHAR',WM='WMMRY',JMAD='JMU')}
+'nhl':dict(MON='MTL',NAS='NSH',TB='TBL',WAS='WSH',SJ='SJS',NJ='NJD',VEG='VGK',LA='LAK'),
+'cbb':dict(CENCON='CCONN',NDAK='NODAK',GB='GRNBAY',TENST='TENNST',OKST='OKLAST',UWG='WGA',SCUP='SCUPS',BING='BINGHA',FAIRDK='FDU',FLAM='FLAM',KENEST='KENSAW',JAC='LINWOD',MSRST='MOST',MONST='MONTST',SDAK='SODAK',ARZST='AZST',SEMST='SEMO',MURST='MURRAY',WILL='WILL',HOUBAP='HOUCHR',FLATL='FAU',NTX='NOTEX',WYOM='WYO',FLGC='FGCU',NO='UNO',GRMBST='GRAMB',SOUMIS='SMISS',HAMP='HAMPTN',AMERCN='AMER',HOWRD='HOWARD',CHAR='COFC',IUPUI='IUINDY',LEMYN='LEMOYN',LAFAY='LAFAYE',OHIOST='OHST',MDES='UMES',MHST='MOREST',ETNST='ETSU',NDKST='NDST',NHAMP='UNH',HOLY='HOLYCR',NICHLS='NICHST',SACRED='SACHRT',NORFST='NORFLK',QUEEN='QUEENS',QUIN='QUINN',SDKST='SDAKST',FREST='FRESNO',SFL='USF',TARL='TARLET',TXS='TXSOU',UTAHST='UTST',NMX='NMEX',VERM='VERMNT',HOFST='HOFSTR',WBD='MILWKE',OREGST='OREST',CHARLT='CHAR',WM='WMMRY',JMAD='JMU',USI='SIND',NCG='UNCG',VAMIL='VMI',SEA='SEATTL',BOSCOL='BC',GA='UGA',BELM='BELMNT',WKENT='WKY',STMRY='STMARY',COLMB='COLUMB',ORE='OREGN',FL='FLA',TX='TEXAS',LOU='LOUIS',DEN='DENVER',AIRF='AIRFOR',SELOU='SELA',GEOWS='GWASH',SFAUS='SFA',CLMSN='CLEM',AUBRN='AUB')}
 # Team aliases are league-specific. Require an exact order unless the particular
 # neutral fixture's reversed listing has been independently verified.
 def norm(v):return re.sub('[^A-Z0-9]','',v.upper())
 def code(l,s):return ALIAS[l].get(norm(s),norm(s))
+def identity(c,n,t,l):
+ return norm(c)==code(l,t['abbreviation']) or (bool(t.get('name')) and norm(n)==norm(t['name']))
 def ts(x):return datetime.datetime.fromisoformat(x.replace('Z','+00:00'))
 def iso(x):return x.isoformat(timespec='milliseconds').replace('+00:00','Z')
 def filetime(p):return datetime.datetime.fromtimestamp(p.stat().st_mtime,datetime.timezone.utc)
@@ -56,7 +58,7 @@ def candidates():
   a=[x['team'] for x in sides if x.get('long') is True and x.get('team',{}).get('ordering')=='away']
   h=[x['team'] for x in sides if x.get('long') is False and x.get('team',{}).get('ordering')=='home']
   if len(a)!=1 or len(h)!=1 or len(sides)!=2:continue
-  ms=[f for f in F if f['league']==league and ts(f['startsAt'])==ts(start) and norm(f['awayCode'])==code(l,a[0]['abbreviation']) and norm(f['homeCode'])==code(l,h[0]['abbreviation'])]
+  ms=[f for f in F if f['league']==league and ts(f['startsAt'])==ts(start) and identity(f['awayCode'],f['away'],a[0],l) and identity(f['homeCode'],f['home'],h[0],l)]
   if len(ms)!=1:continue
   f=ms[0]
   if f['id'] in base and base[f['id']]['market']!=m['slug']:raise ValueError('Base contract mismatch: '+f['id'])
@@ -79,6 +81,9 @@ def fetch(k):
     a,b=decimal.Decimal(str(x['longPrice'])),decimal.Decimal(str(x['shortPrice']))
     if not 0<a<1 or not 0<b<1 or not 1<=a+b<=decimal.Decimal('1.20'):continue
     tick=datetime.datetime.fromtimestamp(t,datetime.timezone.utc)
+    # Refuse conflicting observations carrying the same timestamp.
+    at=[z for z in raw if int(z['timestamp'])==t]
+    if len({(decimal.Decimal(str(z['longPrice'])),decimal.Decimal(str(z['shortPrice']))) for z in at})!=1:return k,None,None
     return k,'history',dict(**keys,**snapshot((a+1-b)/2,tick,f))
   except Exception as exc: print('history unavailable',slug,repr(exc))
   return k,None,None

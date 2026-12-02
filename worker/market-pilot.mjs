@@ -1,9 +1,10 @@
-import {slate,marketSubject} from "./market-pilot-slate.mjs";
+import {slate,marketSubject,marketDays} from "./market-pilot-slate.mjs";
 const PATH = '/api/desk-market-pilot';
 const START = Date.parse('2026-11-29T08:00:00Z');
 const KICK = Object.fromEntries(Object.entries(slate).map(([id,row])=>[marketSubject(id),Date.parse(row.startsAt)]));
 const SUNDAY_END = Date.parse('2026-11-30T08:00:00Z');
-const END = Date.parse('2026-12-01T08:00:00Z');
+const END = Date.parse(Object.values(marketDays).at(-1).end);
+const BUCKET=Object.fromEntries(Object.entries(slate).map(([id,row])=>[marketSubject(id),marketDays[row.day??row.path.slice(-10)]?.bucket]));
 const SOURCES = new Set(['instagram','x','direct','other']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const EPISODES = new Set(['seahawks-49ers-nov29','76ers-rockets-nov28','panthers-bucs-nov30']);
@@ -52,7 +53,7 @@ async function record(request, env, now){
   if(!env.DB) return result(503);
   try {
     await env.DB.prepare(SCHEMA).run();
-    const make=(name)=>env.DB.prepare(INSERT).bind(qa?'qa':isCard&&KICK[subject]>=SUNDAY_END?'pilot-nov30':'pilot',visit,name,subject,source,new Date(now).toISOString());
+    const make=(name)=>env.DB.prepare(INSERT).bind(qa?'qa':isCard?BUCKET[subject]:'pilot',visit,name,subject,source,new Date(now).toISOString());
     // An outbound action also proves exposure. Store both atomically if the
     // observer and click fire together (including keyboard navigation).
     if(event==='outbound_click') await env.DB.batch([make('card_view'),make(event)]);

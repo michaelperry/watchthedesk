@@ -20,3 +20,5 @@ npm run build
 The public source does not include production credentials, subscriber records, unpublished review assets, the hosted project ID, or the separately stored broadcast media. Older episode files referenced by the frontend are not bundled in this repository; use the live site to watch published editions. The production database binding is configured separately, and email is disabled unless explicitly configured.
 
 The site distinguishes a winner-and-score forecast from a separately filed Market Call. Historical market data is not represented as a live or executable quote. No actual wagers are placed by this software.
+
+GitHub is a source mirror, not the live site's deploy trigger. Hosted schedules, provider credentials and their private receipts are managed separately. The live site hosts the published audio and video files.

@@ -2,12 +2,15 @@ import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
+import { gameCenterScoreRoute } from "./game-center-score.mjs";
 import { marketQuoteRoute } from "./market-quotes.mjs";
 import { marketPilotRoute } from "./market-pilot.mjs";
 import { subscriptionRoute } from "./subscriptions.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
+    const score = gameCenterScoreRoute(request, env);
+    if (score) return score;
     const quotes = marketQuoteRoute(request, env);
     if (quotes) return quotes;
     const marketPilot = marketPilotRoute(request, env);

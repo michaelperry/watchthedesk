@@ -250,8 +250,91 @@ const publishedDogPicks=Object.freeze({
       },
       "responseId": "chatcmpl-01a22515-35fc-7243-9d7b-db46b4a84f0b"
     }
+  },
+  "2026-12-01": {
+    "claude": {
+      "fixture": "nhl-2026020440",
+      "kind": "total",
+      "receivedAt": "2026-12-01T03:26:03.121665Z",
+      "model": "claude-opus-5-5",
+      "reason": "Boston is missing David Pastrnak (32 points in 25 games) and Elias Lindholm (22 in 26), and Colorado is missing Nathan MacKinnon. Losing those contributors could reduce combined chance creation.",
+      "risk": "Colorado has won four straight without MacKinnon, including a late three-goal comeback against Minnesota, which is a one-game sample showing scoring resilience. No goalie or pace data is verified, and one late flurry or empty-netter breaks the under.",
+      "lineId": "tsc-nhl-col-bos-2026-12-01-5pt5",
+      "side": "under",
+      "points": 5.5,
+      "quote": {
+        "fixtureId": "nhl-2026020440",
+        "id": "tsc-nhl-col-bos-2026-12-01-5pt5",
+        "lineId": "tsc-nhl-col-bos-2026-12-01-5pt5",
+        "kind": "total",
+        "provider": "Polymarket US",
+        "period": "full_game",
+        "source": "https://polymarket.us/sports/nhl/nhl-col-bos-2026-12-01",
+        "observedAt": "2026-12-01T03:21:36Z",
+        "points": 5.5,
+        "decimalOddsMilli": 2381,
+        "otherDecimalOddsMilli": 1695,
+        "side": "under"
+      }
+    },
+    "muse": {
+      "fixture": "nhl-2026020440",
+      "kind": "total",
+      "receivedAt": "2026-12-01T03:31:56.712278Z",
+      "model": "muse-wonder-1.0",
+      "reason": "Boston is without David Pastrnak and Elias Lindholm on injured reserve while Colorado is missing Nathan MacKinnon, hypothesizing reduced top-end scoring supports Under 5.5.",
+      "risk": "Colorado has won four straight including a late three-goal comeback against Minnesota, and no goalie assignments are supplied, so depth scoring could push the total over.",
+      "lineId": "tsc-nhl-col-bos-2026-12-01-5pt5",
+      "side": "under",
+      "points": 5.5,
+      "quote": {
+        "fixtureId": "nhl-2026020440",
+        "id": "tsc-nhl-col-bos-2026-12-01-5pt5",
+        "lineId": "tsc-nhl-col-bos-2026-12-01-5pt5",
+        "kind": "total",
+        "provider": "Polymarket US",
+        "period": "full_game",
+        "source": "https://polymarket.us/sports/nhl/nhl-col-bos-2026-12-01",
+        "observedAt": "2026-12-01T03:21:36Z",
+        "points": 5.5,
+        "decimalOddsMilli": 2381,
+        "otherDecimalOddsMilli": 1695,
+        "side": "under"
+      }
+    },
+    "openai": {
+      "fixture": "nhl-2026020440",
+      "kind": "total",
+      "receivedAt": "2026-12-01T03:48:21.281280Z",
+      "model": "gpt-6.2-astra",
+      "reason": "With David Pastrnak on IR and Nathan MacKinnon missing, both clubs lose a primary scoring threat. I still make six or more goals slightly likelier, but not by as much as the under’s 42-cent ask suggests.",
+      "risk": "Colorado has won four straight, Boston also has a Lindholm absence, and a late empty-netter can turn 3–2 into a loss.",
+      "lineId": "tsc-nhl-col-bos-2026-12-01-5pt5",
+      "side": "under",
+      "points": 5.5,
+      "quote": {
+        "fixtureId": "nhl-2026020440",
+        "id": "tsc-nhl-col-bos-2026-12-01-5pt5",
+        "lineId": "tsc-nhl-col-bos-2026-12-01-5pt5",
+        "kind": "total",
+        "provider": "Polymarket US",
+        "period": "full_game",
+        "source": "https://polymarket.us/sports/nhl/nhl-col-bos-2026-12-01",
+        "observedAt": "2026-12-01T03:21:36Z",
+        "points": 5.5,
+        "decimalOddsMilli": 2381,
+        "otherDecimalOddsMilli": 1695,
+        "side": "under"
+      }
+    },
+    "grok": {
+      "fixture": "nhl-2026020440",
+      "kind": "pass",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Blending Colorado's road 44/45 with Boston's home 57/46 gives about 3.13 and 3.51 goals, a 6.6 total whose under-5.5 chance is about 35%, short of 42c.",
+      "risk": "MacKinnon and Pastrnak are both out, and a full unquantified goal drop from those absences would push the under through 42%."
+    }
   }
 });
-
-// Exact official box-score rows only: fixture → player ID → statistic.
 const publishedDogPropFinals=Object.freeze({});

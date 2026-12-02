@@ -12629,5 +12629,6958 @@ const weekendGamesPicks = Object.freeze({
         "receivedAt": "2026-11-30T16:22:26.146038Z"
       }
     }
+  },
+  "ncaam-ncaa-6650456": {
+    "claude": {
+      "winner": "FLA",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:22:55.858694Z",
+      "reason": "Florida's season rebounding margin of +13.6 per game, with Condon at 8.4 boards and Chinyelu's 16-rebound game, should create extra possessions at home against a Duke team that is 5-2.",
+      "counterpoint": "Duke outrebounded UConn 43-26 in its last game behind Ngongba's 17 and 11. That is one game, but if it holds up, Florida's glass edge shrinks and a close finish becomes likely.",
+      "sources": [
+        "https://goduke.com/news/2026/11/30/mens-basketball-no-13-duke-visits-no-3-florida-for-acc-sec-challenge",
+        "https://floridagators.com/news/2026/11/30/mens-basketball-florida-vs-duke-stuff-dec-1-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650456",
+        "away": "DUKE",
+        "home": "FLA",
+        "awayScore": 71,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T03:22:55.858694Z"
+      }
+    },
+    "muse": {
+      "winner": "FLA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T03:24:20.600166Z",
+      "reason": "Florida's season-long +13.6 rebounding margin, driven by Alex Condon's team-leading 8.4 rebounds per game and Rueben Chinyelu's 16-board outing, should create extra possessions against Duke despite Patrick Ngongba II's recent form.",
+      "counterpoint": "Duke outrebounded UConn 43-26 in its last game behind Ngongba's 17 points, 11 rebounds and 5 assists; if Duke repeats that glass dominance, Florida's possession edge disappears in a potentially close game.",
+      "sources": [
+        "https://goduke.com/news/2026/11/30/mens-basketball-no-13-duke-visits-no-3-florida-for-acc-sec-challenge",
+        "https://floridagators.com/news/2026/11/30/mens-basketball-florida-vs-duke-stuff-dec-1-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650456",
+        "away": "DUKE",
+        "home": "FLA",
+        "awayScore": 74,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:24:20.600166Z"
+      }
+    },
+    "openai": {
+      "winner": "FLA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:48:21.281280Z",
+      "reason": "Alex Condon leads Florida with 4.5 assists a game. If Duke’s shot blockers stay near the basket, Condon can find shooters outside; Florida has made 43.2% from three. That gives the home team a way to score without challenging Duke at the rim.",
+      "counterpoint": "Duke has held opponents to 24.4% from three and outscored UConn 32–14 in the paint. If Florida’s first kick-out is covered, Duke can win without making many threes of its own.",
+      "sources": [
+        "https://goduke.com/news/2026/11/30/mens-basketball-no-13-duke-visits-no-3-florida-for-acc-sec-challenge",
+        "https://floridagators.com/news/2026/11/30/mens-basketball-florida-vs-duke-stuff-dec-1-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650456",
+        "away": "DUKE",
+        "home": "FLA",
+        "awayScore": 76,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:48:21.281280Z"
+      }
+    },
+    "grok": {
+      "winner": "FLA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Duke's four-game margin is plus-40 and Florida's is plus-36, so the No. 3 home side is only a small tiebreak over No. 13 Duke.",
+      "counterpoint": "Duke held opponents to 24.4% from three and beat UConn 77-63 with a 32-14 paint edge, which meets Florida's 43.2% three-point rate head on.",
+      "sources": [
+        "https://goduke.com/news/2026/11/30/mens-basketball-no-13-duke-visits-no-3-florida-for-acc-sec-challenge",
+        "https://floridagators.com/news/2026/11/30/mens-basketball-florida-vs-duke-stuff-dec-1-2026",
+        "https://www.ncaa.com/game/6652538",
+        "https://www.ncaa.com/game/6654943",
+        "https://www.ncaa.com/game/6654634",
+        "https://www.ncaa.com/game/6651358",
+        "https://www.ncaa.com/game/6650450",
+        "https://www.ncaa.com/game/6650452",
+        "https://www.ncaa.com/game/6664649",
+        "https://www.ncaa.com/game/6650454"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650456",
+        "away": "DUKE",
+        "home": "FLA",
+        "awayScore": 75,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654128": {
+    "openai": {
+      "winner": "S IND",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Southern Ind. to get the stops: it allowed 82.0 per game in its last three sampled finals. West Ga. scored 80.7 over its three; the opponent-adjusted matchup favors Southern Ind. slowing that down.",
+      "counterpoint": "West Ga. scored 85 against Columbia (SC) on Nov. 18; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6650929",
+        "https://www.ncaa.com/game/6654093",
+        "https://www.ncaa.com/game/6652403",
+        "https://www.ncaa.com/game/6654465",
+        "https://www.ncaa.com/game/6654292",
+        "https://www.ncaa.com/game/6654467"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654128",
+        "away": "S IND",
+        "home": "W GA",
+        "awayScore": 82,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "S IND",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "S IND's -1.2 per-game scoring margin over nine games tops West Georgia's -4.0 margin.",
+      "counterpoint": "West Georgia's +8.5 rebound margin could create extra possessions; its figures come from a school table.",
+      "sources": [
+        "https://uwgathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://www.ncaa.com/game/6654128",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654128",
+        "away": "S IND",
+        "home": "W GA",
+        "awayScore": 75,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "S IND",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Josh Smith's recent 16 points with three blocks and two steals gives Southern Indiana two-way production against West Georgia's offensive-rebounding strength.",
+      "counterpoint": "West Georgia's cumulative offensive rebounding could create extra possessions and overturn the narrow projection.",
+      "sources": [
+        "https://usiscreamingeagles.com/news/2026/11/30/mens-basketball-screaming-eagles-head-down-to-georgia-for-morning-clash.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654128",
+        "away": "S IND",
+        "home": "W GA",
+        "awayScore": 72,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "S IND",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Southern Indiana and West Georgia are minus-36 and minus-38 over four games, but three Southern Indiana games were decided by 6 points or fewer while West Georgia allowed 92, 124 and 82.",
+      "counterpoint": "West Georgia scored 85 twice and Southern Indiana scored 61 and 60 in two of its last three, so West Georgia's offense can erase that defensive gap.",
+      "sources": [
+        "https://www.ncaa.com/game/6653210",
+        "https://www.ncaa.com/game/6650929",
+        "https://www.ncaa.com/game/6654093",
+        "https://www.ncaa.com/game/6652403",
+        "https://www.ncaa.com/game/6654464",
+        "https://www.ncaa.com/game/6654465",
+        "https://www.ncaa.com/game/6654292",
+        "https://www.ncaa.com/game/6654467"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654128",
+        "away": "S IND",
+        "home": "W GA",
+        "awayScore": 80,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654748": {
+    "openai": {
+      "winner": "SOUTHR",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Champion scored 55 at ULM and 57 at UT Martin. Southern put 100 on Louisiana Christian; I expect the Jaguars to generate second-half separation rather than win a slow half-court game.",
+      "counterpoint": "Southern gave up 101 and 111 in its last two against stronger opposition. Defensive focus cannot be presumed.",
+      "sources": [
+        "https://utmsports.com/news/2026/11/13/mens-basketball-lockdown-defense-leads-to-home-opening-victory-for-ut-martin",
+        "https://www.ncaa.com/game/6654746",
+        "https://www.ncaa.com/game/6650048",
+        "https://www.ncaa.com/game/6654747"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654748",
+        "away": "CHBAP",
+        "home": "SOUTHR",
+        "awayScore": 58,
+        "homeScore": 92,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "CHBAP",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Champion's 89.0 points per game and Braylon Frazier's 20.3 scoring average can test Southern's 88.9 allowed and negative rebounding margin.",
+      "counterpoint": "Champion's three-game NCCAA sample is unadjusted for opponent strength and may not translate.",
+      "sources": [
+        "https://thenccaa.org/stats.aspx?path=mbball&year=2026",
+        "https://gojagsports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654748",
+        "away": "CHBAP",
+        "home": "SOUTHR",
+        "awayScore": 82,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655748": {
+    "openai": {
+      "winner": "NC A&T",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "A&T held South Carolina State to 60 and Delaware State to 61. I back that defense to take Washington Adventist out of the transition game that just produced 91 against Bloomfield.",
+      "counterpoint": "The Shock beat Bloomfield by 32; live-ball giveaways would let them score without having to beat a set defense.",
+      "sources": [
+        "https://bcbearsathletics.com/sports/mens-basketball/stats/2026-2027/washington-adventist-university/boxscore/7143",
+        "https://www.ncaa.com/game/6654031",
+        "https://www.ncaa.com/game/6655741",
+        "https://www.ncaa.com/game/6654828"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655748",
+        "away": "WAU",
+        "home": "NC A&T",
+        "awayScore": 64,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NC A&T",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "N.C. A&T allows 67.4 with +4.0 boards; WAU allows 83.8 with a -7.2 margin.",
+      "counterpoint": "Washington Adventist's five-game non-D1 sample is unadjusted; its 77.4 scoring could keep pace.",
+      "sources": [
+        "https://ncataggies.com/coverage",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.wauathletics.com/sports/mbkb/2026-27/teams/washingtonadventistmd"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655748",
+        "away": "WAU",
+        "home": "NC A&T",
+        "awayScore": 68,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NC A&T",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "North Carolina A&T scores 78.4, allows 67.4 and rebounds at 40.0 per game, a broader profile than Washington Adventist's single-game shooting evidence.",
+      "counterpoint": "Washington Adventist's 22 steals and 50.7 percent shooting in one game could disrupt A&T's offense.",
+      "sources": [
+        "https://bcbearsathletics.com/sports/mens-basketball/stats/2026-2027/washington-adventist-university/boxscore/7143",
+        "https://ncataggies.com/sports/mens-basketball/stats/"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655748",
+        "away": "WAU",
+        "home": "NC A&T",
+        "awayScore": 70,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655521": {
+    "openai": {
+      "winner": "UGA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Georgia the better scoring matchup after adjusting for opponents; it scored 88.0 a game in its last three sampled finals, while Boston College allowed 67.3.",
+      "counterpoint": "Boston College scored 79 against NJIT on Nov. 22; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6654960",
+        "https://www.ncaa.com/game/6655249",
+        "https://www.ncaa.com/game/6655520",
+        "https://www.ncaa.com/game/6662029",
+        "https://www.ncaa.com/game/6655996",
+        "https://www.ncaa.com/game/6655250"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655521",
+        "away": "BC",
+        "home": "UGA",
+        "awayScore": 72,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "BC",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Boston College's 60.6 allowed and +9.0 rebound margin project to slow Georgia's attack.",
+      "counterpoint": "Georgia scores 84.9 with +6.0 boards; both eight-game samples lack schedule adjustment.",
+      "sources": [
+        "https://www.ncaa.com/game/6655521",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655521",
+        "away": "BC",
+        "home": "UGA",
+        "awayScore": 74,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "UGA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Georgia scores 84.9 per game with a plus-6.1 rebounding margin, pressuring Boston College despite the Eagles allowing only 60.6 points.",
+      "counterpoint": "Boston College's defense and 83.5 percent free-throw shooting could keep Georgia from separating.",
+      "sources": [
+        "https://bceagles.com/sports/mens-basketball/stats/2026-27",
+        "https://georgiadogs.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655521",
+        "away": "BC",
+        "home": "UGA",
+        "awayScore": 73,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "UGA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Georgia is plus-39 over four games, including 78-70 over North Carolina, and scored 81 and 76 against Cincinnati and UCF while Boston College scored 59 and 75 against those teams.",
+      "counterpoint": "Boston College allowed 70 and 73 to Cincinnati and UCF while Georgia allowed 83 and 88, so Boston College's defense can keep this inside one possession.",
+      "sources": [
+        "https://www.ncaa.com/game/6655965",
+        "https://www.ncaa.com/game/6662029",
+        "https://www.ncaa.com/game/6655996",
+        "https://www.ncaa.com/game/6655250",
+        "https://www.ncaa.com/game/6651632",
+        "https://www.ncaa.com/game/6654960",
+        "https://www.ncaa.com/game/6655249",
+        "https://www.ncaa.com/game/6655520"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655521",
+        "away": "BC",
+        "home": "UGA",
+        "awayScore": 73,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654095": {
+    "openai": {
+      "winner": "VMI",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust VMI to get the stops: it allowed 80.0 per game in its last three sampled finals. UNC Greensboro scored 70.7 over its three; the opponent-adjusted matchup favors VMI slowing that down.",
+      "counterpoint": "UNC Greensboro scored 85 against USC Upstate on Nov. 21; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6649514",
+        "https://www.ncaa.com/game/6654093",
+        "https://www.ncaa.com/game/6654094",
+        "https://www.ncaa.com/game/6656059",
+        "https://www.ncaa.com/game/6656060",
+        "https://www.ncaa.com/game/6653716"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654095",
+        "away": "UNC G",
+        "home": "VMI",
+        "awayScore": 75,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "VMI",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "VMI's +4.0 scoring margin and +2.0 boards edge UNCG's +2.4 margin and +1.0 boards.",
+      "counterpoint": "The margins are nearly identical; UNCG's 76.8 scoring could flip a one-possession finish.",
+      "sources": [
+        "https://www.ncaa.com/game/6654095",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654095",
+        "away": "UNC G",
+        "home": "VMI",
+        "awayScore": 76,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "VMI",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "VMI averages 78.9 points behind RJ Johnson's 16.4 and Rickey Bradley Jr.'s all-around production, offsetting UNC Greensboro's Dionte Neal scoring.",
+      "counterpoint": "Neal and Cameron Grant's recent production could give UNC Greensboro enough perimeter scoring to flip it.",
+      "sources": [
+        "https://uncgspartans.com/news/2026/11/30/mens-basketball-mens-basketball-opens-december-with-vmi-in-first-socon-battle.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654095",
+        "away": "UNC G",
+        "home": "VMI",
+        "awayScore": 74,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "VMI",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "VMI is minus-1 over four games and scored at least 71 every time, while UNC Greensboro is minus-22 and scored 62 and 65 in its last two.",
+      "counterpoint": "UNC Greensboro beat common opponent Gardner-Webb 78-72, a 6-point win, against VMI's 71-68, so that shared result can close the raw gap.",
+      "sources": [
+        "https://www.ncaa.com/game/6649512",
+        "https://www.ncaa.com/game/6656059",
+        "https://www.ncaa.com/game/6656060",
+        "https://www.ncaa.com/game/6653716",
+        "https://www.ncaa.com/game/6653304",
+        "https://www.ncaa.com/game/6649514",
+        "https://www.ncaa.com/game/6654093",
+        "https://www.ncaa.com/game/6654094"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654095",
+        "away": "UNC G",
+        "home": "VMI",
+        "awayScore": 75,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655443": {
+    "openai": {
+      "winner": "BRYANT",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Vassar has made 40.8% of its field goals across five games. Bryant scored 83 against both Massachusetts and Iona; Vassar needs stops it has not yet had to manufacture against this level of scoring.",
+      "counterpoint": "Vassar reached the foul line 111 times in five games. If that carries over, Bryant loses possessions and the clock stops.",
+      "sources": [
+        "https://www.vassarathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://www.ncaa.com/game/6652446",
+        "https://www.ncaa.com/game/6655441",
+        "https://www.ncaa.com/game/6654811"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655443",
+        "away": "VASSAR",
+        "home": "BRYANT",
+        "awayScore": 61,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "BRYANT",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Bryant's recent 59.6 percent shooting, 24 assists and fewer than ten turnovers should overcome Vassar's lower-division defensive profile.",
+      "counterpoint": "Vassar allows 66.0 points and defends threes at 27.6 percent, potentially slowing Bryant considerably.",
+      "sources": [
+        "https://www.vassarathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://bryantbulldogs.com/news/2026/11/30/mens-basketball-mens-basketball-back-at-the-chace-on-tuesday-night.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655443",
+        "away": "VASSAR",
+        "home": "BRYANT",
+        "awayScore": 62,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "BRYANT",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Bryant hosts at Chace; Vassar's 66.0 allowed is lower than Bryant's 69.9 allowed.",
+      "counterpoint": "Vassar's five-game table is unadjusted across divisions; Bryant's 4-5 is uneven.",
+      "sources": [
+        "https://www.ncaa.com/game/6655443",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d3/current/team/146/p1"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655443",
+        "away": "VASSAR",
+        "home": "BRYANT",
+        "awayScore": 66,
+        "homeScore": 70,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655687": {
+    "openai": {
+      "winner": "MAINE",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I like Ayden Evans to give Maine two ways to score: he had 21 points and five assists against Le Moyne, then Maine added 82 and 80 against Lafayette and Niagara. Augusta must defend both him and the pass.",
+      "counterpoint": "Maine conceded 89 to Niagara. Runouts can give Augusta points before Evans is set defensively.",
+      "sources": [
+        "https://goblackbears.com/news/2026/11/30/mens-basketball-mens-basketball-hosts-uma-on-tuesday-night",
+        "https://www.ncaa.com/game/6655681",
+        "https://www.ncaa.com/game/6655605",
+        "https://www.ncaa.com/game/6655684"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655687",
+        "away": "UMA",
+        "home": "MAINE",
+        "awayScore": 56,
+        "homeScore": 89,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "MAINE",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Maine shoots 35.3% from three against UMA's 28.7% three-point mark.",
+      "counterpoint": "UMA's 41.7 rebounds per game exceed Maine's 31.0; samples are unadjusted.",
+      "sources": [
+        "https://goblackbears.com/news/2026/11/30/mens-basketball-mens-basketball-hosts-uma-on-tuesday-night",
+        "https://goblackbears.com/sports/mbball"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655687",
+        "away": "UMA",
+        "home": "MAINE",
+        "awayScore": 70,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "muse": {
+      "winner": "MAINE",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:21:42.858033Z",
+      "reason": "Cross-division raw averages are unadjusted and do not imply parity; Maine's 35.3% three-point shooting plus UMA's one-game Dartmouth line of 36.9% shooting and 26-55 rebounding hypothetically supports Maine.",
+      "counterpoint": "UMA's descriptive season rates include 44.5% shooting and 10.7 steals per game, while Maine commits 15.1 turnovers, so pressure could keep UMA competitive.",
+      "sources": [
+        "https://goblackbears.com/news/2026/11/30/mens-basketball-mens-basketball-hosts-uma-on-tuesday-night",
+        "https://goblackbears.com/sports/mens-basketball/stats/2026-27",
+        "https://dartmouthsports.com/sports/mens-basketball/stats/2026-27/maine-augusta/boxscore/31746"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655687",
+        "away": "UMA",
+        "home": "MAINE",
+        "awayScore": 58,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:21:42.858033Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652650": {
+    "openai": {
+      "winner": "STJOHN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give St. John's (NY) the better scoring matchup after adjusting for opponents; it scored 86.7 a game in its last three sampled finals, while Columbia allowed 69.3.",
+      "counterpoint": "Columbia held Saint Peter's to 44 on Nov. 25; a game at that pace leaves less room for St. John's (NY) to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6652649",
+        "https://www.ncaa.com/game/6664125",
+        "https://www.ncaa.com/game/6664122",
+        "https://www.ncaa.com/game/6652914",
+        "https://www.ncaa.com/game/6650967",
+        "https://www.ncaa.com/game/6652920"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652650",
+        "away": "COLUMB",
+        "home": "STJOHN",
+        "awayScore": 73,
+        "homeScore": 87,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "STJOHN",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "St. John's 91.2 scoring and +20.2 margin top Columbia's +16.9 over eight-game samples.",
+      "counterpoint": "Columbia allows only 64.6 and matches St. John's +6.0 boards; schedules are unadjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6652650",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652650",
+        "away": "COLUMB",
+        "home": "STJOHN",
+        "awayScore": 76,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "STJOHN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "St. John's recent production from Tounde Yessoufou and Ian Jackson's efficient tournament scoring should outpace Columbia's O'Keefe-led three-point attack.",
+      "counterpoint": "Columbia defends threes at 26.2 percent and Igoe's rebounding plus creation could control possessions.",
+      "sources": [
+        "https://redstormsports.com/news/2026/11/30/mens-basketball-no-15-14-st-johns-returns-home-to-host-columbia-on-tuesday-night"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652650",
+        "away": "COLUMB",
+        "home": "STJOHN",
+        "awayScore": 72,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "STJOHN",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "St. John's is plus-60 over four games with at least 80 points in each, including wins over Oregon and Iowa State, while Columbia's plus-48 includes an 89-93 loss to North Florida.",
+      "counterpoint": "Columbia beat Northwestern 75-53 and has allowed 261 points in four games, so a lower-scoring game can blunt St. John's average.",
+      "sources": [
+        "https://www.ncaa.com/game/6652760",
+        "https://www.ncaa.com/game/6652914",
+        "https://www.ncaa.com/game/6650967",
+        "https://www.ncaa.com/game/6652920",
+        "https://www.ncaa.com/game/6652644",
+        "https://www.ncaa.com/game/6652649",
+        "https://www.ncaa.com/game/6664125",
+        "https://www.ncaa.com/game/6664122"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652650",
+        "away": "COLUMB",
+        "home": "STJOHN",
+        "awayScore": 76,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654364": {
+    "openai": {
+      "winner": "APP ST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Carolina U committed 23 turnovers and went 3-for-22 from three against NC Central. App State can protect the paint first and make Carolina win those perimeter possessions.",
+      "counterpoint": "App State needed 85 to beat Dartmouth by one; trading rather than controlling possessions is the visitors’ opening.",
+      "sources": [
+        "https://nccueaglepride.com/sports/mens-basketball/stats/2026-27/carolina-u/boxscore/8477",
+        "https://www.ncaa.com/game/6649728",
+        "https://www.ncaa.com/game/6654363",
+        "https://www.ncaa.com/game/6650282"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654364",
+        "away": "CAROLU",
+        "home": "APP ST",
+        "awayScore": 52,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "APP ST",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "App State's 64.4 allowed contrasts with Carolina University's 79.8 allowed and -4.3 rebound margin.",
+      "counterpoint": "CarolinaU's school-table rates come from a different competition level; App State scores only 71.9.",
+      "sources": [
+        "https://appstatesports.com/coverage",
+        "https://cubruins.com/sports/mens-basketball/stats",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654364",
+        "away": "CAROLU",
+        "home": "APP ST",
+        "awayScore": 62,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "APP ST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:21:42.858033Z",
+      "reason": "This is a Carolina-labelled exhibition with unadjusted cross-division rates not implying parity; App State allows 39.3% overall and 25.4% from three, hypothetically limiting Carolina's 42.7% shooting.",
+      "counterpoint": "Carolina's opponents commit a descriptive 12.4 turnovers per game and Carolina shoots 31.2% from three, while App State commits 10.7, so extra possessions could narrow the margin.",
+      "sources": [
+        "https://cubruins.com/sports/mens-basketball/stats?clean=true",
+        "https://appstatesports.com/sports/mens-basketball/stats/2026/",
+        "https://cubruins.com/story.aspx?file_date=9%2F25%2F2026&filename=mens-basketball-carolina-university-mens-basketball-announces-2026-27-schedule"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654364",
+        "away": "CAROLU",
+        "home": "APP ST",
+        "awayScore": 62,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:21:42.858033Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655316": {
+    "openai": {
+      "winner": "NOVA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Villanova to get the stops: it allowed 63.3 per game in its last three sampled finals. Temple scored 78.3 over its three; the opponent-adjusted matchup favors Villanova slowing that down.",
+      "counterpoint": "Temple scored 84 against La Salle on Nov. 15; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6654033",
+        "https://www.ncaa.com/game/6649059",
+        "https://www.ncaa.com/game/6655111",
+        "https://www.ncaa.com/game/6654769",
+        "https://www.ncaa.com/game/6666655",
+        "https://www.ncaa.com/game/6666650"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655316",
+        "away": "NOVA",
+        "home": "TEMPLE",
+        "awayScore": 77,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NOVA",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Villanova's +9.3 margin and +5.0 boards outclass Temple's -1.8 margin and -5.0 rebounding.",
+      "counterpoint": "Temple's 74.6 scoring over seven games sits close to Villanova's 75.8; small samples.",
+      "sources": [
+        "https://www.ncaa.com/game/6655316",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655316",
+        "away": "NOVA",
+        "home": "TEMPLE",
+        "awayScore": 76,
+        "homeScore": 69,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NOVA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Villanova allows 66.5 points on 37.7 percent shooting and grabs 14.0 offensive rebounds, creating second chances against Temple's interior defense.",
+      "counterpoint": "Temple's five blocks per game and 9.4 turnovers could protect the rim and possession count.",
+      "sources": [
+        "https://owlsports.com/news/2026/11/30/mens-basketball-game-guide-villanova"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655316",
+        "away": "NOVA",
+        "home": "TEMPLE",
+        "awayScore": 71,
+        "homeScore": 66,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "NOVA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Villanova's minus-11 margin includes a 79-73 win over Michigan and a loss to Kansas, while Temple's minus-8 margin includes losses to College of Charleston, Stephen F. Austin and UT Martin plus 324 points allowed.",
+      "counterpoint": "Temple scored 81 or more in three of four games while Villanova scored 260 points in four games and only 50 against Kansas, so Temple's pace can erase the schedule gap.",
+      "sources": [
+        "https://www.ncaa.com/game/6653658",
+        "https://www.ncaa.com/game/6654033",
+        "https://www.ncaa.com/game/6649059",
+        "https://www.ncaa.com/game/6655111",
+        "https://www.ncaa.com/game/6654135",
+        "https://www.ncaa.com/game/6654769",
+        "https://www.ncaa.com/game/6666655",
+        "https://www.ncaa.com/game/6666650"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655316",
+        "away": "NOVA",
+        "home": "TEMPLE",
+        "awayScore": 72,
+        "homeScore": 69,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "0022600319": {
+    "openai": {
+      "winner": "CLE",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Cleveland Cavaliers the better scoring matchup after adjusting for opponents; it scored 109.7 a game in its last three sampled finals, while Indiana Pacers allowed 113.0. Jarrett Allen put up 21 points and 2 assists against MIA on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "Indiana Pacers scored 125 against OKC on Nov. 23; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.nba.com/game/0022600292/box-score",
+        "https://www.nba.com/game/0022600057/box-score",
+        "https://www.nba.com/game/0022600305/box-score",
+        "https://www.nba.com/game/0022600289/box-score",
+        "https://www.nba.com/game/0022600066/box-score",
+        "https://www.nba.com/game/0022600299/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600319",
+        "away": "IND",
+        "home": "CLE",
+        "awayScore": 113,
+        "homeScore": 118,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "CLE",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Cleveland beat Indiana 128-119 Nov. 20; Mitchell reportedly averages 28.3 points during the skid.",
+      "counterpoint": "Haliburton is listed probable after Carlisle announced his return; Mobley is out, Cleveland lost three straight.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_30PM.pdf",
+        "https://www.nba.com/game/ind-vs-cle-0022600319"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600319",
+        "away": "IND",
+        "home": "CLE",
+        "awayScore": 109,
+        "homeScore": 114,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "CLE",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Cleveland scores 117.5 per game with 47.2 percent field-goal and 36.2 percent three-point shooting, exceeding Indiana's 110.9-point offensive profile.",
+      "counterpoint": "Indiana's 51.9 paint points per game could exploit Cleveland's near-even scoring differential.",
+      "sources": [
+        "https://www.nba.com/team/1610612754/pacers",
+        "https://www.nba.com/team/1610612739/cavaliers",
+        "https://www.nba.com/game/ind-vs-cle-0022600319"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600319",
+        "away": "IND",
+        "home": "CLE",
+        "awayScore": 110,
+        "homeScore": 118,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "CLE",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Cleveland already beat Indiana 128-119 in this window and scored 457 points to Indiana's 425, with four-game margins of minus-29 and minus-27.",
+      "counterpoint": "Indiana lost to the Knicks and Bulls by 7 and 1 while Cleveland lost those matchups by 19 and 14, and Indiana beat Oklahoma City 125-120.",
+      "sources": [
+        "https://www.nba.com/game/0022600285/box-score",
+        "https://www.nba.com/game/0022600289/box-score",
+        "https://www.nba.com/game/0022600066/box-score",
+        "https://www.nba.com/game/0022600299/box-score",
+        "https://www.nba.com/game/0022600045/box-score",
+        "https://www.nba.com/game/0022600292/box-score",
+        "https://www.nba.com/game/0022600057/box-score",
+        "https://www.nba.com/game/0022600305/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600319",
+        "away": "IND",
+        "home": "CLE",
+        "awayScore": 113,
+        "homeScore": 116,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "0022600320": {
+    "openai": {
+      "winner": "MEM",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Memphis Grizzlies to get the stops: it allowed 103.0 per game in its last three sampled finals. Philadelphia 76ers scored 105.0 over its three; the opponent-adjusted matchup favors Memphis Grizzlies slowing that down. Cedric Coward put up 16 points and 4 assists against LAL on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "Philadelphia 76ers held IND to 87 on Nov. 27; a game at that pace leaves less room for Memphis Grizzlies to pull away.",
+      "sources": [
+        "https://www.nba.com/game/0022600059/box-score",
+        "https://www.nba.com/game/0022600069/box-score",
+        "https://www.nba.com/game/0022600302/box-score",
+        "https://www.nba.com/game/0022600055/box-score",
+        "https://www.nba.com/game/0022600066/box-score",
+        "https://www.nba.com/game/0022600301/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600320",
+        "away": "MEM",
+        "home": "PHI",
+        "awayScore": 118,
+        "homeScore": 114,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "PHI",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Memphis lists Edey, Boozer and Grant out; preview says James and Embiid weren't on Philadelphia's report.",
+      "counterpoint": "Philadelphia plays Denver Wednesday with Brown out; Memphis' 12-of-47 shooting could regress upward.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_30PM.pdf",
+        "https://www.nba.com/game/mem-vs-phi-0022600320"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600320",
+        "away": "MEM",
+        "home": "PHI",
+        "awayScore": 108,
+        "homeScore": 115,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "MEM",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Memphis scores 118.6 points with 16.6 second-chance points and superior shooting, pressuring Philadelphia despite the 76ers' lower turnover rate.",
+      "counterpoint": "Philadelphia's 12.1 turnovers and 16.2 fast-break points could punish Memphis's 15.5 turnovers.",
+      "sources": [
+        "https://www.nba.com/team/1610612763/grizzlies",
+        "https://www.nba.com/game/mem-vs-phi-0022600320",
+        "https://www.nba.com/team/1610612755/76ers"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600320",
+        "away": "MEM",
+        "home": "PHI",
+        "awayScore": 116,
+        "homeScore": 111,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "MEM",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Memphis is plus-21 over four games with wins over Charlotte, the Clippers and Minnesota, while Philadelphia is minus-24 with losses by 17 to Portland and by 38 to Houston.",
+      "counterpoint": "Philadelphia scored 111 in three straight games and held Indiana to 87, while Memphis scored 95 against the Lakers.",
+      "sources": [
+        "https://www.nba.com/game/0022600287/box-score",
+        "https://www.nba.com/game/0022600059/box-score",
+        "https://www.nba.com/game/0022600069/box-score",
+        "https://www.nba.com/game/0022600302/box-score",
+        "https://www.nba.com/game/0022600288/box-score",
+        "https://www.nba.com/game/0022600055/box-score",
+        "https://www.nba.com/game/0022600066/box-score",
+        "https://www.nba.com/game/0022600301/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600320",
+        "away": "MEM",
+        "home": "PHI",
+        "awayScore": 111,
+        "homeScore": 106,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6649390": {
+    "openai": {
+      "winner": "E CAR",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust East Carolina to get the stops: it allowed 68.3 per game in its last three sampled finals. Richmond scored 89.0 over its three; the opponent-adjusted matchup favors East Carolina slowing that down.",
+      "counterpoint": "Richmond scored 86 against Bethune-Cookman on Nov. 25; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6666656",
+        "https://www.ncaa.com/game/6666652",
+        "https://www.ncaa.com/game/6649388",
+        "https://www.ncaa.com/game/6650575",
+        "https://www.ncaa.com/game/6655717",
+        "https://www.ncaa.com/game/6654094"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649390",
+        "away": "RICH",
+        "home": "E CAR",
+        "awayScore": 73,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "RICH",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Richmond's 84.3 scoring and +9.1 margin edge East Carolina's +7.4 across similar samples.",
+      "counterpoint": "Richmond allows 75.2 with no rebound edge; ECU's 69.8 allowed could tighten things.",
+      "sources": [
+        "https://www.ncaa.com/game/6649390",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649390",
+        "away": "RICH",
+        "home": "E CAR",
+        "awayScore": 80,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "RICH",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Richmond's Dominick Stewart at 20.6 points and Jamie Kaiser Jr. at 14.9 provide more top-end scoring than East Carolina's Trevor Best-led attack.",
+      "counterpoint": "Cian Medley's 8.3 assists and recent 15-point, nine-assist game could organize ECU efficiently.",
+      "sources": [
+        "https://ecupirates.com/news/2026/11/30/mens-basketball-pirates-set-to-face-richmond-inside-minges-on-tuesday-night"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649390",
+        "away": "RICH",
+        "home": "E CAR",
+        "awayScore": 78,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "RICH",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Richmond has won three straight while scoring 92, 86 and 89, while East Carolina's plus-56 margin includes wins over Delaware State and N.C. Wesleyan and losses to Southern Illinois and Indiana State.",
+      "counterpoint": "East Carolina allowed 48 and 43 in those two wins and 85 and 77 in the two losses, so a slower game can cut into Richmond's recent totals.",
+      "sources": [
+        "https://www.ncaa.com/game/6653477",
+        "https://www.ncaa.com/game/6650575",
+        "https://www.ncaa.com/game/6655717",
+        "https://www.ncaa.com/game/6654094",
+        "https://www.ncaa.com/game/6649386",
+        "https://www.ncaa.com/game/6666656",
+        "https://www.ncaa.com/game/6666652",
+        "https://www.ncaa.com/game/6649388"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649390",
+        "away": "RICH",
+        "home": "E CAR",
+        "awayScore": 83,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650400": {
+    "openai": {
+      "winner": "G WASH",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust George Washington to get the stops: it allowed 64.7 per game in its last three sampled finals. Southeastern La. scored 70.7 over its three; the opponent-adjusted matchup favors George Washington slowing that down.",
+      "counterpoint": "Southeastern La. held Northern Colo. to 60 on Nov. 24; a game at that pace leaves less room for George Washington to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6653594",
+        "https://www.ncaa.com/game/6653595",
+        "https://www.ncaa.com/game/6653596",
+        "https://www.ncaa.com/game/6649600",
+        "https://www.ncaa.com/game/6650398",
+        "https://www.ncaa.com/game/6662225"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650400",
+        "away": "SE LA",
+        "home": "G WASH",
+        "awayScore": 62,
+        "homeScore": 85,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "G WASH",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "George Washington's +15.0 boards and 60.2 allowed overwhelm SE Louisiana's -8.0 and 84.4 allowed.",
+      "counterpoint": "Seven- and eight-game samples against unadjusted schedules could exaggerate this gap.",
+      "sources": [
+        "https://www.ncaa.com/game/6650400",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650400",
+        "away": "SE LA",
+        "home": "G WASH",
+        "awayScore": 62,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "G WASH",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "George Washington allows 60.3 points on 36.0 percent shooting with a plus-15.1 rebounding margin, likely containing Tyler Robinson's Southeastern Louisiana offense.",
+      "counterpoint": "Robinson's 17.4 points and 3.9 assists could generate enough offense if GW's shooting stalls.",
+      "sources": [
+        "https://gwsports.com/news/2026/11/30/mens-basketball-mens-basketball-aims-for-7-0-home-start-vs-southeastern-louisiana"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650400",
+        "away": "SE LA",
+        "home": "G WASH",
+        "awayScore": 58,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "G WASH",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "George Washington is plus-97 over four games and scored at least 78 each time, while Southeastern Louisiana is minus-61 and lost by 40 to Ole Miss and by 32 to Texas A&M.",
+      "counterpoint": "Southeastern Louisiana has won two straight, 70-60 and 73-72, and George Washington allowed 86 to Western Kentucky.",
+      "sources": [
+        "https://www.ncaa.com/game/6650394",
+        "https://www.ncaa.com/game/6649600",
+        "https://www.ncaa.com/game/6650398",
+        "https://www.ncaa.com/game/6662225",
+        "https://www.ncaa.com/game/6653593",
+        "https://www.ncaa.com/game/6653594",
+        "https://www.ncaa.com/game/6653595",
+        "https://www.ncaa.com/game/6653596"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650400",
+        "away": "SE LA",
+        "home": "G WASH",
+        "awayScore": 66,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650699": {
+    "openai": {
+      "winner": "MIZZOU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Missouri the better scoring matchup after adjusting for opponents; it scored 92.3 a game in its last three sampled finals, while Pittsburgh allowed 64.3.",
+      "counterpoint": "Pittsburgh scored 81 against Villanova on Nov. 17; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652240",
+        "https://www.ncaa.com/game/6650665",
+        "https://www.ncaa.com/game/6650677",
+        "https://www.ncaa.com/game/6653658",
+        "https://www.ncaa.com/game/6652922",
+        "https://www.ncaa.com/game/6653660"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650699",
+        "away": "PITT",
+        "home": "MIZZOU",
+        "awayScore": 73,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "MIZZOU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Missouri's recent 57.6 percent shooting and Jason Crowe Jr.'s 21 points project better than Pittsburgh's single-game defensive evidence against DePaul.",
+      "counterpoint": "Baye Ndongo's 18 points and 15 rebounds could let Pittsburgh dominate inside possessions.",
+      "sources": [
+        "https://pittsburghpanthers.com/news/2026/11/29/mens-basketball-undefeated-pitt-to-head-to-missouri-for-acc-sec-challenge",
+        "https://mutigers.com/news/2026/11/27/mens-basketball-runs-past-arkansas-pine-bluff-for-sixth-straight-win"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650699",
+        "away": "PITT",
+        "home": "MIZZOU",
+        "awayScore": 72,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "MIZZOU",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Mizzou's 9.0 rebound margin tops Pitt's 4.0, plus home court.",
+      "counterpoint": "Pitt is unbeaten at 8-0 and scores 83.5 per game.",
+      "sources": [
+        "https://www.ncaa.com/game/6650699",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650699",
+        "away": "PITT",
+        "home": "MIZZOU",
+        "awayScore": 72,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "PITT",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Pittsburgh is 4-0 in the log and plus-50 while holding every opponent to 68 or fewer, including Oklahoma and Villanova, while Missouri's plus-113 includes 102-41 over Alcorn and 97-61 over Arkansas-Pine Bluff.",
+      "counterpoint": "Missouri is unbeaten in its four games, beat Marquette 69-64, and allowed 233 points, so a half-court home game can offset Pittsburgh's schedule.",
+      "sources": [
+        "https://www.ncaa.com/game/6649274",
+        "https://www.ncaa.com/game/6653658",
+        "https://www.ncaa.com/game/6652922",
+        "https://www.ncaa.com/game/6653660",
+        "https://www.ncaa.com/game/6650657",
+        "https://www.ncaa.com/game/6652240",
+        "https://www.ncaa.com/game/6650665",
+        "https://www.ncaa.com/game/6650677"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650699",
+        "away": "PITT",
+        "home": "MIZZOU",
+        "awayScore": 72,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650911": {
+    "openai": {
+      "winner": "URI",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Rhode Island the better scoring matchup after adjusting for opponents; it scored 85.3 a game in its last three sampled finals, while Brown allowed 73.0.",
+      "counterpoint": "Brown scored 98 against JWU (Providence) on Nov. 25; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6650905",
+        "https://www.ncaa.com/game/6650907",
+        "https://www.ncaa.com/game/6650909",
+        "https://www.ncaa.com/game/6652591",
+        "https://www.ncaa.com/game/6652593",
+        "https://www.ncaa.com/game/6650565"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650911",
+        "away": "BROWN",
+        "home": "URI",
+        "awayScore": 66,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "URI",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Rhode Island's +14.5 margin and +7.0 boards dwarf Brown's +2.7 scoring margin.",
+      "counterpoint": "Brown's 73.0 scoring and +2.0 rebounding keep it competitive if URI's offense cools.",
+      "sources": [
+        "https://www.ncaa.com/game/6650911",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650911",
+        "away": "BROWN",
+        "home": "URI",
+        "awayScore": 70,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "URI",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Rhode Island scores 81.1 points, shoots through Jonah Hinton's 51.8 percent from three and allows 26.8 percent opponent three-point shooting against Brown.",
+      "counterpoint": "Jeremiah Jenkins's 11.1 points and 5.6 assists plus Dabo's rebounding could steady Brown.",
+      "sources": [
+        "https://brownbears.com/news/2026/11/30/mens-basketball-mens-basketball-visits-in-state-rival-rhode-island-on-tuesday"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650911",
+        "away": "BROWN",
+        "home": "URI",
+        "awayScore": 70,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "URI",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Rhode Island is 4-0 and plus-51 with wins over Princeton and UAB, while Brown's plus-33 includes a 98-52 win over JWU and losses to Vermont and Air Force.",
+      "counterpoint": "Brown scored 74, 71 and 72 against Holy Cross, Vermont and Air Force, and Rhode Island allowed 89 to American International.",
+      "sources": [
+        "https://www.ncaa.com/game/6652590",
+        "https://www.ncaa.com/game/6652591",
+        "https://www.ncaa.com/game/6652593",
+        "https://www.ncaa.com/game/6650565",
+        "https://www.ncaa.com/game/6650903",
+        "https://www.ncaa.com/game/6650905",
+        "https://www.ncaa.com/game/6650907",
+        "https://www.ncaa.com/game/6650909"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650911",
+        "away": "BROWN",
+        "home": "URI",
+        "awayScore": 72,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651015": {
+    "openai": {
+      "winner": "LASALL",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust La Salle to get the stops: it allowed 70.3 per game in its last three sampled finals. Wofford scored 88.0 over its three; the opponent-adjusted matchup favors La Salle slowing that down.",
+      "counterpoint": "Wofford scored 86 against Queens (NC) on Nov. 24; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6654770",
+        "https://www.ncaa.com/game/6654771",
+        "https://www.ncaa.com/game/6654772",
+        "https://www.ncaa.com/game/6651009",
+        "https://www.ncaa.com/game/6651011",
+        "https://www.ncaa.com/game/6651013"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651015",
+        "away": "WOFFRD",
+        "home": "LASALL",
+        "awayScore": 81,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "WOFFRD",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Wofford's 83.7 scoring and +5.0 rebound margin slightly outpace La Salle's +0.4 margin.",
+      "counterpoint": "Wofford allows 82.4 per game, so La Salle's 76.6 scoring could steal it.",
+      "sources": [
+        "https://www.ncaa.com/game/6651015",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651015",
+        "away": "WOFFRD",
+        "home": "LASALL",
+        "awayScore": 82,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "WOFFRD",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Wofford shoots 47.7 percent overall and 37.9 percent from three with a plus-5.0 rebounding margin, narrowly offsetting La Salle's offensive rebounding.",
+      "counterpoint": "La Salle's 15.6 offensive rebounds and 9.6 made threes could create decisive extra shots.",
+      "sources": [
+        "https://woffordterriers.com/sports/mens-basketball/stats/2026-27",
+        "https://goexplorers.com/news/2026/11/30/mens-basketball-la-salle-prepares-for-tuesday-night-clash-with-wofford.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651015",
+        "away": "WOFFRD",
+        "home": "LASALL",
+        "awayScore": 76,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "LASALL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "La Salle is plus-68 over four games and scored 88 or more three times, including 89-86 over Bucknell, while Wofford is plus-11 and lost 87-92 to Purdue Fort Wayne.",
+      "counterpoint": "Wofford scored at least 79 in every game on a full Division I list, and La Salle's margin includes 90-42 over Penn State Brandywine and a 73-83 loss to Penn.",
+      "sources": [
+        "https://www.ncaa.com/game/6651007",
+        "https://www.ncaa.com/game/6651009",
+        "https://www.ncaa.com/game/6651011",
+        "https://www.ncaa.com/game/6651013",
+        "https://www.ncaa.com/game/6649056",
+        "https://www.ncaa.com/game/6654770",
+        "https://www.ncaa.com/game/6654771",
+        "https://www.ncaa.com/game/6654772"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651015",
+        "away": "WOFFRD",
+        "home": "LASALL",
+        "awayScore": 82,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651256": {
+    "openai": {
+      "winner": "ETSU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust ETSU to get the stops: it allowed 69.7 per game in its last three sampled finals. Virginia-Lynchburg scored 56.7 over its three; the opponent-adjusted matchup favors ETSU slowing that down.",
+      "counterpoint": "Virginia-Lynchburg held Coastal Carolina to 103 on Nov. 12; a game at that pace leaves less room for ETSU to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6651251",
+        "https://www.ncaa.com/game/6651252",
+        "https://www.ncaa.com/game/6651254",
+        "https://www.ncaa.com/game/6654290",
+        "https://www.ncaa.com/game/6655184",
+        "https://www.ncaa.com/game/6649742"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651256",
+        "away": "VA LYN",
+        "home": "ETSU",
+        "awayScore": 54,
+        "homeScore": 108,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "ETSU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "ETSU commits only 9.9 turnovers per game and just three last game, while Marqus Marion's double-double supports separation from Virginia-Lynchburg.",
+      "counterpoint": "Jacob Newman's 14.3 points per game could keep Virginia-Lynchburg competitive if ETSU shoots poorly.",
+      "sources": [
+        "https://etsubucs.com/news/2026/11/30/mens-basketball-bucs-close-out-home-stand-tuesday-against-virginia-lynchburg.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651256",
+        "away": "VA LYN",
+        "home": "ETSU",
+        "awayScore": 60,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "ETSU",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Virginia-Lynchburg is 0-12; ETSU averages only 9.9 turnovers per game.",
+      "counterpoint": "Jacob Newman scores 14.3 per game; ETSU is just 4-4.",
+      "sources": [
+        "https://etsubucs.com/news/2026/11/30/mens-basketball-bucs-close-out-home-stand-tuesday-against-virginia-lynchburg.aspx",
+        "https://www.ncaa.com/game/6651256"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651256",
+        "away": "VA LYN",
+        "home": "ETSU",
+        "awayScore": 62,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "ETSU",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Virginia-Lynchburg lost all four games by 46 or more while allowing 103 to 136, and ETSU is plus-53 with wins over Longwood and Morehead State.",
+      "counterpoint": "ETSU scored 330 points in four games and only 67 against Charleston Southern, so 108 assumes Virginia-Lynchburg's collapses repeat at the Kentucky State game level.",
+      "sources": [
+        "https://www.ncaa.com/game/6649534",
+        "https://www.ncaa.com/game/6654290",
+        "https://www.ncaa.com/game/6655184",
+        "https://www.ncaa.com/game/6649742",
+        "https://www.ncaa.com/game/6651249",
+        "https://www.ncaa.com/game/6651251",
+        "https://www.ncaa.com/game/6651252",
+        "https://www.ncaa.com/game/6651254"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651256",
+        "away": "VA LYN",
+        "home": "ETSU",
+        "awayScore": 57,
+        "homeScore": 108,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651456": {
+    "openai": {
+      "winner": "NC ST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give NC State the better scoring matchup after adjusting for opponents; it scored 85.7 a game in its last three sampled finals, while South Carolina allowed 72.0.",
+      "counterpoint": "South Carolina scored 80 against Elon on Nov. 18; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6651448",
+        "https://www.ncaa.com/game/6651452",
+        "https://www.ncaa.com/game/6651454",
+        "https://www.ncaa.com/game/6653208",
+        "https://www.ncaa.com/game/6652578",
+        "https://www.ncaa.com/game/6653212"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651456",
+        "away": "S CAR",
+        "home": "NC ST",
+        "awayScore": 70,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NC ST",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "NC State's 85.6 scoring and +7.0 boards edge South Carolina's 77.7 and +6.0.",
+      "counterpoint": "South Carolina allows only 63.1, under NC State's 67.5, in a seven-game sample.",
+      "sources": [
+        "https://www.ncaa.com/game/6651456",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651456",
+        "away": "S CAR",
+        "home": "NC ST",
+        "awayScore": 75,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NC ST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "NC State scores 85.6 points on 50.2 percent shooting with a plus-7.9 rebounding margin, exceeding South Carolina's solid defensive and shooting profile.",
+      "counterpoint": "South Carolina allows 63.1 points and shoots 40.9 percent from three, a credible upset path.",
+      "sources": [
+        "https://storage.googleapis.com/gamecocksonline-com/2026/11/b5747340-2026-27-south-carolina-mbb-season-stats.pdf",
+        "https://gopack.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651456",
+        "away": "S CAR",
+        "home": "NC ST",
+        "awayScore": 74,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "NC ST",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "NC State is 4-0 and plus-108, and it beat common opponent Elon 96-72 compared with South Carolina's 80-72.",
+      "counterpoint": "South Carolina also beat Arizona State and lost by two to Southern California, stronger opposition than Presbyterian, Troy and Norfolk State.",
+      "sources": [
+        "https://www.ncaa.com/game/6649510",
+        "https://www.ncaa.com/game/6653208",
+        "https://www.ncaa.com/game/6652578",
+        "https://www.ncaa.com/game/6653212",
+        "https://www.ncaa.com/game/6651446",
+        "https://www.ncaa.com/game/6651448",
+        "https://www.ncaa.com/game/6651452",
+        "https://www.ncaa.com/game/6651454"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651456",
+        "away": "S CAR",
+        "home": "NC ST",
+        "awayScore": 71,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651845": {
+    "openai": {
+      "winner": "CHAT",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Chattanooga the better scoring matchup after adjusting for opponents; it scored 74.7 a game in its last three sampled finals, while Alabama A&M allowed 78.0.",
+      "counterpoint": "Alabama A&M scored 85 against West Florida on Nov. 12; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652778",
+        "https://www.ncaa.com/game/6652789",
+        "https://www.ncaa.com/game/6652793",
+        "https://www.ncaa.com/game/6649324",
+        "https://www.ncaa.com/game/6651839",
+        "https://www.ncaa.com/game/6651843"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651845",
+        "away": "AL A&M",
+        "home": "CHAT",
+        "awayScore": 74,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "CHAT",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Chattanooga's +8.0 rebound margin and 81.4 scoring project a glass edge over Alabama A&M.",
+      "counterpoint": "Alabama A&M's +9.5 margin exceeds Chattanooga's +6.6; Chattanooga allows 74.8 per game.",
+      "sources": [
+        "https://www.ncaa.com/game/6651845",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651845",
+        "away": "AL A&M",
+        "home": "CHAT",
+        "awayScore": 77,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "CHAT",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Chattanooga scores 81.4 points with a plus-8.8 rebounding margin, giving it more possession control than Alabama A&M's plus-4.3 margin.",
+      "counterpoint": "Alabama A&M allows only 39.4 percent shooting and could suppress Chattanooga's offense.",
+      "sources": [
+        "https://aamusports.com/sports/mens-basketball/stats/2026-27",
+        "https://gomocs.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651845",
+        "away": "AL A&M",
+        "home": "CHAT",
+        "awayScore": 78,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "CHAT",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Chattanooga is plus-34 with three wins, including 80-62 over Troy, while Alabama A&M is minus-39 at 1-3 with a 47-84 loss to DePaul.",
+      "counterpoint": "Alabama A&M scored 85, 73 and 74 in its last three and lost the last two by a combined four points, and Chattanooga scored only 65 against Radford.",
+      "sources": [
+        "https://www.ncaa.com/game/6651837",
+        "https://www.ncaa.com/game/6649324",
+        "https://www.ncaa.com/game/6651839",
+        "https://www.ncaa.com/game/6651843",
+        "https://www.ncaa.com/game/6652771",
+        "https://www.ncaa.com/game/6652778",
+        "https://www.ncaa.com/game/6652789",
+        "https://www.ncaa.com/game/6652793"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651845",
+        "away": "AL A&M",
+        "home": "CHAT",
+        "awayScore": 70,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651903": {
+    "openai": {
+      "winner": "UCF",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give UCF the better scoring matchup after adjusting for opponents; it scored 81.3 a game in its last three sampled finals, while Jacksonville allowed 74.7.",
+      "counterpoint": "Jacksonville scored 96 against Trinity Baptist on Nov. 28; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6651899",
+        "https://www.ncaa.com/game/6655996",
+        "https://www.ncaa.com/game/6655520",
+        "https://www.ncaa.com/game/6654956",
+        "https://www.ncaa.com/game/6652686",
+        "https://www.ncaa.com/game/6654957"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651903",
+        "away": "JVILLE",
+        "home": "UCF",
+        "awayScore": 70,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "UCF",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "UCF's 82.6 scoring meets Jacksonville's 77.4 allowed; UCF's +4.1 margin beats -2.2.",
+      "counterpoint": "UCF's -6.0 rebound margin and 78.5 allowed leave room for a Jacksonville upset.",
+      "sources": [
+        "https://www.ncaa.com/game/6651903",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651903",
+        "away": "JVILLE",
+        "home": "UCF",
+        "awayScore": 76,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "UCF",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "UCF scores 82.6 points and shoots 45.5 percent compared with Jacksonville's 75.3 points, enough despite UCF's negative rebounding margin.",
+      "counterpoint": "Jacksonville's plus-1.1 rebounding margin against UCF's minus-6.6 could generate crucial second chances.",
+      "sources": [
+        "https://judolphins.com/sports/mens-basketball/stats/2026-27",
+        "https://storage.googleapis.com/ucfknights-com-prod/2026/11/28/jkY4qmIb3zrFXSSpPc9log3LRsNlAvL30G9Vbaw3.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651903",
+        "away": "JVILLE",
+        "home": "UCF",
+        "awayScore": 76,
+        "homeScore": 83,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "UCF",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "UCF scored 84, 83, 73 and 88, including an 88-76 win over Georgia, while Jacksonville scored 62, 67 and 64 against Georgia, Central Arkansas and Indiana and its 96-60 win came against Trinity Baptist.",
+      "counterpoint": "UCF lost 83-86 to Mississippi State and 73-75 to Boston College, and Jacksonville scored at least 62 in every logged game.",
+      "sources": [
+        "https://www.ncaa.com/game/6654960",
+        "https://www.ncaa.com/game/6654956",
+        "https://www.ncaa.com/game/6652686",
+        "https://www.ncaa.com/game/6654957",
+        "https://www.ncaa.com/game/6651897",
+        "https://www.ncaa.com/game/6651899",
+        "https://www.ncaa.com/game/6655996",
+        "https://www.ncaa.com/game/6655520"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651903",
+        "away": "JVILLE",
+        "home": "UCF",
+        "awayScore": 65,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652190": {
+    "openai": {
+      "winner": "ODU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Old Dominion to get the stops: it allowed 71.3 per game in its last three sampled finals. Drexel scored 70.0 over its three; the opponent-adjusted matchup favors Old Dominion slowing that down.",
+      "counterpoint": "Drexel scored 70 against Mount St. Mary's on Nov. 28; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652775",
+        "https://www.ncaa.com/game/6654969",
+        "https://www.ncaa.com/game/6653479",
+        "https://www.ncaa.com/game/6652185",
+        "https://www.ncaa.com/game/6652186",
+        "https://www.ncaa.com/game/6652188"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652190",
+        "away": "DREXEL",
+        "home": "ODU",
+        "awayScore": 64,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "ODU",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Old Dominion's 63.2 allowed and +6.0 boards face Drexel's 69.4 scoring and -3.0 boards.",
+      "counterpoint": "ODU scores only 72.8, so a low-scoring game keeps Drexel within reach.",
+      "sources": [
+        "https://www.ncaa.com/game/6652190",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652190",
+        "away": "DREXEL",
+        "home": "ODU",
+        "awayScore": 63,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "ODU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Old Dominion allows 63.3 points on 38.3 percent shooting, shoots 38.9 percent from three and owns a plus-6.6 rebounding margin against Drexel.",
+      "counterpoint": "Drexel's balanced shooting could challenge ODU if its 72.8-point offense underperforms.",
+      "sources": [
+        "https://drexeldragons.com/sports/mbball/stats/2026-27",
+        "https://storage.googleapis.com/odu-prod/2026/11/28/bmxGdyDNy6ErF35cY870oyzA4anHyfhN507XxSGR.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652190",
+        "away": "DREXEL",
+        "home": "ODU",
+        "awayScore": 66,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "ODU",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Old Dominion scored 80 against Longwood and 71 against Hampton, while Drexel scored 64, 66 and 70 in three of four games and lost to Penn 74-89.",
+      "counterpoint": "Drexel beat Maine 66-64 and Mount St. Mary's 70-60 and lost to American by two, while Old Dominion scored 65 and 61 against Virginia and Virginia Tech.",
+      "sources": [
+        "https://www.ncaa.com/game/6652182",
+        "https://www.ncaa.com/game/6652185",
+        "https://www.ncaa.com/game/6652186",
+        "https://www.ncaa.com/game/6652188",
+        "https://www.ncaa.com/game/6653303",
+        "https://www.ncaa.com/game/6652775",
+        "https://www.ncaa.com/game/6654969",
+        "https://www.ncaa.com/game/6653479"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652190",
+        "away": "DREXEL",
+        "home": "ODU",
+        "awayScore": 68,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652235": {
+    "openai": {
+      "winner": "WM&MRY",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "William & Mary gets 52.7 bench points per game per its preview. I expect the second unit to maintain the pace when Winston-Salem State’s starters sit.",
+      "counterpoint": "Ronald Bridges Jr. averages 20.8 for Winston-Salem State. If he gets into the paint early, the first unit can keep the game close.",
+      "sources": [
+        "https://tribeathletics.com/news/2026/11/30/mens-basketball-mens-basketball-returns-to-kaplan-arena-to-host-winston-salem-state-on-tuesday.aspx",
+        "https://www.ncaa.com/game/6653831",
+        "https://www.ncaa.com/game/6652611",
+        "https://www.ncaa.com/game/6649746"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652235",
+        "away": "WINSAL",
+        "home": "WM&MRY",
+        "awayScore": 64,
+        "homeScore": 92,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "WM&MRY",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "William & Mary's 84.8 scoring far exceeds Winston-Salem's 61.8 from a six-game D2 sample.",
+      "counterpoint": "W&M allows 78.2 with zero rebound edge; cross-division raw rates are unadjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6652235",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5",
+        "https://www.ncaa.com/stats/basketball-men/d2/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d2/current/team/146/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652235",
+        "away": "WINSAL",
+        "home": "WM&MRY",
+        "awayScore": 66,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "WM&MRY",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "William & Mary scores 84.8 points on 48.1 percent shooting, a major gap over Winston-Salem's 61.8 points and 40.1 percent shooting.",
+      "counterpoint": "Winston-Salem could slow the game, but its minus-4.0 rebounding margin limits upset control.",
+      "sources": [
+        "https://wssurams.com/sports/mens-basketball/stats/2026-27",
+        "https://tribeathletics.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652235",
+        "away": "WINSAL",
+        "home": "WM&MRY",
+        "awayScore": 68,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652258": {
+    "openai": {
+      "winner": "TENN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Tennessee to get the stops: it allowed 70.7 per game in its last three sampled finals. Florida St. scored 91.7 over its three; the opponent-adjusted matchup favors Tennessee slowing that down.",
+      "counterpoint": "Florida St. scored 97 against UNC Asheville on Nov. 24; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652128",
+        "https://www.ncaa.com/game/6664124",
+        "https://www.ncaa.com/game/6664119",
+        "https://www.ncaa.com/game/6652254",
+        "https://www.ncaa.com/game/6652256",
+        "https://www.ncaa.com/game/6652257"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652258",
+        "away": "FSU",
+        "home": "TENN",
+        "awayScore": 70,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "FSU",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Florida State's +16.0 rebound margin and 90.2 scoring project second-chance edges over Tennessee.",
+      "counterpoint": "Tennessee allows only 61.6; FSU's eight-game rates may reflect unadjusted competition.",
+      "sources": [
+        "https://www.ncaa.com/game/6652258",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652258",
+        "away": "FSU",
+        "home": "TENN",
+        "awayScore": 78,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "FSU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:21:42.858033Z",
+      "reason": "Florida State's stats-table 90.2 points per game, Sebastian Rancik's 21.4 points and a +16.9 rebound margin versus Tennessee's +3.0 hypothetically create second-chance scoring against Tennessee's defense.",
+      "counterpoint": "Tennessee allows only 30.3% field-goal shooting, 24.7% from three and 61.6 points per game, which could blunt Florida State's 49.5% shooting.",
+      "sources": [
+        "https://seminoles.com/sports/mens-basketball/stats/2026-27",
+        "https://seminoles.com/news/2026/11/30/mens-basketball-florida-state-takes-on-tennessee-in-sec-acc-challenge",
+        "https://utsports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652258",
+        "away": "FSU",
+        "home": "TENN",
+        "awayScore": 76,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T04:21:42.858033Z"
+      }
+    },
+    "grok": {
+      "winner": "TENN",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Tennessee beat Michigan State 61-46, Maryland 72-64 and Iowa State 75-64, while Florida State's four wins came against A&M-Corpus Christi, Ball State, UNC Asheville and West Florida.",
+      "counterpoint": "Florida State scored 84, 85, 97 and 93, and Tennessee scored 64 in a 64-84 loss to Louisville.",
+      "sources": [
+        "https://www.ncaa.com/game/6652253",
+        "https://www.ncaa.com/game/6652254",
+        "https://www.ncaa.com/game/6652256",
+        "https://www.ncaa.com/game/6652257",
+        "https://www.ncaa.com/game/6653102",
+        "https://www.ncaa.com/game/6652128",
+        "https://www.ncaa.com/game/6664124",
+        "https://www.ncaa.com/game/6664119"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652258",
+        "away": "FSU",
+        "home": "TENN",
+        "awayScore": 64,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652378": {
+    "openai": {
+      "winner": "PROV",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Providence to get the stops: it allowed 78.3 per game in its last three sampled finals. Stonehill scored 86.0 over its three; the opponent-adjusted matchup favors Providence slowing that down.",
+      "counterpoint": "Stonehill scored 112 against VTSU Randolph on Nov. 24; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652841",
+        "https://www.ncaa.com/game/6667299",
+        "https://www.ncaa.com/game/6667296",
+        "https://www.ncaa.com/game/6652375",
+        "https://www.ncaa.com/game/6652376",
+        "https://www.ncaa.com/game/6652377"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652378",
+        "away": "STONEH",
+        "home": "PROV",
+        "awayScore": 60,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "PROV",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Providence's 66.6 allowed and +7.4 margin top Stonehill's 76.0 allowed and -5.1 margin.",
+      "counterpoint": "Providence scores just 74.0; Stonehill's 70.9 offense could keep this within one run.",
+      "sources": [
+        "https://www.ncaa.com/game/6652378",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652378",
+        "away": "STONEH",
+        "home": "PROV",
+        "awayScore": 68,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "PROV",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Providence scores 74.0, allows 66.6 and shoots 45.1 percent, while Stonehill shoots 39.8 percent and allows 76.0 points per game.",
+      "counterpoint": "Stonehill's near-even rebounding margin could keep Providence from building a comfortable cushion.",
+      "sources": [
+        "https://stonehillskyhawks.com/sports/mens-basketball/stats/2026-27",
+        "https://friars.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652378",
+        "away": "STONEH",
+        "home": "PROV",
+        "awayScore": 68,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "PROV",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Providence beat Sacred Heart 86-67 and VCU 72-66 and lost to BYU by three, while Stonehill lost to New Hampshire 70-90 and Notre Dame 51-70 and its 112-64 game came against VTSU Randolph.",
+      "counterpoint": "Stonehill scored 95 against Northeastern, and Providence scored 66 in an 84-66 loss to Arizona.",
+      "sources": [
+        "https://www.ncaa.com/game/6652374",
+        "https://www.ncaa.com/game/6652375",
+        "https://www.ncaa.com/game/6652376",
+        "https://www.ncaa.com/game/6652377",
+        "https://www.ncaa.com/game/6652692",
+        "https://www.ncaa.com/game/6652841",
+        "https://www.ncaa.com/game/6667299",
+        "https://www.ncaa.com/game/6667296"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652378",
+        "away": "STONEH",
+        "home": "PROV",
+        "awayScore": 66,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652463": {
+    "openai": {
+      "winner": "WVU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give West Virginia the better scoring matchup after adjusting for opponents; it scored 76.7 a game in its last three sampled finals, while Mercyhurst allowed 65.3.",
+      "counterpoint": "Mercyhurst scored 95 against Fredonia on Nov. 24; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652460",
+        "https://www.ncaa.com/game/6664650",
+        "https://www.ncaa.com/game/6651636",
+        "https://www.ncaa.com/game/6656254",
+        "https://www.ncaa.com/game/6679235",
+        "https://www.ncaa.com/game/6655889"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652463",
+        "away": "MERCYH",
+        "home": "WVU",
+        "awayScore": 63,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "WVU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "West Virginia scores 79.9 points and forces 16.3 turnovers, pressuring Mercyhurst's 25.7 percent three-point shooting and negative rebounding margin.",
+      "counterpoint": "Mercyhurst allows only 69.1 points and could make this lower scoring than projected.",
+      "sources": [
+        "https://hurstathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://wvusports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652463",
+        "away": "MERCYH",
+        "home": "WVU",
+        "awayScore": 66,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "WVU",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "WVU's 79.9 scoring per game tops Mercyhurst's 68.1 scoring per game.",
+      "counterpoint": "Mercyhurst's 11.2 turnovers per game suggests ball security that could limit possessions lost.",
+      "sources": [
+        "https://hurstathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://www.ncaa.com/game/6652463",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652463",
+        "away": "MERCYH",
+        "home": "WVU",
+        "awayScore": 63,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "WVU",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "West Virginia beat Auburn 76-70, North Carolina 72-59 and Mercer 75-61 and lost to Kansas by four, while Mercyhurst's wins are by three over Western Illinois and UAlbany plus 95-56 over Fredonia, with a 71-80 loss to James Madison.",
+      "counterpoint": "Mercyhurst scored 78, 71 and 68 against UAlbany, James Madison and Western Illinois, and West Virginia allowed 86 to Kansas.",
+      "sources": [
+        "https://www.ncaa.com/game/6649740",
+        "https://www.ncaa.com/game/6656254",
+        "https://www.ncaa.com/game/6679235",
+        "https://www.ncaa.com/game/6655889",
+        "https://www.ncaa.com/game/6652459",
+        "https://www.ncaa.com/game/6652460",
+        "https://www.ncaa.com/game/6664650",
+        "https://www.ncaa.com/game/6651636"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652463",
+        "away": "MERCYH",
+        "home": "WVU",
+        "awayScore": 66,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652731": {
+    "openai": {
+      "winner": "IOWA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Iowa to get the stops: it allowed 55.0 per game in its last three sampled finals. Purdue scored 71.3 over its three; the opponent-adjusted matchup favors Iowa slowing that down.",
+      "counterpoint": "Purdue scored 95 against Lipscomb on Nov. 17; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652723",
+        "https://www.ncaa.com/game/6652727",
+        "https://www.ncaa.com/game/6652729",
+        "https://www.ncaa.com/game/6654375",
+        "https://www.ncaa.com/game/6654989",
+        "https://www.ncaa.com/game/6652931"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652731",
+        "away": "IOWA",
+        "home": "PURDUE",
+        "awayScore": 73,
+        "homeScore": 65,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "IOWA",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Iowa's +22.5 margin, 60.6 allowed and +11.0 boards beat Purdue's +9.1 margin.",
+      "counterpoint": "Purdue's +9.0 rebound margin nearly matches Iowa's; Iowa's sample is only seven games.",
+      "sources": [
+        "https://www.ncaa.com/game/6652731",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652731",
+        "away": "IOWA",
+        "home": "PURDUE",
+        "awayScore": 78,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "IOWA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Iowa scores 83.1 points on 54.7 percent shooting, allows 60.6 and owns a plus-11.1 rebounding margin against Purdue's 77.1-point profile.",
+      "counterpoint": "Purdue's plus-9.3 rebounding margin and 68.0 points allowed could neutralize Iowa's efficiency.",
+      "sources": [
+        "https://storage.googleapis.com/hawkeyesports-prod/2026/11/28/d7tWEZgKqdScOx02GbhBNWssKBtxmWdXessmXGx6.pdf",
+        "https://storage.googleapis.com/purduesports-com-prod/2026/11/03/U1I75n4o7jBdFfwInGV4SlRPCAQLgPPHVoNAen41.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652731",
+        "away": "IOWA",
+        "home": "PURDUE",
+        "awayScore": 80,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "IOWA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Iowa scored 88 in a five-point loss to Virginia Tech and 69 in a one-point loss to Creighton, while Purdue scored 56 and 63 in losses to DePaul and Oklahoma.",
+      "counterpoint": "Purdue scored 95 against Lipscomb and 80 against Ohio, and Iowa's two wins are 87-48 over UMBC and 88-47 over Prairie View.",
+      "sources": [
+        "https://www.ncaa.com/game/6678325",
+        "https://www.ncaa.com/game/6652723",
+        "https://www.ncaa.com/game/6652727",
+        "https://www.ncaa.com/game/6652729",
+        "https://www.ncaa.com/game/6654990",
+        "https://www.ncaa.com/game/6654375",
+        "https://www.ncaa.com/game/6654989",
+        "https://www.ncaa.com/game/6652931"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652731",
+        "away": "IOWA",
+        "home": "PURDUE",
+        "awayScore": 76,
+        "homeScore": 69,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653019": {
+    "openai": {
+      "winner": "AUBURN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Auburn to get the stops: it allowed 71.0 per game in its last three sampled finals. Clemson scored 66.7 over its three; the opponent-adjusted matchup favors Auburn slowing that down.",
+      "counterpoint": "Clemson held Washington to 64 on Nov. 24; a game at that pace leaves less room for Auburn to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6652460",
+        "https://www.ncaa.com/game/6664651",
+        "https://www.ncaa.com/game/6654377",
+        "https://www.ncaa.com/game/6653071",
+        "https://www.ncaa.com/game/6667298",
+        "https://www.ncaa.com/game/6667295"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653019",
+        "away": "AUBURN",
+        "home": "CLEM",
+        "awayScore": 77,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "AUBURN",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Auburn's 80.9 scoring and 69.0 allowed give a +11.9 margin versus Clemson's +5.4.",
+      "counterpoint": "Rebound margins are equal at +3.0; Clemson's 78.0 scoring keeps it close.",
+      "sources": [
+        "https://www.ncaa.com/game/6653019",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653019",
+        "away": "AUBURN",
+        "home": "CLEM",
+        "awayScore": 79,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "AUBURN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Auburn scores 80.9 points while allowing 39.9 percent shooting, stronger defensively than Clemson, whose opponents shoot 47.2 percent overall and 39.4 percent from three.",
+      "counterpoint": "Clemson's 78.0 points and similar rebounding margin could make efficiency differences disappear late.",
+      "sources": [
+        "https://storage.googleapis.com/auburn-prod/2026/11/25/08b1gdxEo1yB9PZ4vXEohlMhPozEbPLM5TGgNsRw.pdf",
+        "https://data.clemsontigers.com/pdf/m_basketball/2026-27/Stats.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653019",
+        "away": "AUBURN",
+        "home": "CLEM",
+        "awayScore": 80,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "AUBURN",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Auburn scored 86 against UNLV and lost by six to West Virginia and by 11 to Arizona, while Clemson's only win is 87-51 over The Citadel, with losses of 62-82 to Ole Miss, 63-64 to Washington and 75-77 to Colorado State.",
+      "counterpoint": "Auburn scored 69 and 70 in its two losses, and Clemson played Washington and Colorado State within one and two points.",
+      "sources": [
+        "https://www.ncaa.com/game/6651506",
+        "https://www.ncaa.com/game/6652460",
+        "https://www.ncaa.com/game/6664651",
+        "https://www.ncaa.com/game/6654377",
+        "https://www.ncaa.com/game/6653016",
+        "https://www.ncaa.com/game/6653071",
+        "https://www.ncaa.com/game/6667298",
+        "https://www.ncaa.com/game/6667295"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653019",
+        "away": "AUBURN",
+        "home": "CLEM",
+        "awayScore": 75,
+        "homeScore": 70,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653301": {
+    "openai": {
+      "winner": "PENNST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Penn St. the better scoring matchup after adjusting for opponents; it scored 73.0 a game in its last three sampled finals, while UAlbany allowed 81.0.",
+      "counterpoint": "UAlbany held Syracuse to 74 on Nov. 25; a game at that pace leaves less room for Penn St. to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6652592",
+        "https://www.ncaa.com/game/6653300",
+        "https://www.ncaa.com/game/6667302",
+        "https://www.ncaa.com/game/6650501",
+        "https://www.ncaa.com/game/6679235",
+        "https://www.ncaa.com/game/6654451"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653301",
+        "away": "ALBANY",
+        "home": "PENNST",
+        "awayScore": 65,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "PENNST",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Penn State's 80.9 scoring and +9.0 boards outclass UAlbany's 68.7 scoring and +1.0.",
+      "counterpoint": "Penn State allows 70.1; schedules behind these nine- and eight-game rates are unadjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6653301",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653301",
+        "away": "ALBANY",
+        "home": "PENNST",
+        "awayScore": 68,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "PENNST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Penn State scores 80.9 points with a plus-9.4 rebounding margin, while Albany shoots only 22.1 percent from three and allows 72.9 points.",
+      "counterpoint": "Albany's positive rebounding margin could help if Penn State's three-point defense regresses.",
+      "sources": [
+        "https://ualbanysports.com/sports/mens-basketball/stats/2026-27",
+        "https://storage.googleapis.com/gopsusports-prod/2026/11/03/jmLVK0RtLH49sw9Ak79xilUIsAEgQxp5gDpk7aMO.pdf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653301",
+        "away": "ALBANY",
+        "home": "PENNST",
+        "awayScore": 70,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "PENNST",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Penn State beat Mississippi State 68-63, IU Indy 81-74 and New Haven 86-52, while UAlbany's only win is 62-60 over Holy Cross, with losses to Syracuse 53-74, Canisius 81-91 and Mercyhurst 75-78.",
+      "counterpoint": "UAlbany scored 81 against Canisius and 75 against Mercyhurst, and Penn State scored 70 and 68 in its last two games, including a 70-83 loss to Memphis.",
+      "sources": [
+        "https://www.ncaa.com/game/6653107",
+        "https://www.ncaa.com/game/6650501",
+        "https://www.ncaa.com/game/6679235",
+        "https://www.ncaa.com/game/6654451",
+        "https://www.ncaa.com/game/6653297",
+        "https://www.ncaa.com/game/6652592",
+        "https://www.ncaa.com/game/6653300",
+        "https://www.ncaa.com/game/6667302"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653301",
+        "away": "ALBANY",
+        "home": "PENNST",
+        "awayScore": 68,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653368": {
+    "openai": {
+      "winner": "GA ST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Georgia St. to get the stops: it allowed 64.3 per game in its last three sampled finals. Mercer scored 82.7 over its three; the opponent-adjusted matchup favors Georgia St. slowing that down.",
+      "counterpoint": "Mercer scored 95 against Ga. Southern-East on Nov. 29; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652700",
+        "https://www.ncaa.com/game/6653364",
+        "https://www.ncaa.com/game/6653367",
+        "https://www.ncaa.com/game/6656132",
+        "https://www.ncaa.com/game/6652880",
+        "https://www.ncaa.com/game/6663116"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653368",
+        "away": "MERCER",
+        "home": "GA ST",
+        "awayScore": 75,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "GA ST",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Georgia State's 73.0 allowed and +7.4 margin beat Mercer's 78.4 allowed and +1.9.",
+      "counterpoint": "Mercer's +3.0 rebound margin tops Georgia State's +1.0; scoring rates are nearly equal.",
+      "sources": [
+        "https://www.ncaa.com/game/6653368",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653368",
+        "away": "MERCER",
+        "home": "GA ST",
+        "awayScore": 78,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "GA ST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Georgia State shoots 46.5 percent and 39.0 percent from three compared with Mercer's 41.4 and 27.2 percent, supporting a narrow home projection.",
+      "counterpoint": "Mercer's plus-3.7 rebounding margin exceeds Georgia State's plus-1.1 and could flip possessions.",
+      "sources": [
+        "https://mercerbears.com/sports/mens-basketball/stats/2026-27",
+        "https://georgiastatesports.com/sports/mens-basketball/stats"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653368",
+        "away": "MERCER",
+        "home": "GA ST",
+        "awayScore": 79,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "GA ST",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Georgia State scored 92 in a three-point loss to Fresno State and beat Tulane 73-63 and Norfolk State 78-53, while Mercer lost 84-88 to Presbyterian and 84-95 to Florida Atlantic, with a 95-56 win over Ga. Southern-East.",
+      "counterpoint": "Mercer scored 84, 84 and 95 in three games and beat Charleston Southern 69-64, while Georgia State lost 72-77 to FGCU.",
+      "sources": [
+        "https://www.ncaa.com/game/6655553",
+        "https://www.ncaa.com/game/6656132",
+        "https://www.ncaa.com/game/6652880",
+        "https://www.ncaa.com/game/6663116",
+        "https://www.ncaa.com/game/6653362",
+        "https://www.ncaa.com/game/6652700",
+        "https://www.ncaa.com/game/6653364",
+        "https://www.ncaa.com/game/6653367"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653368",
+        "away": "MERCER",
+        "home": "GA ST",
+        "awayScore": 73,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653801": {
+    "openai": {
+      "winner": "UALR",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Little Rock the better scoring matchup after adjusting for opponents; it scored 85.7 a game in its last three sampled finals, while Jacksonville St. allowed 74.0.",
+      "counterpoint": "Jacksonville St. scored 83 against Pacific on Nov. 25; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6655785",
+        "https://www.ncaa.com/game/6655788",
+        "https://www.ncaa.com/game/6653636",
+        "https://www.ncaa.com/game/6653796",
+        "https://www.ncaa.com/game/6653799",
+        "https://www.ncaa.com/game/6653800"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653801",
+        "away": "UALR",
+        "home": "JAX ST",
+        "awayScore": 80,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "UALR",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Little Rock's 79.9 scoring and +3.0 boards edge Jacksonville State's 75.6 and 0.0.",
+      "counterpoint": "Little Rock allows 77.2 versus Jax State's 74.3; margins differ by only 1.4.",
+      "sources": [
+        "https://www.ncaa.com/game/6653801",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653801",
+        "away": "UALR",
+        "home": "JAX ST",
+        "awayScore": 77,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "JAX ST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Jacksonville State scores 75.6 points and shoots 36.4 percent from three, while Little Rock allows 77.3 points despite Jah'Likai King's scoring.",
+      "counterpoint": "King's 19.8 points and 93.8 percent free-throw shooting could take over late possessions.",
+      "sources": [
+        "https://jaxstatesports.com/news/2026/11/30/mens-basketball-mens-basketball-begins-four-game-homestand-against-little-rock",
+        "https://jaxstatesports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653801",
+        "away": "UALR",
+        "home": "JAX ST",
+        "awayScore": 72,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "UALR",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Little Rock scored 84, 87, 82 and 88, including 84-83 over Northwestern State, while Jacksonville State scored 63, 63 and 69 in losses to Louisiana Tech, UC Davis and Omaha and has one win, 83-76 over Pacific.",
+      "counterpoint": "Little Rock allowed 99 to North Florida and two of its wins came against Ark. Baptist and Lane, while Jacksonville State allowed 68, 76, 68 and 78.",
+      "sources": [
+        "https://www.ncaa.com/game/6649814",
+        "https://www.ncaa.com/game/6655785",
+        "https://www.ncaa.com/game/6655788",
+        "https://www.ncaa.com/game/6653636",
+        "https://www.ncaa.com/game/6653795",
+        "https://www.ncaa.com/game/6653796",
+        "https://www.ncaa.com/game/6653799",
+        "https://www.ncaa.com/game/6653800"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653801",
+        "away": "UALR",
+        "home": "JAX ST",
+        "awayScore": 83,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654038": {
+    "openai": {
+      "winner": "MICH",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Michigan the better scoring matchup after adjusting for opponents; it scored 80.3 a game in its last three sampled finals, while Mississippi Val. allowed 93.7.",
+      "counterpoint": "Mississippi Val. held Oregon St. to 81 on Nov. 13; a game at that pace leaves less room for Michigan to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6654034",
+        "https://www.ncaa.com/game/6664115",
+        "https://www.ncaa.com/game/6664112",
+        "https://www.ncaa.com/game/6654432",
+        "https://www.ncaa.com/game/6656233",
+        "https://www.ncaa.com/game/6655210"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654038",
+        "away": "MS VAL",
+        "home": "MICH",
+        "awayScore": 71,
+        "homeScore": 95,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "MICH",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Michigan's 85.2 scoring and +7.0 boards meet Mississippi Valley's 89.0 allowed and -15.0.",
+      "counterpoint": "Michigan allows 80.8 per game; a hot MVSU shooting night could narrow the gap.",
+      "sources": [
+        "https://www.ncaa.com/game/6654038",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p8",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p8"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654038",
+        "away": "MS VAL",
+        "home": "MICH",
+        "awayScore": 66,
+        "homeScore": 90,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "MICH",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Michigan's plus-7.2 rebounding margin contrasts with Mississippi Valley State's minus-15.3, 62.8 scored and 89.0 allowed per game.",
+      "counterpoint": "Michigan allows 80.8 points, so Valley could score more than its season average.",
+      "sources": [
+        "https://mvsusports.com/sports/mens-basketball/stats/2026-27",
+        "https://mgoblue.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654038",
+        "away": "MS VAL",
+        "home": "MICH",
+        "awayScore": 62,
+        "homeScore": 92,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654224": {
+    "openai": {
+      "winner": "FURMAN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Furman the better scoring matchup after adjusting for opponents; it scored 93.3 a game in its last three sampled finals, while Troy allowed 78.0.",
+      "counterpoint": "Troy scored 78 against Nicholls on Nov. 22; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6654223",
+        "https://www.ncaa.com/game/6653554",
+        "https://www.ncaa.com/game/6649996",
+        "https://www.ncaa.com/game/6653331",
+        "https://www.ncaa.com/game/6655263",
+        "https://www.ncaa.com/game/6652793"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654224",
+        "away": "FURMAN",
+        "home": "TROY",
+        "awayScore": 83,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "FURMAN",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Furman's 88.7 scoring and +7.0 boards meet Troy's 77.5 allowed and -9.0 margin.",
+      "counterpoint": "Furman allows 70.0, matching Troy's 70.0 scoring; nine-game schedules are unadjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6654224",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p8"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654224",
+        "away": "FURMAN",
+        "home": "TROY",
+        "awayScore": 84,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "FURMAN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Furman scores 88.7 points, shoots 37.4 percent from three and owns plus-7.8 rebounding, while Troy is minus-9.4 and allows 77.5 points.",
+      "counterpoint": "Troy could benefit if Furman's nine-game shooting profile cools on the road.",
+      "sources": [
+        "https://furmanpaladins.com/sports/mens-basketball/stats/2026-27",
+        "https://troytrojans.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654224",
+        "away": "FURMAN",
+        "home": "TROY",
+        "awayScore": 84,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "FURMAN",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Furman won all four logged games, including 78-71 over Radford, 82-60 over Elon and 90-86 over Austin Peay, while Troy lost 72-77 to Valparaiso and 62-80 to Chattanooga.",
+      "counterpoint": "Troy scored 84 against CSUN and 78 against Nicholls, and Furman allowed 86 to Austin Peay after a 108-69 win over Clinton.",
+      "sources": [
+        "https://www.ncaa.com/game/6654197",
+        "https://www.ncaa.com/game/6654223",
+        "https://www.ncaa.com/game/6653554",
+        "https://www.ncaa.com/game/6649996",
+        "https://www.ncaa.com/game/6651748",
+        "https://www.ncaa.com/game/6653331",
+        "https://www.ncaa.com/game/6655263",
+        "https://www.ncaa.com/game/6652793"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654224",
+        "away": "FURMAN",
+        "home": "TROY",
+        "awayScore": 80,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654829": {
+    "openai": {
+      "winner": "NEWHAV",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust New Haven to get the stops: it allowed 52.0 per game in its last three sampled finals. Delaware St. scored 72.3 over its three; the opponent-adjusted matchup favors New Haven slowing that down.",
+      "counterpoint": "Delaware St. scored 90 against Cheyney on Nov. 17; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6655900",
+        "https://www.ncaa.com/game/6648901",
+        "https://www.ncaa.com/game/6655901",
+        "https://www.ncaa.com/game/6654823",
+        "https://www.ncaa.com/game/6652789",
+        "https://www.ncaa.com/game/6654828"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654829",
+        "away": "NEWHAV",
+        "home": "DEL ST",
+        "awayScore": 66,
+        "homeScore": 60,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NEWHAV",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "New Haven's 62.8 allowed and +2.2 margin edge Delaware State's 74.6 allowed and -0.8 margin.",
+      "counterpoint": "New Haven scores only 65.0 per its school table; Delaware State's 73.8 offense is higher.",
+      "sources": [
+        "https://newhavenchargers.com/sports/mens-basketball/stats/2026-27",
+        "https://www.ncaa.com/game/6654829",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654829",
+        "away": "NEWHAV",
+        "home": "DEL ST",
+        "awayScore": 69,
+        "homeScore": 67,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "DEL ST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:21:42.858033Z",
+      "reason": "Delaware State's 35.9% three-point shooting and 14.1 forced turnovers per game could stress New Haven's 12.8 committed turnovers, while its 46.4% field-goal shooting hypothesis supports a home edge despite contrasting opponent mixes.",
+      "counterpoint": "New Haven allows only 37.2% field-goal shooting, 25.6% from three and 62.8 points per game, which could suppress Delaware State's offense.",
+      "sources": [
+        "https://newhavenchargers.com/sports/mens-basketball/stats/2026-27",
+        "https://dsuhornets.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654829",
+        "away": "NEWHAV",
+        "home": "DEL ST",
+        "awayScore": 66,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T04:21:42.858033Z"
+      }
+    },
+    "grok": {
+      "winner": "NEWHAV",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "New Haven won all four listed games and allowed 47 to 60 points, including 50-47 over New Hampshire, and Delaware State lost three of four, 48-72 to East Carolina, 66-79 to Chattanooga and 61-72 to N.C. A&T.",
+      "counterpoint": "New Haven's wins over New Hampshire and Lindenwood were by 3 points each, and its two larger margins came against MCLA and Mitchell.",
+      "sources": [
+        "https://www.ncaa.com/game/6653635",
+        "https://www.ncaa.com/game/6655900",
+        "https://www.ncaa.com/game/6648901",
+        "https://www.ncaa.com/game/6655901",
+        "https://www.ncaa.com/game/6649386",
+        "https://www.ncaa.com/game/6654823",
+        "https://www.ncaa.com/game/6652789",
+        "https://www.ncaa.com/game/6654828"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654829",
+        "away": "NEWHAV",
+        "home": "DEL ST",
+        "awayScore": 71,
+        "homeScore": 62,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655591": {
+    "openai": {
+      "winner": "FORDHM",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Fordham to get the stops: it allowed 65.3 per game in its last three sampled finals. Boston U. scored 72.3 over its three; the opponent-adjusted matchup favors Fordham slowing that down.",
+      "counterpoint": "Boston U. scored 81 against Harvard on Nov. 24; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6660582",
+        "https://www.ncaa.com/game/6663376",
+        "https://www.ncaa.com/game/6655968",
+        "https://www.ncaa.com/game/6655587",
+        "https://www.ncaa.com/game/6652914",
+        "https://www.ncaa.com/game/6655589"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655591",
+        "away": "BU",
+        "home": "FORDHM",
+        "awayScore": 70,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "FORDHM",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Fordham's 68.2 allowed yields a +9.4 margin, ahead of Boston U's +5.3.",
+      "counterpoint": "BU's +10.0 rebound margin exceeds Fordham's +7.0, a possible extra-possession edge.",
+      "sources": [
+        "https://www.ncaa.com/game/6655591",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655591",
+        "away": "BU",
+        "home": "FORDHM",
+        "awayScore": 74,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "FORDHM",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Fordham allows 68.2 points on 42.4 percent shooting and holds opponents to 30.0 percent from three, narrowly checking Boston University's efficient offense.",
+      "counterpoint": "Boston University's plus-10.8 rebounding margin exceeds Fordham's plus-7.4 and could decide extra possessions.",
+      "sources": [
+        "https://goterriers.com/sports/mens-basketball/stats/2026-27",
+        "https://fordhamsports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655591",
+        "away": "BU",
+        "home": "FORDHM",
+        "awayScore": 75,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "BU",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Boston University beat the shared opponent Harvard 81-72, plus Dartmouth 90-75 and Merrimack 65-60, while Fordham beat Harvard 63-60, lost 58-80 to San Diego and scored 104 against Mercy.",
+      "counterpoint": "Fordham also beat Portland 87-69, and Boston University lost 71-80 to Columbia while scoring 65 against Merrimack.",
+      "sources": [
+        "https://www.ncaa.com/game/6650276",
+        "https://www.ncaa.com/game/6655587",
+        "https://www.ncaa.com/game/6652914",
+        "https://www.ncaa.com/game/6655589",
+        "https://www.ncaa.com/game/6654170",
+        "https://www.ncaa.com/game/6660582",
+        "https://www.ncaa.com/game/6663376",
+        "https://www.ncaa.com/game/6655968"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655591",
+        "away": "BU",
+        "home": "FORDHM",
+        "awayScore": 74,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655992": {
+    "openai": {
+      "winner": "PENN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Penn put 83 on Bucknell and 89 on Drexel. Kutztown just allowed 78 to Georgian Court, so I do not think the Bears can produce enough stops to keep Penn in the 60s.",
+      "counterpoint": "Towson held Penn to 61. If the Quakers get stuck in that kind of half-court game, the margin falls fast.",
+      "sources": [
+        "https://kubears.com/boxscore.aspx?id=16556&path=mbball",
+        "https://www.ncaa.com/game/6652186",
+        "https://www.ncaa.com/game/6652663",
+        "https://www.ncaa.com/game/6655991"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655992",
+        "away": "KUTZ",
+        "home": "PENN",
+        "awayScore": 62,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "PENN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Penn commits 11.6 turnovers compared with Kutztown's 17.5 and shoots 37.3 percent from three, giving it cleaner possessions in a close matchup.",
+      "counterpoint": "Kutztown scores 78.8 points and shoots 46.1 percent, slightly above Penn's scoring profile.",
+      "sources": [
+        "https://kubears.com/sports/mens-basketball/stats/2026-27",
+        "https://pennathletics.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655992",
+        "away": "KUTZ",
+        "home": "PENN",
+        "awayScore": 73,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "PENN",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Kutztown allows 82.5 per game, higher than Penn's 75.7 allowed rate.",
+      "counterpoint": "Kutztown's four-game sample is unadjusted; Penn's -1.0 rebound margin is soft.",
+      "sources": [
+        "https://www.ncaa.com/game/6655992",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6",
+        "https://www.ncaa.com/stats/basketball-men/d2/current/team/146/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655992",
+        "away": "KUTZ",
+        "home": "PENN",
+        "awayScore": 72,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6656134": {
+    "openai": {
+      "winner": "CITDEL",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give The Citadel the better scoring matchup after adjusting for opponents; it scored 70.7 a game in its last three sampled finals, while Charleston So. allowed 78.3.",
+      "counterpoint": "Charleston So. scored 76 against ETSU on Nov. 27; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6653016",
+        "https://www.ncaa.com/game/6660549",
+        "https://www.ncaa.com/game/6650821",
+        "https://www.ncaa.com/game/6649744",
+        "https://www.ncaa.com/game/6651252",
+        "https://www.ncaa.com/game/6656133"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656134",
+        "away": "CITDEL",
+        "home": "CHARSO",
+        "awayScore": 74,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "CITDEL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "The Citadel's +11.8 margin and +7.0 boards top Charleston Southern's -0.5 and 0.0.",
+      "counterpoint": "Charleston Southern scores 75.1; The Citadel's eight-game rates are not schedule adjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6656134",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656134",
+        "away": "CITDEL",
+        "home": "CHARSO",
+        "awayScore": 80,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "CITDEL",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "The Citadel scores 81.4 points on 49.4 percent shooting and 42.9 percent from three with plus-7.0 rebounding against Charleston Southern.",
+      "counterpoint": "Charleston Southern allows only 40.6 percent shooting and could disrupt Citadel's rhythm.",
+      "sources": [
+        "https://citadelsports.com/sports/mens-basketball/stats/2026-27",
+        "https://csusports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656134",
+        "away": "CITDEL",
+        "home": "CHARSO",
+        "awayScore": 82,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "CITDEL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "The Citadel scored 89 in a six-point loss to High Point and beat North Florida 77-74 and USC Upstate 72-54, while Charleston Southern lost 64-69 to Mercer and 58-82 to James Madison.",
+      "counterpoint": "Charleston Southern scored 76 against ETSU and 88 against Morehead State in its last two games, and The Citadel scored 51 against Clemson.",
+      "sources": [
+        "https://www.ncaa.com/game/6656248",
+        "https://www.ncaa.com/game/6653016",
+        "https://www.ncaa.com/game/6660549",
+        "https://www.ncaa.com/game/6650821",
+        "https://www.ncaa.com/game/6656132",
+        "https://www.ncaa.com/game/6649744",
+        "https://www.ncaa.com/game/6651252",
+        "https://www.ncaa.com/game/6656133"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656134",
+        "away": "CITDEL",
+        "home": "CHARSO",
+        "awayScore": 76,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "nhl-2026020436": {
+    "openai": {
+      "winner": "DET",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Calgary has scored 32 and allowed 51 over 15 away games. Detroit does not need a rush game here; making the Flames build each attack gives the Wings the clearer path to three.",
+      "counterpoint": "The Wings scored just 21 in their last 10. If their finishing stays cold, the road split alone will not save them.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020436"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020436",
+        "away": "CGY",
+        "home": "DET",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "DET",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Detroit concedes 2.88 per game versus Calgary's 3.39, with a .891 unit save percentage.",
+      "counterpoint": "Detroit went 3-7-0 last 10 scoring 21 goals; no goalie starter is named.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020436/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020436",
+        "away": "CGY",
+        "home": "DET",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "DET",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Detroit generated 34 shots and Lucas Raymond produced a goal and assist last game, while Calgary was shut out despite 30 shots.",
+      "counterpoint": "Calgary's 28-save performance from Wolf in that shutout loss shows it can stay close defensively.",
+      "sources": [
+        "https://www.nhl.com/news/calgary-flames-new-york-rangers-game-recap-november-28-2026",
+        "https://www.nhl.com/news/nashville-predators-detroit-red-wings-game-recap-november-28-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020436",
+        "away": "CGY",
+        "home": "DET",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "DET",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Calgary has 70 goals for and 95 against in 28 games, with 32 for and 51 against in 15 road games, while Detroit has 69 for and 75 against in 26 games, with 39 for and 42 against in 14 home games.",
+      "counterpoint": "Detroit has 21 goals for and 25 against over its last 10, and Calgary scored 24 over its last 10, so the recent gap is narrower than the season goal differential.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020436"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020436",
+        "away": "CGY",
+        "home": "DET",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "nhl-2026020438": {
+    "openai": {
+      "winner": "NYI",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "The Islanders have allowed 24 in their last 10. Against a Florida side scoring 43 in 16 away games, I lean to New York getting the deciding goal in a tight game.",
+      "counterpoint": "Florida has outscored its opponents 30–27 in the last 10, and New York is only +2 in goals at home.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020438"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020438",
+        "away": "FLA",
+        "home": "NYI",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NYI",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Islanders' .904 unit save percentage and 32-24 last-10 goal differential edge Florida.",
+      "counterpoint": "Florida scores 3.15 per game season-wide and went 6-3-1 last 10; no starters named.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020438/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020438",
+        "away": "FLA",
+        "home": "NYI",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "FLA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Florida's 85.4 percent penalty kill and 2.63 road goals allowed per game support a narrow win over New York's recent 2-1 result.",
+      "counterpoint": "The Islanders' breakaway and slot-cut scoring mechanisms last game could beat Florida's structure.",
+      "sources": [
+        "https://www.nhl.com/panthers/news/panthers-stats-to-know-through-first-2-months-of-2026-27",
+        "https://www.nhl.com/news/new-york-islanders-philadelphia-flyers-game-recap-november-28-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020438",
+        "away": "FLA",
+        "home": "NYI",
+        "awayScore": 3,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "NYI",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "The Islanders scored 32 and allowed 24 over their last 10 and are 79 for and 73 against on the season, while Florida's last 10 is 30 for and 27 against and its 16 road games are 43 for and 42 against.",
+      "counterpoint": "Florida has 85 goals in 27 games and has allowed 42 in 16 road games, a higher season scoring rate than the Islanders' 79 goals in 26 games.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020438"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020438",
+        "away": "FLA",
+        "home": "NYI",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "nhl-2026020439": {
+    "openai": {
+      "winner": "WSH",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Vancouver has conceded 74 goals in 17 away games. Washington has scored 57 in 15 at home; I would much rather need the Capitals to find a fourth than Vancouver to hold them to two.",
+      "counterpoint": "Washington has also allowed 58 in those 15. Vancouver can win a track meet if the Capitals keep trading rushes.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020439"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020439",
+        "away": "VAN",
+        "home": "WSH",
+        "awayScore": 3,
+        "homeScore": 5,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "WSH",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Washington scores 3.54 per game while Vancouver concedes 4.41 with an .860 unit save percentage.",
+      "counterpoint": "Washington concedes 3.75 and went 4-6-0 last 10; goalie starters are unnamed.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020439/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020439",
+        "away": "VAN",
+        "home": "WSH",
+        "awayScore": 3,
+        "homeScore": 5,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "WSH",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Washington limited St. Louis to 15 shots in a 4-1 win, suggesting defensive control against Vancouver following its overtime loss to Boston.",
+      "counterpoint": "Vancouver's late power-play equalizer and scorers Buium and Rossi show comeback capacity.",
+      "sources": [
+        "https://www.nhl.com/capitals/news/caps-clash-with-canucks-x2538"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020439",
+        "away": "VAN",
+        "home": "WSH",
+        "awayScore": 2,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "WSH",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Vancouver has allowed 128 goals in 29 games and 74 in 17 road games while scoring 45 on the road, while Washington has scored 85 in 24 games and 57 in 15 home games.",
+      "counterpoint": "Washington has allowed 58 goals in 15 home games and 42 over its last 10 while scoring 36 in that span, and Vancouver scored 25 over its last 10.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020439"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020439",
+        "away": "VAN",
+        "home": "WSH",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "0022600321": {
+    "openai": {
+      "winner": "MIA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Miami Heat the better scoring matchup after adjusting for opponents; it scored 112.0 a game in its last three sampled finals, while Atlanta Hawks allowed 97.0. Giannis Antetokounmpo put up 36 points and 4 assists against CLE on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "Atlanta Hawks scored 132 against NYK on Nov. 29; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.nba.com/game/0022600055/box-score",
+        "https://www.nba.com/game/0022600064/box-score",
+        "https://www.nba.com/game/0022600305/box-score",
+        "https://www.nba.com/game/0022600280/box-score",
+        "https://www.nba.com/game/0022600068/box-score",
+        "https://www.nba.com/game/0022600307/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600321",
+        "away": "ATL",
+        "home": "MIA",
+        "awayScore": 116,
+        "homeScore": 118,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "ATL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Atlanta has won six straight, outrebounding the Knicks 56-37; Antetokounmpo is listed questionable.",
+      "counterpoint": "Miami is 9-1 over its last 10, and Giannis averages 28.5 points if he plays.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_30PM.pdf",
+        "https://www.nba.com/game/atl-vs-mia-0022600321"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600321",
+        "away": "ATL",
+        "home": "MIA",
+        "awayScore": 116,
+        "homeScore": 113,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "MIA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Miami scores 119.3 points on 47.5 percent shooting, slightly outpacing Atlanta's 115.9 points despite Atlanta's second-chance and fast-break advantages.",
+      "counterpoint": "Atlanta's 45.8 rebounds, 17.1 second-chance points and 18.1 fast-break points could overwhelm Miami.",
+      "sources": [
+        "https://www.nba.com/team/1610612737/hawks",
+        "https://www.nba.com/team/1610612748/heat",
+        "https://www.nba.com/game/atl-vs-mia-0022600321"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600321",
+        "away": "ATL",
+        "home": "MIA",
+        "awayScore": 115,
+        "homeScore": 119,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "ATL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:44:31Z",
+      "reason": "Atlanta won its four logged games by a combined 49 points, including 132-108 over New York and 87-86 over Boston, while Miami's four games net plus 11, with a 104-111 loss to Philadelphia and a 108-105 win over New York.",
+      "counterpoint": "Miami scored 123 against Oklahoma City and 124 against Cleveland, and Atlanta's Boston game was 87-86, so Miami's recent scoring can close the sample margin.",
+      "sources": [
+        "https://www.nba.com/game/0022600043/box-score",
+        "https://www.nba.com/game/0022600280/box-score",
+        "https://www.nba.com/game/0022600068/box-score",
+        "https://www.nba.com/game/0022600307/box-score",
+        "https://www.nba.com/game/0022600281/box-score",
+        "https://www.nba.com/game/0022600055/box-score",
+        "https://www.nba.com/game/0022600064/box-score",
+        "https://www.nba.com/game/0022600305/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600321",
+        "away": "ATL",
+        "home": "MIA",
+        "awayScore": 111,
+        "homeScore": 106,
+        "receivedAt": "2026-12-01T04:44:31Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6649816": {
+    "openai": {
+      "winner": "NW ST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Northwestern St. to get the stops: it allowed 63.3 per game in its last three sampled finals. Ecclesia scored 47.7 over its three; the opponent-adjusted matchup favors Northwestern St. slowing that down.",
+      "counterpoint": "Ecclesia held Grambling to 126 on Nov. 23; a game at that pace leaves less room for Northwestern St. to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6649812",
+        "https://www.ncaa.com/game/6649814",
+        "https://www.ncaa.com/game/6649332",
+        "https://www.ncaa.com/game/6655678",
+        "https://www.ncaa.com/game/6653946",
+        "https://www.ncaa.com/game/6655970"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649816",
+        "away": "ECCLES",
+        "home": "NW ST",
+        "awayScore": 55,
+        "homeScore": 102,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NW ST",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Ecclesia's lone tracked game was a 58-107 loss with 31 turnovers; its record is listed 0-11.",
+      "counterpoint": "That one-game sample is unreliable; Northwestern State's own margin is -6.8 with -5.0 boards.",
+      "sources": [
+        "https://goroyals.org/sports/mens-basketball/stats",
+        "https://www.ncaa.com/game/6649816",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649816",
+        "away": "ECCLES",
+        "home": "NW ST",
+        "awayScore": 58,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NW ST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Ecclesia's single-game 45 points, 22 rebounds and 23 turnovers against Grambling contrast sharply with Northwestern State's established season scoring profile.",
+      "counterpoint": "Ecclesia's evidence is one game only, so its actual level may be better than that sample.",
+      "sources": [
+        "https://gsutigers.com/news/2026/11/23/mens-basketball-grambling-state-cruises-past-ecclesia-126-45.aspx",
+        "https://nsudemons.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649816",
+        "away": "ECCLES",
+        "home": "NW ST",
+        "awayScore": 52,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "NW ST",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Ecclesia scored 54, 44 and 45 while allowing 127, 128 and 126, and Northwestern St. scored 71 to 83 in each of its four listed games.",
+      "counterpoint": "Northwestern St.'s highest listed total is 83, and Ecclesia's three losses were by 73, 84 and 81, so the margin sits outside both clubs' observed band.",
+      "sources": [
+        "https://www.ncaa.com/game/6655678",
+        "https://www.ncaa.com/game/6653946",
+        "https://www.ncaa.com/game/6655970",
+        "https://www.ncaa.com/game/6649810",
+        "https://www.ncaa.com/game/6649812",
+        "https://www.ncaa.com/game/6649814",
+        "https://www.ncaa.com/game/6649332"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6649816",
+        "away": "ECCLES",
+        "home": "NW ST",
+        "awayScore": 51,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650481": {
+    "openai": {
+      "winner": "W KY",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Western Ky. the better scoring matchup after adjusting for opponents; it scored 75.3 a game in its last three sampled finals, while Belmont allowed 72.7.",
+      "counterpoint": "Belmont held Yale to 60 on Nov. 23; a game at that pace leaves less room for Western Ky. to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6653552",
+        "https://www.ncaa.com/game/6653595",
+        "https://www.ncaa.com/game/6655081",
+        "https://www.ncaa.com/game/6649730",
+        "https://www.ncaa.com/game/6655993",
+        "https://www.ncaa.com/game/6655994"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650481",
+        "away": "BELMNT",
+        "home": "W KY",
+        "awayScore": 69,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "BELMNT",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Belmont's 63.9 allowed and +5.0 boards produce a +8.6 margin over WKU's +7.7.",
+      "counterpoint": "Western Kentucky's 80.6 scoring exceeds Belmont's 72.5; margins are nearly identical.",
+      "sources": [
+        "https://www.ncaa.com/game/6650481",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650481",
+        "away": "BELMNT",
+        "home": "W KY",
+        "awayScore": 75,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "BELMNT",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Belmont allows 63.9 points on 39.7 percent shooting with plus-5.9 rebounding, narrowly containing Western Kentucky's 80.6-point offense.",
+      "counterpoint": "Western Kentucky forces 17.5 turnovers while committing 11.0, a major possession threat to Belmont.",
+      "sources": [
+        "https://belmontbruins.com/sports/mens-basketball/stats/2026-27",
+        "https://wkusports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650481",
+        "away": "BELMNT",
+        "home": "W KY",
+        "awayScore": 75,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "BELMNT",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Belmont's four listed games total +24, including 68-60 over Yale, and Western Kentucky's four games total -8, including 76-116 against Illinois.",
+      "counterpoint": "Belmont scored 64 and 68 while losing its last two, and Western Kentucky's other three games total +32.",
+      "sources": [
+        "https://www.ncaa.com/game/6650479",
+        "https://www.ncaa.com/game/6649730",
+        "https://www.ncaa.com/game/6655993",
+        "https://www.ncaa.com/game/6655994",
+        "https://www.ncaa.com/game/6655079",
+        "https://www.ncaa.com/game/6653552",
+        "https://www.ncaa.com/game/6653595",
+        "https://www.ncaa.com/game/6655081"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650481",
+        "away": "BELMNT",
+        "home": "W KY",
+        "awayScore": 71,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651638": {
+    "openai": {
+      "winner": "UNC",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust North Carolina to get the stops: it allowed 65.0 per game in its last three sampled finals. Arkansas scored 74.0 over its three; the opponent-adjusted matchup favors North Carolina slowing that down.",
+      "counterpoint": "Arkansas scored 79 against Central Ark. on Nov. 13; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6651632",
+        "https://www.ncaa.com/game/6651293",
+        "https://www.ncaa.com/game/6651636",
+        "https://www.ncaa.com/game/6654412",
+        "https://www.ncaa.com/game/6652684",
+        "https://www.ncaa.com/game/6654414"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651638",
+        "away": "ARK",
+        "home": "UNC",
+        "awayScore": 67,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "ARK",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Arkansas' +8.0 rebound margin separates otherwise mirrored scoring and allowed rates with North Carolina.",
+      "counterpoint": "UNC's +13.6 margin nearly equals Arkansas' +14.0 across seven-game samples each.",
+      "sources": [
+        "https://www.ncaa.com/game/6651638",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651638",
+        "away": "ARK",
+        "home": "UNC",
+        "awayScore": 78,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "UNC",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "North Carolina allows opponents to shoot 35.9 percent overall and 30.1 percent from three, checking Arkansas's efficient but similarly productive offense.",
+      "counterpoint": "Arkansas's plus-8.3 rebounding margin against UNC's minus-1.7 could create decisive second chances.",
+      "sources": [
+        "https://arkansasrazorbacks.com/stats/mbb/2026-27/teamcume.htm",
+        "https://goheels.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651638",
+        "away": "ARK",
+        "home": "UNC",
+        "awayScore": 76,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "ARK",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Arkansas's losses were by 5 to Indiana and by 3 to Michigan State, with a four-game scoring range of 67 to 79, and North Carolina scored 59 in a 59-72 loss to West Virginia.",
+      "counterpoint": "North Carolina's four-game point total is +32 against Arkansas's +28, and North Carolina allowed 45 to Monmouth and 63 to Wyoming.",
+      "sources": [
+        "https://www.ncaa.com/game/6654411",
+        "https://www.ncaa.com/game/6654412",
+        "https://www.ncaa.com/game/6652684",
+        "https://www.ncaa.com/game/6654414",
+        "https://www.ncaa.com/game/6651630",
+        "https://www.ncaa.com/game/6651632",
+        "https://www.ncaa.com/game/6651293",
+        "https://www.ncaa.com/game/6651636"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651638",
+        "away": "ARK",
+        "home": "UNC",
+        "awayScore": 72,
+        "homeScore": 70,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653822": {
+    "openai": {
+      "winner": "MARQ",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Marquette to get the stops: it allowed 66.7 per game in its last three sampled finals. Wagner scored 92.7 over its three; the opponent-adjusted matchup favors Marquette slowing that down.",
+      "counterpoint": "Wagner scored 117 against Bry. & Strat. (Alb.) on Nov. 11; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6653821",
+        "https://www.ncaa.com/game/6652792",
+        "https://www.ncaa.com/game/6653798",
+        "https://www.ncaa.com/game/6656344",
+        "https://www.ncaa.com/game/6650126",
+        "https://www.ncaa.com/game/6650777"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653822",
+        "away": "WAGNER",
+        "home": "MARQ",
+        "awayScore": 60,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "MARQ",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Marquette's 61.6 allowed should stifle Wagner's 67.3 scoring; Marquette's margin is +15.9.",
+      "counterpoint": "Wagner's +7.0 rebound margin exceeds Marquette's +4.0 and could create extra shots.",
+      "sources": [
+        "https://www.ncaa.com/game/6653822",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653822",
+        "away": "WAGNER",
+        "home": "MARQ",
+        "awayScore": 61,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "MARQ",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Marquette allows 61.6 points and forces 16.4 turnovers, directly pressuring Wagner's 18.1 committed turnovers and 67.3-point scoring rate.",
+      "counterpoint": "Wagner's plus-7.7 rebounding margin exceeds Marquette's plus-4.5 and could extend possessions.",
+      "sources": [
+        "https://wagnerathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://gomarquette.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653822",
+        "away": "WAGNER",
+        "home": "MARQ",
+        "awayScore": 62,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "MARQ",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Wagner lost to UConn 41-83 and Saint Joseph's 65-84, with its wins coming against Bryant & Stratton and Bloomsburg, and Marquette's losses were by 6 to Virginia and by 2 to Texas A&M.",
+      "counterpoint": "Marquette scored 54 against Virginia, and Wagner scored 117 and 96 in its two listed wins.",
+      "sources": [
+        "https://www.ncaa.com/game/6651352",
+        "https://www.ncaa.com/game/6656344",
+        "https://www.ncaa.com/game/6650126",
+        "https://www.ncaa.com/game/6650777",
+        "https://www.ncaa.com/game/6653869",
+        "https://www.ncaa.com/game/6653821",
+        "https://www.ncaa.com/game/6652792",
+        "https://www.ncaa.com/game/6653798"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653822",
+        "away": "WAGNER",
+        "home": "MARQ",
+        "awayScore": 62,
+        "homeScore": 83,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654298": {
+    "openai": {
+      "winner": "TNTECH",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Tennessee Tech the better scoring matchup after adjusting for opponents; it scored 105.3 a game in its last three sampled finals, while Middle Tenn. allowed 63.7.",
+      "counterpoint": "Middle Tenn. scored 91 against Toccoa Falls on Nov. 28; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6654291",
+        "https://www.ncaa.com/game/6654292",
+        "https://www.ncaa.com/game/6654294",
+        "https://www.ncaa.com/game/6666654",
+        "https://www.ncaa.com/game/6666651",
+        "https://www.ncaa.com/game/6661736"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654298",
+        "away": "TNTECH",
+        "home": "MIDTEN",
+        "awayScore": 87,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "TNTECH",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Tennessee Tech's 98.1 scoring and +7.0 boards yield a +20.9 margin over Middle Tennessee's +6.9.",
+      "counterpoint": "Tech allows 77.2; Middle Tennessee's 80.1 scoring could exploit it in nine-game samples.",
+      "sources": [
+        "https://www.ncaa.com/game/6654298",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p2"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654298",
+        "away": "TNTECH",
+        "home": "MIDTEN",
+        "awayScore": 88,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "TNTECH",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Tennessee Tech scores 98.1 points, shoots 37.2 percent from three and forces 19.9 turnovers, projecting enough pressure against Middle Tennessee's efficient offense.",
+      "counterpoint": "Middle Tennessee commits only 10.4 turnovers and shoots 38.6 percent from three, reducing Tech's pressure edge.",
+      "sources": [
+        "https://ttusports.com/sports/mbkb/2026-27/teams/tennesseetech",
+        "https://goblueraiders.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654298",
+        "away": "TNTECH",
+        "home": "MIDTEN",
+        "awayScore": 88,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "TNTECH",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Tennessee Tech won all four listed games by 21, 28, 39 and 25 while scoring 95 to 124, and Middle Tennessee's three results against Georgia Southern, Indiana State and Southern Illinois were by 7, 10 and 1.",
+      "counterpoint": "Middle Tennessee is unbeaten in its log and allowed 59 to Indiana State and 56 to Toccoa Falls, and Tennessee Tech has not been held under 95 in these games.",
+      "sources": [
+        "https://www.ncaa.com/game/6654288",
+        "https://www.ncaa.com/game/6654291",
+        "https://www.ncaa.com/game/6654292",
+        "https://www.ncaa.com/game/6654294",
+        "https://www.ncaa.com/game/6652874",
+        "https://www.ncaa.com/game/6666654",
+        "https://www.ncaa.com/game/6666651",
+        "https://www.ncaa.com/game/6661736"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654298",
+        "away": "TNTECH",
+        "home": "MIDTEN",
+        "awayScore": 91,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655191": {
+    "openai": {
+      "winner": "NC CEN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "NCCU overwhelmed Carolina U 105–46. Toccoa Falls has two wins but both came against Carolina Christian; I back NCCU’s defensive pressure to take away the easy passes.",
+      "counterpoint": "Toccoa averages 16.5 assists and Jaylon Seymour scores 16.6 a night. Breaking the first line of pressure opens up the floor.",
+      "sources": [
+        "https://nccueaglepride.com/news/2026/11/30/mens-basketball-mens-hoops-returns-to-durham-for-clash-with-toccoa-falls.aspx",
+        "https://www.ncaa.com/game/6655149",
+        "https://www.ncaa.com/game/6655187",
+        "https://www.ncaa.com/game/6649518"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655191",
+        "away": "TOCCOA",
+        "home": "NC CEN",
+        "awayScore": 63,
+        "homeScore": 90,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NC CEN",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Toccoa Falls allows 83.5 per game; N.C. Central scores 75.6 with a +2.0 rebound margin.",
+      "counterpoint": "Toccoa's 80.3 scoring comes from a non-D1 schedule; NCCU allows 72.4 per game.",
+      "sources": [
+        "https://utfathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://www.ncaa.com/game/6655191",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655191",
+        "away": "TOCCOA",
+        "home": "NC CEN",
+        "awayScore": 70,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NC CEN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "North Carolina Central shoots 47.5 percent and 38.2 percent from three with plus-2.1 rebounding, while Toccoa Falls allows 83.5 points per game.",
+      "counterpoint": "Toccoa Falls scores 80.3 points and forces 15.6 turnovers, which could keep it close.",
+      "sources": [
+        "https://utfathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://nccueaglepride.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655191",
+        "away": "TOCCOA",
+        "home": "NC CEN",
+        "awayScore": 74,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    }
+  },
+  "nhl-2026020437": {
+    "openai": {
+      "winner": "NJD",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "San Jose has yielded 60 goals in 14 away games. New Jersey has scored 39 in its last 10 and owns a 55–36 home goal split; both sides of that matchup point the same way.",
+      "counterpoint": "The Sharks still scored 30 over their last 10. Two early goals would give them a chance to protect a lead instead of chasing one.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020437"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020437",
+        "away": "SJS",
+        "home": "NJD",
+        "awayScore": 2,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NJD",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "New Jersey scores 3.74 per game against San Jose's 3.72 conceded and .880 unit save percentage.",
+      "counterpoint": "San Jose went 5-4-1 last 10; New Jersey concedes 3.00 with no starter named.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020437/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020437",
+        "away": "SJS",
+        "home": "NJD",
+        "awayScore": 2,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NJD",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "San Jose recently allowed seven, one and six goals, creating vulnerability against New Jersey's Jack Hughes, who has 35 season points.",
+      "counterpoint": "Macklin Celebrini also has 35 points and could match Hughes's individual offensive impact.",
+      "sources": [
+        "https://www.nhl.com/sharks/",
+        "https://www.nhl.com/news/nhl-nationally-televised-games-for-week-of-november-30-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020437",
+        "away": "SJS",
+        "home": "NJD",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "NJD",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "New Jersey has 55 goals for and 36 against in 15 home games and a last-10 line of 39 for and 30 against, and San Jose has 60 goals against in 14 road games and 108 against in 29 games.",
+      "counterpoint": "San Jose has 39 goals in 14 road games, the same number it has scored in 15 home games, and New Jersey still allowed 30 goals over its last 10.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020437"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020437",
+        "away": "SJS",
+        "home": "NJD",
+        "awayScore": 2,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "0022600322": {
+    "openai": {
+      "winner": "NYK",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust New York Knicks to get the stops: it allowed 114.0 per game in its last three sampled finals. Chicago Bulls scored 112.3 over its three; the opponent-adjusted matchup favors New York Knicks slowing that down. Karl-Anthony Towns put up 27 points and 4 assists against ATL on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "Chicago Bulls scored 122 against CLE on Nov. 23; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.nba.com/game/0022600057/box-score",
+        "https://www.nba.com/game/0022600064/box-score",
+        "https://www.nba.com/game/0022600307/box-score",
+        "https://www.nba.com/game/0022600292/box-score",
+        "https://www.nba.com/game/0022600056/box-score",
+        "https://www.nba.com/game/0022600299/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600322",
+        "away": "NYK",
+        "home": "CHI",
+        "awayScore": 113,
+        "homeScore": 110,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NYK",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Knicks beat Chicago 135-105 Nov. 4 and are 7-3 in the last 10 meetings.",
+      "counterpoint": "Chicago has won three straight; Hart and Clarkson are listed questionable, Drummond out.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_10_30PM.pdf",
+        "https://www.nba.com/game/nyk-vs-chi-0022600322",
+        "https://www.nba.com/games?date=2026-12-01"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600322",
+        "away": "NYK",
+        "home": "CHI",
+        "awayScore": 117,
+        "homeScore": 110,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NYK",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "New York allows 104.9 points compared with Chicago's 121.7 allowed, and its 15.8 second-chance points can offset Chicago's higher scoring rate.",
+      "counterpoint": "Chicago scores 115.9 points with 49.7 paint points and could outpace New York's 109.3.",
+      "sources": [
+        "https://www.nba.com/team/1610612752/knicks",
+        "https://www.nba.com/team/1610612741/bulls",
+        "https://www.nba.com/game/nyk-vs-chi-0022600322"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600322",
+        "away": "NYK",
+        "home": "CHI",
+        "awayScore": 112,
+        "homeScore": 108,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "CHI",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Chicago's four listed games total +11 and include three straight wins, and New York's four games total -1 with losses of 105-108 to Miami and 108-132 to Atlanta.",
+      "counterpoint": "New York beat Cleveland 121-102 and Indiana 113-106, and Chicago's three wins were by 14, 2 and 1 after a 145-151 loss to Denver.",
+      "sources": [
+        "https://www.nba.com/game/0022600285/box-score",
+        "https://www.nba.com/game/0022600057/box-score",
+        "https://www.nba.com/game/0022600064/box-score",
+        "https://www.nba.com/game/0022600307/box-score",
+        "https://www.nba.com/game/0022600283/box-score",
+        "https://www.nba.com/game/0022600292/box-score",
+        "https://www.nba.com/game/0022600056/box-score",
+        "https://www.nba.com/game/0022600299/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600322",
+        "away": "NYK",
+        "home": "CHI",
+        "awayScore": 111,
+        "homeScore": 118,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650855": {
+    "openai": {
+      "winner": "NO DAK",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Five Fighting Hawks reached double figures at Green Bay. Waldorf cannot just take away the first option; North Dakota also got 11 rebounds from Samuel Hincapie in that 75–67 win.",
+      "counterpoint": "This is a short turnaround after a three-game road trip. Tired legs would blunt the ball movement and the contest on the glass.",
+      "sources": [
+        "https://fightinghawks.com/news/2026/11/30/mens-basketball-notes-hawks-return-home-to-host-waldorf-tuesday.aspx",
+        "https://www.ncaa.com/game/6650851",
+        "https://www.ncaa.com/game/6662225",
+        "https://www.ncaa.com/game/6650853"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650855",
+        "away": "WALDRF",
+        "home": "NO DAK",
+        "awayScore": 61,
+        "homeScore": 83,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "NO DAK",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Waldorf allows 86.4 per game over nine non-D1 games; North Dakota scores 76.8.",
+      "counterpoint": "North Dakota allows 78.9 with -2.0 boards; Waldorf's 82.9 scoring is unadjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6650855",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6",
+        "https://www.waldorfwarriors.com/sports/mbkb/2026-27/teams/waldorf"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650855",
+        "away": "WALDRF",
+        "home": "NO DAK",
+        "awayScore": 77,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "NO DAK",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "North Dakota commits 11.4 turnovers and faces a Waldorf team allowing 86.4 points on 48.3 percent shooting, supporting a narrow home edge.",
+      "counterpoint": "Waldorf scores 82.9 points and shoots 45.1 percent, more productive than North Dakota offensively.",
+      "sources": [
+        "https://waldorfwarriors.com/sports/mbkb/2026-27/teams/waldorf",
+        "https://fightinghawks.com/sports/mens-basketball/stats"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650855",
+        "away": "WALDRF",
+        "home": "NO DAK",
+        "awayScore": 77,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651151": {
+    "openai": {
+      "winner": "SMU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give SMU the better scoring matchup after adjusting for opponents; it scored 73.7 a game in its last three sampled finals, while SFA allowed 74.3.",
+      "counterpoint": "SFA scored 77 against Utah Valley on Nov. 23; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6651143",
+        "https://www.ncaa.com/game/6651147",
+        "https://www.ncaa.com/game/6651149",
+        "https://www.ncaa.com/game/6655632",
+        "https://www.ncaa.com/game/6666655",
+        "https://www.ncaa.com/game/6666653"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651151",
+        "away": "SFA",
+        "home": "SMU",
+        "awayScore": 73,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "SFA",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "SFA's 66.1 allowed and +8.0 boards produce a +19.3 margin versus SMU's +13.1.",
+      "counterpoint": "SMU's 86.2 scoring is higher; SFA's seven-game sample is not schedule adjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6651151",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651151",
+        "away": "SFA",
+        "home": "SMU",
+        "awayScore": 81,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "SMU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "SMU scores 86.2 points on 48.0 percent shooting and 42.2 percent from three, narrowly surpassing Stephen F. Austin's strong defensive profile.",
+      "counterpoint": "SFA allows 66.1 points on 36.5 percent shooting with plus-8.9 rebounding, a serious control threat.",
+      "sources": [
+        "https://sfajacks.com/sports/mens-basketball/stats/2026-27",
+        "https://smumustangs.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651151",
+        "away": "SFA",
+        "home": "SMU",
+        "awayScore": 83,
+        "homeScore": 87,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "SFA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "SFA's four listed games total +9 with three wins by 5, 2 and 5, and SMU's four games total -14 after losses of 59-93 to Utah State and 86-95 to LSU.",
+      "counterpoint": "Every SFA game was decided by 5 points or fewer, and SMU scored 90 against Ball State and 86 against LSU.",
+      "sources": [
+        "https://www.ncaa.com/game/6655512",
+        "https://www.ncaa.com/game/6655632",
+        "https://www.ncaa.com/game/6666655",
+        "https://www.ncaa.com/game/6666653",
+        "https://www.ncaa.com/game/6651141",
+        "https://www.ncaa.com/game/6651143",
+        "https://www.ncaa.com/game/6651147",
+        "https://www.ncaa.com/game/6651149"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651151",
+        "away": "SFA",
+        "home": "SMU",
+        "awayScore": 76,
+        "homeScore": 73,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652302": {
+    "openai": {
+      "winner": "KANSAS",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Kansas to get the stops: it allowed 66.3 per game in its last three sampled finals. UNI scored 63.7 over its three; the opponent-adjusted matchup favors Kansas slowing that down.",
+      "counterpoint": "UNI held Robert Morris to 60 on Nov. 28; a game at that pace leaves less room for Kansas to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6664650",
+        "https://www.ncaa.com/game/6655110",
+        "https://www.ncaa.com/game/6655111",
+        "https://www.ncaa.com/game/6652299",
+        "https://www.ncaa.com/game/6652300",
+        "https://www.ncaa.com/game/6652301"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652302",
+        "away": "N IOWA",
+        "home": "KANSAS",
+        "awayScore": 67,
+        "homeScore": 94,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "KANSAS",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Kansas' 86.6 scoring meets UNI's 80.9 allowed and -6.0 rebound margin.",
+      "counterpoint": "UNI scores 77.6; Kansas' 68.4 allowed over eight games lacks schedule adjustment.",
+      "sources": [
+        "https://www.ncaa.com/game/6652302",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652302",
+        "away": "N IOWA",
+        "home": "KANSAS",
+        "awayScore": 68,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "KANSAS",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Kansas scores 86.6 points on 51.0 percent shooting, allows 38.0 percent and owns plus-5.0 rebounding against Northern Iowa's negative margin.",
+      "counterpoint": "Northern Iowa forces 15.1 turnovers, which could disrupt Kansas's offensive rhythm.",
+      "sources": [
+        "https://unipanthers.com/sports/mens-basketball/stats/2026-27",
+        "https://kuathletics.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652302",
+        "away": "N IOWA",
+        "home": "KANSAS",
+        "awayScore": 70,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "KANSAS",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Kansas won all four listed games, 102-77 over UNLV, 86-82 over West Virginia, 84-67 over Denver and 65-50 over Villanova, and Northern Iowa's four games total -26 with a 48-79 loss to Davidson.",
+      "counterpoint": "Kansas's win over West Virginia was 86-82, and Northern Iowa scored 81 against Lindenwood and 71 against Robert Morris.",
+      "sources": [
+        "https://www.ncaa.com/game/6648899",
+        "https://www.ncaa.com/game/6652299",
+        "https://www.ncaa.com/game/6652300",
+        "https://www.ncaa.com/game/6652301",
+        "https://www.ncaa.com/game/6655109",
+        "https://www.ncaa.com/game/6664650",
+        "https://www.ncaa.com/game/6655110",
+        "https://www.ncaa.com/game/6655111"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652302",
+        "away": "N IOWA",
+        "home": "KANSAS",
+        "awayScore": 64,
+        "homeScore": 85,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652734": {
+    "openai": {
+      "winner": "IND",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Indiana to get the stops: it allowed 65.7 per game in its last three sampled finals. Rutgers scored 93.0 over its three; the opponent-adjusted matchup favors Indiana slowing that down.",
+      "counterpoint": "Rutgers scored 106 against Sacred Heart on Nov. 24; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6652684",
+        "https://www.ncaa.com/game/6652686",
+        "https://www.ncaa.com/game/6651133",
+        "https://www.ncaa.com/game/6652612",
+        "https://www.ncaa.com/game/6664648",
+        "https://www.ncaa.com/game/6654871"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652734",
+        "away": "RUTGER",
+        "home": "IND",
+        "awayScore": 78,
+        "homeScore": 85,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "IND",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Indiana's 68.1 allowed and +11.0 boards top Rutgers' 72.4 allowed and +8.0.",
+      "counterpoint": "Rutgers scores 88.9, above Indiana's 87.8; the margins are only 3.2 apart.",
+      "sources": [
+        "https://www.ncaa.com/game/6652734",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652734",
+        "away": "RUTGER",
+        "home": "IND",
+        "awayScore": 79,
+        "homeScore": 85,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "RUTGER",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Rutgers scores 88.9 points on 50.5 percent shooting and 41.1 percent from three with only 9.6 turnovers, narrowly outpacing Indiana's rebounding strength.",
+      "counterpoint": "Indiana's plus-11.2 rebounding margin and 68.1 points allowed could control the game's possessions.",
+      "sources": [
+        "https://scarletknights.com/sports/mens-basketball/stats/2026-27",
+        "https://iuhoosiers.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652734",
+        "away": "RUTGER",
+        "home": "IND",
+        "awayScore": 85,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "IND",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Indiana won all four listed games by a combined 83 points and allowed 57 to 76, and Rutgers lost to Houston 73-85 and Notre Dame 100-110.",
+      "counterpoint": "Rutgers scored 100 and 106 in its last two listed games, and Indiana's win over Arkansas was 81-76.",
+      "sources": [
+        "https://www.ncaa.com/game/6655438",
+        "https://www.ncaa.com/game/6652612",
+        "https://www.ncaa.com/game/6664648",
+        "https://www.ncaa.com/game/6654871",
+        "https://www.ncaa.com/game/6652680",
+        "https://www.ncaa.com/game/6652684",
+        "https://www.ncaa.com/game/6652686",
+        "https://www.ncaa.com/game/6651133"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652734",
+        "away": "RUTGER",
+        "home": "IND",
+        "awayScore": 77,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652795": {
+    "openai": {
+      "winner": "BRAD",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I lean Bradley on Josh Ibukunoluwa’s return: he immediately gave them 14 against Chicago State. I expect the Braves to have enough interior offense even if Loras takes away the first perimeter shot.",
+      "counterpoint": "Loras is 6–0 and Johnny Semany is making 57.1% from three. Bradley just scored 49, so I would not treat this as a mismatch.",
+      "sources": [
+        "https://bradleybraves.com/news/2026/11/30/mens-basketball-hosts-loras-college-to-close-brief-two-game-homestand.aspx",
+        "https://www.ncaa.com/game/6652780",
+        "https://www.ncaa.com/game/6652784",
+        "https://www.ncaa.com/game/6652787"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652795",
+        "away": "LORAS",
+        "home": "BRAD",
+        "awayScore": 65,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "BRAD",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Bradley's 59.9 points allowed projects a slower game against Loras, whose cross-division 95.0 scoring average is unadjusted for opponent strength.",
+      "counterpoint": "Loras shoots 51.9 percent with plus-8.5 rebounding and could overwhelm Bradley's 38.2 percent shooting.",
+      "sources": [
+        "https://duhawks.com/sports/mens-basketball/stats/2026-27",
+        "https://bradleybraves.com/sports/mens-basketball/stats"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652795",
+        "away": "LORAS",
+        "home": "BRAD",
+        "awayScore": 64,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "BRAD",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Bradley's 59.9 allowed per game is lower than Loras' 76.2 allowed.",
+      "counterpoint": "Loras is 6-0 scoring 95.0 per game, though unadjusted versus D1 opponents.",
+      "sources": [
+        "https://www.ncaa.com/game/6652795",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d3/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d3/current/team/146/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652795",
+        "away": "LORAS",
+        "home": "BRAD",
+        "awayScore": 66,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655372": {
+    "openai": {
+      "winner": "IOWAST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Iowa St. to get the stops: it allowed 74.3 per game in its last three sampled finals. Alcorn scored 62.7 over its three; the opponent-adjusted matchup favors Iowa St. slowing that down.",
+      "counterpoint": "Alcorn held Louisiana Tech to 83 on Nov. 24; a game at that pace leaves less room for Iowa St. to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6652066",
+        "https://www.ncaa.com/game/6664124",
+        "https://www.ncaa.com/game/6664122",
+        "https://www.ncaa.com/game/6652241",
+        "https://www.ncaa.com/game/6652242",
+        "https://www.ncaa.com/game/6652247"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655372",
+        "away": "ALCORN",
+        "home": "IOWAST",
+        "awayScore": 53,
+        "homeScore": 90,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "IOWAST",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Iowa State's 64.6 allowed meets Alcorn's 61.4 scoring, 95.1 allowed and -12.0 boards.",
+      "counterpoint": "Iowa State scores just 75.6 over seven games, limiting margin; schedules are unadjusted.",
+      "sources": [
+        "https://www.ncaa.com/game/6655372",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p8",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p8",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p8"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655372",
+        "away": "ALCORN",
+        "home": "IOWAST",
+        "awayScore": 58,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "IOWAST",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Iowa State forces 18.9 turnovers and allows 64.6 points, facing Alcorn's 61.4 scored, 95.1 allowed and minus-12.4 rebounding margin.",
+      "counterpoint": "Iowa State shoots only 28.7 percent from three, which could limit its margin if Alcorn protects the ball.",
+      "sources": [
+        "https://alcornsports.com/sports/mens-basketball/stats/2026-27",
+        "https://cyclones.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655372",
+        "away": "ALCORN",
+        "home": "IOWAST",
+        "awayScore": 58,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "IOWAST",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Alcorn lost all four listed games by 61, 42, 27 and 20 and scored 41 twice, and Iowa State beat San Diego State 81-68 and Niagara 66-45 with its only losses by 11 to Tennessee and by 5 to St. John's.",
+      "counterpoint": "Iowa State lost its last two listed games, 64-75 and 75-80, and Alcorn scored 70 and 77 in its last two outings.",
+      "sources": [
+        "https://www.ncaa.com/game/6652240",
+        "https://www.ncaa.com/game/6652241",
+        "https://www.ncaa.com/game/6652242",
+        "https://www.ncaa.com/game/6652247",
+        "https://www.ncaa.com/game/6655371",
+        "https://www.ncaa.com/game/6652066",
+        "https://www.ncaa.com/game/6664124",
+        "https://www.ncaa.com/game/6664122"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655372",
+        "away": "ALCORN",
+        "home": "IOWAST",
+        "awayScore": 52,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655515": {
+    "openai": {
+      "winner": "ABILCH",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Abilene Christian the better scoring matchup after adjusting for opponents; it scored 98.0 a game in its last three sampled finals, while Pepperdine allowed 70.7.",
+      "counterpoint": "Pepperdine scored 89 against UNC Greensboro on Nov. 23; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6655514",
+        "https://www.ncaa.com/game/6651949",
+        "https://www.ncaa.com/game/6651986",
+        "https://www.ncaa.com/game/6656060",
+        "https://www.ncaa.com/game/6653693",
+        "https://www.ncaa.com/game/6655232"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655515",
+        "away": "PEPPER",
+        "home": "ABILCH",
+        "awayScore": 78,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "PEPPER",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Pepperdine scores 94.6 points on 55.1 percent shooting and 40.7 percent from three with plus-10.9 rebounding against Abilene Christian.",
+      "counterpoint": "Abilene Christian forces 14.6 turnovers and shoots 37.4 percent from three, keeping its offense dangerous.",
+      "sources": [
+        "https://pepperdinewaves.com/sports/mens-basketball/stats/2026-27",
+        "https://acusports.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655515",
+        "away": "PEPPER",
+        "home": "ABILCH",
+        "awayScore": 92,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "PEPPER",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Pepperdine's 10.0 rebound margin clearly exceeds Abilene Christian's 3.0 margin.",
+      "counterpoint": "Abilene Christian hosts at Moody and scores 84.2 per game.",
+      "sources": [
+        "https://www.ncaa.com/game/6655515",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p4"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655515",
+        "away": "PEPPER",
+        "home": "ABILCH",
+        "awayScore": 84,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "ABILCH",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Abilene Christian won all four listed games and scored 87 to 106 in each, including 101-95 over South Dakota State, and Pepperdine's four games total +27 with a 77-85 loss to Sam Houston.",
+      "counterpoint": "Three of Abilene Christian's wins came against McMurry, Southwestern Adventist and Dallas, and Pepperdine has won three straight while scoring 89, 70 and 88.",
+      "sources": [
+        "https://www.ncaa.com/game/6655422",
+        "https://www.ncaa.com/game/6656060",
+        "https://www.ncaa.com/game/6653693",
+        "https://www.ncaa.com/game/6655232",
+        "https://www.ncaa.com/game/6654307",
+        "https://www.ncaa.com/game/6655514",
+        "https://www.ncaa.com/game/6651949",
+        "https://www.ncaa.com/game/6651986"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655515",
+        "away": "PEPPER",
+        "home": "ABILCH",
+        "awayScore": 81,
+        "homeScore": 96,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6655753": {
+    "openai": {
+      "winner": "DEPAUL",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust DePaul to get the stops: it allowed 55.3 per game in its last three sampled finals. North Ala. scored 72.0 over its three; the opponent-adjusted matchup favors DePaul slowing that down.",
+      "counterpoint": "North Ala. scored 87 against Fisk on Nov. 16; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6655752",
+        "https://www.ncaa.com/game/6654989",
+        "https://www.ncaa.com/game/6653660",
+        "https://www.ncaa.com/game/6650250",
+        "https://www.ncaa.com/game/6655771",
+        "https://www.ncaa.com/game/6651843"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655753",
+        "away": "N ALA",
+        "home": "DEPAUL",
+        "awayScore": 58,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "DEPAUL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "DePaul's 56.9 allowed and +5.0 boards confront North Alabama's 73.9 scoring and 0.0 margin.",
+      "counterpoint": "DePaul scores only 74.3, nearly matching UNA's 73.9, over seven-game samples.",
+      "sources": [
+        "https://www.ncaa.com/game/6655753",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655753",
+        "away": "N ALA",
+        "home": "DEPAUL",
+        "awayScore": 63,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "DEPAUL",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "DePaul allows 56.9 points on 35.7 percent shooting and 27.0 percent from three, with 5.3 blocks, likely limiting North Alabama's leading scorers.",
+      "counterpoint": "Mike Evbagharu shoots 59.5 percent and averages 11.6 points with 5.7 rebounds for North Alabama.",
+      "sources": [
+        "https://depaulbluedemons.com/news/2026/11/29/mens-basketball-depaul-returns-home-to-host-north-alabama-tuesday"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655753",
+        "away": "N ALA",
+        "home": "DEPAUL",
+        "awayScore": 62,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "DEPAUL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "DePaul's four listed games total +66, with wins of 67-47 over Northwestern and 65-56 over Purdue, and North Alabama's four games total -10 with losses of 72-81 to Oklahoma and 52-94 to Miami.",
+      "counterpoint": "DePaul scored 65 and 64 and lost its last listed game 64-71 to Pittsburgh, and North Alabama scored 77 in a three-point win over Alabama A&M.",
+      "sources": [
+        "https://www.ncaa.com/game/6652866",
+        "https://www.ncaa.com/game/6650250",
+        "https://www.ncaa.com/game/6655771",
+        "https://www.ncaa.com/game/6651843",
+        "https://www.ncaa.com/game/6654540",
+        "https://www.ncaa.com/game/6655752",
+        "https://www.ncaa.com/game/6654989",
+        "https://www.ncaa.com/game/6653660"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6655753",
+        "away": "N ALA",
+        "home": "DEPAUL",
+        "awayScore": 62,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6660568": {
+    "openai": {
+      "winner": "OMAHA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Omaha scored 78 against both UC Davis and Jacksonville State and limited Jacksonville State to 69. I back Omaha to set a tougher half-court test than Mount Marty saw scoring 96 against Morningside.",
+      "counterpoint": "Mount Marty put up 98 against Mayville State and 96 against Morningside. Letting it play fast gives the Lancers upset routes.",
+      "sources": [
+        "https://mountmartyathletics.com/sports/mens-basketball/schedule/2026-27?grid=true",
+        "https://www.ncaa.com/game/6660570",
+        "https://www.ncaa.com/game/6660571",
+        "https://www.ncaa.com/game/6653800"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6660568",
+        "away": "MTM",
+        "home": "OMAHA",
+        "awayScore": 69,
+        "homeScore": 83,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "OMAHA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Omaha averages 40.7 rebounds with a plus-3.1 margin, giving it possession volume against Mount Marty's efficient but cross-division shooting profile.",
+      "counterpoint": "Mount Marty shoots 56.0 percent and 38.4 percent from three, far above Omaha's percentages.",
+      "sources": [
+        "https://mountmartyathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://omahamavs.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6660568",
+        "away": "MTM",
+        "home": "OMAHA",
+        "awayScore": 76,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "OMAHA",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Omaha's 40.7 rebounds per game exceed Mount Marty's 30.3 rebounds per game.",
+      "counterpoint": "Mount Marty's FG .560 tops Omaha's .394, though NAIA sample is unadjusted.",
+      "sources": [
+        "https://mountmartyathletics.com/sports/mens-basketball/stats/2026-27",
+        "https://omahamavs.com/sports/mens-basketball/schedule",
+        "https://omahamavs.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6660568",
+        "away": "MTM",
+        "home": "OMAHA",
+        "awayScore": 72,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    }
+  },
+  "nhl-2026020440": {
+    "openai": {
+      "winner": "COL",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Colorado has outscored opponents 40–21 over its last 10; that is a much stronger two-way stretch than Boston’s 32–33. I lean Colorado to manufacture the extra chance even away.",
+      "counterpoint": "Colorado is only 44–45 in goals across 13 road games, while Boston has 57 goals in 16 at home.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020440"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020440",
+        "away": "COL",
+        "home": "BOS",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "COL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Colorado's 40-21 last-10 goal differential and 4.08 season scoring top Boston's 32-33 last 10.",
+      "counterpoint": "MacKinnon is reportedly out for months; Boston placed Pastrnak and Lindholm on IR; no starter named.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020440/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30",
+        "https://www.nhl.com/bruins/news/topic/game-day-coverage/bruins-announce-roster-transactions-x2096",
+        "https://www.nhl.com/news/nhl-nationally-televised-games-for-week-of-november-30-2026"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020440",
+        "away": "COL",
+        "home": "BOS",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "BOS",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Boston allows 2.72 goals per game in the cited preview, while Colorado is missing Nathan MacKinnon for a few months.",
+      "counterpoint": "Boston also has Pastrnak and Lindholm on injured reserve, removing substantial scoring production.",
+      "sources": [
+        "https://www.nhl.com/news/nhl-nationally-televised-games-for-week-of-november-30-2026",
+        "https://www.nhl.com/bruins/news/topic/game-day-coverage/bruins-announce-roster-transactions-x2096"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020440",
+        "away": "COL",
+        "home": "BOS",
+        "awayScore": 2,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "BOS",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:39:53Z",
+      "reason": "Boston's home split is 57 goals for and 46 against in 16 games against Colorado's road split of 44 for and 45 against in 13, and MacKinnon's absence further pressures that even road line.",
+      "counterpoint": "Colorado's last 10 is 40-21 with four straight wins while Boston's last 10 is 32-33 and Pastrnak is out, so current form can flip a one-goal game.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020440"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020440",
+        "away": "COL",
+        "home": "BOS",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:39:53Z"
+      }
+    }
+  },
+  "nhl-2026020441": {
+    "openai": {
+      "winner": "EDM",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Edmonton has 109 goals in 29 games. Buffalo has allowed 37 over its last 10; in a game where neither defense has shut things down recently, I want Edmonton’s scoring depth.",
+      "counterpoint": "The Oilers have actually been outscored 49–48 at home. Buffalo has 49 goals in 14 road games, enough to steal this.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020441"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020441",
+        "away": "BUF",
+        "home": "EDM",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "EDM",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T03:57:42.533858Z",
+      "reason": "Edmonton's 3.76 scoring meets Buffalo's 3.46 conceded and .878 unit save percentage.",
+      "counterpoint": "Edmonton went 5-4-1 last 10 with 31-32 goals; no goalie starter is named.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020441/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020441",
+        "away": "BUF",
+        "home": "EDM",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T03:57:42.533858Z"
+      }
+    },
+    "muse": {
+      "winner": "EDM",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Edmonton's Connor McDavid has 62 points in 29 games, and confirmed planned starter Devon Levi supports a home projection against Buffalo.",
+      "counterpoint": "Jack Quinn's five goals and two assists across five games give Buffalo current scoring form.",
+      "sources": [
+        "https://www.nhl.com/sabres/news/buffalo-sabres-practice-lines-jack-quinn-zach-benson-helenius",
+        "https://www.nhl.com/news/edmonton-oilers-making-most-of-connor-mcdavids-increased-ice-time",
+        "https://www.nhl.com/oilers/news/feature-levi-on-the-rise"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020441",
+        "away": "BUF",
+        "home": "EDM",
+        "awayScore": 3,
+        "homeScore": 5,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "EDM",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Edmonton has 109 goals for and 88 against in 29 games, and Buffalo has 81 for and 90 against in 26 games, with last-10 lines of 31-32 and 32-37.",
+      "counterpoint": "Edmonton's 14 home games are 48 goals for and 49 against, and Buffalo's 14 road games are 49 for and 48 against.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020441"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020441",
+        "away": "BUF",
+        "home": "EDM",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "0022600323": {
+    "openai": {
+      "winner": "HOU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Houston Rockets the better scoring matchup after adjusting for opponents; it scored 121.0 a game in its last three sampled finals, while Toronto Raptors allowed 107.0. Alperen Sengun put up 21 points and 4 assists against PHI on Nov. 28; that creation is the pressure point.",
+      "counterpoint": "Toronto Raptors scored 124 against BKN on Nov. 27; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.nba.com/game/0022600294/box-score",
+        "https://www.nba.com/game/0022600061/box-score",
+        "https://www.nba.com/game/0022600301/box-score",
+        "https://www.nba.com/game/0022600290/box-score",
+        "https://www.nba.com/game/0022600067/box-score",
+        "https://www.nba.com/game/0022600308/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600323",
+        "away": "TOR",
+        "home": "HOU",
+        "awayScore": 106,
+        "homeScore": 116,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "HOU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Houston's aggregate 118.2 points, 49.4 percent shooting and 44.9 rebounds exceed Toronto's profile, without assuming any unsubmitted Houston availability.",
+      "counterpoint": "Toronto's 16.5 second-chance points and 28.3 assists could match Houston's interior production.",
+      "sources": [
+        "https://www.nba.com/team/1610612761/raptors",
+        "https://www.nba.com/game/tor-vs-hou-0022600323"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600323",
+        "away": "TOR",
+        "home": "HOU",
+        "awayScore": 112,
+        "homeScore": 118,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "HOU",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Houston's .384 three-point fraction tops Toronto's .339; Barrett and Leonard listed out.",
+      "counterpoint": "Houston's report was NOT YET SUBMITTED; Graves questionable for Toronto.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_11_00PM.pdf",
+        "https://www.nba.com/game/tor-vs-hou-0022600323"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600323",
+        "away": "TOR",
+        "home": "HOU",
+        "awayScore": 108,
+        "homeScore": 117,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "HOU",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:41Z",
+      "reason": "Houston's four listed games total +53 and average 121.75 points, including 131-93 over Philadelphia, and Toronto's four games total +35.",
+      "counterpoint": "Toronto beat Denver 118-105 after Houston lost to Denver 124-133, and Toronto allowed 105.75 points per listed game against Houston's 108.5.",
+      "sources": [
+        "https://www.nba.com/game/0022600046/box-score",
+        "https://www.nba.com/game/0022600290/box-score",
+        "https://www.nba.com/game/0022600067/box-score",
+        "https://www.nba.com/game/0022600308/box-score",
+        "https://www.nba.com/game/0022600050/box-score",
+        "https://www.nba.com/game/0022600294/box-score",
+        "https://www.nba.com/game/0022600061/box-score",
+        "https://www.nba.com/game/0022600301/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600323",
+        "away": "TOR",
+        "home": "HOU",
+        "awayScore": 114,
+        "homeScore": 122,
+        "receivedAt": "2026-12-01T04:42:41Z"
+      }
+    }
+  },
+  "0022600324": {
+    "openai": {
+      "winner": "PHX",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Phoenix Suns the better scoring matchup after adjusting for opponents; it scored 106.0 a game in its last three sampled finals, while LA Clippers allowed 108.3. Devin Booker put up 23 points and 2 assists against UTA on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "LA Clippers held NOP to 105 on Nov. 27; a game at that pace leaves less room for Phoenix Suns to pull away.",
+      "sources": [
+        "https://www.nba.com/game/0022600061/box-score",
+        "https://www.nba.com/game/0022600070/box-score",
+        "https://www.nba.com/game/0022600304/box-score",
+        "https://www.nba.com/game/0022600059/box-score",
+        "https://www.nba.com/game/0022600073/box-score",
+        "https://www.nba.com/game/0022600310/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600324",
+        "away": "LAC",
+        "home": "PHX",
+        "awayScore": 108,
+        "homeScore": 117,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "PHX",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Phoenix scores 113.1 points on 47.0 percent shooting and commits fewer turnovers than the Clippers' 16.5 per game.",
+      "counterpoint": "The Clippers shoot 36.7 percent from three, slightly better than Phoenix's 35.8 percent.",
+      "sources": [
+        "https://www.nba.com/team/1610612746/clippers",
+        "https://www.nba.com/team/1610612756/suns",
+        "https://www.nba.com/game/lac-vs-phx-0022600324"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600324",
+        "away": "LAC",
+        "home": "PHX",
+        "awayScore": 108,
+        "homeScore": 112,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "PHX",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Clippers 0-10 on road and commit 16.5 turnovers versus Phoenix's 14.1.",
+      "counterpoint": "Suns lost three straight, including blown leads; Williams out, rebounding weak.",
+      "sources": [
+        "https://www.nba.com/game/lac-vs-phx-0022600324"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600324",
+        "away": "LAC",
+        "home": "PHX",
+        "awayScore": 106,
+        "homeScore": 111,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "PHX",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Phoenix averaged 110.3 points over four games against the Clippers' 102.0, and blending each offense with the opponent's points allowed projects Phoenix 110 to the Clippers 109.",
+      "counterpoint": "The Clippers allowed 110.3 points per game against Phoenix's 115.0, and Phoenix lost three of its four logged games, so a one-point edge can reverse.",
+      "sources": [
+        "https://www.nba.com/game/0022600294/box-score",
+        "https://www.nba.com/game/0022600059/box-score",
+        "https://www.nba.com/game/0022600073/box-score",
+        "https://www.nba.com/game/0022600310/box-score",
+        "https://www.nba.com/game/0022600293/box-score",
+        "https://www.nba.com/game/0022600061/box-score",
+        "https://www.nba.com/game/0022600070/box-score",
+        "https://www.nba.com/game/0022600304/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600324",
+        "away": "LAC",
+        "home": "PHX",
+        "awayScore": 109,
+        "homeScore": 110,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650569": {
+    "openai": {
+      "winner": "AIRFOR",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Air Force the better scoring matchup after adjusting for opponents; it scored 79.7 a game in its last three sampled finals, while Denver allowed 73.0.",
+      "counterpoint": "Denver held New Mexico St. to 65 on Nov. 28; a game at that pace leaves less room for Air Force to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6650563",
+        "https://www.ncaa.com/game/6649659",
+        "https://www.ncaa.com/game/6650565",
+        "https://www.ncaa.com/game/6650071",
+        "https://www.ncaa.com/game/6655110",
+        "https://www.ncaa.com/game/6655765"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650569",
+        "away": "DENVER",
+        "home": "AIRFOR",
+        "awayScore": 78,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "AIRFOR",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Air Force makes 24.5 free throws and forces 15.9 turnovers per game, pressuring Denver's 0.7 assist-to-turnover ratio and 67.3-point scoring.",
+      "counterpoint": "Denver could benefit if Air Force's 27.9 percent three-point shooting leaves its offense stagnant.",
+      "sources": [
+        "https://denverpioneers.com/sports/mens-basketball/stats/2026-27",
+        "https://goairforcefalcons.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650569",
+        "away": "DENVER",
+        "home": "AIRFOR",
+        "awayScore": 65,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "AIRFOR",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Air Force's 85.2 scoring per game exceeds Denver's 67.3 scoring per game.",
+      "counterpoint": "Air Force allows 83.6 per game, higher than Denver's 71.0 allowed.",
+      "sources": [
+        "https://www.ncaa.com/game/6650569",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650569",
+        "away": "DENVER",
+        "home": "AIRFOR",
+        "awayScore": 70,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "DENVER",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Denver averaged 72.5 points and allowed 70.5, while Air Force averaged 77.0 and allowed 83.5, projecting Denver 78 to Air Force 74.",
+      "counterpoint": "Denver scored 68, 67 and 54 in its last three games, while Air Force scored 88 and 83 in wins over Army West Point and Brown.",
+      "sources": [
+        "https://www.ncaa.com/game/6655762",
+        "https://www.ncaa.com/game/6650071",
+        "https://www.ncaa.com/game/6655110",
+        "https://www.ncaa.com/game/6655765",
+        "https://www.ncaa.com/game/6650559",
+        "https://www.ncaa.com/game/6650563",
+        "https://www.ncaa.com/game/6649659",
+        "https://www.ncaa.com/game/6650565"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650569",
+        "away": "DENVER",
+        "home": "AIRFOR",
+        "awayScore": 78,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6650933": {
+    "openai": {
+      "winner": "LOUIS",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Louisville the better scoring matchup after adjusting for opponents; it scored 91.0 a game in its last three sampled finals, while Texas allowed 72.3.",
+      "counterpoint": "Texas scored 97 against Southern Ind. on Nov. 22; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6664125",
+        "https://www.ncaa.com/game/6664119",
+        "https://www.ncaa.com/game/6664110",
+        "https://www.ncaa.com/game/6650929",
+        "https://www.ncaa.com/game/6650931",
+        "https://www.ncaa.com/game/6679559"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650933",
+        "away": "TEXAS",
+        "home": "LOUIS",
+        "awayScore": 79,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "LOUIS",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Louisville shoots 48.2 percent with a plus-11.6 rebounding margin and only 11.1 turnovers, narrowly offsetting Texas's plus-15.9 rebounding edge.",
+      "counterpoint": "Matas Vokietaitis's 29 points and 11 rebounds last game could dominate Louisville inside.",
+      "sources": [
+        "https://texaslonghorns.com/news/2026/11/30/no-5-5-mens-basketball-preview-at-no-7-7-louisville-sec-acc-challenge",
+        "https://gocards.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650933",
+        "away": "TEXAS",
+        "home": "LOUIS",
+        "awayScore": 80,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "TEXAS",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Texas' 15.0 rebound margin edges Louisville's 11.0 rebound margin.",
+      "counterpoint": "Louisville hosts at KFC Yum! Center with a 7-1 record.",
+      "sources": [
+        "https://www.ncaa.com/game/6650933",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650933",
+        "away": "TEXAS",
+        "home": "LOUIS",
+        "awayScore": 84,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "LOUIS",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Louisville went 4-0 averaging 86.3 points and allowing 71.8, a slight edge on Texas's 4-0 line of 85.0 and 72.3, projecting Louisville 79 to Texas 78.",
+      "counterpoint": "Texas won all four logged games, including 75-72 over Baylor and 76-73 over Saint Mary's, so a one-point blend is fragile.",
+      "sources": [
+        "https://www.ncaa.com/game/6650925",
+        "https://www.ncaa.com/game/6650929",
+        "https://www.ncaa.com/game/6650931",
+        "https://www.ncaa.com/game/6679559",
+        "https://www.ncaa.com/game/6654712",
+        "https://www.ncaa.com/game/6664125",
+        "https://www.ncaa.com/game/6664119",
+        "https://www.ncaa.com/game/6664110"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6650933",
+        "away": "TEXAS",
+        "home": "LOUIS",
+        "awayScore": 78,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651510": {
+    "openai": {
+      "winner": "ARIZ",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Arizona the better scoring matchup after adjusting for opponents; it scored 88.0 a game in its last three sampled finals, while LSU New Orleans allowed 82.0.",
+      "counterpoint": "LSU New Orleans held Texas Southern to 70 on Nov. 21; a game at that pace leaves less room for Arizona to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6651508",
+        "https://www.ncaa.com/game/6667299",
+        "https://www.ncaa.com/game/6667293",
+        "https://www.ncaa.com/game/6652896",
+        "https://www.ncaa.com/game/6652918",
+        "https://www.ncaa.com/game/6652925"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651510",
+        "away": "UNO",
+        "home": "ARIZ",
+        "awayScore": 72,
+        "homeScore": 99,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "ARIZ",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Arizona shoots 51.5 percent and 38.7 percent from three while allowing 39.6 percent shooting, far stronger than New Orleans's 42.0 percent offense.",
+      "counterpoint": "New Orleans could narrow the gap only if Arizona's 11.9 turnovers rise sharply.",
+      "sources": [
+        "https://unoprivateers.com/sports/mens-basketball/stats/2026-27",
+        "https://arizonawildcats.com/sports/mens-basketball/stats/2026-27"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651510",
+        "away": "UNO",
+        "home": "ARIZ",
+        "awayScore": 62,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "ARIZ",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "UNO allows 82.7 per game, higher than Arizona's 74.6 allowed rate.",
+      "counterpoint": "UNO's 3.0 rebound margin could generate extra possessions.",
+      "sources": [
+        "https://www.ncaa.com/game/6651510",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p5",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651510",
+        "away": "UNO",
+        "home": "ARIZ",
+        "awayScore": 68,
+        "homeScore": 86,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "ARIZ",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Arizona went 4-0 averaging 87.3 points and allowing 75.3, while New Orleans went 1-3 averaging 70.5 and allowing 83.0, projecting Arizona 85 to New Orleans 73.",
+      "counterpoint": "New Orleans scored 75, 80 and 86 after a 41-point game against Texas Tech, so that one output pulls the visitor average down.",
+      "sources": [
+        "https://www.ncaa.com/game/6652888",
+        "https://www.ncaa.com/game/6652896",
+        "https://www.ncaa.com/game/6652918",
+        "https://www.ncaa.com/game/6652925",
+        "https://www.ncaa.com/game/6651356",
+        "https://www.ncaa.com/game/6651508",
+        "https://www.ncaa.com/game/6667299",
+        "https://www.ncaa.com/game/6667293"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651510",
+        "away": "UNO",
+        "home": "ARIZ",
+        "awayScore": 73,
+        "homeScore": 85,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6651538": {
+    "openai": {
+      "winner": "LSU",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give LSU the better scoring matchup after adjusting for opponents; it scored 98.3 a game in its last three sampled finals, while Wake Forest allowed 74.0.",
+      "counterpoint": "Wake Forest scored 90 against Western Caro. on Nov. 21; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6653155",
+        "https://www.ncaa.com/game/6653735",
+        "https://www.ncaa.com/game/6651149",
+        "https://www.ncaa.com/game/6649540",
+        "https://www.ncaa.com/game/6651534",
+        "https://www.ncaa.com/game/6667301"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651538",
+        "away": "WAKE",
+        "home": "LSU",
+        "awayScore": 74,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "LSU",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "LSU's Donovan Dent averages 16.5 points and 9.5 assists, with 21 assists across his last two games, organizing offense against Wake Forest.",
+      "counterpoint": "Kevair Kennedy's 18.6 points and Wake's 14.2 forced turnovers could disrupt LSU's creation.",
+      "sources": [
+        "https://godeacs.com/sports/mens-basketball/stats/2026-27",
+        "https://lsusports.net/news/2026/11/30/no-17-lsu-basketball-tigers-host-wake-forest-tuesday-in-secacc-challenge"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651538",
+        "away": "WAKE",
+        "home": "LSU",
+        "awayScore": 73,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "grok": {
+      "winner": "LSU",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "LSU went 4-0 averaging 93.5 points against Wake Forest's 83.5, projecting LSU 84 to Wake Forest 82.",
+      "counterpoint": "Wake Forest allowed 74.5 points per game, while LSU allowed 80.0, including 92 to Arizona State and 86 to SMU.",
+      "sources": [
+        "https://www.ncaa.com/game/6651289",
+        "https://www.ncaa.com/game/6649540",
+        "https://www.ncaa.com/game/6651534",
+        "https://www.ncaa.com/game/6667301",
+        "https://www.ncaa.com/game/6654250",
+        "https://www.ncaa.com/game/6653155",
+        "https://www.ncaa.com/game/6653735",
+        "https://www.ncaa.com/game/6651149"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6651538",
+        "away": "WAKE",
+        "home": "LSU",
+        "awayScore": 82,
+        "homeScore": 84,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652939": {
+    "openai": {
+      "winner": "SYR",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Syracuse the better scoring matchup after adjusting for opponents; it scored 83.0 a game in its last three sampled finals, while Oklahoma allowed 73.3.",
+      "counterpoint": "Oklahoma scored 87 against Campbell on Nov. 18; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6654449",
+        "https://www.ncaa.com/game/6654450",
+        "https://www.ncaa.com/game/6654451",
+        "https://www.ncaa.com/game/6652883",
+        "https://www.ncaa.com/game/6652922",
+        "https://www.ncaa.com/game/6652931"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652939",
+        "away": "SYR",
+        "home": "OKLA",
+        "awayScore": 76,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "OKLA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Oklahoma commits only 8.7 turnovers and gets 52.7 percent of scoring from its guard trio, supporting control against Syracuse's shot-blocking defense.",
+      "counterpoint": "Syracuse shoots 48.9 percent, blocks 5.4 shots and owns a plus-5.0 rebounding margin.",
+      "sources": [
+        "https://cuse.com/sports/mens-basketball/stats/2026-27",
+        "https://soonersports.com/news/2026/11/29/mens-basketball-sooners-host-syracuse-tuesday-in-sec-acc-challenge"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652939",
+        "away": "SYR",
+        "home": "OKLA",
+        "awayScore": 72,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "SYR",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Syracuse's 5.0 rebound margin tops Oklahoma's 0.0 rebound margin.",
+      "counterpoint": "Oklahoma hosts and allows 67.9, lower than Syracuse's 69.3 allowed.",
+      "sources": [
+        "https://www.ncaa.com/game/6652939",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652939",
+        "away": "SYR",
+        "home": "OKLA",
+        "awayScore": 76,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "OKLA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "The scoring blend is Oklahoma 74.3 to Syracuse 73.6, and Oklahoma allowed 69.5 points against Syracuse's 73.8, projecting Oklahoma 74 to Syracuse 73.",
+      "counterpoint": "Syracuse averaged 77.8 points and scored 91, 84 and 74 after a 62-point opener, above Oklahoma's last two outputs of 68 and 70.",
+      "sources": [
+        "https://www.ncaa.com/game/6652641",
+        "https://www.ncaa.com/game/6654449",
+        "https://www.ncaa.com/game/6654450",
+        "https://www.ncaa.com/game/6654451",
+        "https://www.ncaa.com/game/6652879",
+        "https://www.ncaa.com/game/6652883",
+        "https://www.ncaa.com/game/6652922",
+        "https://www.ncaa.com/game/6652931"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652939",
+        "away": "SYR",
+        "home": "OKLA",
+        "awayScore": 73,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653394": {
+    "openai": {
+      "winner": "MISS",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Ole Miss to get the stops: it allowed 69.7 per game in its last three sampled finals. Virginia Tech scored 78.3 over its three; the opponent-adjusted matchup favors Ole Miss slowing that down.",
+      "counterpoint": "Virginia Tech scored 85 against Richmond on Nov. 16; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6653071",
+        "https://www.ncaa.com/game/6667297",
+        "https://www.ncaa.com/game/6667293",
+        "https://www.ncaa.com/game/6653477",
+        "https://www.ncaa.com/game/6652885",
+        "https://www.ncaa.com/game/6653479"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653394",
+        "away": "MISS",
+        "home": "VT",
+        "awayScore": 76,
+        "homeScore": 72,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "MISS",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Ole Miss forces 20.9 turnovers, records 13.7 steals and commits only 9.4 turnovers, creating a possession advantage over Virginia Tech.",
+      "counterpoint": "Virginia Tech's late defensive stand against Old Dominion shows it can close a tight game.",
+      "sources": [
+        "https://olemisssports.com/sports/mens-basketball/stats/2026-27",
+        "https://hokiesports.com/news/2026/11/27/hokies-return-home-with-a-70-61-win-over-old-dominion-friday-afternoon"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653394",
+        "away": "MISS",
+        "home": "VT",
+        "awayScore": 74,
+        "homeScore": 70,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "MISS",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Ole Miss allows 59.9 per game, well below Virginia Tech's 72.0 allowed.",
+      "counterpoint": "Virginia Tech hosts at Cassell and holds a 3.0 rebound margin.",
+      "sources": [
+        "https://www.ncaa.com/game/6653394",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653394",
+        "away": "MISS",
+        "home": "VT",
+        "awayScore": 77,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "MISS",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Ole Miss allowed 62.5 points per game against Virginia Tech's 74.3, projecting Ole Miss 75 to Virginia Tech 71.",
+      "counterpoint": "Virginia Tech scored 82, 85 and 80 in three games, and Ole Miss's lone logged loss was 73-84 to Arizona.",
+      "sources": [
+        "https://www.ncaa.com/game/6653392",
+        "https://www.ncaa.com/game/6653071",
+        "https://www.ncaa.com/game/6667297",
+        "https://www.ncaa.com/game/6667293",
+        "https://www.ncaa.com/game/6653476",
+        "https://www.ncaa.com/game/6653477",
+        "https://www.ncaa.com/game/6652885",
+        "https://www.ncaa.com/game/6653479"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653394",
+        "away": "MISS",
+        "home": "VT",
+        "awayScore": 75,
+        "homeScore": 71,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654173": {
+    "openai": {
+      "winner": "UC DAV",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust UC Davis to get the stops: it allowed 73.0 per game in its last three sampled finals. Portland scored 66.7 over its three; the opponent-adjusted matchup favors UC Davis slowing that down.",
+      "counterpoint": "Portland held California Baptist to 79 on Nov. 22; a game at that pace leaves less room for UC Davis to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6660570",
+        "https://www.ncaa.com/game/6653799",
+        "https://www.ncaa.com/game/6660592",
+        "https://www.ncaa.com/game/6654170",
+        "https://www.ncaa.com/game/6654171",
+        "https://www.ncaa.com/game/6654172"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654173",
+        "away": "PORT",
+        "home": "UC DAV",
+        "awayScore": 73,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "PORT",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Portland scores 87.3 points on 51.8 percent shooting, enough offensive force against UC Davis's 39.9 percent opponent field-goal defense.",
+      "counterpoint": "Portland commits 14.2 turnovers and allows 79.4 points, giving UC Davis transition opportunities.",
+      "sources": [
+        "https://ucdavisaggies.com/news/2026/11/30/mens-basketball-aggies-return-home-to-host-portland-on-tuesday.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654173",
+        "away": "PORT",
+        "home": "UC DAV",
+        "awayScore": 82,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "UC DAV",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "UC Davis allows 68.8 per game, lower than Portland's 79.4 allowed.",
+      "counterpoint": "Portland scores 87.3 per game and owns a 4.0 rebound margin.",
+      "sources": [
+        "https://www.ncaa.com/game/6654173",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654173",
+        "away": "PORT",
+        "home": "UC DAV",
+        "awayScore": 74,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "UC DAV",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Both teams averaged 69.3 points, and UC Davis allowed 73.5 against Portland's 80.3, projecting UC Davis 75 to Portland 71.",
+      "counterpoint": "Portland opened with a 77-74 win over Colorado, while UC Davis scored 61 and 68 in two of its last three games.",
+      "sources": [
+        "https://www.ncaa.com/game/6654169",
+        "https://www.ncaa.com/game/6654170",
+        "https://www.ncaa.com/game/6654171",
+        "https://www.ncaa.com/game/6654172",
+        "https://www.ncaa.com/game/6653663",
+        "https://www.ncaa.com/game/6660570",
+        "https://www.ncaa.com/game/6653799",
+        "https://www.ncaa.com/game/6660592"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654173",
+        "away": "PORT",
+        "home": "UC DAV",
+        "awayScore": 71,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654544": {
+    "openai": {
+      "winner": "WISC",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Wisconsin the better scoring matchup after adjusting for opponents; it scored 89.7 a game in its last three sampled finals, while Northwestern allowed 63.7.",
+      "counterpoint": "Northwestern scored 79 against Dayton on Nov. 22; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6655095",
+        "https://www.ncaa.com/game/6655096",
+        "https://www.ncaa.com/game/6655098",
+        "https://www.ncaa.com/game/6652760",
+        "https://www.ncaa.com/game/6654259",
+        "https://www.ncaa.com/game/6654541"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654544",
+        "away": "WISC",
+        "home": "NW",
+        "awayScore": 71,
+        "homeScore": 63,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "WISC",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Wisconsin allows 37.3 percent shooting, scores 77.0 points and owns plus-4.7 rebounding, projecting control over Northwestern's recent single-game production.",
+      "counterpoint": "Jake West's 23 points, six assists and perfect free throws last game could spark Northwestern.",
+      "sources": [
+        "https://uwbadgers.com/sports/mbball/stats/2026-27",
+        "https://nusports.com/news/2026/11/27/wildcats-close-strong-to-secure-65-61-win-over-northeastern"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654544",
+        "away": "WISC",
+        "home": "NW",
+        "awayScore": 73,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "WISC",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Wisconsin's 4.0 rebound margin versus Northwestern's -4.0 rebound margin.",
+      "counterpoint": "Northwestern hosts at Welsh-Ryan, allowing just 65.6 per game.",
+      "sources": [
+        "https://www.ncaa.com/game/6654544",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p7"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654544",
+        "away": "WISC",
+        "home": "NW",
+        "awayScore": 71,
+        "homeScore": 66,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "WISC",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Wisconsin went 4-0 averaging 85.5 points and allowing 60.3, Northwestern averaged 61.0, and the shared Northeastern opponent was a 91-54 Wisconsin win versus a 65-61 Northwestern win, projecting Wisconsin 75 to Northwestern 61.",
+      "counterpoint": "Northwestern allowed 64.5 points overall and held Dayton to 55, a pace that would pull Wisconsin under its 85.5 average.",
+      "sources": [
+        "https://www.ncaa.com/game/6653218",
+        "https://www.ncaa.com/game/6655095",
+        "https://www.ncaa.com/game/6655096",
+        "https://www.ncaa.com/game/6655098",
+        "https://www.ncaa.com/game/6654540",
+        "https://www.ncaa.com/game/6652760",
+        "https://www.ncaa.com/game/6654259",
+        "https://www.ncaa.com/game/6654541"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654544",
+        "away": "WISC",
+        "home": "NW",
+        "awayScore": 75,
+        "homeScore": 61,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654723": {
+    "openai": {
+      "winner": "UTEP",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust UTEP to get the stops: it allowed 56.3 per game in its last three sampled finals. Colorado scored 72.3 over its three; the opponent-adjusted matchup favors UTEP slowing that down.",
+      "counterpoint": "Colorado scored 70 against Stanford on Nov. 25; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6656004",
+        "https://www.ncaa.com/game/6654137",
+        "https://www.ncaa.com/game/6662227",
+        "https://www.ncaa.com/game/6654169",
+        "https://www.ncaa.com/game/6654722",
+        "https://www.ncaa.com/game/6678361"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654723",
+        "away": "UTEP",
+        "home": "COLO",
+        "awayScore": 69,
+        "homeScore": 63,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "UTEP",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "UTEP scores 75.7 points, allows 62.9 and records 10.7 steals, a defensive mechanism against Colorado's Hargress-led 73.3-point offense.",
+      "counterpoint": "Barrington Hargress averages 17.9 points and 4.0 assists, capable of breaking UTEP's pressure.",
+      "sources": [
+        "https://cubuffs.com/news/2026/11/30/mens-basketball-buffs-begin-homestand-with-utep-tuesday"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654723",
+        "away": "UTEP",
+        "home": "COLO",
+        "awayScore": 72,
+        "homeScore": 68,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "UTEP",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "UTEP allows 62.9 per game, lower than Colorado's 71.3 allowed.",
+      "counterpoint": "Colorado hosts at CU Events Center; margin projected razor thin.",
+      "sources": [
+        "https://www.ncaa.com/game/6654723",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654723",
+        "away": "UTEP",
+        "home": "COLO",
+        "awayScore": 70,
+        "homeScore": 69,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "UTEP",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "UTEP went 4-0 averaging 72.8 points and allowing 56.8, while Colorado went 1-3 averaging 67.5 and allowing 72.0, projecting UTEP 72 to Colorado 62.",
+      "counterpoint": "Colorado scored 74, 70 and 73 in its last three games, above UTEP's 60-point opener against New Mexico State.",
+      "sources": [
+        "https://www.ncaa.com/game/6656003",
+        "https://www.ncaa.com/game/6656004",
+        "https://www.ncaa.com/game/6654137",
+        "https://www.ncaa.com/game/6662227",
+        "https://www.ncaa.com/game/6652691",
+        "https://www.ncaa.com/game/6654169",
+        "https://www.ncaa.com/game/6654722",
+        "https://www.ncaa.com/game/6678361"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654723",
+        "away": "UTEP",
+        "home": "COLO",
+        "awayScore": 72,
+        "homeScore": 62,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6656212": {
+    "openai": {
+      "winner": "CO ST",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Colorado St. to get the stops: it allowed 85.0 per game in its last three sampled finals. UT Arlington scored 82.7 over its three; the opponent-adjusted matchup favors Colorado St. slowing that down.",
+      "counterpoint": "UT Arlington scored 83 against Southern Miss. on Nov. 17; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6651508",
+        "https://www.ncaa.com/game/6667300",
+        "https://www.ncaa.com/game/6667295",
+        "https://www.ncaa.com/game/6653947",
+        "https://www.ncaa.com/game/6677603",
+        "https://www.ncaa.com/game/6653948"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656212",
+        "away": "TX ARL",
+        "home": "CO ST",
+        "awayScore": 76,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "TX ARL",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "UT Arlington scores 84.1 points with a plus-10.5 rebounding margin and Noah Shelby's 45.2 percent three-point shooting against Colorado State.",
+      "counterpoint": "Colorado State shoots 47.8 percent and 36.6 percent from three with Jase Butler's 6.4 assists.",
+      "sources": [
+        "https://utamavs.com/news/2026/11/30/mens-basketball-ut-arlington-heads-to-colorado-state-for-road-test"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656212",
+        "away": "TX ARL",
+        "home": "CO ST",
+        "awayScore": 82,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "TX ARL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "UT Arlington's 10.0 rebound margin far exceeds Colorado State's -1.0.",
+      "counterpoint": "Colorado State hosts at Moby Arena with 77.4 scoring per game.",
+      "sources": [
+        "https://www.ncaa.com/game/6656212",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656212",
+        "away": "TX ARL",
+        "home": "CO ST",
+        "awayScore": 80,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "TX ARL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "UT Arlington averaged 91.0 points and allowed 74.5 against Colorado State's 78.0 and 79.8, projecting UT Arlington 85 to Colorado State 76.",
+      "counterpoint": "A 116-point game against Bethesda lifts UT Arlington's average, and Colorado State scored 83, 81 and 77 against Arizona, VCU and Clemson.",
+      "sources": [
+        "https://www.ncaa.com/game/6666585",
+        "https://www.ncaa.com/game/6653947",
+        "https://www.ncaa.com/game/6677603",
+        "https://www.ncaa.com/game/6653948",
+        "https://www.ncaa.com/game/6655261",
+        "https://www.ncaa.com/game/6651508",
+        "https://www.ncaa.com/game/6667300",
+        "https://www.ncaa.com/game/6667295"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6656212",
+        "away": "TX ARL",
+        "home": "CO ST",
+        "awayScore": 85,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6653469": {
+    "openai": {
+      "winner": "STMARY",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Saint Mary's (CA) the better scoring matchup after adjusting for opponents; it scored 84.0 a game in its last three sampled finals, while Hofstra allowed 68.0.",
+      "counterpoint": "Hofstra held Vermont to 64 on Nov. 29; a game at that pace leaves less room for Saint Mary's (CA) to pull away.",
+      "sources": [
+        "https://www.ncaa.com/game/6653468",
+        "https://www.ncaa.com/game/6653467",
+        "https://www.ncaa.com/game/6679559",
+        "https://www.ncaa.com/game/6653278",
+        "https://www.ncaa.com/game/6656044",
+        "https://www.ncaa.com/game/6656045"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653469",
+        "away": "HOFSTR",
+        "home": "STMARY",
+        "awayScore": 64,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "STMARY",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Saint Mary's scores 90.6 points with 21.0 assists, 41.1 percent three-point shooting and a 1.85 assist-to-turnover ratio against Hofstra.",
+      "counterpoint": "Hofstra allows 38.4 percent shooting and its bigs have combined for 22 blocks.",
+      "sources": [
+        "https://smcgaels.com/news/2026/11/30/mens-basketball-mbb-gaels-ride-momentum-into-two-game-week-hofstra-at-home-and-oklahoma-state-on-the-road"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653469",
+        "away": "HOFSTR",
+        "home": "STMARY",
+        "awayScore": 72,
+        "homeScore": 88,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "STMARY",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Saint Mary's 90.6 scoring per game exceeds Hofstra's 66.4 scoring per game.",
+      "counterpoint": "Hofstra allows 67.6, lower than Saint Mary's 76.2 allowed.",
+      "sources": [
+        "https://www.ncaa.com/game/6653469",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p7",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653469",
+        "away": "HOFSTR",
+        "home": "STMARY",
+        "awayScore": 68,
+        "homeScore": 80,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "STMARY",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Saint Mary's went 3-1 averaging 86.5 points, while Hofstra went 1-3 averaging 62.8, projecting Saint Mary's 79 to Hofstra 69.",
+      "counterpoint": "Saint Mary's scored 73 in a 76-73 loss to Texas, and Hofstra scored 82 in its latest game against Vermont.",
+      "sources": [
+        "https://www.ncaa.com/game/6655381",
+        "https://www.ncaa.com/game/6653278",
+        "https://www.ncaa.com/game/6656044",
+        "https://www.ncaa.com/game/6656045",
+        "https://www.ncaa.com/game/6653465",
+        "https://www.ncaa.com/game/6653468",
+        "https://www.ncaa.com/game/6653467",
+        "https://www.ncaa.com/game/6679559"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6653469",
+        "away": "HOFSTR",
+        "home": "STMARY",
+        "awayScore": 69,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654923": {
+    "openai": {
+      "winner": "USD",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give San Diego the better scoring matchup after adjusting for opponents; it scored 75.0 a game in its last three sampled finals, while Hawaii allowed 77.7.",
+      "counterpoint": "Hawaii scored 83 against UIW on Nov. 26; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6649470",
+        "https://www.ncaa.com/game/6660582",
+        "https://www.ncaa.com/game/6654683",
+        "https://www.ncaa.com/game/6654922",
+        "https://www.ncaa.com/game/6655956",
+        "https://www.ncaa.com/game/6654919"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654923",
+        "away": "HAWAII",
+        "home": "USD",
+        "awayScore": 68,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "USD",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "San Diego forces 16.5 turnovers, commits 10.6 and shoots 38.0 percent from three, countering Hawaii's 26.6 percent perimeter shooting.",
+      "counterpoint": "Hawaii scores 78.8 points, allows 68.7 and owns a plus-4.3 rebounding margin.",
+      "sources": [
+        "https://usdtoreros.com/news/2026/11/30/mens-basketball-toreros-host-hawai-i-seek-8-1-start-to-2026-27.aspx"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654923",
+        "away": "HAWAII",
+        "home": "USD",
+        "awayScore": 74,
+        "homeScore": 79,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "USD",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "San Diego is 7-1 hosting at Jenny Craig Pavilion with near-identical scoring rates.",
+      "counterpoint": "Hawaii's 4.0 rebound margin beats San Diego's -1.0 rebound margin.",
+      "sources": [
+        "https://www.ncaa.com/game/6654923",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p6"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654923",
+        "away": "HAWAII",
+        "home": "USD",
+        "awayScore": 76,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "USD",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "San Diego went 4-0 averaging 74.0 points and allowing 62.5, while Hawaii went 2-2 averaging 70.8 and allowing 73.8, projecting San Diego 74 to Hawaii 67.",
+      "counterpoint": "Hawaii scored 83 against UIW and beat UT Arlington 71-62, both above San Diego's 62.5 points-allowed average.",
+      "sources": [
+        "https://www.ncaa.com/game/6654921",
+        "https://www.ncaa.com/game/6654922",
+        "https://www.ncaa.com/game/6655956",
+        "https://www.ncaa.com/game/6654919",
+        "https://www.ncaa.com/game/6654398",
+        "https://www.ncaa.com/game/6649470",
+        "https://www.ncaa.com/game/6660582",
+        "https://www.ncaa.com/game/6654683"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654923",
+        "away": "HAWAII",
+        "home": "USD",
+        "awayScore": 67,
+        "homeScore": 74,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "nhl-2026020442": {
+    "openai": {
+      "winner": "DAL",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Dallas has allowed only 24 goals in 10 away games. Seattle has 25 goals over its last 10; I expect Dallas to keep Seattle from getting the third goal it needs.",
+      "counterpoint": "Dallas has allowed 30 over its last 10 overall; if that holds instead of its strong road defense, the edge is small.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020442"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020442",
+        "away": "DAL",
+        "home": "SEA",
+        "awayScore": 3,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "claude": {
+      "winner": "DAL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Dallas goalie unit .898 save fraction tops Seattle's .884; no starter confirmed.",
+      "counterpoint": "Seattle's 3.21 goals per game exceeds Dallas' 2.92 scoring rate.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020442/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020442",
+        "away": "DAL",
+        "home": "SEA",
+        "awayScore": 3,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "muse": {
+      "winner": "DAL",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:21:42.858033Z",
+      "reason": "Jason Robertson's 33 regular-season points and nine points in his last five games, plus Dallas's 55.64% faceoffs versus Seattle's 51.76%, hypothetically support Dallas possession and scoring.",
+      "counterpoint": "No goalie is confirmed, and Seattle's Kaapo Kakko has three goals in his last five games, so goaltending or Kakko finishing could reverse the forecast.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020442/landing",
+        "https://www.nhl.com/kraken/news/dallas-stars-vs-seattle-kraken-game-preview-projected-lines-120126"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020442",
+        "away": "DAL",
+        "home": "SEA",
+        "awayScore": 4,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T04:21:42.858033Z"
+      }
+    },
+    "grok": {
+      "winner": "DAL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Dallas is plus-8 in goals with 3.10 goals for and 2.40 against per road game, while Seattle is minus-4 with 25 goals for and 29 against over its last 10, projecting Dallas 3 to Seattle 2.",
+      "counterpoint": "Seattle scored 40 goals in 13 home games, about 3.08 per game, and Dallas allowed 30 goals over its last 10.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020442"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020442",
+        "away": "DAL",
+        "home": "SEA",
+        "awayScore": 3,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "0022600326": {
+    "openai": {
+      "winner": "GSW",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Golden State Warriors to get the stops: it allowed 109.7 per game in its last three sampled finals. Utah Jazz scored 104.3 over its three; the opponent-adjusted matchup favors Golden State Warriors slowing that down. Yaxel Lendeborg put up 26 points and 6 assists against LAC on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "Utah Jazz scored 112 against PHX on Nov. 29; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.nba.com/game/0022600062/box-score",
+        "https://www.nba.com/game/0022600074/box-score",
+        "https://www.nba.com/game/0022600310/box-score",
+        "https://www.nba.com/game/0022600295/box-score",
+        "https://www.nba.com/game/0022600072/box-score",
+        "https://www.nba.com/game/0022600304/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600326",
+        "away": "UTA",
+        "home": "GSW",
+        "awayScore": 107,
+        "homeScore": 108,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "GSW",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Golden State scores 111.0 points with 16.6 second-chance points and better three-point percentage than Utah's 108.0-point, 17-turnover profile.",
+      "counterpoint": "Utah's 44.8 rebounds and 14.4 second-chance points could match Golden State inside.",
+      "sources": [
+        "https://www.nba.com/team/1610612762/jazz",
+        "https://www.nba.com/team/1610612744/warriors",
+        "https://www.nba.com/game/uta-vs-gsw-0022600326"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600326",
+        "away": "UTA",
+        "home": "GSW",
+        "awayScore": 107,
+        "homeScore": 111,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "GSW",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Warriors won nine straight at home; Jazz without Markkanen and Jackson Jr.",
+      "counterpoint": "Curry out; Podziemski, Santos, Melton questionable for Golden State.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_11_00PM.pdf",
+        "https://www.nba.com/game/uta-vs-gsw-0022600326"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600326",
+        "away": "UTA",
+        "home": "GSW",
+        "awayScore": 104,
+        "homeScore": 109,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "GSW",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Golden State went 3-1 allowing 104.0 points, while Utah went 1-3 allowing 112.5, projecting Golden State 108 to Utah 105.",
+      "counterpoint": "Utah averaged 106.8 points and scored 112 in a win over Phoenix, while Golden State scored 88 and 94 in two of four games.",
+      "sources": [
+        "https://www.nba.com/game/0022600284/box-score",
+        "https://www.nba.com/game/0022600295/box-score",
+        "https://www.nba.com/game/0022600072/box-score",
+        "https://www.nba.com/game/0022600304/box-score",
+        "https://www.nba.com/game/0022600286/box-score",
+        "https://www.nba.com/game/0022600062/box-score",
+        "https://www.nba.com/game/0022600074/box-score",
+        "https://www.nba.com/game/0022600310/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600326",
+        "away": "UTA",
+        "home": "GSW",
+        "awayScore": 105,
+        "homeScore": 108,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6652707": {
+    "openai": {
+      "winner": "SEATTL",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I give Seattle U the better scoring matchup after adjusting for opponents; it scored 82.0 a game in its last three sampled finals, while Norfolk St. allowed 79.0.",
+      "counterpoint": "Norfolk St. scored 80 against UNCW on Nov. 21; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6653529",
+        "https://www.ncaa.com/game/6678358",
+        "https://www.ncaa.com/game/6653532",
+        "https://www.ncaa.com/game/6652480",
+        "https://www.ncaa.com/game/6651452",
+        "https://www.ncaa.com/game/6652706"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652707",
+        "away": "NORFLK",
+        "home": "SEATTL",
+        "awayScore": 63,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "SEATTL",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Seattle's Mason Williams scored 29 last game with only seven team turnovers, facing Norfolk State's 39.8 percent shooting and minus-3.9 rebounding margin.",
+      "counterpoint": "Seattle shot only 35.8 percent last game, so Williams's single-game scoring may not repeat.",
+      "sources": [
+        "https://nsuspartans.com/sports/mens-basketball/stats/2026-27",
+        "https://ucirvinesports.com/game-center/14792"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652707",
+        "away": "NORFLK",
+        "home": "SEATTL",
+        "awayScore": 70,
+        "homeScore": 78,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "SEATTL",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Seattle allows 69.2 per game, lower than Norfolk State's 77.7 allowed.",
+      "counterpoint": "Neutral uncertainty: Seattle's 1.0 rebound margin offers limited edge.",
+      "sources": [
+        "https://www.ncaa.com/game/6652707",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p3",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p6",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p5"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652707",
+        "away": "NORFLK",
+        "home": "SEATTL",
+        "awayScore": 65,
+        "homeScore": 76,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "SEATTL",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Seattle U went 3-1 averaging 82.3 points and allowing 66.0, while Norfolk State went 0-4 averaging 66.8 and allowing 82.5, projecting Seattle U 82 to Norfolk State 66.",
+      "counterpoint": "Norfolk State scored 79 and 80 against Georgia Tech and UNCW, in range of Seattle U's 76 and 80 in its last two games.",
+      "sources": [
+        "https://www.ncaa.com/game/6652703",
+        "https://www.ncaa.com/game/6652480",
+        "https://www.ncaa.com/game/6651452",
+        "https://www.ncaa.com/game/6652706",
+        "https://www.ncaa.com/game/6648937",
+        "https://www.ncaa.com/game/6653529",
+        "https://www.ncaa.com/game/6678358",
+        "https://www.ncaa.com/game/6653532"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6652707",
+        "away": "NORFLK",
+        "home": "SEATTL",
+        "awayScore": 66,
+        "homeScore": 82,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "ncaam-ncaa-6654426": {
+    "openai": {
+      "winner": "UCLA",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust UCLA to get the stops: it allowed 65.3 per game in its last three sampled finals. Oregon scored 75.3 over its three; the opponent-adjusted matchup favors UCLA slowing that down.",
+      "counterpoint": "Oregon scored 88 against Maryland on Nov. 27; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.ncaa.com/game/6653224",
+        "https://www.ncaa.com/game/6653467",
+        "https://www.ncaa.com/game/6679558",
+        "https://www.ncaa.com/game/6652649",
+        "https://www.ncaa.com/game/6664126",
+        "https://www.ncaa.com/game/6664120"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654426",
+        "away": "OREGN",
+        "home": "UCLA",
+        "awayScore": 71,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "OREGN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Oregon shoots 53.5 percent and 39.9 percent from three with 20.1 assists, narrowly outpacing UCLA's recent 76.3 points across four games.",
+      "counterpoint": "UCLA's 2.07 assist-to-turnover ratio and plus-7.3 turnover margin could seize possession control.",
+      "sources": [
+        "https://goducks.com/sports/mens-basketball/stats/2026-27",
+        "https://uclabruins.com/news/2026/11/29/no-6-mens-basketball-to-host-oregon-on-tuesday"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654426",
+        "away": "OREGN",
+        "home": "UCLA",
+        "awayScore": 80,
+        "homeScore": 77,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "UCLA",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "UCLA allows 63.5 per game, lower than Oregon's 73.3 allowed.",
+      "counterpoint": "Oregon scores 83.1 per game with a 5.0 rebound margin.",
+      "sources": [
+        "https://www.ncaa.com/game/6654426",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/145/p2",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p1",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/146/p4",
+        "https://www.ncaa.com/stats/basketball-men/d1/current/team/151/p3"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654426",
+        "away": "OREGN",
+        "home": "UCLA",
+        "awayScore": 72,
+        "homeScore": 81,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "UCLA",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "UCLA went 3-1 allowing 66.8 points against Oregon's 2-2 log and 72.8 allowed, and the blend projects UCLA 75 to Oregon 74.",
+      "counterpoint": "Oregon averaged 81.5 points and scored 88 against Maryland, while UCLA scored 70 against Saint Mary's and 75 in two other games.",
+      "sources": [
+        "https://www.ncaa.com/game/6654432",
+        "https://www.ncaa.com/game/6652649",
+        "https://www.ncaa.com/game/6664126",
+        "https://www.ncaa.com/game/6664120",
+        "https://www.ncaa.com/game/6649123",
+        "https://www.ncaa.com/game/6653224",
+        "https://www.ncaa.com/game/6653467",
+        "https://www.ncaa.com/game/6679558"
+      ],
+      "scoreForecast": {
+        "fixtureId": "ncaam-ncaa-6654426",
+        "away": "OREGN",
+        "home": "UCLA",
+        "awayScore": 74,
+        "homeScore": 75,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "nhl-2026020443": {
+    "openai": {
+      "winner": "MIN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Minnesota has scored 65 and allowed 41 in 19 away games. Anaheim can score with anybody here, but has allowed 39 in its last 10; the Wild have more routes to win if the third period is close.",
+      "counterpoint": "Anaheim has 51 goals in 13 home games; Minnesota cannot count on slowing this down if it concedes first.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020443"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020443",
+        "away": "MIN",
+        "home": "ANA",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "ANA",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Anaheim's Cutter Gauthier has 24 season goals after scoring 20 in November, giving the Ducks a finishing edge over Minnesota's recent 3-2 loss.",
+      "counterpoint": "Anaheim just allowed five goals to Los Angeles, so Minnesota could exploit defensive leakage.",
+      "sources": [
+        "https://www.nhl.com/news/minnesota-wild-chicago-blackhawks-game-recap-november-29-2026",
+        "https://www.nhl.com/ducks/news/gauthier-ties-nhl-record-with-20th-goal-of-november",
+        "https://www.nhl.com/ducks/"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020443",
+        "away": "MIN",
+        "home": "ANA",
+        "awayScore": 3,
+        "homeScore": 4,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "MIN",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Minnesota's .911 goalie-unit save fraction tops Anaheim's .855; no starter confirmed.",
+      "counterpoint": "Anaheim's 3.68 goals per game slightly exceeds Minnesota's 3.55.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020443/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020443",
+        "away": "MIN",
+        "home": "ANA",
+        "awayScore": 4,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "MIN",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Minnesota is plus-34 in goals with 2.16 goals against per road game and a 40-26 last-10 split, while Anaheim is minus-2 and 34-39 over its last 10, projecting Minnesota 4 to Anaheim 3.",
+      "counterpoint": "Anaheim scored 51 goals in 13 home games, about 3.92 per game, which can close a one-goal gap.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020443"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020443",
+        "away": "MIN",
+        "home": "ANA",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "nhl-2026020444": {
+    "openai": {
+      "winner": "VGK",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "Los Angeles has scored just 29 while allowing 40 in 11 home games. Vegas has scored 37 over its last 10; it can press for a third goal without needing a particularly efficient night.",
+      "counterpoint": "Vegas has given up 34 in that same 10-game run, so a clean defensive game is not a given.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020444"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020444",
+        "away": "VGK",
+        "home": "LAK",
+        "awayScore": 4,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "VGK",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Vegas scored three power-play goals and one shorthanded goal last game, with William Karlsson's hat trick, supporting a narrow special-teams edge.",
+      "counterpoint": "Los Angeles's Laferriere and Panarin each produced four points with transition scoring last game.",
+      "sources": [
+        "https://www.nhl.com/goldenknights/news/karlsson-s-hat-trick-leads-golden-knights-past-montreal-6-2",
+        "https://www.nhl.com/kings/news/insider-alex-laferriere-looking-right-at-home-at-center-after-four-point-game"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020444",
+        "away": "VGK",
+        "home": "LAK",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "VGK",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Vegas scores 3.46 per game versus Los Angeles' 2.92 scoring rate.",
+      "counterpoint": "Goalie units nearly even: .888 versus .884 save fraction; no starter named.",
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020444/landing",
+        "https://api-web.nhle.com/v1/standings/2026-11-30"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020444",
+        "away": "VGK",
+        "home": "LAK",
+        "awayScore": 4,
+        "homeScore": 3,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "VGK",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "Vegas is plus-13 in goals with 2.77 goals against per road game, while Los Angeles is minus-8 and has allowed 40 goals in 11 home games, projecting Vegas 3 to Los Angeles 2.",
+      "counterpoint": "Vegas allowed 34 goals over its last 10, and Los Angeles scored 41 goals in 13 road games.",
+      "sources": [
+        "https://api-web.nhle.com/v1/standings/2026-11-29",
+        "https://www.nhl.com/gamecenter/2026020444"
+      ],
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020444",
+        "away": "VGK",
+        "home": "LAK",
+        "awayScore": 3,
+        "homeScore": 2,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
+  },
+  "0022600325": {
+    "openai": {
+      "winner": "MIN",
+      "model": "gpt-6.2-astra",
+      "receivedAt": "2026-12-01T03:51:28.865Z",
+      "reason": "I trust Minnesota Timberwolves to get the stops: it allowed 106.0 per game in its last three sampled finals. Portland Trail Blazers scored 114.7 over its three; the opponent-adjusted matchup favors Minnesota Timberwolves slowing that down. Ayo Dosunmu put up 34 points and 6 assists against SAC on Nov. 29; that creation is the pressure point.",
+      "counterpoint": "Portland Trail Blazers scored 116 against GSW on Nov. 27; replicating that scoring output would put pressure on this projection.",
+      "sources": [
+        "https://www.nba.com/game/0022600058/box-score",
+        "https://www.nba.com/game/0022600069/box-score",
+        "https://www.nba.com/game/0022600311/box-score",
+        "https://www.nba.com/game/0022600063/box-score",
+        "https://www.nba.com/game/0022600074/box-score",
+        "https://www.nba.com/game/0022600309/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600325",
+        "away": "MIN",
+        "home": "POR",
+        "awayScore": 111,
+        "homeScore": 110,
+        "receivedAt": "2026-12-01T03:51:28.865Z"
+      }
+    },
+    "muse": {
+      "winner": "MIN",
+      "model": "muse-wonder-1.0",
+      "receivedAt": "2026-12-01T04:00:42.289600Z",
+      "reason": "Minnesota scores 115.9 points on 48.3 percent shooting and 37.9 percent from three while allowing 105.8, stronger two-way balance than Portland.",
+      "counterpoint": "Portland scores 116.5 points with comparable rebounding and could win a high-variance shootout.",
+      "sources": [
+        "https://www.nba.com/team/1610612750/timberwolves",
+        "https://www.nba.com/game/min-vs-por-0022600325",
+        "https://www.nba.com/team/1610612757/trail-blazers"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600325",
+        "away": "MIN",
+        "home": "POR",
+        "awayScore": 117,
+        "homeScore": 112,
+        "receivedAt": "2026-12-01T04:00:42.289600Z"
+      }
+    },
+    "claude": {
+      "winner": "POR",
+      "model": "claude-opus-5-5",
+      "receivedAt": "2026-12-01T04:19:07.901458Z",
+      "reason": "Minnesota lists Edwards, Ball, DiVincenzo out; Portland shoots .783 FT versus .689.",
+      "counterpoint": "Lillard and Sharpe out; Avdija, Williams III questionable for Portland.",
+      "sources": [
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-11-30_11_00PM.pdf",
+        "https://www.nba.com/game/min-vs-por-0022600325"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600325",
+        "away": "MIN",
+        "home": "POR",
+        "awayScore": 110,
+        "homeScore": 114,
+        "receivedAt": "2026-12-01T04:19:07.901458Z"
+      }
+    },
+    "grok": {
+      "winner": "POR",
+      "model": "grok-4.7",
+      "receivedAt": "2026-12-01T04:42:10Z",
+      "reason": "The blend is Portland 113.3 to Minnesota 113.1, with Portland 4-0 allowing 106.3 points and Minnesota 3-1 allowing 108.5, projecting Portland 113 to Minnesota 112.",
+      "counterpoint": "Minnesota averaged 120.0 points, including 142 against Brooklyn and 116 against Sacramento.",
+      "sources": [
+        "https://www.nba.com/game/0022600291/box-score",
+        "https://www.nba.com/game/0022600058/box-score",
+        "https://www.nba.com/game/0022600069/box-score",
+        "https://www.nba.com/game/0022600311/box-score",
+        "https://www.nba.com/game/0022600288/box-score",
+        "https://www.nba.com/game/0022600063/box-score",
+        "https://www.nba.com/game/0022600074/box-score",
+        "https://www.nba.com/game/0022600309/box-score"
+      ],
+      "scoreForecast": {
+        "fixtureId": "0022600325",
+        "away": "MIN",
+        "home": "POR",
+        "awayScore": 112,
+        "homeScore": 113,
+        "receivedAt": "2026-12-01T04:42:10Z"
+      }
+    }
   }
 });

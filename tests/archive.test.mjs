@@ -38,7 +38,7 @@ class Element {
   text() { return this.textContent + this.children.map(child => child.text()).join(' '); }
 }
 
-function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}) {
+function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch) {
   let current = new Date(clock).getTime();
   class TestDate extends Date {
     constructor(...args) { super(...(args.length ? args : [current])); }
@@ -78,7 +78,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     set hash(value) { this._hash = value && !String(value).startsWith('#') ? '#'+value : String(value); },
   };
   const window = { location, events:{}, addEventListener(name, handler) { this.events[name]=handler; } };
-  const context = createContext({ console, Date:TestDate, URL, document, window, setInterval(){}, requestAnimationFrame(fn){fn();} });
+  const context = createContext({ console, Date:TestDate, URL, AbortController, fetch:scoreFetch, document, window, setInterval(){}, setTimeout(){}, clearTimeout(){}, requestAnimationFrame(fn){fn();} });
   runInContext(fixtures, context);
   runInContext(read("desk-market-quotes.js"), context);
   runInContext(read("desk-picks-nov25.js"), context);
@@ -92,6 +92,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     ? script.replace(/const verifiedFinals = Object\.freeze\(\{[\s\S]*?\n\}\);/,
       'const verifiedFinals = Object.freeze({...testFinals});')
     : script.replace('\n});\nfunction finalFor',', ...testFinals\n});\nfunction finalFor');
+  runInContext(read("desk-game-center.js"), context);
   runInContext(source, context);
   return {
     get, dateButtons, filters, dogButtons, window,
@@ -861,6 +862,10 @@ test('sport dropdown filters sections, composes with search and splits, and clea
   app.tick('2026-12-01T08:00:00Z');
   assert.equal(select.value,'NBA');
   app.tick('2026-12-02T08:00:00Z');
+  assert.equal(select.value,'NBA');
+  app.tick('2026-12-03T08:00:00Z');
+  assert.equal(select.value,'NBA');
+  app.tick('2026-12-04T08:00:00Z');
   assert.equal(select.value,'all');
 });
 
@@ -938,13 +943,13 @@ test('$10 paper returns use the picked side, exclude unpriced finals and leave p
   assert.deepEqual(x.real,{net:x.pick===x.winner?Math.round(100000/x.favorite)-1000:-1000,graded:1,decided:1,pending:0});
   assert.deepEqual(x.missing,{net:0,graded:0,decided:1,pending:0});
   assert.deepEqual(x.pending,{net:0,graded:0,decided:0,pending:1});
-  assert.match(app.get("#paper-score-rows").text(),/[+−-]\$\d/);
+  assert.match(app.get("#paper-score-rows").text(),/(?:Profit|Loss): \$\d|Broke even/);
   assert.equal(app.get("#paper-score-day").hidden,true);
   app.tick('2026-11-30T08:01:00Z');
   assert.equal(app.get("#paper-score-day").hidden,false);
   app.get("#paper-score-day").value='2026-11-29';
   app.get("#paper-score-day").fire('change');
-  assert.match(app.get("#paper-score-rows").text(),/[+−-]\$\d/);
+  assert.match(app.get("#paper-score-rows").text(),/(?:Profit|Loss): \$\d|Broke even/);
 });
 
 test('paper prices reject after-start, ambiguous, and mismatched market rows, and prefer last valid before kickoff',()=>{
@@ -1080,7 +1085,7 @@ test("Daily Dog spread, total and player prop receipts require the exact longer-
   assert.equal(settled,"win,loss,pending,void");
 });
 
-test('Monday midnight keeps the locked Monday board and exposes a schedule-only Tuesday',()=>{
+test('Monday midnight keeps the locked Monday board and exposes Tuesday picks without video',()=>{
   const {get,dateButtons,evaluate,tick}=setup('2026-11-30T07:59:59Z',{}, {},false,true);
   tick('2026-11-30T08:00:00Z');
   assert.match(get('#daily-date').textContent,/November 30/);
@@ -1091,8 +1096,8 @@ test('Monday midnight keeps the locked Monday board and exposes a schedule-only 
   get('#archive-button').fire('click');
   dateButtons[1].fire('click');
   assert.match(get('#daily-date').textContent,/December 1/);
-  const decoded=JSON.parse(evaluate(`JSON.stringify((()=>{const games=releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-12-01');const counts={};for(const g of games){const league=windows[g[4]];counts[league]=(counts[league]??0)+1;}return {counts, any:games.some(g=>Object.keys(validPicks(g)).length||finalFor(g)), ncat:games.find(g=>g[6]==='ncaam-ncaa-6655748')?.[7]};})())`));
-  assert.deepEqual(decoded,{counts:{NBA:8,NHL:9,'NCAA men’s basketball':65},any:false,ncat:'2026-12-01T21:00:00Z'});
+  const decoded=JSON.parse(evaluate(`JSON.stringify((()=>{const games=releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-12-01');const counts={};for(const g of games){const league=windows[g[4]];counts[league]=(counts[league]??0)+1;}return {counts, dot:games.filter(g=>validPicks(g).openai).length, anyFinal:games.some(g=>finalFor(g)), ncat:games.find(g=>g[6]==='ncaam-ncaa-6655748')?.[7]};})())`));
+  assert.deepEqual(decoded,{counts:{NBA:8,NHL:9,'NCAA men’s basketball':65},dot:82,anyFinal:false,ncat:'2026-12-01T21:00:00Z'});
   assert.equal(get('#daily-feature-media').querySelector('video'),null);
 });
 
@@ -1117,4 +1122,146 @@ test('Monday Daily Dog separates verified full-game totals and authentic passes'
  assert.match(app.get('#dog-edition-status').textContent,/3 of 4 verified picks/);
  assert.match(app.get('#dog-edition-status').textContent,/passed\./);
  assert.equal(app.get('#dog-inline-episode').hidden,true);
+});
+
+test('Dec 2 slate is schedule-only and Pacific rollover keeps Archive prior-only',()=>{
+  const app=setup('2026-12-01T07:59:59Z',{}, {},false,true);
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-11-30');
+  app.dateButtons[1].fire('click');
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-01');
+  app.tick('2026-12-01T08:00:00Z');
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-01');
+  assert.equal(app.evaluate('todayGames.length'),82);
+  app.dateButtons[1].fire('click');
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-02');
+  assert.equal(app.evaluate('todayGames.length'),85);
+  assert.equal(app.evaluate("todayGames.filter(g=>g[7].startsWith('2026-12-03')).length")>0,true);
+  assert.equal(app.evaluate("todayGames.filter(g=>Object.keys(visiblePicks(g)).length || finalFor(g)).length"),0);
+  assert.equal(app.evaluate("latestArchiveDay('2026-12-01')"),'2026-11-30');
+  assert.equal(app.evaluate("validArchiveDay('2026-12-01','2026-12-01')"),false);
+});
+
+test('December 1 homepage and archive use the approved Duke–Florida cut, and Daily Dog has its own approved cut',()=>{
+  const app=setup('2026-12-01T14:40:00Z',{}, {},false,true);
+  assert.equal(app.get('#daily-feature-media').querySelector('video').src,'./video/duke-florida-dec01-full-5a330df9.mp4');
+  assert.match(app.get('#daily-feature-copy').text(),/Duke at Florida/);
+  assert.match(read('duke-florida-dec01.html'),/duke-florida-dec01-hls\/index\.m3u8/);
+  assert.match(read('duke-florida-dec01.html'),/duke-florida-dec01-audio\.mp3/);
+  assert.match(read('duke-florida-dec01.html'),/property="og:image" content="https:\/\/watchthedesk.com\/share\/duke-florida-dec01.jpg"/);
+  app.navigate('#daily-dog');
+  assert.equal(app.get('#dog-inline-episode').hidden,false);
+  assert.equal(app.get('#dog-inline-episode').querySelector('video').src,'./video/daily-dog-dec01-full-97a01ae1.mp4');
+  assert.match(app.get('#dog-picks').text(),/Grok\s+Passed/);
+  assert.match(read('daily-dog-dec01.html'),/daily-dog-dec01-hls\/index\.m3u8/);
+  const next=setup('2026-12-02T08:00:00Z',{}, {},false,true);
+  next.navigate('#archive');
+  assert.equal(next.get('#archive-date').value,'2026-12-01');
+  assert.match(next.get('#archive-content').text(),/Duke at Florida/);
+});
+
+test("Track Record separates paper stake from payout and net, including losses and break-even",()=>{
+  const app=setup('2026-11-30T00:20:00Z',{}, {},false,true);
+  const rows=JSON.parse(app.evaluate(`JSON.stringify([351,-1000,0].map(net=>{
+    const el=paperResultCell(1000,net);
+    return el.children.map(x=>x.textContent);
+  }))`));
+  assert.deepEqual(rows,[
+    ["Profit: $3.51","$10.00 staked · $13.51 total returned"],
+    ["Loss: $10.00","$10.00 staked · $0.00 total returned"],
+    ["Broke even","$10.00 staked · $10.00 total returned"]
+  ]);
+  app.get("#paper-score-day").value='2026-11-29';
+  app.get("#paper-score-day").fire('change');
+  assert.match(app.get("#paper-score-rows").text(),/staked · .*returned/);
+});
+
+test("game cards open a focused Game Center with an exact final and the locked Desk receipts",()=>{
+  const { get,navigate }=setup("2026-11-24T23:00:00Z",{}, {},false,true);
+  const card=get("#games").all().find(n=>n.dataset.fixture==="0022600054");
+  assert.ok(card);
+  const cta=card.all().find(n=>n.href==="#game/0022600054");
+  assert.match(cta.attrs["aria-label"],/Mavericks.*Nuggets/);
+  navigate(cta.href);
+  const panel=get("#game-center-panel");
+  assert.equal(get("#games-panel").hidden,true);
+  assert.equal(panel.hidden,false);
+  assert.ok(panel.querySelector("h1").focused);
+  navigate("#games-panel");
+  assert.equal(panel.hidden,true);
+  assert.equal(get("#games-panel").hidden,false);
+  const finished=setup("2026-11-25T08:01:00Z",{}, {},false,true);
+  finished.navigate("#game/0022600054");
+  const contents=finished.get("#game-center-panel");
+  assert.match(contents.text(),/120.*101.*Verified final/);
+  const tabs=contents.querySelectorAll("button");
+  assert.deepEqual(tabs.map(n=>n.text()),["Overview","Plays","Desk Picks"]);
+  tabs[1].fire("click");
+  assert.equal(tabs[1].attrs["aria-pressed"],"true");
+  assert.match(contents.querySelectorAll("section")[1].text(),/isn’t available on The Desk/);
+  tabs[2].fire("click");
+  assert.equal(contents.querySelectorAll("section")[1].hidden,true);
+  assert.match(contents.querySelectorAll("section")[2].text(),/Locked pregame picks.*Missed.*to win/);
+});
+test("a deep-linked scheduled game has an official matchup, sourced facts, and no manufactured score or plays",()=>{
+  const { get,navigate }=setup("2026-12-02T04:20:00Z",{}, {},false,true);
+  navigate("#game/ncaam-ncaa-6651422");
+  const panel=get("#game-center-panel");
+  assert.match(panel.text(),/Alabama at Miami.*Scheduled/);
+  assert.match(panel.text(),/first meeting 87–81.*47–30/);
+  assert.deepEqual(panel.all().filter(x=>x.className==="gc-score").map(x=>x.text()),["—","—"]);
+  assert.match(panel.text(),/No Desk picks have been published/);
+  navigate("#game/unknown-game");
+  assert.match(panel.text(),/Matchup not found/);
+});
+
+test("the NBA provider final is only a preview, with no LIVE badge or verified grade",async()=>{
+  const payload={fixture:"0022600331",state:"snapshot",stale:false,snapshot:{phase:"final",period:4,halftime:false,clock:null,
+    awayScore:101,homeScore:103,checkedAt:"2026-12-03T04:00:00Z",scoreChangedAt:"2026-12-03T04:00:00Z"}};
+  const {get,navigate}=setup("2026-12-03T04:01:00Z",{}, {},false,true,{},async path=>{
+    assert.equal(path,"/api/desk-game-score?fixture=0022600331");
+    return {ok:true,json:async()=>payload};
+  });
+  navigate("#game/0022600331");
+  await new Promise(resolve=>setImmediate(resolve));
+  const panel=get("#game-center-panel");
+  assert.match(panel.text(),/101.*103.*Final reported · official verification pending/);
+  assert.doesNotMatch(panel.text(),/LIVE|Verified final|Correct|Missed/);
+  assert.match(panel.text(),/Locked pregame picks.*Dot New York Knicks to win/);
+  navigate("#games-panel");
+  assert.doesNotMatch(get("#games").text(),/Final reported/);
+});
+test("original halftime snapshot and verified key play are kept apart from original picks",()=>{
+  const {get,navigate}=setup("2026-11-30T04:00:00Z",{}, {},false,true);
+  navigate("#game/nfl-espn-401873091");
+  const panel=get("#game-center-panel");
+  assert.match(panel.text(),/56-yard touchdown/);
+  assert.match(panel.text(),/only Anchor to file a fresh halftime call/);
+  assert.equal(panel.all().find(x=>x.textContent==="See the original halftime segment").href,"/seahawks-49ers-nov29#hold-or-flip");
+});
+
+test('Dec 2 midnight rolls Today, and Archive includes Dec 2 only after verified picks were published',()=>{
+  const app=setup('2026-12-02T07:59:59Z',{}, {},false,true);
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-01');
+  app.tick('2026-12-02T08:00:00Z');
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-02');
+  assert.equal(app.evaluate('todayGames.length'),85);
+  assert.equal(app.evaluate("latestArchiveDay('2026-12-02')"),'2026-12-01');
+  app.dateButtons[1].fire('click');
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-03');
+  assert.equal(app.evaluate('todayGames.length'),45);
+  assert.equal(app.evaluate("todayGames.find(g=>g[6]==='nfl-2026-13-kc-lar')[7]"),'2026-12-04T01:15:00Z');
+  assert.equal(app.evaluate('todayGames.filter(g=>Object.keys(visiblePicks(g)).length || finalFor(g)).length'),0);
+  assert.equal(app.evaluate("latestArchiveDay('2026-12-04')"),'2026-12-01');
+  app.tick('2026-12-02T18:30:00Z');
+  assert.equal(app.evaluate("latestArchiveDay('2026-12-04')"),'2026-12-02');
+});
+
+test('Dec 2 recovery preserves 82 Dot forecasts and adds 70 original Grok calls',()=>{
+  const app=setup('2026-12-02T18:30:00Z',{}, {},false,true);
+  assert.equal(app.evaluate('todayGames.length'),85);
+  assert.equal(app.evaluate('todayGames.filter(g=>visiblePicks(g).openai).length'),82);
+  assert.equal(app.evaluate('todayGames.filter(g=>visiblePicks(g).grok).length'),70);
+  assert.equal(app.evaluate('todayGames.filter(g=>visiblePicks(g).muse||visiblePicks(g).claude).length'),0);
+  const forecast=app.evaluate('JSON.stringify(visiblePicks(todayGames.find(g=>g[6]==="ncaam-ncaa-6651422")).openai.scoreForecast)');
+  assert.equal(JSON.parse(forecast).homeScore,86);
 });

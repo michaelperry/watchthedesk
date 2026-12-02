@@ -50,3 +50,10 @@ export const emailOutbox = sqliteTable('email_outbox', {
   providerId: text('provider_id'),
   lastError: text('last_error'),
 }, (t) => [index('email_outbox_due').on(t.state, t.nextAt)]);
+
+// One allowlisted NBA fixture; display-only lease and last provider snapshot.
+export const scorePilot = sqliteTable('desk_score_pilot', {
+  id: text().primaryKey().notNull(),
+  dueAt: integer('due_at').notNull().default(0),
+  payload: text().notNull().default('{}'),
+});

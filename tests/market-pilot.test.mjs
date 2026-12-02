@@ -218,3 +218,51 @@ test('latest fetched pregame mark survives kickoff, a cache write for other game
   assert.deepEqual(archived.history[id],live.quotes[id]);
   assert.equal(calls,before);
 });
+
+for(const day of ['2026-12-01','2026-12-02','2026-12-03'])
+test(day+' exact matches are separately tracked, partitioned, and freeze at kickoff',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const {marketQuoteRoute}=await import('../worker/market-quotes.mjs');
+  const {marketDays}=await import('../worker/market-pilot-slate.mjs');
+  const w={window:{}};
+  const read=f=>readFileSync(new URL('../public/'+f,import.meta.url),'utf8');
+  runInNewContext(read('desk-market-quotes.js'),w);
+  assert.equal(JSON.stringify(w.window.deskMarketDays),JSON.stringify(marketDays));
+  const fixtures=runInNewContext(read('desk-schedule.js')+'\n;publishedFixtures',{});
+  const matches=fixtures.filter(f=>(w.window.deskMarketQuotes[f.id]?.day??w.window.deskMarketQuotes[f.id]?.path.slice(-10))===day);
+  assert.ok(matches.length>=(day==="2026-12-03"?25:60));
+  for(const f of matches){
+    const q=slate[f.id];
+    assert.deepEqual(JSON.parse(JSON.stringify(w.window.deskMarketQuotes[f.id])),q);
+    assert.deepEqual([q.away,q.home,q.startsAt],[f.awayCode,f.homeCode,f.startsAt]);
+    assert.ok(q.team===null||[f.away,f.home].includes(q.team));
+    assert.ok(Date.parse(q.observedAt)<Date.parse(f.startsAt));
+  }
+  const env=makeDB(),{DB,sql}=env;
+  const adapt=(query,params=[])=>({bind:(...p)=>adapt(query,p),run:()=>sql.prepare(query).run(...params),first:()=>sql.prepare(query).get(...params)});
+  DB.prepare=adapt;
+  const t=Date.parse('2026-12-01T15:00:00Z');
+  const pulled=new Set();
+  const get=async url=>{
+    const marketSlug=url.split('/').at(-2);pulled.add(marketSlug);
+    return Response.json({marketData:{marketSlug,state:'MARKET_STATE_OPEN',currentPx:{currency:'USD',value:'0.55'}}});
+  };
+  const req=part=>new Request('https://watchthedesk.com/api/desk-market-quotes?day='+day+'&part='+part);
+  const quotes=async(part,at)=>(await (await marketQuoteRoute(req(part),env,at,get)).json());
+  const [a,b]=await Promise.all([quotes(0,t),quotes(1,t)]);
+  const ka=Object.keys(a.quotes),kb=Object.keys(b.quotes);
+  assert.ok(ka.length<=42&&kb.length<=42);
+  assert.equal(new Set([...ka,...kb]).size,matches.length);
+  assert.equal(pulled.size,matches.length);
+  assert.equal((await marketQuoteRoute(req(2),env,t,get)).status,400);
+  const id=ka[0],kick=Date.parse(slate[id].startsAt);
+  assert.equal((await marketPilotRoute(request({subject:id,event:'outbound_click'}),env,t)).status,204);
+  assert.equal(sql.prepare("SELECT bucket FROM desk_market_pilot_events WHERE event='outbound_click'").get().bucket,'pilot-'+day);
+  const atKick=await quotes(0,kick);
+  assert.equal(atKick.quotes[id],undefined);
+  assert.equal(atKick.history[id].observedAt,new Date(t).toISOString());
+  const end=await quotes(0,Date.parse(marketDays[day].end));
+  assert.deepEqual(end.quotes,{});
+  assert.equal(end.history[id].observedAt,new Date(t).toISOString());
+});

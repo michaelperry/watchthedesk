@@ -2,7 +2,8 @@
 (() => {
   const subject="sea-sf-nov29";
   const start=Date.parse("2026-11-29T08:00:00Z");
-  const end=Date.parse("2026-12-01T08:00:00Z");
+  const days=window.deskMarketDays??{"2026-11-29":{parts:1,end:"2026-11-30T08:00:00Z"},"2026-11-30":{parts:1,end:"2026-12-01T08:00:00Z"}};
+  const end=Date.parse(Object.values(days).at(-1).end);
   const sundayEnd=Date.parse("2026-11-30T08:00:00Z");
   const params=new URLSearchParams(location.search);
   const qa=params.get("desk_pilot_qa")==="1";
@@ -158,17 +159,19 @@
     stamp.textContent=(Date.now()-Date.parse(row.observedAt)>15*60*1000?"Last verified · not current: ":"Checked: ")+fmt.format(new Date(row.observedAt))+" · May change.";
     stamp.dateTime=row.observedAt;
   }
-  let checkedAt=0, archivedChecked=false;
+  let checkedAt=0;
+  const archiveChecks=new Set();
   async function checkQuotes(){
-    const ended=Date.now()>=end;
-    if((ended&&archivedChecked)||Date.now()-checkedAt<60000||document.visibilityState==="hidden") return;
+    const now=Date.now();
+    if(now-checkedAt<60000||document.visibilityState==="hidden") return;
     if(!window.deskMarketQuotes) return;
     checkedAt=Date.now();
     try {
-      const batches=await Promise.all(["2026-11-29","2026-11-30"].map(async day=>{
-        try{const r=await fetch("/api/desk-market-quotes?day="+day,{cache:"no-store"});return r.ok?await r.json():null;}catch{return null;}
+      const requests=Object.entries(days).flatMap(([day,cfg])=>Array.from({length:cfg.parts},(_,part)=>({key:day+(cfg.parts>1?"&part="+part:""),ended:now>=Date.parse(cfg.end)}))).filter(({key,ended})=>!ended||!archiveChecks.has(key));
+      if(!requests.length)return;
+      const batches=await Promise.all(requests.map(async ({key,ended})=>{
+        try{const r=await fetch("/api/desk-market-quotes?day="+key,{cache:"no-store"});if(!r.ok)return null;const b=await r.json();if(ended)archiveChecks.add(key);return b;}catch{return null;}
       }));
-      if(ended&&batches.every(Boolean)) archivedChecked=true;
       const quotes=Object.assign({},...batches.map(b=>b?.quotes));
       const history=Object.assign({},...batches.map(b=>b?.history));
       for(const [id,row] of Object.entries(history)){

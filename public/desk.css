@@ -453,3 +453,5 @@
   :is(.track-detail,.paper-baseline)>summary .track-detail-hint{font-size:.68rem}
   .track-detail #forecast-score-table .score-table{min-width:340px}
 }
+
+.paper-result strong,.paper-result small{display:block}.paper-result strong{white-space:nowrap}.paper-result small{color:var(--dim);font-size:.72rem;line-height:1.3;margin-top:.18rem;font-weight:400}
