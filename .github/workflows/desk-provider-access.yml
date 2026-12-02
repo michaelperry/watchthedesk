@@ -44,3 +44,41 @@ jobs:
               sys.exit("Claude returned a different model than requested.")
           print("Claude API authentication and exact Opus 5.5 model access verified.")
           PY
+  muse:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 2
+    env:
+      MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+    steps:
+      - name: Verify key and exact Muse model (no generation)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.request
+
+          key = os.environ.get("MUSE_API_KEY")
+          if not key:
+              sys.exit("Missing MUSE_API_KEY in the desk-ballots environment.")
+          model = "muse-wonder-1.0"
+          request = urllib.request.Request(
+              "https://api.meta.ai/v1/models/" + model,
+              headers={"Authorization": "Bearer " + key},
+          )
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          try:
+              with urllib.request.build_opener(NoRedirect).open(request, timeout=15) as response:
+                  identity = json.load(response).get("id")
+          except urllib.error.HTTPError as err:
+              sys.exit(f"Muse models endpoint returned HTTP {err.code}. No generation attempted.")
+          except (OSError, ValueError):
+              sys.exit("Muse models endpoint was unavailable. No generation attempted.")
+          if identity != model:
+              sys.exit("Muse returned a different model than requested.")
+          print("Muse API authentication and exact Wonder 1.0 model access verified.")
+          PY
