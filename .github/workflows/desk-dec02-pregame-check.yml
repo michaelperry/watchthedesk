@@ -1,0 +1,209 @@
+name: Desk one-game pregame API check (Dec 2)
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-dec02-one-game
+  cancel-in-progress: false
+jobs:
+  claude:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PROVIDER: claude
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - shell: bash
+        name: Verify one pregame pick and encrypt the private receipt
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const fixture={"id":"ncaam-ncaa-6651422","away":"ALA","home":"MIAMI","startsAt":"2026-12-03T02:15:00Z","facts":["On Nov. 27 Miami beat Alabama 87–81 at a neutral site.","Miami outrebounded Alabama 47–30; 17 offensive boards led to 21 second-chance points.","Alabama made 14 threes and cut Miami's lead to two late.","This rematch is at Miami's Watsco Center."]};
+          const by={
+            claude:{key:"ANTHROPIC_API_KEY",base:"https://api.anthropic.com/v1",model:"claude-fable-5-2",path:"/messages"},
+            grok:{key:"XAI_API_KEY",base:"https://api.x.ai/v1",model:"grok-4.7",path:"/responses"},
+            muse:{key:"MUSE_API_KEY",base:"https://api.meta.ai/v1",model:"muse-wonder-1.0",path:"/responses"}
+          };
+          async function main(){
+            const provider=process.env.PROVIDER;
+            if(!Object.hasOwn(by,provider))throw Error("Invalid provider.");
+            const p=by[provider],key=process.env[p.key];
+            if(!key)throw Error("Missing expected environment secret.");
+            if(Date.now()>=Date.parse(fixture.startsAt))throw Error("Fixture already started.");
+            const auth=provider==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+            const request=(url,opts={})=>fetch(p.base+url,{...opts,redirect:"error",signal:AbortSignal.timeout(40000)});
+            let model=p.model;
+            if(provider==="claude"){
+              const find=async m=>{
+                const res=await request("/models/"+m,{headers:auth});
+                if(!res.ok)return res.status;
+                return (await res.json()).id===m?200:406;
+              };
+              const fable=await find(model);
+              console.log("Fable 5.2 model lookup HTTP "+fable);
+              if(fable!==200){
+                if(![403,404].includes(fable))throw Error("Fable access unverified.");
+                model="claude-opus-5-5";
+                const fallback=await find(model);
+                console.log("Opus 5.5 model lookup HTTP "+fallback);
+                if(fallback!==200)throw Error("No verified Claude model.");
+              }
+            }
+            const msg="Independently forecast this game, before it starts. Use only the facts supplied. Return one bare JSON object with keys fixtureId, away, home, awayScore, homeScore (nonnegative integers, no tie), winner (exact team code with more points), and reason (one sentence explaining the matchup, no invented stats). "+JSON.stringify(fixture);
+            const body=provider==="claude"?{model,max_tokens:1536,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:msg}]}:{model,max_output_tokens:1536,input:msg};
+            if(Date.now()>=Date.parse(fixture.startsAt))throw Error("Fixture already started.");
+            const response=await request(p.path,{method:"POST",headers:{...auth,"content-type":"application/json"},body:JSON.stringify(body)});
+            if(!response.ok)throw Error("Generation HTTP "+response.status);
+            const raw=await response.text();
+            const d=JSON.parse(raw),id=response.headers.get("request-id")||response.headers.get("x-request-id")||d.id;
+            if(d.model!==model||!id||!d.usage)throw Error("Exact served model or receipt missing.");
+            if(provider==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+            const out=provider==="claude"?d.content.filter(x=>x.type==="text").map(x=>x.text).join(""):d.output.filter(x=>x.type==="message").flatMap(x=>x.content).filter(x=>x.type==="output_text").map(x=>x.text).join("");
+            const b=JSON.parse(out),stamp=new Date().toISOString();
+            if(Date.parse(stamp)>=Date.parse(fixture.startsAt)||b.fixtureId!==fixture.id||b.away!==fixture.away||b.home!==fixture.home||
+               ![b.awayScore,b.homeScore].every(x=>Number.isInteger(x)&&x>=0&&x<=200)||b.awayScore===b.homeScore||
+               b.winner!==(b.awayScore>b.homeScore?b.away:b.home)||typeof b.reason!=="string"||!b.reason.length||b.reason.length>450)throw Error("Invalid ballot.");
+            fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n", {mode:0o600});
+            const encrypted=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({provider,model,stamp,id,ballot:b,raw}),stdio:["pipe","pipe","ignore"]});
+            console.log("Verified pregame ballot from "+model+".");
+            console.log("DESK_ENCRYPTED_RECEIPT "+encrypted.toString("base64"));
+          }
+          main().catch(e=>{const safe=/^(Invalid provider\.|Missing expected environment secret\.|Fixture already started\.|Fable access unverified\.|No verified Claude model\.|Generation HTTP \d{3}|Exact served model or receipt missing\.|Incomplete response\.|Invalid ballot\.)$/; console.error(safe.test(e.message)?e.message:"Request or validation failed without exposing provider output.");process.exitCode=1;});
+          DESK_SCRIPT
+  muse:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PROVIDER: muse
+      MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+    steps:
+      - shell: bash
+        name: Verify one pregame pick and encrypt the private receipt
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const fixture={"id":"ncaam-ncaa-6651422","away":"ALA","home":"MIAMI","startsAt":"2026-12-03T02:15:00Z","facts":["On Nov. 27 Miami beat Alabama 87–81 at a neutral site.","Miami outrebounded Alabama 47–30; 17 offensive boards led to 21 second-chance points.","Alabama made 14 threes and cut Miami's lead to two late.","This rematch is at Miami's Watsco Center."]};
+          const by={
+            claude:{key:"ANTHROPIC_API_KEY",base:"https://api.anthropic.com/v1",model:"claude-fable-5-2",path:"/messages"},
+            grok:{key:"XAI_API_KEY",base:"https://api.x.ai/v1",model:"grok-4.7",path:"/responses"},
+            muse:{key:"MUSE_API_KEY",base:"https://api.meta.ai/v1",model:"muse-wonder-1.0",path:"/responses"}
+          };
+          async function main(){
+            const provider=process.env.PROVIDER;
+            if(!Object.hasOwn(by,provider))throw Error("Invalid provider.");
+            const p=by[provider],key=process.env[p.key];
+            if(!key)throw Error("Missing expected environment secret.");
+            if(Date.now()>=Date.parse(fixture.startsAt))throw Error("Fixture already started.");
+            const auth=provider==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+            const request=(url,opts={})=>fetch(p.base+url,{...opts,redirect:"error",signal:AbortSignal.timeout(40000)});
+            let model=p.model;
+            if(provider==="claude"){
+              const find=async m=>{
+                const res=await request("/models/"+m,{headers:auth});
+                if(!res.ok)return res.status;
+                return (await res.json()).id===m?200:406;
+              };
+              const fable=await find(model);
+              console.log("Fable 5.2 model lookup HTTP "+fable);
+              if(fable!==200){
+                if(![403,404].includes(fable))throw Error("Fable access unverified.");
+                model="claude-opus-5-5";
+                const fallback=await find(model);
+                console.log("Opus 5.5 model lookup HTTP "+fallback);
+                if(fallback!==200)throw Error("No verified Claude model.");
+              }
+            }
+            const msg="Independently forecast this game, before it starts. Use only the facts supplied. Return one bare JSON object with keys fixtureId, away, home, awayScore, homeScore (nonnegative integers, no tie), winner (exact team code with more points), and reason (one sentence explaining the matchup, no invented stats). "+JSON.stringify(fixture);
+            const body=provider==="claude"?{model,max_tokens:1536,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:msg}]}:{model,max_output_tokens:1536,input:msg};
+            if(Date.now()>=Date.parse(fixture.startsAt))throw Error("Fixture already started.");
+            const response=await request(p.path,{method:"POST",headers:{...auth,"content-type":"application/json"},body:JSON.stringify(body)});
+            if(!response.ok)throw Error("Generation HTTP "+response.status);
+            const raw=await response.text();
+            const d=JSON.parse(raw),id=response.headers.get("request-id")||response.headers.get("x-request-id")||d.id;
+            if(d.model!==model||!id||!d.usage)throw Error("Exact served model or receipt missing.");
+            if(provider==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+            const out=provider==="claude"?d.content.filter(x=>x.type==="text").map(x=>x.text).join(""):d.output.filter(x=>x.type==="message").flatMap(x=>x.content).filter(x=>x.type==="output_text").map(x=>x.text).join("");
+            const b=JSON.parse(out),stamp=new Date().toISOString();
+            if(Date.parse(stamp)>=Date.parse(fixture.startsAt)||b.fixtureId!==fixture.id||b.away!==fixture.away||b.home!==fixture.home||
+               ![b.awayScore,b.homeScore].every(x=>Number.isInteger(x)&&x>=0&&x<=200)||b.awayScore===b.homeScore||
+               b.winner!==(b.awayScore>b.homeScore?b.away:b.home)||typeof b.reason!=="string"||!b.reason.length||b.reason.length>450)throw Error("Invalid ballot.");
+            fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n", {mode:0o600});
+            const encrypted=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({provider,model,stamp,id,ballot:b,raw}),stdio:["pipe","pipe","ignore"]});
+            console.log("Verified pregame ballot from "+model+".");
+            console.log("DESK_ENCRYPTED_RECEIPT "+encrypted.toString("base64"));
+          }
+          main().catch(e=>{const safe=/^(Invalid provider\.|Missing expected environment secret\.|Fixture already started\.|Fable access unverified\.|No verified Claude model\.|Generation HTTP \d{3}|Exact served model or receipt missing\.|Incomplete response\.|Invalid ballot\.)$/; console.error(safe.test(e.message)?e.message:"Request or validation failed without exposing provider output.");process.exitCode=1;});
+          DESK_SCRIPT
+  grok:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    env:
+      PROVIDER: grok
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+    steps:
+      - shell: bash
+        name: Verify one pregame pick and encrypt the private receipt
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const fixture={"id":"ncaam-ncaa-6651422","away":"ALA","home":"MIAMI","startsAt":"2026-12-03T02:15:00Z","facts":["On Nov. 27 Miami beat Alabama 87–81 at a neutral site.","Miami outrebounded Alabama 47–30; 17 offensive boards led to 21 second-chance points.","Alabama made 14 threes and cut Miami's lead to two late.","This rematch is at Miami's Watsco Center."]};
+          const by={
+            claude:{key:"ANTHROPIC_API_KEY",base:"https://api.anthropic.com/v1",model:"claude-fable-5-2",path:"/messages"},
+            grok:{key:"XAI_API_KEY",base:"https://api.x.ai/v1",model:"grok-4.7",path:"/responses"},
+            muse:{key:"MUSE_API_KEY",base:"https://api.meta.ai/v1",model:"muse-wonder-1.0",path:"/responses"}
+          };
+          async function main(){
+            const provider=process.env.PROVIDER;
+            if(!Object.hasOwn(by,provider))throw Error("Invalid provider.");
+            const p=by[provider],key=process.env[p.key];
+            if(!key)throw Error("Missing expected environment secret.");
+            if(Date.now()>=Date.parse(fixture.startsAt))throw Error("Fixture already started.");
+            const auth=provider==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+            const request=(url,opts={})=>fetch(p.base+url,{...opts,redirect:"error",signal:AbortSignal.timeout(40000)});
+            let model=p.model;
+            if(provider==="claude"){
+              const find=async m=>{
+                const res=await request("/models/"+m,{headers:auth});
+                if(!res.ok)return res.status;
+                return (await res.json()).id===m?200:406;
+              };
+              const fable=await find(model);
+              console.log("Fable 5.2 model lookup HTTP "+fable);
+              if(fable!==200){
+                if(![403,404].includes(fable))throw Error("Fable access unverified.");
+                model="claude-opus-5-5";
+                const fallback=await find(model);
+                console.log("Opus 5.5 model lookup HTTP "+fallback);
+                if(fallback!==200)throw Error("No verified Claude model.");
+              }
+            }
+            const msg="Independently forecast this game, before it starts. Use only the facts supplied. Return one bare JSON object with keys fixtureId, away, home, awayScore, homeScore (nonnegative integers, no tie), winner (exact team code with more points), and reason (one sentence explaining the matchup, no invented stats). "+JSON.stringify(fixture);
+            const body=provider==="claude"?{model,max_tokens:1536,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:msg}]}:{model,max_output_tokens:1536,input:msg};
+            if(Date.now()>=Date.parse(fixture.startsAt))throw Error("Fixture already started.");
+            const response=await request(p.path,{method:"POST",headers:{...auth,"content-type":"application/json"},body:JSON.stringify(body)});
+            if(!response.ok)throw Error("Generation HTTP "+response.status);
+            const raw=await response.text();
+            const d=JSON.parse(raw),id=response.headers.get("request-id")||response.headers.get("x-request-id")||d.id;
+            if(d.model!==model||!id||!d.usage)throw Error("Exact served model or receipt missing.");
+            if(provider==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+            const out=provider==="claude"?d.content.filter(x=>x.type==="text").map(x=>x.text).join(""):d.output.filter(x=>x.type==="message").flatMap(x=>x.content).filter(x=>x.type==="output_text").map(x=>x.text).join("");
+            const b=JSON.parse(out),stamp=new Date().toISOString();
+            if(Date.parse(stamp)>=Date.parse(fixture.startsAt)||b.fixtureId!==fixture.id||b.away!==fixture.away||b.home!==fixture.home||
+               ![b.awayScore,b.homeScore].every(x=>Number.isInteger(x)&&x>=0&&x<=200)||b.awayScore===b.homeScore||
+               b.winner!==(b.awayScore>b.homeScore?b.away:b.home)||typeof b.reason!=="string"||!b.reason.length||b.reason.length>450)throw Error("Invalid ballot.");
+            fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n", {mode:0o600});
+            const encrypted=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({provider,model,stamp,id,ballot:b,raw}),stdio:["pipe","pipe","ignore"]});
+            console.log("Verified pregame ballot from "+model+".");
+            console.log("DESK_ENCRYPTED_RECEIPT "+encrypted.toString("base64"));
+          }
+          main().catch(e=>{const safe=/^(Invalid provider\.|Missing expected environment secret\.|Fixture already started\.|Fable access unverified\.|No verified Claude model\.|Generation HTTP \d{3}|Exact served model or receipt missing\.|Incomplete response\.|Invalid ballot\.)$/; console.error(safe.test(e.message)?e.message:"Request or validation failed without exposing provider output.");process.exitCode=1;});
+          DESK_SCRIPT
