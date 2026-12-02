@@ -1,4 +1,4 @@
-name: Desk Simulator Dec 2: remaining paper cards
+name: Desk Simulator Dec 2 remaining paper cards
 on:
   workflow_dispatch:
 permissions: {}
