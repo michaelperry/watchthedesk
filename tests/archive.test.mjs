@@ -26,6 +26,7 @@ class Element {
   removeAttribute(name) { delete this.attrs[name]; }
   addEventListener(event, fn) { this.events[event] = fn; }
   fire(event) { this.events[event]?.(); }
+  showModal() { this.open = true; }
   pause() { this.paused = true; }
   focus() { this.focused = true; }
   scrollIntoView() { this.scrolled = true; }
@@ -38,7 +39,7 @@ class Element {
   text() { return this.textContent + this.children.map(child => child.text()).join(' '); }
 }
 
-function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch) {
+function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch, testNeon = {}, localStorage) {
   let current = new Date(clock).getTime();
   class TestDate extends Date {
     constructor(...args) { super(...(args.length ? args : [current])); }
@@ -77,7 +78,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     get hash() { return this._hash; },
     set hash(value) { this._hash = value && !String(value).startsWith('#') ? '#'+value : String(value); },
   };
-  const window = { location, events:{}, addEventListener(name, handler) { this.events[name]=handler; } };
+  const window = { location, localStorage, events:{}, addEventListener(name, handler) { this.events[name]=handler; } };
   const context = createContext({ console, Date:TestDate, URL, AbortController, fetch:scoreFetch, document, window, setInterval(){}, setTimeout(){}, clearTimeout(){}, requestAnimationFrame(fn){fn();} });
   runInContext(fixtures, context);
   runInContext(read("desk-market-quotes.js"), context);
@@ -93,7 +94,10 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
       'const verifiedFinals = Object.freeze({...testFinals});')
     : script.replace('\n});\nfunction finalFor',', ...testFinals\n});\nfunction finalFor');
   runInContext(read("desk-game-center.js"), context);
-  runInContext(source, context);
+  runInContext(readFileSync(new URL("./fixtures/simulator-archive.js", import.meta.url), "utf8"), context);
+  runInContext(read("desk-game-room.js"), context);
+  context.testNeon=testNeon;
+  runInContext(source.replace(/^const neonBenchmarks = Object\.freeze\(\{[^\n]*\}\);$/m,"const neonBenchmarks = Object.freeze({...testNeon});"), context);
   return {
     get, dateButtons, filters, dogButtons, window,
     evaluate(code) { return runInContext(code, context); },
@@ -866,6 +870,8 @@ test('sport dropdown filters sections, composes with search and splits, and clea
   app.tick('2026-12-03T08:00:00Z');
   assert.equal(select.value,'NBA');
   app.tick('2026-12-04T08:00:00Z');
+  assert.equal(select.value,'NBA');
+  app.tick('2026-12-05T08:00:00Z');
   assert.equal(select.value,'all');
 });
 
@@ -1239,21 +1245,40 @@ test("original halftime snapshot and verified key play are kept apart from origi
   assert.equal(panel.all().find(x=>x.textContent==="See the original halftime segment").href,"/seahawks-49ers-nov29#hold-or-flip");
 });
 
-test('Dec 2 midnight rolls Today, and Archive includes Dec 2 only after verified picks were published',()=>{
+test('Dec 2 midnight rolls Today, and the released episode is on Today and in Archive after rollover',()=>{
   const app=setup('2026-12-02T07:59:59Z',{}, {},false,true);
   assert.equal(app.evaluate('selectedPacificDay'),'2026-12-01');
   app.tick('2026-12-02T08:00:00Z');
   assert.equal(app.evaluate('selectedPacificDay'),'2026-12-02');
   assert.equal(app.evaluate('todayGames.length'),85);
   assert.equal(app.evaluate("latestArchiveDay('2026-12-02')"),'2026-12-01');
+  assert.match(app.get("#daily-feature-copy").text(),/Alabama at Miami/);
+  assert.equal(app.get("#daily-feature-media").all().find(el=>el.tagName==="video")?.src,"./video/alabama-miami-dec02-full-463842fd.mp4");
   app.dateButtons[1].fire('click');
   assert.equal(app.evaluate('selectedPacificDay'),'2026-12-03');
   assert.equal(app.evaluate('todayGames.length'),45);
   assert.equal(app.evaluate("todayGames.find(g=>g[6]==='nfl-2026-13-kc-lar')[7]"),'2026-12-04T01:15:00Z');
   assert.equal(app.evaluate('todayGames.filter(g=>Object.keys(visiblePicks(g)).length || finalFor(g)).length'),0);
-  assert.equal(app.evaluate("latestArchiveDay('2026-12-04')"),'2026-12-01');
+  assert.equal(app.evaluate("latestArchiveDay('2026-12-04')"),'2026-12-02');
   app.tick('2026-12-02T18:30:00Z');
   assert.equal(app.evaluate("latestArchiveDay('2026-12-04')"),'2026-12-02');
+});
+
+test('Dec 3 midnight files all four Anchors without touching the hold or leaking the next slate',()=>{
+  const app=setup("2026-12-03T07:59:59Z",{}, {},false,true);
+  app.dateButtons[1].fire('click');
+  assert.equal(app.evaluate('todayGames.filter(g=>Object.keys(visiblePicks(g)).length).length'),0);
+  app.dateButtons[0].fire('click');
+  app.tick("2026-12-03T08:00:00Z");
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-03');
+  assert.equal(app.evaluate('todayGames.length'),45);
+  assert.equal(app.evaluate('todayGames.filter(g=>Object.values(visiblePicks(g)).length===4 && Object.values(visiblePicks(g)).every(p=>validScoreForecast(g,p))).length'),44);
+  assert.equal(app.evaluate('Object.keys(visiblePicks(todayGames.find(g=>g[6]==="ncaam-ncaa-6663377"))).length'),0);
+  assert.equal(app.evaluate('latestArchiveDay("2026-12-03")'),'2026-12-02');
+  app.dateButtons[1].fire('click');
+  assert.equal(app.evaluate('selectedPacificDay'),'2026-12-04');
+  assert.equal(app.evaluate('todayGames.length'),32);
+  assert.equal(app.evaluate('todayGames.filter(g=>Object.keys(visiblePicks(g)).length || finalFor(g)).length'),0);
 });
 
 test('Dec 2 recovery preserves 82 Dot forecasts and adds 70 original Grok calls',()=>{
@@ -1264,4 +1289,320 @@ test('Dec 2 recovery preserves 82 Dot forecasts and adds 70 original Grok calls'
   assert.equal(app.evaluate('todayGames.filter(g=>visiblePicks(g).muse||visiblePicks(g).claude).length'),0);
   const forecast=app.evaluate('JSON.stringify(visiblePicks(todayGames.find(g=>g[6]==="ncaam-ncaa-6651422")).openai.scoreForecast)');
   assert.equal(JSON.parse(forecast).homeScore,86);
+});
+
+test("Neon has a pick log and does not rewrite the Anchor lineup or publish early",()=>{
+  const fixture="nfl-2026-13-kc-lar";
+  const early=setup("2026-12-03T07:59:59Z",{}, {}, false, true);
+  const live=setup("2026-12-03T08:00:00Z",{}, {}, false, true);
+  const mk=(avail="2026-12-03T08:00:00Z",away="KC",model="gemini-4-neon")=>({
+    model,winner:"KC",receivedAt:"2026-12-02T22:00:00Z",availableAt:avail,
+    scoreForecast:{fixtureId:fixture,away,home:"LAR",awayScore:30,homeScore:27,receivedAt:"2026-12-02T22:00:00Z"}
+  });
+  const game='releasedGames.find(x=>x[6]==="'+fixture+'")';
+  const show=(env,pick)=>env.evaluate('neonBenchmark('+game+','+JSON.stringify({[fixture]:pick})+')');
+  assert.equal(early.evaluate('releasedGames.filter(g=>pacificDay(new Date(g[7]))==="2026-12-03" && neonBenchmarks[g[6]]).length'),0,"No private predictions ship in this release");
+  assert.equal(show(early,mk()),null);
+  assert.equal(show(live,mk()).awayScore,30);
+  assert.equal(show(live,mk("2026-12-02T23:00:00Z")),null,"Cannot publish tomorrow’s record on today's Pacific date");
+  assert.equal(show(live,mk(undefined,"GB")),null);
+  assert.equal(show(live,mk(undefined,"KC","gemini-4-other")),null);
+  assert.equal(live.evaluate('agents.length'),4);
+  assert.equal(live.evaluate('Object.keys(visiblePicks('+game+')).includes("neon")'),false);
+  live.evaluate('renderNeonBenchmarks(Date.now(),'+JSON.stringify({[fixture]:mk()})+')');
+  assert.match(live.get("#neon-benchmark-rows").text(),/KC 30.*LAR 27.*Pending official final/);
+  assert.equal(live.get("#neon-benchmark-empty").hidden,true);
+  const final=setup("2026-12-04T06:00:00Z",{[fixture]:{fixtureId:fixture,away:"KC",home:"LAR",status:"final",winner:"LAR",awayScore:21,homeScore:24}}, {}, true, true);
+  final.evaluate('renderNeonBenchmarks(Date.now(),'+JSON.stringify({[fixture]:mk()})+')');
+  assert.match(final.get("#neon-benchmark-rows").text(),/Winner missed.*12 points off/);
+});
+
+test('the Anchor record dialog distinguishes the latest filed model from an archived pick',()=>{
+  const app=setup('2026-12-02T23:17:00Z',{}, {},false,true);
+  app.navigate('#track-record');
+  const claude=app.get('#score-rows').all().find(el=>el.attrs['aria-label']==='View Claude record');
+  claude.fire('click');
+  assert.equal(app.get('#agent-record').open,true);
+  assert.match(app.get('#record-model').textContent,/Claude Fable 5\.2 · Wed, Dec 2 PT/);
+  assert.equal(app.get('#record-game-model-row').hidden,true);
+  const archiveCard=app.evaluate('card(releasedGames.find(g=>g[6]==="ncaam-ncaa-6650456"),{archive:true})');
+  archiveCard.all().find(el=>el.attrs['aria-label']==='View Claude record').fire('click');
+  assert.equal(app.get('#record-game-model-row').hidden,false);
+  assert.equal(app.get('#record-game-model').textContent,'Claude Opus 5.5');
+  assert.match(app.get('#record-model').textContent,/Claude Fable 5\.2/);
+});
+
+test('model display excludes hidden and next-day filings, and cannot infer an unfiled model',()=>{
+  const app=setup('2026-12-02T18:30:00Z',{}, {},false,true);
+  assert.doesNotMatch(app.evaluate('showRecord("claude","Claude"); recordFields.model.textContent'),/Fable/);
+  const testPick = {winner:'KC', model:'test-model', receivedAt:'2026-12-02T17:00:00Z', reason:'Fixture-specific rationale'};
+  for(const [game,pick,expected] of [
+    [['KC','Kansas City','LAR','Rams',0,'','nfl-2026-13-kc-lar','2026-12-04T01:00:00Z'],testPick,null],
+    [['KC','Kansas City','LAR','Rams',0,'','nfl-2026-13-kc-lar','2026-12-02T22:00:00Z'],{...testPick,availableAt:'2026-12-02T19:00:00Z'},null],
+    [['KC','Kansas City','LAR','Rams',0,'','nfl-2026-13-kc-lar','2026-12-02T22:00:00Z'],{...testPick,source:'manual'},null],
+    [['KC','Kansas City','LAR','Rams',0,'','nfl-2026-13-kc-lar','2026-12-02T22:00:00Z'],testPick,'test-model']
+  ]){
+    const picks='const weekendGamesPicks=Object.freeze({"nfl-2026-13-kc-lar":{"openai":'+JSON.stringify(pick)+'}});';
+    const mock=setup('2026-12-02T18:30:00Z',{}, {},false,picks);
+    const model=mock.evaluate('publicFiledModel('+JSON.stringify(game)+',"openai","2026-12-02",Date.now())?.label??null');
+    assert.equal(model,expected);
+  }
+  assert.equal(app.evaluate('showRecord("not-filed","Not filed"); recordFields.model.textContent'),'Not verified');
+});
+test("Simulator navigation shows waiting paper cards, tracks Pacific midnight, and returns to Games", () => {
+  const {get,navigate,tick}=setup("2026-12-02T07:59:59Z");
+  navigate("#game-room");
+  const room=get("#simulator");
+  assert.equal(room.hidden,false);
+  assert.equal(get("#games-panel").hidden,true);
+  assert.equal(get("#tab-game-room").attrs["aria-current"],"page");
+  assert.match(room.text(),/Simulator/);
+  assert.match(room.text(),/No paper entries have been filed yet/);
+  assert.doesNotMatch(room.text(),/paper portfolios|Awaiting today’s paper cards/);
+  assert.equal(room.dataset.edition,"2026-12-01");
+  tick("2026-12-02T08:00:01Z");
+  assert.equal(room.dataset.edition,"2026-12-02");
+  navigate("#bets");
+  assert.equal(room.hidden,false);
+  navigate("#simulator");
+  assert.equal(room.hidden,false);
+  navigate("#games-panel");
+  assert.equal(room.hidden,true);
+  assert.equal(get("#games-panel").hidden,false);
+  assert.equal(get("#tab-game-room").attrs["aria-current"],undefined);
+});
+
+test("Neon joins winner, forecast and game standings only on its verified filing date",()=>{
+  const fixture="nfl-2026-13-kc-lar";
+  const stamp="2026-12-02T22:00:00Z";
+  const bench={[fixture]:{
+    model:"gemini-4-neon",winner:"KC",receivedAt:stamp,availableAt:"2026-12-03T08:00:00Z",
+    reason:"Case for Kansas City.",
+    scoreForecast:{fixtureId:fixture,away:"KC",home:"LAR",awayScore:30,homeScore:27,receivedAt:stamp},
+  }};
+  const finals={[fixture]:{fixtureId:fixture,away:"KC",home:"LAR",status:"final",winner:"KC",awayScore:30,homeScore:27,source:"https://www.nfl.com",availableAt:"2026-12-04T06:00:00Z"}};
+  const app=setup("2026-12-03T07:59:59Z",finals,{},false,true,{},undefined,bench);
+  const game='releasedGames.find(g=>g[6]==="'+fixture+'")';
+  assert.equal(app.evaluate('predictionPicks('+game+').neon'),undefined);
+  assert.equal(app.evaluate('agentStats("neon").logged'),0);
+  assert.doesNotMatch(app.evaluate('card('+game+')').text(),/Case for Kansas City/);
+  app.tick("2026-12-03T08:00:00Z");
+  assert.equal(app.evaluate('agents.length'),4);
+  assert.equal(app.evaluate('visiblePicks('+game+').neon'),undefined);
+  assert.equal(app.evaluate('predictionPicks('+game+').neon.winner'),"KC");
+  assert.equal(app.evaluate('agentStats("neon").logged'),1);
+  const card=app.evaluate('card('+game+')');
+  assert.match(card.text(),/Neon.*Kansas City.*Forecast: KC 30.*LAR 27.*Case for Kansas City/);
+  card.all().find(el=>el.attrs['aria-label']==='View Neon record').fire("click");
+  assert.equal(app.get('#record-game-model').textContent,'Gemini 4 Neon');
+  assert.match(app.get('#record-model').textContent,/Gemini 4 Neon/);
+  assert.equal(app.evaluate('gameCenterView('+game+').picks.find(p=>p.name==="Neon").result'),null);
+  assert.match(app.get('#score-rows').all().find(el=>el.attrs['aria-label']==='View Neon record').text(),/Neon/);
+  app.tick("2026-12-04T06:30:00Z");
+  assert.equal(app.evaluate('agentStats("neon").wl'),"1–0");
+  assert.equal(app.evaluate('agentStats("neon").count'),1);
+  assert.equal(app.evaluate('closestScoreForecasts('+game+',predictionPicks('+game+'),finalFor('+game+')).leaders.includes("Neon")'),true);
+  assert.match(app.get('#forecast-score-rows').text(),/Neon.*1/);
+  assert.equal(app.evaluate('gameCenterView('+game+').picks.find(p=>p.name==="Neon").result'),"Correct");
+  for(const id of ['#spread-score-rows','#dog-score-rows']) assert.doesNotMatch(app.get(id)?.text()??"",/Neon/);
+});
+
+test("Simulator link exposes exact locked paper activity and follows across browser reloads",()=>{
+  const stored=new Map();
+  const storage={getItem:key=>stored.get(key)??null,setItem:(key,val)=>stored.set(key,val)};
+  const open=(clock,localStorage=storage)=>{
+    const app=setup(clock,{}, {},false,false,{},undefined,{},localStorage);
+    app.navigate(app.get('#tab-game-room').href??'#simulator');
+    const panel=app.get('#simulator');
+    assert.equal(panel.hidden,false);
+    const feed=panel.all().find(e=>e.className?.includes('gr-activity')&&e.tagName==='section');
+    return {app,panel,feed,find:txt=>feed.all().find(el=>el.tagName==='button'&&el.textContent===txt)};
+  };
+  const early=open("2026-12-02T23:00:00Z");
+  assert.match(early.feed.text(),/No paper entries have been filed yet/);
+  assert.doesNotMatch(early.feed.text(),/locked price|Paper entry/);
+  const live=open("2026-12-02T23:59:00Z");
+  assert.match(live.panel.text(),/Verified paper positions · Live trading not enabled/);
+  assert.match(live.feed.text(),/No email or push alerts/);
+  live.find("Following only").fire("click");
+  assert.match(live.feed.text(),/Follow a participant/);
+  live.find("Follow Neon").fire("click");
+  const rows=live.feed.all().filter(el=>el.tagName==='li');
+  assert.equal(rows.length,3);
+  assert.ok(rows.every(el=>el.text().includes("Neon · Paper entry")));
+  const example=rows.find(row=>row.text().includes("Example City"));
+  assert.match(example.text(),/\$12\.00.*50¢ locked price/);
+  assert.deepEqual(example.all().filter(el=>el.tagName==='time').map(el=>el.dateTime),[
+    "2026-12-02T23:34:00Z","2026-12-02T23:12:00Z"
+  ]);
+  const reloaded=open("2026-12-03T00:01:00Z");
+  assert.equal(reloaded.find("Follow Neon").attrs["aria-pressed"],"true");
+  assert.equal(reloaded.find("Following only").attrs["aria-pressed"],"true");
+  assert.equal(reloaded.feed.all().filter(e=>e.tagName==='li').length,3);
+  assert.equal(reloaded.panel.all().some(el=>el.tagName==='button'&&el.textContent==='All Time'),false);
+  assert.equal(reloaded.feed.all().filter(e=>e.tagName==='li').length,3);
+  reloaded.find("All activity").fire("click");
+  assert.match(reloaded.feed.text(),/Showing 12 of 13/);
+  reloaded.find("Show more").fire("click");
+  assert.equal(reloaded.feed.all().filter(e=>e.tagName==='li').length,13);
+});
+
+test("the Simulator feed and Track Record performance are separate linked views",()=>{
+  const stored=new Map();
+  const storage={getItem:key=>stored.get(key)??null,setItem:(key,val)=>stored.set(key,val)};
+  const app=setup("2026-12-02T23:59:00Z",{}, {},false,false,{},undefined,{},storage);
+  const feed=app.get("#simulator"), perf=app.get("#track-simulator-record"), sports=app.get("#track-sports-record");
+  app.navigate("#simulator");
+  assert.equal(feed.hidden,false);
+  assert.equal(perf.hidden,true);
+  assert.equal(feed.all().filter(e=>e.className==="gr-card-trigger").length,0);
+  assert.equal(feed.all().filter(e=>e.tagName==="summary").length,1);
+  assert.match(read("desk-game-room.css"),/\.gr-activity-list\{max-height:none;overflow:visible/);
+  const feedLink=feed.all().find(el=>el.tagName==="a"&&el.textContent==="Performance");
+  assert.equal(feedLink.href,"#track-record/simulator");
+  app.navigate(feedLink.href);
+  assert.equal(feed.hidden,true);
+  assert.equal(perf.hidden,false);
+  assert.equal(sports.hidden,true);
+  assert.equal(app.get("#tab-record").attrs["aria-current"],"page");
+  assert.doesNotMatch(perf.text(),/Trade Activity|Filter & follow/);
+  const today=perf.children.find(e=>e.id==="gr-today");
+  const history=perf.children.find(e=>e.id==="gr-all-time");
+  const cards=today.all().filter(e=>e.className==="gr-card-trigger");
+  assert.equal(cards.length,5);
+  const neon=cards.find(el=>el.attrs["aria-label"]==="View Neon paper positions");
+  assert.match(neon.text(),/Cash on hand.*\$64\.00.*Settled P&L.*Awaiting settlement.*3 picks · 3 open/);
+  const detail=today.all().find(el=>el.id==="gr-agent-detail");
+  neon.fire("click");
+  assert.equal(detail.hidden,false);
+  assert.match(detail.text(),/Neon · Paper portfolio.*Example City.*\$12\.00 stake.*50¢ locked price/);
+  detail.all().find(e=>e.tagName==="button"&&e.textContent==="Follow Neon").fire("click");
+  perf.all().find(e=>e.tagName==="button"&&e.textContent==="All Time").fire("click");
+  assert.equal(today.hidden,true);
+  assert.equal(history.hidden,false);
+  perf.all().find(e=>e.tagName==="button"&&e.textContent==="Today").fire("click");
+  assert.equal(today.hidden,false);
+  assert.equal(history.hidden,true);
+  app.navigate("#simulator");
+  assert.equal(feed.hidden,false);
+  assert.equal(perf.hidden,true);
+  const follow=feed.all().find(el=>el.tagName==="button"&&el.textContent==="Follow Neon");
+  assert.equal(follow.attrs["aria-pressed"],"true");
+  assert.equal(feed.all().find(el=>el.textContent==="All activity").attrs["aria-pressed"],"true");
+  app.navigate("#track-record");
+  assert.equal(sports.hidden,false);
+  assert.equal(perf.hidden,true);
+  const refreshed=setup("2026-12-02T23:59:00Z");
+  refreshed.navigate("#track-record/simulator");
+  assert.equal(refreshed.get("#track-simulator-record").hidden,false);
+  refreshed.tick("2026-12-03T08:00:01Z");
+  assert.equal(refreshed.get("#track-simulator-record").dataset.edition,"2026-12-03");
+  refreshed.navigate("#scoreboard");
+  assert.equal(refreshed.get("#track-sports-record").hidden,false);
+  refreshed.navigate("#archive");
+  assert.equal(refreshed.get("#desk-archive").hidden,false);
+});
+
+test("Simulator's movement strip opens a direct Today portfolio and never shows pending as flat",()=>{
+  const app=setup("2026-12-02T23:59:00Z");
+  app.navigate("#simulator");
+  const room=app.get("#simulator");
+  const strip=room.all().find(el=>el.className==="gr-movement-strip");
+  assert.equal(strip.children.length,5);
+  const neon=strip.all().find(el=>el.href==="#track-record/simulator/neon");
+  assert.match(neon.text(),/Neon.*Quote unavailable/);
+  assert.match(neon.attrs["aria-label"],/Open positions are not fully priced/);
+  assert.doesNotMatch(neon.text(),/\$0|Cash/);
+  app.navigate(neon.href);
+  const perf=app.get("#track-simulator-record");
+  assert.equal(perf.hidden,false);
+  assert.equal(perf.dataset.scoreboardView,"today");
+  assert.match(perf.all().find(el=>el.id==="gr-agent-detail").text(),/Neon · Paper portfolio/);
+  app.navigate("#track-record/simulator/dot");
+  assert.match(perf.all().find(el=>el.id==="gr-agent-detail").text(),/Dot · Paper portfolio/);
+  app.navigate("#track-record/simulator");
+  assert.equal(perf.all().find(el=>el.id==="gr-agent-detail").hidden,true);
+  app.navigate("#simulator");
+  assert.equal(room.hidden,false);
+});
+
+test("only the real Simulator is labeled Beta and legacy Lab links go to it",()=>{
+  const app=setup("2026-12-02T23:59:00Z");
+  app.navigate("#simulator");
+  const panel=app.get("#simulator");
+  const heading=panel.all().find(el=>el.id==="game-room-title");
+  assert.equal(heading.text(),"Simulator");
+  assert.equal(heading.children.length,0);
+  const badge=panel.all().find(el=>el.className==="gr-beta-badge");
+  assert.equal(badge.text(),"Beta");
+  assert.equal(panel.all().some(el=>el.href==="/simulator-lab.html"),false);
+  assert.doesNotMatch(panel.text(),/Try the Lab/);
+  assert.ok(panel.all().some(el=>el.href==="#track-record/simulator"));
+  assert.match(panel.text(),/Verified paper positions · Live trading not enabled/);
+  assert.match(panel.text(),/Example City/);
+  const redirect=read("simulator-lab.html");
+  assert.match(redirect,/http-equiv="refresh" content="0; url=\/#simulator"/);
+  assert.match(redirect,/<a href="\/#simulator">Open the Simulator<\/a>/);
+  assert.doesNotMatch(redirect,/<script|<canvas|fixture|\.js|\.css/);
+  for(const asset of ["simulator-lab.js","simulator-lab.css"])
+    assert.throws(()=>read(asset),{code:"ENOENT"});
+});
+
+test("actual Simulator entries use consistent agent accents and a distinct unavailable state",()=>{
+  const app=setup("2026-12-02T23:59:00Z");
+  app.navigate("#simulator");
+  const panel=app.get("#simulator");
+  const strip=panel.all().find(el=>el.className==="gr-movement-strip");
+  const neon=strip.all().find(el=>el.href==="#track-record/simulator/neon");
+  assert.equal(neon.all().find(el=>el.textContent==="Neon").dataset.agent,"neon");
+  assert.equal(neon.all().find(el=>el.textContent==="Quote unavailable").className,"gr-pnl gr-pnl-open");
+  assert.ok(panel.all().some(el=>el.dataset.agent==="neon"&&el.textContent==="Neon · Paper entry"));
+  assert.ok(panel.all().some(el=>el.className==="gr-note gr-state-pending"&&el.textContent==="Pending"));
+  app.navigate(neon.href);
+  const card=app.get("#track-simulator-record").all().find(el=>el.attrs["aria-label"]==="View Neon paper positions");
+  assert.equal(card.all().find(el=>el.textContent==="Neon").dataset.agent,"neon");
+  assert.equal(card.all().find(el=>el.textContent==="Awaiting settlement").className,"gr-pnl gr-pnl-open");
+});
+
+test("public Simulator routes show Coming Soon without loading the unreleased implementation",()=>{
+  assert.doesNotMatch(home,/src="[^"]*desk-game-room(?:-editions)?\.js/);
+  const app=setup();
+  app.window.deskGameRoom=undefined;
+  for(const hash of ["#simulator","#bets","#game-room","#track-record/simulator","#track-record/simulator/neon"]){
+    app.navigate(hash);
+    assert.equal(app.get("#simulator").hidden,false);
+    assert.match(app.get("#simulator").text(),/COMING SOON.*Simulator.*play money/);
+    assert.doesNotMatch(app.get("#simulator").text(),/Quote unavailable|Performance/);
+    assert.equal(app.get("#track-simulator-record").hidden,true);
+  }
+  app.navigate("#track-record");
+  assert.equal(app.get("#simulator").hidden,true);
+  assert.equal(app.get("#track-sports-record").hidden,false);
+});
+
+test("The Lock accepts the original series hashes and keeps old Daily Dog episodes in the archive",()=>{
+  const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
+  assert.match(home,/<a id="tab-daily-dog" href="#the-lock">The Lock<\/a>/);
+  for(const hash of ["#the-lock","#locked-pick","#daily-dog"]){
+    app.navigate(hash);
+    assert.equal(app.get("#daily-dog").hidden,false);
+  }
+  app.dogButtons[1].fire("click");
+  assert.match(app.get("#dog-edition-status").text(),/No Locked Picks published/);
+  assert.equal(app.get("#dog-edition-status").all().find(e=>e.tagName==="button").dataset.deskWatchKind,"the-lock");
+  const archives=app.get("#desk-short-show-archive").all();
+  assert.equal(archives.find(e=>e.href==="./daily-dog-dec01")?.tagName,"a");
+  app.navigate("#archive");
+  const date=app.get("#archive-date");date.value="2026-12-01";date.fire("change");
+  assert.ok(app.get("#archive-content").all().some(e=>e.href==="./daily-dog-dec01"));
+});
+
+test("game card puts the Game Center and official source in a wrapping action group",()=>{
+  const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
+  app.dateButtons[1].fire("click");
+  const fixture=app.get("#games").all().find(e=>e.dataset.fixture==="nfl-2026-13-kc-lar");
+  const actions=fixture.all().find(e=>e.className==="game-card-actions");
+  assert.equal(actions.children[0].href,"#game/nfl-2026-13-kc-lar");
+  assert.match(actions.children[1].href,/nfl\.com/);
+  assert.match(read("desk-game-center.css"),/\.game-card-actions\{[^}]*flex-wrap:wrap;[^}]*gap:/);
 });

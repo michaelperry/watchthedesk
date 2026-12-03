@@ -96,3 +96,38 @@ test("rejects wrong fixture, impossible scores, invalid final and unknown lifecy
   assert.equal(clock.scoreChangedAt,same.scoreChangedAt);
   assert.equal(providerRetryAt(new Response(null,{status:429}),start),start+60_000);
 });
+
+test("malformed upstream JSON and a regressive pregame reply preserve a known score and check time",async()=>{
+  const DB=database(), env={DB,BALLDONTLIE_API_KEY:"private",DESK_SCORE_PILOT_ENABLED:"1"};
+  const getFirst=async()=>json({data:[makeRow()]});
+  const first=await (await gameCenterScoreRoute(req,env,start,getFirst)).json();
+  for(const [time,get] of [
+    [start+61_000,async()=>new Response("<html>upstream failure</html>")],
+    [start+82_000,async()=>json({data:makeRow({status_state:"scheduled",status:"8:00 pm ET",period:0})})]
+  ]){
+    const fallback=await (await gameCenterScoreRoute(req,env,time,get)).json();
+    assert.equal(fallback.state,"snapshot");
+    assert.equal(fallback.stale,true);
+    assert.deepEqual(fallback.snapshot,first.snapshot);
+  }
+  DB.db.close();
+});
+
+test("404 from a bound provider ID rediscovers the same exact fixture and never uses a neighboring game",async()=>{
+  const DB=database(), env={DB,BALLDONTLIE_API_KEY:"private",DESK_SCORE_PILOT_ENABLED:"1"};
+  const actual=[];
+  const get=async url=>{
+    actual.push(url);
+    if(actual.length===1)return json({data:[makeRow()]});
+    if(actual.length===2)return new Response(null,{status:404});
+    if(actual.length===3)return json({data:[makeRow({id:456,datetime:"2026-12-03T02:00:00Z",home_team_score:200}),makeRow({id:2204,home_team_score:19})]});
+    return json({data:makeRow({id:2204,home_team_score:21})});
+  };
+  const snapshots=[];
+  for(let i=0;i<4;i++)snapshots.push((await (await gameCenterScoreRoute(req,env,start+i*20_000,get)).json()).snapshot);
+  assert.match(actual[1],/\/8675309$/);
+  assert.equal(actual[2],actual[0]);
+  assert.match(actual[3],/\/2204$/);
+  assert.deepEqual(snapshots.map(s=>s.homeScore),[13,13,19,21]);
+  DB.db.close();
+});

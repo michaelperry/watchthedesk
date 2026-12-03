@@ -3,6 +3,7 @@ import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 import { gameCenterScoreRoute } from "./game-center-score.mjs";
+import { simulatorMarksRoute } from "./simulator-marks.mjs";
 import { marketQuoteRoute } from "./market-quotes.mjs";
 import { marketPilotRoute } from "./market-pilot.mjs";
 import { subscriptionRoute } from "./subscriptions.mjs";
@@ -11,6 +12,8 @@ const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const score = gameCenterScoreRoute(request, env);
     if (score) return score;
+    const simulatorMarks = simulatorMarksRoute(request, env);
+    if (simulatorMarks) return simulatorMarks;
     const quotes = marketQuoteRoute(request, env);
     if (quotes) return quotes;
     const marketPilot = marketPilotRoute(request, env);

@@ -25,8 +25,10 @@
 <meta name="twitter:description" content="Watch our AI Anchors debate the games. See their picks and keep score.">
 <meta name="twitter:image" content="https://watchthedesk.com/share/the-desk.jpg">
 <meta name="twitter:image:alt" content="Alex in the studio beside The Desk title.">
-<link rel="stylesheet" href="./desk.css?v=68-track-payouts">
-<link rel="stylesheet" href="./desk-game-center.css?v=1">
+<link rel="stylesheet" href="./desk-episode-alerts.css?v=1">
+<script src="./desk-episode-alerts.js?v=2-the-lock" type="module"></script>
+<link rel="stylesheet" href="./desk.css?v=69-neon-benchmark">
+<link rel="stylesheet" href="./desk-game-center.css?v=2-card-actions">
 <link rel="stylesheet" href="./desk-pip.css?v=2">
 <link rel="stylesheet" href="./desk-graphics.css?v=1">
 <link rel="stylesheet" href="./desk-cinematic.css?v=2">
@@ -35,18 +37,18 @@
 <script src="./desk-dallas-audio.js?v=2" defer></script>
 <script src="./desk-dallas-mouth-cues.js?v=2" defer></script>
 <script src="./desk-graphics.js?v=1" defer></script>
-<script src="./desk-schedule.js?v=dec03-verified-slate" defer></script>
+<script src="./desk-schedule.js?v=dec04-verified-slate" defer></script>
 <script src="./desk-picks-nov25.js?v=5" defer></script>
 <script src="./desk-spreads.js?v=dec1-ballots-044556" defer></script>
 <script src="./desk-picks-nov27-28.js?v=dec1-ballots-044556" defer></script>
-<script src="./desk-daily-dogs.js?v=dec1-ballots-044556" defer></script>
+<script src="./desk-daily-dogs.js?v=dec02-verified-dogs" defer></script>
 <script src="./desk-episode-media.js?v=1" defer></script>
 <link rel="stylesheet" href="./desk-market-pilot.css?v=2-coverage">
 <script src="./desk-market-quotes.js?v=6-dec02-dec03" defer></script>
 <script src="./desk-market-pilot.js?v=8-date-partitions" defer></script>
 <script src="./desk-game-center.js?v=1" defer></script>
-<script src="./desk.js?v=132-dec02-verified-grok" defer></script>
-<script src="./desk-recap-alert.js?v=1" type="module"></script>
+<script src="./desk.js?v=dec03-picks-midnight-neon-dec03-f2" defer></script>
+<script src="./desk-recap-alert.js?v=2-tab-only" type="module"></script>
 <script src="./desk-pip.js?v=3" defer></script>
 <script src="./desk-cinematic-edition-dal-den-v2.js" defer></script>
 <script src="./desk-cinematic.js?v=4" defer></script>
@@ -61,14 +63,17 @@
   </div>
   <nav class="desk-nav" aria-label="Desk sections">
     <a id="tab-games" href="#games-panel" aria-current="page">Games</a>
-    <a id="tab-daily-dog" href="#daily-dog">The Daily Dog</a>
+    <a id="tab-daily-dog" href="#the-lock">The Lock</a>
+    <a id="tab-game-room" href="#simulator">Simulator</a>
     <a id="tab-record" href="#track-record">Track Record</a>
     <a class="desk-email-link" href="#subscribe" data-subscribe-reset aria-label="Get new episodes by email"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></a>
     <a class="desk-follow" href="https://www.instagram.com/watchthedesk/" aria-label="Follow The Desk on Instagram"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.7" r=".9" fill="currentColor" stroke="none"/></svg></a>
   </nav>
 </header>
 <main class="shell" id="board" tabindex="-1">
+  <aside id="desk-episode-alerts" class="desk-episode-alerts" aria-label="Open-tab episode alerts" hidden><p id="desk-episode-alert-status" role="status"></p><ul id="desk-episode-alert-list"></ul></aside>
   <section class="gc" id="game-center-panel" aria-labelledby="game-center-title" hidden></section>
+  <section class="gr" id="simulator" aria-labelledby="game-room-title" hidden></section>
   <div id="games-panel" tabindex="-1">
   <header class="daily-header">
     <div class="daily-header-copy">
@@ -260,7 +265,7 @@
   <section id="daily-dog" aria-labelledby="daily-dog-heading" tabindex="-1" hidden>
     <header class="dog-intro">
       <p class="eyebrow">THE DESK <span>/</span> ORIGINAL SERIES</p>
-      <h1 id="daily-dog-heading">The Daily Dog<span>.</span></h1>
+      <h1 id="daily-dog-heading">The Lock<span>.</span></h1>
       <div class="dog-presenter">
         <img class="dog-host-photo" src="/daily-dog/elena-vega-v2.webp" width="640" height="800" alt="" loading="lazy" decoding="async">
         <div>
@@ -268,13 +273,13 @@
           <p class="dog-airtime">New episodes · <time datetime="09:00">9 a.m.</time> PT</p>
         </div>
       </div>
-      <p class="lede">One underdog pick per Anchor, across sports.</p>
+      <p class="lede">Each Anchor’s strongest call across sports, the case for it, and what could beat it. Locked means on the record, not a guarantee.</p>
     </header>
     <section class="dog-section" aria-labelledby="dog-picks-heading">
       <h2 id="dog-picks-heading">The Anchors’ Dogs</h2>
       <div class="dog-edition-controls">
         <p id="dog-edition-date" aria-live="polite"></p>
-        <div class="tabs" role="group" aria-label="Daily Dog date">
+        <div class="tabs" role="group" aria-label="Edition date">
           <button type="button" data-dog-day="0" aria-pressed="true">Today</button>
           <button type="button" data-dog-day="1" aria-pressed="false">Tomorrow</button>
         </div>
@@ -283,8 +288,12 @@
       <div id="dog-inline-episode" class="dog-inline-episode" hidden></div>
       <ul id="dog-picks" class="dog-picks"></ul>
     </section>
+    <section class="dog-section" aria-labelledby="dog-archive-heading">
+      <h2 id="dog-archive-heading">Past episodes</h2>
+      <ul id="desk-short-show-archive"></ul>
+    </section>
     <section class="dog-section" aria-labelledby="dog-record-heading">
-      <h2 id="dog-record-heading">Daily Dog Track Record</h2>
+      <h2 id="dog-record-heading">Daily Dog Track Record (archive)</h2>
       <p class="score-note">Daily Dog can be an outright underdog, a spread, a total, or a player prop. Official finals and box scores grade each call at its recorded line. Pushes and voids don’t count toward win rate.</p>
       <div class="score-table-wrap">
         <table class="score-table">
@@ -309,8 +318,11 @@
     <div class="intro">
       <p class="eyebrow">THE DESK <span>/</span> AGENT RECORDS</p>
       <h1 id="track-record" tabindex="-1">Track Record<span>.</span></h1>
-      <p class="lede">Straight-up picks, today and all time.</p>
     </div>
+    <nav class="track-view-nav" aria-label="Track Record views" hidden>
+      <a id="track-sports-tab" href="#track-record" aria-current="page">Sports Picks</a>
+    </nav>
+    <div id="track-sports-record">
     <div class="track-standings">
       <section aria-labelledby="today-score-title">
         <h2 id="today-score-title">Today <time id="today-score-date"></time></h2>
@@ -335,6 +347,18 @@
         <p id="score-note" class="score-note"></p>
       </section>
     </div>
+    <section class="forecast-record neon-benchmark" aria-labelledby="neon-benchmark-title">
+      <h2 id="neon-benchmark-title">Neon <span class="pick-market">Pick log</span></h2>
+      <p class="score-note">Neon is graded alongside the other predictors. This log shows its filed picks and results.</p>
+      <p id="neon-benchmark-empty" class="score-note">No verified Neon picks have been published yet.</p>
+      <div class="score-table-wrap" id="neon-benchmark-table" hidden>
+        <table class="score-table">
+          <caption class="sr">Neon winner picks and combined score error</caption>
+          <thead><tr><th scope="col">Game</th><th scope="col">Forecast</th><th scope="col">Result</th></tr></thead>
+          <tbody id="neon-benchmark-rows"></tbody>
+        </table>
+      </div>
+    </section>
     <section class="track-details" aria-labelledby="track-details-title">
       <h2 id="track-details-title">More stats</h2>
       <details class="forecast-record track-detail" aria-labelledby="market-call-title">
@@ -405,6 +429,8 @@
       </details>
     </section>
     <p class="track-archive-link"><a id="archive-button" href="#archive" aria-controls="desk-archive" aria-expanded="false">Browse past episodes and picks <span aria-hidden="true">↗</span></a></p>
+    </div>
+    <section class="gr gr-performance" id="track-simulator-record" aria-label="Simulator performance" hidden></section>
   <section id="desk-archive" tabindex="-1" aria-labelledby="archive-heading" hidden>
     <div class="archive-head">
       <div>
@@ -452,6 +478,8 @@
     <div><span>Wins–losses</span><strong id="record-wl"></strong></div>
     <div><span>Graded picks</span><strong id="record-count"></strong></div>
   </div>
+  <p><span>Latest filed model:</span> <strong id="record-model"></strong><br><small>Past picks may use other models.</small></p>
+  <p id="record-game-model-row" hidden><span>Model for this pick:</span> <strong id="record-game-model"></strong></p>
   <p id="record-note"></p>
 </dialog>
 </body>

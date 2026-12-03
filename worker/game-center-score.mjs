@@ -71,17 +71,32 @@ async function poll(env,now,get){
       return reply(snapshot?'snapshot':'unavailable',snapshot,200,now);
     }
     if(!res.ok){
+      // A vanished provider ID may be replaced. Rebind only by the same exact
+      // teams and tip time on the next slot; never serve another matchup.
       await save(res.status===429?providerRetryAt(res,now):res.status===401||res.status===403?now+5*60_000:ticket,
-        {...data,state:'unavailable'});
+        {...data,...(providerId&&res.status===404?{providerId:null}:{}),state:'unavailable'});
       return reply(snapshot?'snapshot':'unavailable',snapshot,200,now);
     }
-    const body=await res.json();
+    let body;
+    try{
+      body=await res.json();
+    }catch{
+      // A malformed HTML/JSON upstream response is not a reason to hide a known score.
+      await save(ticket,{...data,state:'unavailable'});
+      return reply(snapshot?'snapshot':'unavailable',snapshot,200,now);
+    }
     const rows=providerId?[body?.data]:Array.isArray(body?.data)&&!body?.meta?.next_cursor?body.data:[];
     const matched=rows.filter(g=>sameFixture(g)&&(!providerId||g.id===providerId));
     const next=matched.length===1&&normalizeScore(matched[0],snapshot,now);
     if(!next){
       await save(ticket,{...data,state:'unavailable'});
       return reply(snapshot?'snapshot':'unavailable',snapshot,200,now);
+    }
+    // Same exact fixture can be corrected, but never overwrite underway
+    // scoreboard data with a stale upstream pregame replica.
+    if(snapshot&&['in_progress','suspended'].includes(snapshot.phase)&&next.phase==='scheduled'){
+      await save(ticket,{...data,state:'unavailable'});
+      return reply('snapshot',snapshot,200,now);
     }
     await save(ticket,{state:'snapshot',providerId:matched[0].id,snapshot:next});
     return reply('snapshot',next,200,now);

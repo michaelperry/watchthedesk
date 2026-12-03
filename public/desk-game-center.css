@@ -3,3 +3,8 @@
 @media(max-width:620px){.gc-pick-grid{grid-template-columns:1fr}.gc-team{grid-template-columns:1fr}.gc-score{grid-column:1;grid-row:auto}.gc-switcher button{font-size:.875rem}.gc-stats div{display:block}.gc-stats dd{text-align:left}}
 
 .gc-halftime{margin-top:.8rem;padding:.7rem .8rem;border-left:2px solid #a8d883;background:#181e15}.gc-halftime h3{margin:.1rem 0;font-size:1.05rem}
+
+/* Keep the internal Game Center button and official source distinct, even in narrow cards. */
+.game-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin-top:.6rem;min-width:0}
+.game-card-actions .game-center-entry{margin:0;flex:none}
+.game-card-actions .game-source{min-width:0;max-width:100%;overflow-wrap:anywhere}

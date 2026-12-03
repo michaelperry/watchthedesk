@@ -1,6 +1,70 @@
 "use strict";
 // Verified, independent Daily Dog ballots by Pacific date.
 const publishedDogPicks=Object.freeze({
+  "2026-12-02": {
+    "openai": {
+      "fixture": "nhl-2026020447",
+      "kind": "straight_up",
+      "receivedAt": "2026-12-02T22:37:11Z",
+      "model": "gpt-6.2-astra",
+      "reason": "Winnipeg went 10–4–1 in November and won this matchup 4–2 on Nov. 23. I narrowly favor that recent body of work and head-to-head result over Utah’s home edge.",
+      "risk": "November’s sample is limited, Utah hosts the rematch, and Winnipeg just lost 3–2 to Chicago, so the edge is modest.",
+      "winner": "WPG",
+      "observedAt": "2026-12-02T22:36:23.909Z",
+      "price": 113,
+      "favoritePrice": -117,
+      "priceCents": 47,
+      "estimatedProbability": 52,
+      "contractId": "3002806",
+      "source": "https://polymarket.us/sports/nhl/nhl-wpg-uta-2026-12-02",
+      "forecast": "WPG 3 · UTA 2",
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020447",
+        "away": "WPG",
+        "home": "UTA",
+        "awayScore": 3,
+        "homeScore": 2
+      }
+    },
+    "grok": {
+      "fixture": "nhl-2026020447",
+      "kind": "pass",
+      "receivedAt": "2026-12-02T22:38:42.596Z",
+      "model": "grok-4.7",
+      "reason": "Neither side’s supplied facts support a win probability strictly above its ask."
+    },
+    "muse": {
+      "fixture": "nhl-2026020445",
+      "kind": "pass",
+      "receivedAt": "2026-12-02T22:38:39.170Z",
+      "model": "muse-wonder-1.0",
+      "reason": "Tampa Bay's better record and Montreal's 0-4-1 slide are offset by the absences of Kucherov, Hagel, and Hedman, leaving no clear edge above the 45% ask."
+    },
+    "claude": {
+      "fixture": "nhl-2026020447",
+      "kind": "straight_up",
+      "receivedAt": "2026-12-02T22:38:36.541Z",
+      "model": "claude-fable-5-2",
+      "reason": "Winnipeg's 10–4–1 November and its 4–2 win over Utah on Nov. 23 suggest a slightly better than coin-flip chance, a thin edge over the 47 ask.",
+      "risk": "Utah has home ice, the Jets just lost 3–2 to Chicago, and the estimated edge is small enough to be within normal NHL single-game variance.",
+      "winner": "WPG",
+      "observedAt": "2026-12-02T22:36:23.909Z",
+      "price": 113,
+      "favoritePrice": -117,
+      "priceCents": 47,
+      "estimatedProbability": 51,
+      "contractId": "3002806",
+      "source": "https://polymarket.us/sports/nhl/nhl-wpg-uta-2026-12-02",
+      "forecast": "WPG 3 · UTA 2",
+      "scoreForecast": {
+        "fixtureId": "nhl-2026020447",
+        "away": "WPG",
+        "home": "UTA",
+        "awayScore": 3,
+        "homeScore": 2
+      }
+    }
+  },
   "2026-11-30": {
     "claude": {
       "fixture": "nfl-official-abdfe629-4feb-11f1-abca-2c54536568a9",

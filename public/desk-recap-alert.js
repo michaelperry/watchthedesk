@@ -22,12 +22,6 @@ export function recapRelease(feed, fixture, start, now) {
       heading.textContent='Recap is live';
       if(watched.delete(fixture)) {
         status.textContent='The recap is ready. Select Watch recap to play it.';
-        try {
-          if(globalThis.Notification?.permission==='granted') {
-            const n=new Notification('The Desk recap is live',{body:'Return to The Desk to watch it.'});
-            n.onclick=()=>{window.focus();window.location.assign(row.path);n.close();};
-          }
-        } catch {}
       }
     } else {
       watch.removeAttribute('href');
@@ -50,7 +44,7 @@ export function recapRelease(feed, fixture, start, now) {
   button.addEventListener('click',()=>{
     const fixture=slot.dataset.fixture;
     if(!fixture||slot.hidden)return;
-    if(watched.has(fixture)){watched.delete(fixture);status.textContent='Alert canceled.';}
+    if(watched.has(fixture)){watched.delete(fixture);status.textContent='Open-tab recap alert canceled.';}
     else {
       watched.add(fixture);
       status.textContent='Keep this tab open. We’ll flag the recap here when it’s live.';

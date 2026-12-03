@@ -1,0 +1,10 @@
+.desk-episode-alerts{margin:1rem 0;padding:.65rem .85rem;border:1px solid var(--line);border-radius:.6rem;background:var(--panel,#101d18)}
+.desk-episode-alerts[hidden]{display:none}
+.desk-episode-alerts p,.desk-episode-alerts ul{margin:0}
+.desk-episode-alerts ul:empty{display:none}
+.desk-episode-alerts a{color:var(--accent);display:inline-block;min-height:44px;padding:.45rem 0}
+button.desk-episode-watch{background:transparent;color:var(--accent,#aef58e);border:1px solid currentColor;cursor:pointer;min-height:44px}
+button.desk-episode-watch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button.desk-episode-watch:disabled{cursor:default}
+
+button.desk-episode-watch:hover{background:var(--panel,#101d18)}
