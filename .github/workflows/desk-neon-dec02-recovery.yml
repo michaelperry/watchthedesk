@@ -1,0 +1,93 @@
+name: Desk Gemini 4 Neon Wednesday late-slate benchmark
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/desk-neon-dec02-recovery.yml]
+permissions: {}
+concurrency:
+  group: desk-neon-dec02-recovery
+  cancel-in-progress: false
+jobs:
+  gemini:
+    name: neon (${{ matrix.number }})
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - number: 1
+            batch: >-
+              [["nhl-2026020447","WPG","UTA","2026-12-03T02:30:00Z",["Winnipeg Jets","Utah Mammoth",null]],["ncaam-ncaa-6650216","E ORE","GONZ","2026-12-03T03:00:00Z",["Eastern Ore.","Gonzaga",null]],["ncaam-ncaa-6651213","PACIF","NEVADA","2026-12-03T03:00:00Z",["Pacific","Nevada",[{"record":"7-2","off":106.1,"def":107.8,"pace":66},{"record":"6-2","off":113,"def":98.5,"pace":69.9}]]],["ncaam-ncaa-6655265","FRESNO","STCLAR","2026-12-03T03:00:00Z",["Fresno St.","Santa Clara",[{"record":"6-2","off":109.1,"def":111.8,"pace":69.1},{"record":"7-2","off":115,"def":102.4,"pace":73.5}]]]]
+          - number: 2
+            batch: >-
+              [["ncaam-ncaa-6656296","UNLV","S FRAN","2026-12-03T03:00:00Z",["UNLV","San Francisco",[{"record":"5-3","off":112.2,"def":104.1,"pace":73.2},{"record":"5-2","off":105.3,"def":106.5,"pace":68.8}]]],["0022600335","MIN","LAC","2026-12-03T03:30:00Z",["Minnesota Timberwolves","LA Clippers",[{"team":"MIN","wins":16,"losses":6,"leader":{"name":"Jaden McDaniels","points":"18.2","rebounds":"6.3","assists":"3.5"}},{"team":"LAC","wins":5,"losses":15,"leader":{"name":"Darius Garland","points":"20.5","rebounds":"2.1","assists":"6.7"}}]]],["ncaam-ncaa-6652570","WASH","USC","2026-12-03T03:30:00Z",["Washington","Southern California",null]]]
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      BATCH: ${{ matrix.batch }}
+    steps:
+      - name: Collect independent Neon benchmark forecasts
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, datetime, json, os, subprocess, sys, urllib.error, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+          def now():
+              return datetime.datetime.now(datetime.timezone.utc)
+          def when(utc):
+              return datetime.datetime.fromisoformat(utc.replace("Z","+00:00"))
+          def go():
+              key = os.environ.get("GEMINI_API_KEY")
+              if not key: sys.exit("Missing Gemini environment secret.")
+              window = now()
+              if window < when("2026-12-03T02:20:00Z") or window >= when("2026-12-03T03:29:00Z"):
+                  sys.exit("Outside the Wednesday late-slate benchmark intake window.")
+              rows = [row for row in json.loads(os.environ["BATCH"]) if when(row[3]) > window]
+              if not rows or len(rows)>6: sys.exit("Ineligible benchmark group.")
+              model = "gemini-4-neon"
+              prompt = "Independently forecast each game. The input rows are [fixture ID, away team code, home team code, start UTC, grounded context]. Return a JSON array, one [fixture ID, projected away score, projected home score, short matchup rationale] per game. No ties, odds, or props. Use the supplied context. Keep each reason under 160 characters. Input: "+json.dumps(rows,ensure_ascii=False)
+              if len(prompt.encode())>7200: sys.exit("Benchmark input exceeded its cap.")
+              body = {"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"maxOutputTokens":4600,"responseMimeType":"application/json"}}
+              req = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent",data=json.dumps(body).encode(),method="POST",headers={"x-goog-api-key":key,"Content-Type":"application/json"})
+              try:
+                  with urllib.request.build_opener(NoRedirect).open(req,timeout=85) as resp:
+                      raw=resp.read(250000)
+              except urllib.error.HTTPError as err:
+                  sys.exit(f"Gemini generation returned HTTP {err.code}.")
+              d=json.loads(raw)
+              stamp=now()
+              if d.get("modelVersion")!=model or not d.get("responseId") or not d.get("usageMetadata"):
+                  sys.exit("Unverified exact model or response receipt.")
+              candidate=d["candidates"][0]
+              if candidate.get("finishReason")!="STOP": sys.exit("Incomplete generation.")
+              output=json.loads("".join(p.get("text","") for p in candidate["content"]["parts"] if not p.get("thought")))
+              if not isinstance(output,list) or len(output)>len(rows): sys.exit("Unverified response shape.")
+              known={r[0]:r for r in rows}; seen=set(); ballots=[]
+              for row in output:
+                  if not isinstance(row,list) or len(row) not in (4,6): continue
+                  if len(row)==4:
+                      fid,a,h,reason=row
+                  else:
+                      fid,ac,hc,a,h,reason=row
+                      if fid not in known or [ac,hc]!=known[fid][1:3]: continue
+                  if fid not in known or fid in seen or stamp>=when(known[fid][3]) or a==h: continue
+                  if not all(type(x) is int and 0<=x<=220 for x in (a,h)) or not isinstance(reason,str) or not 0<len(reason)<=260: continue
+                  seen.add(fid)
+                  ballots.append([fid,a,h,reason])
+              crt="-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n"
+              with open("desk-benchmark-receipt.crt","w",encoding="utf-8") as out: out.write(crt)
+              payload={"model":model,"benchmark":True,"receivedAt":stamp.isoformat().replace("+00:00","Z"),"sourceFixtures":rows,"ballots":ballots,"raw":d}
+              result=subprocess.run(["openssl","cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-benchmark-receipt.crt"],input=json.dumps(payload).encode(),check=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+              print(f"Validated {len(ballots)} of {len(rows)} pregame Neon forecasts.")
+              print("DESK_ENCRYPTED_RECEIPT "+base64.b64encode(result.stdout).decode("ascii"))
+          try:
+              go()
+          except Exception:
+              sys.exit("Gemini request or validation failed without logging provider output.")
+          PY
+
