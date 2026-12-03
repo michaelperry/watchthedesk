@@ -1,0 +1,80 @@
+name: Desk December 3 Muse six-game retry
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/desk-muse-dec03-six.yml]
+permissions: {}
+concurrency:
+  group: desk-dec03-muse-six
+  cancel-in-progress: false
+jobs:
+  muse:
+    name: muse (${{ matrix.number }})
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: desk-ballots
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - number: 6
+            batch: >-
+              [["nfl-2026-13-kc-lar","KC","LAR","2026-12-04T01:15:00Z",["Official matchup is Kansas City (8–3) at Los Angeles (7–4), at SoFi Stadium Thursday; 5:15 p.m. PST / 01:15 UTC on Friday.","In the Rams’ 26–13 win over Green Bay, Blake Corum ran 32 times for 184 yards and the Rams had 23:45 of second-half possession. One-game, opponent-specific evidence."]],["ncaam-ncaa-6650162","ID ST","S UTAH","2026-12-04T01:30:00Z",["Idaho St. Dec. 1 College Hoops Lab snapshot: record 2-5, opponent-adjusted offense 103.6 and defense 113.5 points per 100 possessions, pace 69.7. These are a dated independent rating snapshot, not live stats.","Southern Utah Dec. 1 College Hoops Lab snapshot: record 3-6, opponent-adjusted offense 103.0 and defense 113.7 points per 100 possessions, pace 69.3. These are a dated independent rating snapshot, not live stats."]],["ncaam-ncaa-6652431","WEB ST","UTTECH","2026-12-04T02:00:00Z",["Weber St. Dec. 1 College Hoops Lab snapshot: record 2-6, opponent-adjusted offense 102.9 and defense 117.2 points per 100 possessions, pace 72.2. These are a dated independent rating snapshot, not live stats.","Utah Tech Dec. 1 College Hoops Lab snapshot: record 2-6, opponent-adjusted offense 103.6 and defense 112.1 points per 100 possessions, pace 69.6. These are a dated independent rating snapshot, not live stats."]],["ncaam-ncaa-6653695","UCSB","CSUBAK","2026-12-04T02:30:00Z",["UC Santa Barbara Dec. 1 College Hoops Lab snapshot: record 7-0, opponent-adjusted offense 114.9 and defense 101.6 points per 100 possessions, pace 67.8. These are a dated independent rating snapshot, not live stats.","CSU Bakersfield Dec. 1 College Hoops Lab snapshot: record 4-3, opponent-adjusted offense 102.3 and defense 110.5 points per 100 possessions, pace 72.4. These are a dated independent rating snapshot, not live stats."]],["0022600340","UTA","POR","2026-12-04T03:00:00Z",["Jazz: official matchup snapshot record 5–17. Featured season leader Keyonte George: 21 points, 4 rebounds, 6.5 assists per game. Featured statistics do not confirm availability.","Trail Blazers: official matchup snapshot record 14–7. Featured season leader Deni Avdija: 23.7 points, 7.1 rebounds, 5.9 assists per game. Featured statistics do not confirm availability."]],["ncaam-ncaa-6649129","SAC ST","CSFULL","2026-12-04T03:00:00Z",["Sacramento St. Dec. 1 College Hoops Lab snapshot: record 1-4, opponent-adjusted offense 100.6 and defense 107.6 points per 100 possessions, pace 72.4. These are a dated independent rating snapshot, not live stats.","Cal St. Fullerton Dec. 1 College Hoops Lab snapshot: record 4-2, opponent-adjusted offense 106.7 and defense 109.1 points per 100 possessions, pace 74.9. These are a dated independent rating snapshot, not live stats."]]]
+    env:
+      PROVIDER: muse
+      BATCH: ${{ matrix.batch }}
+      MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+    steps:
+      - shell: bash
+        name: Collect original pregame ballots and encrypt the receipt
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const map={
+            claude:["ANTHROPIC_API_KEY","https://api.anthropic.com/v1/messages","claude-fable-5-2"],
+            muse:["MUSE_API_KEY","https://api.meta.ai/v1/responses","muse-wonder-1.0"],
+            grok:["XAI_API_KEY","https://api.x.ai/v1/responses","grok-4.7"]
+          };
+          async function go(){
+            const p=process.env.PROVIDER;
+            if(!Object.hasOwn(map,p))throw Error("Invalid provider.");
+            const [name,url,model]=map[p], key=process.env[name];
+            if(!key)throw Error("Missing environment secret.");
+            const check=await fetch("https://api.meta.ai/v1/models/"+model,{headers:{authorization:"Bearer "+key},redirect:"error",signal:AbortSignal.timeout(15000)});
+            if(!check.ok||(await check.json()).id!==model)throw Error("Exact model or receipt missing.");
+            if(Date.now()>=Date.parse("2026-12-03T22:30:00Z"))throw Error("Outside brief recovery window.");
+            const rows=JSON.parse(process.env.BATCH).filter(row=>Date.parse(row[3])>Date.now()+90000);
+            if(!rows.length){console.log("No fixture before cutoff.");return;}
+            if(rows.length>6)throw Error("Unexpected group size.");
+            const prompt="Independently forecast the games. Each input row is [fixture ID, away team code, home team code, start UTC, grounded context]. Reply only with a JSON array, one [fixture ID, projected away score, projected home score, short matchup rationale] row per game. No ties, no odds or props. Use only the supplied context, do not invent statistics. Avoid unsupported team/player or home/away splits. Keep reasons under 160 characters. Rows: "+JSON.stringify(rows);
+            if(Buffer.byteLength(prompt)>7700)throw Error("Input beyond bounded group.");
+            const headers=p==="claude"?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key};
+            const body=p==="claude"?{model,max_tokens:2600,thinking:{type:"adaptive"},output_config:{effort:"low"},messages:[{role:"user",content:prompt}]}:{model,max_output_tokens:2400,input:prompt};
+            const response=await fetch(url,{method:"POST",headers:{...headers,"content-type":"application/json"},redirect:"error",signal:AbortSignal.timeout(100000),body:JSON.stringify(body)});
+            if(!response.ok)throw Error("Generation HTTP "+response.status);
+            const raw=await response.text(), d=JSON.parse(raw), requestId=response.headers.get("request-id")||response.headers.get("x-request-id")||d.id, stamp=new Date().toISOString();
+            if(d.model!==model||!requestId||!d.usage)throw Error("Exact model or receipt missing.");
+            if(p==="claude"?d.stop_reason!=="end_turn":d.status!=="completed")throw Error("Incomplete response.");
+            const out=p==="claude"?d.content.filter(c=>c.type==="text").map(c=>c.text).join(""):d.output.filter(c=>c.type==="message").flatMap(c=>c.content).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+            const parsed=JSON.parse(out); const all=Array.isArray(parsed)?parsed:parsed.picks, seen=new Set();
+            if(!Array.isArray(all)||all.length>24)throw Error("Invalid response shape.");
+            const packet=new Map(rows.map(r=>[r[0],r]));
+            const picks=[];
+            for(const row of all){
+              if(!Array.isArray(row)||row.length!==4)continue;
+              const [id,a,h,reason]=row, f=packet.get(id);
+              if(seen.has(id))throw Error("Duplicate ballot.");
+              if(!f||Date.parse(stamp)>=Date.parse(f[3])||a===h||![a,h].every(x=>Number.isInteger(x)&&x>=0&&x<=200)||typeof reason!=="string"||!reason.trim()||reason.length>260)continue;
+              seen.add(id);picks.push({fixtureId:id,away:f[1],home:f[2],winner:a>h?f[1]:f[2],awayScore:a,homeScore:h,reason});
+            }
+            fs.writeFileSync("desk-receipt.crt","-----BEGIN CERTIFICATE-----\nMIIEGTCCAoGgAwIBAgIUG/CYPbn9YMNJ9RHcn3Sr3srP/FAwDQYJKoZIhvcNAQEL\nBQAwHDEaMBgGA1UEAwwRRGVzay1QaWNrLVJlY2VpcHQwHhcNMjYxMjAyMjIyNTI2\nWhcNMjYxMjA5MjIyNTI2WjAcMRowGAYDVQQDDBFEZXNrLVBpY2stUmVjZWlwdDCC\nAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAItAG367gqNcB+5wSoXboX/e\nGVr1YhMmSbM3ZJJ5f/8jk4OrQcay8TsFRQwuIEKcUu8zYe3EvdGGGntsWoG9TPEQ\ngH2TmwJQ9BLDF78SeIX6iD1ZwQZZd7yzfS/pY+f6slWg1EV92gAozmPHG7jWp1yE\nRntJKYIhtEfRNrgijFVY7lTo9m02jqGM30ruylmnMXmmex4WseDYVbEDWwFH3hkf\nM/G0Qxc2Dz0L00E97EWpg4ieZh7BygsTYJBhUHLnPdqlHGSRIby/BEIRFJMJWTmi\nf4hZLL5aD/25XE8YkzRiMBCY9Hetda9O/e8iOKOkL8n6sWhfZKbtvbJdPowSkCiN\nffgQgJ/0P9I4ikDZ+2CGVanTHDDksc01FX2rrvsqOhjHUziq6tpPMscdiCCQSFCn\nAPATzqEfXmt31vVINMcwJqdTi6ABN/eIe2JRavFISaU4+svHKZCwuQ2APcKV+uaz\nMoTycOr/kvQ/gMjr0bs4MB3007aH8rZcetndPwJAOwIDAQABo1MwUTAdBgNVHQ4E\nFgQUyZYrA2Q3LMJwMjhcoEMeLRL3TaswHwYDVR0jBBgwFoAUyZYrA2Q3LMJwMjhc\noEMeLRL3TaswDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAiq5P\nD6l+6vgyYgaY5QIQbr8CWDaO+isLdex0G4dsfPC717JHFgpLAwC+r8x5DjJpmnic\n+nMQwSndqJ3jhQ9cWg8ipL+zm2dShqV0CFcSPege3IS8lZP2zLVdMPAwY401a7N+\n1jjFG7GctaIu8kt6LU2Bd2/RXYAzt2MBaa272OjbJbDKikK345Y6TBMB2Gg8xfCV\nUsauxwCX0oM1v4Z4LQ/pBgxrxuW1SlDEM7XFAmp1NkQA2UCkJDKf08S3l1BVaPkk\nMCieWEwRoBiMTOFUHX8igcy1aJZKJGg8Q9sSMfefr/sG/+L/J3fvfshtTsr1PxS8\nlvvADLpU3FUv3VMpo0y8YgcdsXgp+ZWayOvPouJyE/KQG4SroxY68G1CRNszxwpJ\n8gKSN55M1VLhlrPcZzlV3Lf83NWD/yd7M3f9rCeaR3x8Kvk2LbIY12ARPqWGK3ic\nRgnusUmt1ZE/m51f4cWmIt4Lb4fpjbW3QaQKW6AQdl5EqpbnivHfKCnAiDgD\n-----END CERTIFICATE-----\n",{mode:0o600});
+            const encrypted=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({provider:p,model,stamp,id:requestId,picks,raw}),stdio:["pipe","pipe","ignore"]});
+            console.log("Returned "+picks.length+" of "+rows.length+" pregame ballots from "+model+".");
+            console.log("DESK_ENCRYPTED_RECEIPT "+encrypted.toString("base64"));
+          }
+          go().catch(e=>{const safe=/^(Invalid provider\.|Missing environment secret\.|Unexpected group size\.|Input beyond bounded group\.|Generation HTTP \d{3}|Exact model or receipt missing\.|Incomplete response\.|Invalid response shape\.|Duplicate ballot\.)$/; console.error(safe.test(e.message)?e.message:"Request or validation failed without exposing provider output.");process.exitCode=1;});
+          DESK_SCRIPT
+
