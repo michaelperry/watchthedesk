@@ -1,0 +1,87 @@
+name: Desk Grok coverage
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/desk-grok-coverage.yml
+      - scripts/desk-grok-coverage.mjs
+      - scripts/desk-grok-coverage.test.mjs
+  workflow_dispatch:
+    inputs:
+      manifest:
+        description: Verified Pacific slate JSON. Use only public-source facts and final fixture states.
+        required: true
+        type: string
+      max_calls:
+        description: Max requests including retries, based on today's remaining approved budget.
+        required: true
+        type: number
+
+permissions: {}
+concurrency:
+  group: desk-grok-coverage
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run coverage and retry regression tests without provider access
+        env:
+          NODE_NO_WARNINGS: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts"
+          curl -fsS --retry 2 "$BASE/desk-grok-coverage.mjs" -o desk-grok-coverage.mjs
+          curl -fsS --retry 2 "$BASE/desk-grok-coverage.test.mjs" -o desk-grok-coverage.test.mjs
+          node --test desk-grok-coverage.test.mjs
+  collect:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_attempt == 1
+    needs: tests
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Load exact tested runner and manifest
+        shell: bash
+        env:
+          DESK_MANIFEST: ${{ inputs.manifest }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 2 "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/desk-grok-coverage.mjs" -o desk-grok-coverage.mjs
+          printf '%s' "$DESK_MANIFEST" > manifest.json
+      - name: Collect and report per fixture without publishing
+        shell: bash
+        env:
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          DESK_GROK_MAX_CALLS: ${{ inputs.max_calls }}
+          DESK_RECEIPT_CERT: |
+            -----BEGIN CERTIFICATE-----
+            MIIEKTCCApGgAwIBAgIUJ8/k9sI5jBCaV5hsrh+exxFP21AwDQYJKoZIhvcNAQEL
+            BQAwJDEiMCAGA1UEAwwZRGVzayBMb2NrIHByaXZhdGUgcmVjZWlwdDAeFw0yNjEy
+            MDMyMjM0NDhaFw0yNzAxMDIyMjM0NDhaMCQxIjAgBgNVBAMMGURlc2sgTG9jayBw
+            cml2YXRlIHJlY2VpcHQwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCY
+            580lC/VgDpr+vgSU8R3I4gwNHNBbPa51UJm2+1KM4q19ZIYr4qtTsQQGFXtrXIQh
+            LA2ihSWaYl7SjEK6yHiJkIMhCdgYb3Lu2mBpksa6UN7iN9Zong5iCcVqwVxN6IL2
+            XXXJ4nJByiarKdbXOFjIuvY0T1bvRjQu37YwhK0E63Y4V0WONpA+RPTl8GgmwJyE
+            /YC0rY7lEJeQrxwZQkt6O3sD5XkdgjIptAouQU7XD3gQtoPBhfEE8kgXp79HhlMw
+            K0u1vzhKiC1Gbjhif+1ww8lFAsJVn7j9nIOx1hLv9n66Aadfh9XXk/OaqFWAiYO1
+            xg0RQiVAeTYqwcAbGFfoNMLXirKhwjSsjVuOJqHKVnfBFeWusmCgr2KTHgFS8cZy
+            8GIBaxaXzWDOI5tv7RMtW6OgjpEnvfRcLwKRfOp+4q1qTiS79U4UrplVsB8M9Sc1
+            KefezlcuC29bnX6e9bKZmtHLA4I8gf9XVIUscZFLaTZIC7gNhi0QjfQvVA3I5dUC
+            AwEAAaNTMFEwHQYDVR0OBBYEFKrbjbZyfPVExWosFqDcEjZRkzaUMB8GA1UdIwQY
+            MBaAFKrbjbZyfPVExWosFqDcEjZRkzaUMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI
+            hvcNAQELBQADggGBAA4E9I98Yc/NrulgOeZ2AgG/PtWIjAmB+TtVY2mOnsTvETnC
+            5aZwQVpBbzbiyCzTSjRSFg/qHlF7PGPTu/fbal7CXk8VnIBPcTBERuYF3h/p7pyw
+            uKlbvoWZkWnErMy3tdO0Axi/nyB+LDMLNA4TQ+asI2ZMba22t4PYEleyFVrGb+sY
+            cHuqYXRNYWIOZLJJ2mdmJmggAsLp1si07qbJ56u3T399IlMnHRFnWM6c/p7TFFUn
+            eZKczh9H6TvtIthZi+tDQVO3ZgwiU0Hzuqbm4Vn4S76vzBhS3dDNIdlrBEdvMs0V
+            xd2OMxdGqAIkTFDr/S8u+aabxormX4AqGBFjd/P9VOOwjSBBvGZ25HXecTuxDyNx
+            GS3hmLiRgHyjLFoKUJbHR6cRKOzWabL2kxPLLe1L9+8FK4VCjo6ZbDIRvNXoHNvf
+            Wx0KoK/Ar7zt/iS6YawfmfTonWeVLZ/zerNSguMzAlSovJTMPyQGCyUISk1ULYIS
+            2tySiiFQO6U7qwy3rg==
+            -----END CERTIFICATE-----
+        run: node desk-grok-coverage.mjs manifest.json
