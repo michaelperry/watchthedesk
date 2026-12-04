@@ -91,7 +91,7 @@ jobs:
            if(Buffer.byteLength(prompt)>6800)throw new Error('batch-over-budget');
            const claude=provider==='claude',neon=provider==='neon';
            const headers=claude?{'x-api-key':key,'anthropic-version':'2023-06-01'}:neon?{'x-goog-api-key':key}:{authorization:'Bearer '+key};
-           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
+           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"LOW"},responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
            const res=await fetch(url,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)});
            if(!res.ok)throw new Error('provider-http-'+res.status);
            const raw=await res.text(), stamp=new Date().toISOString(), d=JSON.parse(raw);
@@ -227,7 +227,7 @@ jobs:
            if(Buffer.byteLength(prompt)>6800)throw new Error('batch-over-budget');
            const claude=provider==='claude',neon=provider==='neon';
            const headers=claude?{'x-api-key':key,'anthropic-version':'2023-06-01'}:neon?{'x-goog-api-key':key}:{authorization:'Bearer '+key};
-           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
+           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"LOW"},responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
            const res=await fetch(url,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)});
            if(!res.ok)throw new Error('provider-http-'+res.status);
            const raw=await res.text(), stamp=new Date().toISOString(), d=JSON.parse(raw);
@@ -339,7 +339,7 @@ jobs:
            if(Buffer.byteLength(prompt)>6800)throw new Error('batch-over-budget');
            const claude=provider==='claude',neon=provider==='neon';
            const headers=claude?{'x-api-key':key,'anthropic-version':'2023-06-01'}:neon?{'x-goog-api-key':key}:{authorization:'Bearer '+key};
-           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
+           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"LOW"},responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
            const res=await fetch(url,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)});
            if(!res.ok)throw new Error('provider-http-'+res.status);
            const raw=await res.text(), stamp=new Date().toISOString(), d=JSON.parse(raw);
@@ -496,7 +496,7 @@ jobs:
            if(Buffer.byteLength(prompt)>6800)throw new Error('batch-over-budget');
            const claude=provider==='claude',neon=provider==='neon';
            const headers=claude?{'x-api-key':key,'anthropic-version':'2023-06-01'}:neon?{'x-goog-api-key':key}:{authorization:'Bearer '+key};
-           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
+           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"LOW"},responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
            const res=await fetch(url,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)});
            if(!res.ok)throw new Error('provider-http-'+res.status);
            const raw=await res.text(), stamp=new Date().toISOString(), d=JSON.parse(raw);
