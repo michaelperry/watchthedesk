@@ -1,0 +1,62 @@
+name: Desk nightly credential preflight
+on:
+  schedule:
+    - cron: '37 18 * * *'
+      timezone: America/Los_Angeles
+permissions: {}
+concurrency:
+  group: desk-ballots-preflight
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 2
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+      MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      DESK_PREFLIGHT_CERT: |
+        -----BEGIN CERTIFICATE-----
+        MIIEKTCCApGgAwIBAgIUJ8/k9sI5jBCaV5hsrh+exxFP21AwDQYJKoZIhvcNAQEL
+        BQAwJDEiMCAGA1UEAwwZRGVzayBMb2NrIHByaXZhdGUgcmVjZWlwdDAeFw0yNjEy
+        MDMyMjM0NDhaFw0yNzAxMDIyMjM0NDhaMCQxIjAgBgNVBAMMGURlc2sgTG9jayBw
+        cml2YXRlIHJlY2VpcHQwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCY
+        580lC/VgDpr+vgSU8R3I4gwNHNBbPa51UJm2+1KM4q19ZIYr4qtTsQQGFXtrXIQh
+        LA2ihSWaYl7SjEK6yHiJkIMhCdgYb3Lu2mBpksa6UN7iN9Zong5iCcVqwVxN6IL2
+        XXXJ4nJByiarKdbXOFjIuvY0T1bvRjQu37YwhK0E63Y4V0WONpA+RPTl8GgmwJyE
+        /YC0rY7lEJeQrxwZQkt6O3sD5XkdgjIptAouQU7XD3gQtoPBhfEE8kgXp79HhlMw
+        K0u1vzhKiC1Gbjhif+1ww8lFAsJVn7j9nIOx1hLv9n66Aadfh9XXk/OaqFWAiYO1
+        xg0RQiVAeTYqwcAbGFfoNMLXirKhwjSsjVuOJqHKVnfBFeWusmCgr2KTHgFS8cZy
+        8GIBaxaXzWDOI5tv7RMtW6OgjpEnvfRcLwKRfOp+4q1qTiS79U4UrplVsB8M9Sc1
+        KefezlcuC29bnX6e9bKZmtHLA4I8gf9XVIUscZFLaTZIC7gNhi0QjfQvVA3I5dUC
+        AwEAAaNTMFEwHQYDVR0OBBYEFKrbjbZyfPVExWosFqDcEjZRkzaUMB8GA1UdIwQY
+        MBaAFKrbjbZyfPVExWosFqDcEjZRkzaUMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI
+        hvcNAQELBQADggGBAA4E9I98Yc/NrulgOeZ2AgG/PtWIjAmB+TtVY2mOnsTvETnC
+        5aZwQVpBbzbiyCzTSjRSFg/qHlF7PGPTu/fbal7CXk8VnIBPcTBERuYF3h/p7pyw
+        uKlbvoWZkWnErMy3tdO0Axi/nyB+LDMLNA4TQ+asI2ZMba22t4PYEleyFVrGb+sY
+        cHuqYXRNYWIOZLJJ2mdmJmggAsLp1si07qbJ56u3T399IlMnHRFnWM6c/p7TFFUn
+        eZKczh9H6TvtIthZi+tDQVO3ZgwiU0Hzuqbm4Vn4S76vzBhS3dDNIdlrBEdvMs0V
+        xd2OMxdGqAIkTFDr/S8u+aabxormX4AqGBFjd/P9VOOwjSBBvGZ25HXecTuxDyNx
+        GS3hmLiRgHyjLFoKUJbHR6cRKOzWabL2kxPLLe1L9+8FK4VCjo6ZbDIRvNXoHNvf
+        Wx0KoK/Ar7zt/iS6YawfmfTonWeVLZ/zerNSguMzAlSovJTMPyQGCyUISk1ULYIS
+        2tySiiFQO6U7qwy3rg==
+        -----END CERTIFICATE-----
+    steps:
+      - name: Record credential presence without making provider requests
+        shell: bash
+        run: |
+          python3 - <<'PY_CHECK'
+          import os,json,datetime,subprocess,base64,tempfile,pathlib
+          keys={'dot': 'OPENAI_API_KEY', 'grok': 'XAI_API_KEY', 'muse': 'MUSE_API_KEY', 'claude': 'ANTHROPIC_API_KEY', 'neon': 'GEMINI_API_KEY'}
+          snapshot={"version":1,"checked_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"run_id":os.environ.get("GITHUB_RUN_ID","local-test"),"environment":"desk-ballots","providers":{name:bool(os.environ.get(var,"").strip()) for name,var in keys.items()}}
+          with tempfile.TemporaryDirectory(prefix="desk-preflight-") as directory:
+              path=pathlib.Path(directory)/"public.crt"
+              path.write_text(os.environ["DESK_PREFLIGHT_CERT"])
+              r=subprocess.run(["openssl","cms","-encrypt","-binary","-outform","DER","-aes-256-cbc",str(path)],input=json.dumps(snapshot).encode(),capture_output=True,check=True)
+              print("DESK_PREFLIGHT_RECEIPT "+base64.b64encode(r.stdout).decode("ascii"))
+          print("Nightly credential presence recorded. No provider calls were made.")
+          PY_CHECK
