@@ -1,0 +1,164 @@
+name: Desk Friday Neon remaining picks
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-dec04-dot-neon-only
+  cancel-in-progress: false
+jobs:
+  remaining_neon:
+    name: neon remaining ${{ matrix.part }}
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.run_attempt == '1' && github.run_number == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: desk-ballots
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - part: 1
+            batch: >-
+              [["fbs-ncaa-6679554","JAX ST","LIBRTY","2026-12-04T23:00:00Z",["NCAA football: Jacksonville St. vs Liberty, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Jacksonville St. recent observed NCAA finals (not season record): Nov 28 W 28–14 vs Delaware; Nov 21 W 25–20 vs Missouri St.; Nov 14 L 24–34 vs Western Ky..","Liberty recent observed NCAA finals (not season record): Nov 28 W 52–29 vs Missouri St.; Nov 21 W 45–14 vs Western Ky.; Nov 14 W 28–23 vs Middle Tenn..","Liberty 11–1, 8–0 in CUSA; Jacksonville State 9–3, 7–1 in CUSA.","Liberty led CUSA with 35.4 points scored and 15.7 allowed per game. First meeting this season."]],["ncaam-ncaa-6652594","BROWN","BRYANT","2026-12-04T23:00:00Z",["NCAA men’s basketball: Brown vs Bryant, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Brown recent observed NCAA finals (not season record): Dec 1 L 63–78 vs Rhode Island; Nov 28 L 72–83 vs Air Force; Nov 25 W 98–52 vs JWU (Providence).","Bryant recent observed NCAA finals (not season record): Dec 1 W 88–55 vs Vassar; Nov 29 W 83–72 vs Iona; Nov 24 L 57–58 vs Marist.","Bryant 4–1 at home and 4–1 in the last five, scoring 77.2 per game over those five.","Brown 3–7, lost Tuesday to Rhode Island 78–63, averaged 73.0 points across the season."]]]
+          - part: 2
+            batch: >-
+              [["ncaam-ncaa-6652937","COLUMB","NEWHAV","2026-12-04T23:00:00Z",["NCAA men’s basketball: Columbia vs New Haven, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Columbia recent observed NCAA finals (not season record): Dec 1 L 57–92 vs St. John's (NY); Nov 28 L 89–93 vs North Florida; Nov 25 W 65–44 vs Saint Peter's.","New Haven recent observed NCAA finals (not season record): Dec 1 L 68–72 vs Delaware St.; Nov 29 W 84–49 vs Mitchell; Nov 24 W 63–60 vs Lindenwood.","Columbia 6–3, New Haven 5–4. Columbia lost two straight, including 92–57 at No. 15 St. John’s.","Columbia won last season’s opener at the same venue 71–53."]],["ncaam-ncaa-6653828","MTSTMY","NIAGRA","2026-12-04T23:30:00Z",["NCAA men’s basketball: Mount St. Mary's vs Niagara, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Mount St. Mary's recent observed NCAA finals (not season record): Nov 28 L 60–70 vs Drexel; Nov 24 W 75–74 vs Morgan St..","Niagara recent observed NCAA finals (not season record): Nov 29 W 89–80 vs Maine; Nov 28 L 75–83 vs Le Moyne; Nov 27 L 54–82 vs Lafayette.","Mount 2–5; Niagara 2–6. Mount lost Saturday 70–60 to Drexel and won the last five head-to-head.","Niagara beat Maine Sunday 89–80."]]]
+          - part: 3
+            batch: >-
+              [["0022601202","PHI","ATL","2026-12-05T00:00:00Z",["NBA: Philadelphia 76ers at Atlanta Hawks; official schedule verified. Do not assume home advantage in a neutral-site listing.","This is an official NBA Cup East quarterfinal. No current lineup, schedule travel, or availability facts independently supplied in this packet.","Both Philadelphia and Atlanta went 3–1 in NBA Cup groups.","Philadelphia 12–0 in defined season clutch games. Atlanta averaged 30.5 points off turnovers and 12 steals in four group games."]],["fbs-ncaa-6679610","LATECH","GA SOU","2026-12-05T00:00:00Z",["NCAA football: Louisiana Tech vs Ga. Southern, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Louisiana Tech recent observed NCAA finals (not season record): Nov 28 L 3–41 vs Ga. Southern; Nov 21 W 48–3 vs Arkansas St.; Nov 14 W 63–31 vs Southern Miss..","Ga. Southern recent observed NCAA finals (not season record): Nov 28 W 41–3 vs Louisiana Tech; Nov 21 W 45–7 vs Troy; Nov 14 W 34–17 vs Georgia St..","Louisiana Tech 9–3; Georgia Southern 8–4, both 7–1 in league.","Georgia Southern won 41–3 in the regular-season finale Nov. 28 at the same stadium."]]]
+          - part: 4
+            batch: >-
+              [["ncaam-ncaa-6650507","RIDER","CANISI","2026-12-05T00:00:00Z",["NCAA men’s basketball: Rider vs Canisius, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Rider recent observed NCAA finals (not season record): Nov 30 L 49–103 vs UConn; Nov 28 L 64–65 vs Army West Point; Nov 24 L 54–71 vs Loyola Maryland.","Canisius recent observed NCAA finals (not season record): Nov 29 L 66–83 vs UIC; Nov 22 L 46–66 vs Western Ill..","Rider 2–8; Canisius 4–5. Rider lost its last game 103–49 to No. 16 UConn and returned no players from its 2025–26 roster."]],["ncaam-ncaa-6650825","WAGNER","HIGHPT","2026-12-05T00:00:00Z",["NCAA men’s basketball: Wagner vs High Point, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Wagner recent observed NCAA finals (not season record): Dec 1 L 47–73 vs Marquette; Nov 24 W 96–44 vs Bloomsburg.","High Point recent observed NCAA finals (not season record): Dec 2 W 72–49 vs George Mason; Nov 28 W 95–89 vs The Citadel; Nov 24 W 75–70 vs Duquesne."]]]
+          - part: 5
+            batch: >-
+              [["ncaam-ncaa-6653131","MANHAT","FAIR","2026-12-05T00:00:00Z",["NCAA men’s basketball: Manhattan vs Fairfield, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Manhattan recent observed NCAA finals (not season record): Dec 2 L 72–79 vs Saint Peter's; Nov 28 W 86–60 vs Morgan St.; Nov 25 W 81–70 vs NJIT.","Fairfield recent observed NCAA finals (not season record): Nov 29 W 71–46 vs Central Conn. St.; Nov 27 W 75–59 vs Navy; Nov 22 W 74–71 vs LIU."]],["ncaam-ncaa-6653621","KAN ST","SETON","2026-12-05T00:00:00Z",["NCAA men’s basketball: Kansas St. vs Seton Hall, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Kansas St. recent observed NCAA finals (not season record): Nov 27 L 69–98 vs Michigan; Nov 26 L 91–104 vs Alabama; Nov 24 L 61–101 vs Gonzaga.","Seton Hall recent observed NCAA finals (not season record): Nov 28 W 92–89 vs Siena; Nov 24 W 73–27 vs New Hampshire."]]]
+          - part: 6
+            batch: >-
+              [["ncaam-ncaa-6654793","QUINN","IONA","2026-12-05T00:00:00Z",["NCAA men’s basketball: Quinnipiac vs Iona, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Quinnipiac recent observed NCAA finals (not season record): Nov 29 L 56–63 vs Yale; Nov 24 W 85–57 vs Emerson.","Iona recent observed NCAA finals (not season record): Nov 29 L 72–83 vs Bryant; Nov 23 L 46–49 vs FDU."]],["ncaam-ncaa-6654855","MERMCK","SIENA","2026-12-05T00:00:00Z",["NCAA men’s basketball: Merrimack vs Siena, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Merrimack recent observed NCAA finals (not season record): Nov 29 L 54–61 vs Colgate; Nov 28 W 65–54 vs Hofstra; Nov 27 W 75–57 vs Vermont.","Siena recent observed NCAA finals (not season record): Nov 28 L 89–92 vs Seton Hall; Nov 24 W 98–88 vs Vermont."]]]
+          - part: 7
+            batch: >-
+              [["ncaam-ncaa-6654874","SACHRT","MARIST","2026-12-05T00:00:00Z",["NCAA men’s basketball: Sacred Heart vs Marist, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Sacred Heart recent observed NCAA finals (not season record): Nov 29 W 108–103 vs NJIT; Nov 24 L 73–106 vs Rutgers.","Marist recent observed NCAA finals (not season record): Nov 28 L 42–75 vs George Mason; Nov 24 W 58–57 vs Bryant."]],["ncaam-ncaa-6655400","LAFAYE","FDU","2026-12-05T00:00:00Z",["NCAA men’s basketball: Lafayette vs FDU, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Lafayette recent observed NCAA finals (not season record): Nov 29 W 75–64 vs Le Moyne; Nov 28 L 73–82 vs Maine; Nov 27 W 82–54 vs Niagara.","FDU recent observed NCAA finals (not season record): Nov 30 W 76–70 vs Binghamton; Nov 25 W 123–48 vs VTSU Randolph; Nov 23 W 49–46 vs Iona."]]]
+          - part: 8
+            batch: >-
+              [["nhl-2026020460","SJS","NYI","2026-12-05T00:00:00Z",["NHL: San Jose Sharks at New York Islanders; official schedule verified. Do not assume home advantage in a neutral-site listing.","Official NHL Dec. 3 standings: SJS 12-17-2, goals 83-123, last ten 4-6-0.","Official NHL Dec. 3 standings: NYI 14-9-5, goals 85-81, last ten 6-3-1."]],["fbs-ncaa-6679553","SDSU","BOISE","2026-12-05T01:00:00Z",["NCAA football: San Diego St. vs Boise St., nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","San Diego St. recent observed NCAA finals (not season record): Nov 28 L 14–20 vs Washington St.; Nov 21 W 22–20 vs Boise St.; Nov 14 W 30–13 vs Utah St..","Boise St. recent observed NCAA finals (not season record): Nov 28 W 49–28 vs Colorado St.; Nov 21 L 20–22 vs San Diego St.; Nov 14 W 46–41 vs Oregon St.."]]]
+          - part: 9
+            batch: >-
+              [["fbs-ncaa-6679615","TXTECH","UTAH","2026-12-05T01:00:00Z",["NCAA football: Texas Tech vs Utah, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Texas Tech recent observed NCAA finals (not season record): Nov 26 W 48–27 vs TCU; Nov 21 W 20–10 vs Baylor; Nov 14 W 52–27 vs Oklahoma St..","Official scoreboard rank: Texas Tech No. 9.","Utah recent observed NCAA finals (not season record): Nov 27 W 52–28 vs West Virginia; Nov 21 W 38–17 vs TCU; Nov 14 W 40–39 vs Arizona.","Official scoreboard rank: Utah No. 2."]],["ncaam-ncaa-6652804","BRAD","NO TEX","2026-12-05T01:00:00Z",["NCAA men’s basketball: Bradley vs North Texas, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Bradley recent observed NCAA finals (not season record): Dec 1 W 90–40 vs Loras; Nov 28 L 49–57 vs Chicago St..","North Texas recent observed NCAA finals (not season record): Nov 29 W 62–47 vs Drake; Nov 28 L 71–84 vs Boise St.; Nov 27 W 75–73 vs North Dakota St.."]]]
+          - part: 10
+            batch: >-
+              [["ncaam-ncaa-6655637","SAMHOU","RICE","2026-12-05T01:00:00Z",["NCAA men’s basketball: Sam Houston vs Rice, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Sam Houston recent observed NCAA finals (not season record): Nov 28 W 73–61 vs Paul Quinn; Nov 24 L 73–80 vs Washington St..","Rice recent observed NCAA finals (not season record): Nov 29 L 115–118 vs Arkansas St.; Nov 25 W 82–74 vs Ohio; Nov 24 W 68–67 vs UIC; Nov 22 W 85–81 vs Lamar University."]],["nhl-2026020461","CHI","STL","2026-12-05T01:00:00Z",["NHL: Chicago Blackhawks at St. Louis Blues; official schedule verified. Do not assume home advantage in a neutral-site listing.","Official NHL Dec. 3 standings: CHI 12-15-2, goals 75-108, last ten 7-2-1.","Official NHL Dec. 3 standings: STL 14-11-3, goals 92-90, last ten 6-3-1."]]]
+          - part: 11
+            batch: >-
+              [["ncaam-ncaa-6652708","FL A&M","NORFLK","2026-12-05T01:30:00Z",["NCAA men’s basketball: Florida A&M vs Norfolk St., nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Florida A&M recent observed NCAA finals (not season record): Nov 30 L 54–70 vs Kennesaw St.; Nov 24 L 49–74 vs South Alabama.","Norfolk St. recent observed NCAA finals (not season record): Dec 1 L 38–89 vs Seattle U; Nov 29 L 59–68 vs Washington; Nov 25 L 49–80 vs NC State."]],["fbs-ncaa-6679616","ND ST","N MEX","2026-12-05T02:00:00Z",["NCAA football: North Dakota St. vs New Mexico, nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","North Dakota St. recent observed NCAA finals (not season record): Nov 27 W 38–31 vs San Jose St.; Nov 21 W 31–25 vs NIU; Nov 14 W 21–13 vs Hawaii.","New Mexico recent observed NCAA finals (not season record): Nov 27 W 42–19 vs Air Force; Nov 20 W 24–17 vs Wyoming; Nov 14 L 17–21 vs UNLV."]]]
+          - part: 12
+            batch: >-
+              [["nhl-2026020462","BUF","VAN","2026-12-05T02:00:00Z",["NHL: Buffalo Sabres at Vancouver Canucks; official schedule verified. Do not assume home advantage in a neutral-site listing.","Official NHL Dec. 3 standings: BUF 12-11-5, goals 87-93, last ten 4-4-2.","Official NHL Dec. 3 standings: VAN 6-22-2, goals 80-131, last ten 3-6-1."]],["0022601203","SAS","DAL","2026-12-05T02:30:00Z",["NBA: San Antonio Spurs at Dallas Mavericks; official schedule verified. Do not assume home advantage in a neutral-site listing.","Dallas went 4–0 in NBA Cup group play. San Antonio won this season’s two prior meetings 122–106 and 112–111.","Dallas made 14 threes in the 112–111 loss. Wembanyama had 52 points, 24 rebounds and eight blocks. Prior game, not a forecast.","San Antonio allowed opponents 51.5% at the rim in Cup group play. Both teams played Wednesday, then had Thursday off; Dallas stays home, San Antonio plays away."]]]
+          - part: 13
+            batch: >-
+              [["ncaam-ncaa-6654924","HAWAII","LMU","2026-12-05T03:00:00Z",["NCAA men’s basketball: Hawaii vs LMU (CA), nominal sides from official scoreboard. Unless venue is independently established, don't assume home advantage.","Hawaii recent observed NCAA finals (not season record): Dec 1 L 68–69 vs San Diego.","LMU (CA) recent observed NCAA finals (not season record): Nov 28 L 77–84 vs UC San Diego; Nov 25 W 81–72 vs Eastern Wash.; Nov 22 W 72–68 vs UC Irvine."]],["nhl-2026020463","SEA","ANA","2026-12-05T03:00:00Z",["NHL: Seattle Kraken at Anaheim Ducks; official schedule verified. Do not assume home advantage in a neutral-site listing.","Official NHL Dec. 3 standings: SEA 13-11-2, goals 83-88, last ten 4-5-1.","Official NHL Dec. 3 standings: ANA 12-15-2, goals 107-110, last ten 2-7-1."]]]
+    env:
+      PROVIDER: neon
+      DESK_CANARY: '0'
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      BATCH: >-
+        ${{ matrix.batch }}
+      RECEIPT_CERT: |
+        -----BEGIN CERTIFICATE-----
+        MIIEKTCCApGgAwIBAgIUJ8/k9sI5jBCaV5hsrh+exxFP21AwDQYJKoZIhvcNAQEL
+        BQAwJDEiMCAGA1UEAwwZRGVzayBMb2NrIHByaXZhdGUgcmVjZWlwdDAeFw0yNjEy
+        MDMyMjM0NDhaFw0yNzAxMDIyMjM0NDhaMCQxIjAgBgNVBAMMGURlc2sgTG9jayBw
+        cml2YXRlIHJlY2VpcHQwggGiMA0GCSqGSIb3DQEBAQUAA4IBjwAwggGKAoIBgQCY
+        580lC/VgDpr+vgSU8R3I4gwNHNBbPa51UJm2+1KM4q19ZIYr4qtTsQQGFXtrXIQh
+        LA2ihSWaYl7SjEK6yHiJkIMhCdgYb3Lu2mBpksa6UN7iN9Zong5iCcVqwVxN6IL2
+        XXXJ4nJByiarKdbXOFjIuvY0T1bvRjQu37YwhK0E63Y4V0WONpA+RPTl8GgmwJyE
+        /YC0rY7lEJeQrxwZQkt6O3sD5XkdgjIptAouQU7XD3gQtoPBhfEE8kgXp79HhlMw
+        K0u1vzhKiC1Gbjhif+1ww8lFAsJVn7j9nIOx1hLv9n66Aadfh9XXk/OaqFWAiYO1
+        xg0RQiVAeTYqwcAbGFfoNMLXirKhwjSsjVuOJqHKVnfBFeWusmCgr2KTHgFS8cZy
+        8GIBaxaXzWDOI5tv7RMtW6OgjpEnvfRcLwKRfOp+4q1qTiS79U4UrplVsB8M9Sc1
+        KefezlcuC29bnX6e9bKZmtHLA4I8gf9XVIUscZFLaTZIC7gNhi0QjfQvVA3I5dUC
+        AwEAAaNTMFEwHQYDVR0OBBYEFKrbjbZyfPVExWosFqDcEjZRkzaUMB8GA1UdIwQY
+        MBaAFKrbjbZyfPVExWosFqDcEjZRkzaUMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI
+        hvcNAQELBQADggGBAA4E9I98Yc/NrulgOeZ2AgG/PtWIjAmB+TtVY2mOnsTvETnC
+        5aZwQVpBbzbiyCzTSjRSFg/qHlF7PGPTu/fbal7CXk8VnIBPcTBERuYF3h/p7pyw
+        uKlbvoWZkWnErMy3tdO0Axi/nyB+LDMLNA4TQ+asI2ZMba22t4PYEleyFVrGb+sY
+        cHuqYXRNYWIOZLJJ2mdmJmggAsLp1si07qbJ56u3T399IlMnHRFnWM6c/p7TFFUn
+        eZKczh9H6TvtIthZi+tDQVO3ZgwiU0Hzuqbm4Vn4S76vzBhS3dDNIdlrBEdvMs0V
+        xd2OMxdGqAIkTFDr/S8u+aabxormX4AqGBFjd/P9VOOwjSBBvGZ25HXecTuxDyNx
+        GS3hmLiRgHyjLFoKUJbHR6cRKOzWabL2kxPLLe1L9+8FK4VCjo6ZbDIRvNXoHNvf
+        Wx0KoK/Ar7zt/iS6YawfmfTonWeVLZ/zerNSguMzAlSovJTMPyQGCyUISk1ULYIS
+        2tySiiFQO6U7qwy3rg==
+        -----END CERTIFICATE-----
+    steps:
+      - name: Collect and encrypt pregame forecasts
+        shell: bash
+        run: |
+          node --input-type=module <<'DESK_SCRIPT'
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const providers={
+           openai:['OPENAI_API_KEY','https://api.openai.com/v1/responses','gpt-6.2-astra'],
+           grok:['XAI_API_KEY','https://api.x.ai/v1/responses','grok-4.7'],
+           muse:['MUSE_API_KEY','https://api.meta.ai/v1/responses','muse-wonder-1.0'],
+           claude:['ANTHROPIC_API_KEY','https://api.anthropic.com/v1/messages','claude-fable-5-2'],
+           neon:['GEMINI_API_KEY','https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent','gemini-4-neon']
+          };
+          function verify(output,rows,time){
+           const result=JSON.parse(output);if(!Array.isArray(result)||result.length>rows.length)throw new Error('invalid-output');
+           const map=new Map(rows.map(r=>[r[0],r])),seen=new Set(),picks=[];
+           for(const item of result){
+            if(!Array.isArray(item)||item.length!==4)throw new Error('invalid-row');
+            const [fixtureId,awayScore,homeScore,reason]=item, f=map.get(fixtureId);
+            if(!f||seen.has(fixtureId)||![awayScore,homeScore].every(s=>Number.isInteger(s)&&s>=0&&s<=200)||awayScore===homeScore||typeof reason!=='string'||reason.length>240||!reason.trim()||/[<>\u0000-\u001f]/.test(reason))throw new Error('invalid-row');
+            seen.add(fixtureId);
+            if(time>=Date.parse(f[3])) continue;
+            picks.push({fixtureId,away:f[1],home:f[2],winner:awayScore>homeScore?f[1]:f[2],awayScore,homeScore,reason:reason.trim()});
+           }
+           return picks;
+          }
+          async function main(){
+           const canary=process.env.DESK_CANARY==="1";
+           const provider=process.env.PROVIDER, [keyName,url,model]=providers[provider]??[];
+           const now=Date.now(), from=Date.parse('2026-12-04T15:30:00Z'), through=Date.parse('2026-12-05T02:55:00Z');
+           if(!model||now<from||now>=through)throw new Error('outside-window');
+           const batch=JSON.parse(process.env.BATCH);
+           if(!Array.isArray(batch)||batch.length>8||!batch.every(r=>Array.isArray(r)&&r.length===5&&typeof r[0]==='string'&&Date.parse(r[3])>=Date.parse('2026-12-04T21:00:00Z')&&Date.parse(r[3])<=Date.parse('2026-12-05T03:00:00Z')))throw new Error('invalid-batch');
+           const rows=batch.filter(x=>Date.parse(x[3])>now+120000);
+           if(!rows.length){console.log('No eligible pregame fixtures in this batch.');return;}
+           const key=process.env[keyName];if(!key)throw new Error('missing-secret');
+           const prompt='Submit one independent winner and score forecast for each evidence-ready fixture using only the record below. These inputs were verified as evidence-ready. Recorded points and the stated sample may inform a prediction, but the exact projected score must be explicitly treated as your forecast. If a real contradiction prevents a pick, omit only that fixture. Array input: [fixture ID, away code, home code, UTC start, facts]. JSON output only: an array of arrays [fixture ID, away points/goals integer, home points/goals integer, short rationale at most 200 characters]. Return only fixtures with a defensible lean from supplied evidence; if context is too thin, omit that fixture. Never invent records, injuries, form, travel, odds, ranking or team traits. No ties. Distinguish listed venue and verified rest, missing data and relevant concrete evidence. No betting recommendations.\n'+JSON.stringify(rows);
+           if(Buffer.byteLength(prompt)>6800)throw new Error('batch-over-budget');
+           const claude=provider==='claude',neon=provider==='neon';
+           const headers=claude?{'x-api-key':key,'anthropic-version':'2023-06-01'}:neon?{'x-goog-api-key':key}:{authorization:'Bearer '+key};
+           const body=claude?{model,max_tokens:1900,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:prompt}]}:neon?{contents:[{parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:4096,thinkingConfig:{thinkingLevel:"LOW"},responseMimeType:'application/json'}}:{model,max_output_tokens:2100,...(provider==='muse'||provider==='openai'?{reasoning:{effort:'low'}}:{}),input:prompt};
+           const res=await fetch(url,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(90000)});
+           if(!res.ok)throw new Error('provider-http-'+res.status);
+           const raw=await res.text(), stamp=new Date().toISOString(), d=JSON.parse(raw);
+           const served=neon?d.modelVersion:d.model, id=neon?d.responseId:res.headers.get('request-id')||res.headers.get('x-request-id')||d.id;
+           if(served!==model||!id||!(neon?d.usageMetadata:d.usage))throw new Error('unverified-model-receipt');
+           if(!(neon?d.candidates?.[0]?.finishReason==='STOP':claude?d.stop_reason==='end_turn':d.status==='completed')){
+            if(neon){
+             const known=['MAX_TOKENS','SAFETY','RECITATION','LANGUAGE','BLOCKLIST','PROHIBITED_CONTENT','SPII','OTHER'];
+             const d1=d.candidates?.[0]?.finishReason;
+             const diag={finishReason:known.includes(d1)?d1:(d1?'OTHER':'MISSING'),usage:Object.fromEntries(['promptTokenCount','candidatesTokenCount','thoughtsTokenCount','totalTokenCount'].filter(k=>Number.isSafeInteger(d.usageMetadata?.[k])&&d.usageMetadata[k]>=0).map(k=>[k,d.usageMetadata[k]]))};
+             fs.writeFileSync("desk-receipt.crt",process.env.RECEIPT_CERT);
+             const enc=execFileSync("openssl",["cms","-encrypt","-binary","-outform","DER","-aes-256-cbc","desk-receipt.crt"],{input:JSON.stringify({provider,model:served,stamp,id,diagnostic:diag}),stdio:["pipe","pipe","ignore"]});
+             console.log("DESK_ENCRYPTED_DIAGNOSTIC "+enc.toString("base64"));
+            }
+            throw new Error('incomplete-response');
+           }
+           const output=neon?d.candidates[0].content.parts.filter(x=>!x.thought).map(x=>x.text).join(''):claude?d.content.filter(x=>x.type==='text').map(x=>x.text).join(''):d.output.filter(x=>x.type==='message').flatMap(x=>x.content).filter(x=>x.type==='output_text').map(x=>x.text).join('');
+           const picks=verify(output,rows,Date.parse(stamp));
+           if(canary && picks.length!==1)throw new Error("canary-no-verified-ballot");
+           fs.writeFileSync('desk-receipt.crt',process.env.RECEIPT_CERT);
+           const enc=execFileSync('openssl',['cms','-encrypt','-binary','-outform','DER','-aes-256-cbc','desk-receipt.crt'],{input:JSON.stringify({provider,model:served,stamp,id,picks,raw}),stdio:['pipe','pipe','ignore']});
+           console.log('Authenticated pregame forecasts: '+picks.length+'/'+rows.length);
+           console.log('DESK_ENCRYPTED_RECEIPT '+enc.toString('base64'));
+          }
+          if(process.env.DESK_TEST_FIXTURE==='run-local') {
+           const r=[['a','A','B','2026-12-04T21:00:00Z',[]]];
+           const t=Date.parse('2026-12-04T20:00:00Z');
+           if(verify('[["a",2,1,"A defends better."]]',r,t)[0].winner!=='A'||verify('[["a",2,1,"A defends better."]]',r,t+3600000).length!==0)throw Error('test');
+           let blocked=0;for(const out of ['[["a",2,2,"tie"]]','[["z",2,1,"invented"]]','[["a",2,1,"a"],["a",1,2,"b"]]']){try{verify(out,[...r,['b','C','D',r[0][3],[]]],t)}catch{blocked++}}
+           if(blocked!==3)throw Error('test');console.log('Five no-network receipt checks passed.');
+          } else main().catch(e=>{console.error(/^(provider-http-\d{3}|outside-window|missing-secret|invalid-batch|batch-over-budget|unverified-model-receipt|incomplete-response|invalid-output|invalid-row|canary-no-verified-ballot)$/.test(e.message)?e.message:'Provider call or validation failed.');process.exitCode=1;});
+          DESK_SCRIPT
