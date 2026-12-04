@@ -6,20 +6,25 @@ on:
       - .github/workflows/desk-grok-coverage.yml
       - scripts/desk-grok-coverage.mjs
       - scripts/desk-grok-coverage.test.mjs
+      - scripts/desk-grok-nightly-pack.mjs
   workflow_dispatch:
     inputs:
-      manifest:
-        description: Verified Pacific slate JSON. Use only public-source facts and final fixture states.
+      manifest_gzip:
+        description: Verified Pacific slate, gzip and base64 from desk-grok-nightly-pack. Public-source facts only.
+        required: true
+        type: string
+      manifest_sha256:
+        description: SHA-256 for the exact uncompressed manifest.
         required: true
         type: string
       max_calls:
-        description: Max requests including retries, based on today's remaining approved budget.
+        description: Global max requests across all four partitions, including retries.
         required: true
         type: number
 
 permissions: {}
 concurrency:
-  group: desk-grok-coverage
+  group: desk-grok-coverage-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -37,27 +42,41 @@ jobs:
           BASE="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts"
           curl -fsS --retry 2 "$BASE/desk-grok-coverage.mjs" -o desk-grok-coverage.mjs
           curl -fsS --retry 2 "$BASE/desk-grok-coverage.test.mjs" -o desk-grok-coverage.test.mjs
+          curl -fsS --retry 2 "$BASE/desk-grok-nightly-pack.mjs" -o desk-grok-nightly-pack.mjs
           node --test desk-grok-coverage.test.mjs
+          node desk-grok-nightly-pack.mjs --self-test
   collect:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_attempt == 1
     needs: tests
     environment: desk-ballots
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        slot: [0, 1, 2, 3]
     steps:
-      - name: Load exact tested runner and manifest
+      - name: Load runner and verify this partition against the slate digest
+        id: shard
         shell: bash
         env:
-          DESK_MANIFEST: ${{ inputs.manifest }}
+          DESK_MANIFEST_GZIP: ${{ inputs.manifest_gzip }}
+          DESK_MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          DESK_TOTAL_CALLS: ${{ inputs.max_calls }}
+          DESK_GROK_SHARD: ${{ matrix.slot }}
         run: |
           set -euo pipefail
-          curl -fsS --retry 2 "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/desk-grok-coverage.mjs" -o desk-grok-coverage.mjs
-          printf '%s' "$DESK_MANIFEST" > manifest.json
+          BASE="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts"
+          curl -fsS --retry 2 "$BASE/desk-grok-coverage.mjs" -o desk-grok-coverage.mjs
+          curl -fsS --retry 2 "$BASE/desk-grok-nightly-pack.mjs" -o desk-grok-nightly-pack.mjs
+          node desk-grok-nightly-pack.mjs
       - name: Collect and report per fixture without publishing
+        if: steps.shard.outputs.calls != '0'
         shell: bash
         env:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-          DESK_GROK_MAX_CALLS: ${{ inputs.max_calls }}
+          DESK_GROK_MAX_CALLS: ${{ steps.shard.outputs.calls }}
           DESK_RECEIPT_CERT: |
             -----BEGIN CERTIFICATE-----
             MIIEKTCCApGgAwIBAgIUJ8/k9sI5jBCaV5hsrh+exxFP21AwDQYJKoZIhvcNAQEL
