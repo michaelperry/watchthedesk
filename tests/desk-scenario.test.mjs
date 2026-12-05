@@ -86,3 +86,8 @@ test('market and provider redirects are rejected without forwarding credentials 
  let calls=0;await assert.rejects(()=>snapshot(opts,async(url,init)=>{calls++;assert.equal(init.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://untrusted.test'}})}),/Data source returned HTTP 302/);assert.equal(calls,1);
  let providerCalls=0;const result=await analyze('dot',opts,{OPENAI_API_KEY:'test-private',DESK_SCENARIO_INFERENCE_ENABLED:'1'},send({provider:async(url,init)=>{providerCalls++;assert.equal(url,ANCHORS[0].endpoint);assert.equal(init.redirect,'manual');return new Response(null,{status:307,headers:{Location:'https://untrusted.test'}})}}));assert.equal(providerCalls,1);assert.equal(result.status,'error');assert.match(result.message,/HTTP 307/);
 });
+
+test('a trusted timestamped feed matches the exact fixtures without requiring an edge ESPN request',async()=>{
+ const source='https://www.espn.com/nba/game/_/gameId/feed',evidence=[{league:'nba',date:start,name:'Away at Home',observedAt:new Date().toISOString(),source,teams:[{name:'Away'},{name:'Home'}]}];
+ const live=send();const p=await snapshot(opts,async(url,init)=>{assert.ok(!url.includes('espn.com'));return live(url,init)},{pilot:true,evidence});assert.equal(p.evidence[0].source,source);assert.equal(p.coverage.evidenceLinkedOutcomes,2);
+});
