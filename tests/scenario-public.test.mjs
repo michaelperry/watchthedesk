@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import fs from 'node:fs';
 import {scenarioPublicRoute} from '../worker/scenario-public.mjs';
 const NOW=Date.now(),KEY='2a'.repeat(32),ID='7f3326b3-9c2d-45f7-8890-5c717c9f0117',BASE='https://watchthedesk.com',COOKIE='desk_scenario_browser='+'b'.repeat(64);
-function db(){const conn=new DatabaseSync(':memory:');for(const f of ['0003_wandering_omega_flight.sql','0004_flowery_fixer.sql'])conn.exec(fs.readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').replaceAll('--> statement-breakpoint',''));return {conn,prepare(sql){const s=conn.prepare(sql);return {bind(...args){return {run:async()=>s.run(...args),first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)})}}}}}}
+function db(){const conn=new DatabaseSync(':memory:');for(const f of ['0003_wandering_omega_flight.sql','0004_flowery_fixer.sql','0005_outgoing_roulette.sql'])conn.exec(fs.readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').replaceAll('--> statement-breakpoint',''));return {conn,prepare(sql){const s=conn.prepare(sql);return {bind(...args){return {run:async()=>s.run(...args),first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)})}}}}}}
 function request(path='',method='GET',b,session=COOKIE){return new Request(BASE+'/api/desk-scenario'+path,{method,headers:{...(session?{Cookie:session}:{}),Origin:BASE,'Content-Type':'application/json'},...(b?{body:JSON.stringify(b)}:{})})}
 const values=Object.fromEntries(['OPENAI_API_KEY','XAI_API_KEY','MUSE_API_KEY','ANTHROPIC_API_KEY','GEMINI_API_KEY'].map(k=>[k,'private-key-'+k]));
 function env(DB){return {DB,DESK_SCENARIO_TOKEN_KEY:KEY,DESK_SCENARIO_PROVISION_TOKEN:'provision-secret',DESK_SCENARIO_PROVISION_EXPIRES:String(NOW+600000),DESK_SCENARIO_PUBLIC_ENABLED:'1',DESK_SCENARIO_DAILY_LIMIT:'5'}}
@@ -16,7 +16,7 @@ test('one shared snapshot, five independent provider requests, idempotent per An
  const run=await (await scenarioPublicRoute(request('?id='+ID),e,fetch,NOW)).json();assert.equal(run.status,'completed');assert.equal(run.results.length,5);assert.equal(run.ready,true);
  const other='desk_scenario_browser='+'c'.repeat(64);assert.equal((await scenarioPublicRoute(request('?id='+ID,'GET',null,other),e,fetch,NOW)).status,404);
  const shared=await (await scenarioPublicRoute(request('/share','POST',{id:ID}),e,fetch,NOW)).json();const shareId=new URL(shared.url).searchParams.get('scenario');const read=await (await scenarioPublicRoute(request('/share?id='+shareId,'GET',null,null),e,fetch,NOW)).json();assert.equal(read.results.length,5);assert.equal(read.readOnly,true);assert.ok(!JSON.stringify(read).includes('private'));DB.conn.close()});
-test('cross-site submissions, unsupported options, and global usage limit cannot reach providers',async()=>{const DB=db(),e=env(DB);await provision(e);const services={snapshot:async()=>packet,analyze:()=>assert.fail('No inference')};const r=request('','POST',opts);r.headers.set('origin','https://evil.test');assert.equal((await scenarioPublicRoute(r,e,fetch,NOW,services)).status,403);assert.equal((await scenarioPublicRoute(request('','POST',{...opts,kind:'Player props'}),e,fetch,NOW,services)).status,400);
+test('cross-site submissions, unsupported options, and global usage limit cannot reach providers',async()=>{const DB=db(),e=env(DB);await provision(e);const services={snapshot:async()=>packet,analyze:()=>assert.fail('No inference')};const r=request('','POST',opts);r.headers.set('origin','https://evil.test');assert.equal((await scenarioPublicRoute(r,e,fetch,NOW,services)).status,403);assert.equal((await scenarioPublicRoute(request('','POST',{...opts,kind:'unsupported'}),e,fetch,NOW,services)).status,400);
  await scenarioPublicRoute(request('','POST',opts),{...e,DESK_SCENARIO_DAILY_LIMIT:'1'},fetch,NOW,services);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.replace('7f','8f')}),{...e,DESK_SCENARIO_DAILY_LIMIT:'1'},fetch,NOW,services)).status,429);DB.conn.close()});
 test('a paid provider operation is claimed once even across overlapping requests',async()=>{const DB=db(),e=env(DB);await provision(e);let calls=0,release;const services={snapshot:async()=>packet,analyze:async id=>{calls++;await new Promise(resolve=>release=resolve);return {id,status:'error',message:'fixture failure'}}};await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services);const a=scenarioPublicRoute(request('/analyze','POST',{id:ID,anchor:'dot'}),e,fetch,NOW,services);await new Promise(resolve=>setTimeout(resolve,20));const b=await scenarioPublicRoute(request('/analyze','POST',{id:ID,anchor:'dot'}),e,fetch,NOW,services);assert.equal(b.status,202);assert.equal(calls,1);release();await a;DB.conn.close()});
 
@@ -36,6 +36,45 @@ test('failed data checks and no-evidence snapshots do not consume the funded ana
  for(let i=0;i<5;i++){const id=ID.slice(0,-1)+String(i);const response=await scenarioPublicRoute(request('','POST',{...opts,requestId:id}),e,fetch,NOW,services);assert.equal(response.status,202);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run()}
  current=packet;assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'8'}),e,fetch,NOW,services)).status,202);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
  assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'9'}),e,fetch,NOW,services)).status,429);DB.conn.close();
+});
+test('capacity is visible before a submit, honors rolling windows, and does not start work',async()=>{
+ const DB=db(),e={...env(DB),DESK_SCENARIO_DAILY_LIMIT:'1'};await provision(e);
+ let snapshots=0;const services={snapshot:async()=>{snapshots++;return packet},analyze:()=>assert.fail('No inference')};
+ assert.equal((await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services)).status,202);
+ DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
+ const other='desk_scenario_browser='+'c'.repeat(64);
+ const config=await(await scenarioPublicRoute(request('','GET',null,other),e,fetch,NOW+1000,services)).json();
+ assert.equal(config.availability.state,'full');
+ assert.equal(Date.parse(config.availability.retryAt),Math.ceil((NOW+86400000)/60000)*60000);
+ assert.ok(!JSON.stringify(config).includes(ID));
+ const blocked=await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.replace('7f','8f')},other),e,fetch,NOW+1000,services);
+ assert.equal(blocked.status,429);assert.ok(Number(blocked.headers.get('Retry-After'))>86000);
+ assert.equal((await blocked.json()).retryAt,config.availability.retryAt);
+ assert.equal((await(await scenarioPublicRoute(request('','GET',null,other),e,fetch,NOW+86400001,services)).json()).availability,null);
+ assert.equal(snapshots,1);DB.conn.close();
+});
+
+test('demand pilot counts distinct browser-days, accepted comparisons and interest without payment or provider work',async()=>{
+ const DB=db(),e=env(DB);await provision(e);
+ const t=Date.parse('2026-12-05T18:00:00Z'),post=(b,clock=t,session=COOKIE)=>scenarioPublicRoute(request('/demand','POST',b,session),e,()=>assert.fail('No external requests for demand events'),clock);
+ const other='desk_scenario_browser='+'c'.repeat(64);
+ assert.equal((await post({event:'view'},t,null)).status,400);
+ assert.equal((await post({event:'view'},t-86400000)).status,410);
+ assert.equal((await post({event:'view',email:'never-store@example.com'})).status,400);
+ assert.equal((await post({event:'interest',id:ID})).status,409);
+ for(const clock of [t,t,t+86400000])assert.equal((await post({event:'view'},clock)).status,200);
+ const services={snapshot:async()=>packet,analyze:async id=>({id,status:'complete',ballot:{decision:'pass',plays:[],cash:100,staked:0},receipt:{responseId:'test'}})};
+ assert.equal((await scenarioPublicRoute(request('','POST',opts),e,fetch,t,services)).status,202);
+ for(const anchor of ['dot','grok','muse','claude','neon'])assert.equal((await scenarioPublicRoute(request('/analyze','POST',{id:ID,anchor}),e,fetch,t,services)).status,200);
+ assert.equal((await post({event:'interest',id:ID},t,other)).status,409);
+ for(const clock of [t,t,t+86400000])assert.equal((await post({event:'interest',id:ID},clock)).status,200);
+ const rows=DB.conn.prepare('SELECT * FROM desk_sim_demand').all();
+ assert.deepEqual(rows.map(x=>x.event).sort(),['attempt','complete','interest','view','view']);
+ assert.equal(new Set(rows.map(x=>x.browser)).size,1);
+ assert.equal(new Set(rows.map(x=>x.day)).size,2);
+ assert.ok(!JSON.stringify(rows).includes(ID));
+ assert.equal((await post({event:'view'},t+8*86400000)).status,410);
+ DB.conn.close();
 });
 
 test('authorized unlimited testing bypasses all run-count caps and expires automatically',async()=>{
@@ -60,4 +99,10 @@ test('authorized unlimited testing bypasses all run-count caps and expires autom
   assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:id(102)}),config,fetch,until,services)).status,429);
  }
  assert.equal(snapshots,35);DB.conn.close();
+});
+
+test('player research refresh is protected, encrypted, fresh and passed to public prop runs without a login',async()=>{
+ const DB=db(),e={...env(DB),DESK_EVIDENCE_SYNC_TOKEN:'feed-secret'};await provision(e);const player={league:'nba',playerId:'1',teamId:'2',playerName:'Player',teamName:'Team',observedAt:new Date(NOW).toISOString(),sources:['https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/1/gamelog?season=2027'],games:[{date:new Date(NOW-86400000).toISOString(),stats:{points:0,assists:null}}]},payload={league:'nba',capturedAt:new Date(NOW).toISOString(),players:[player]};
+ assert.equal((await scenarioPublicRoute(request('/research','POST',payload),e,fetch,NOW)).status,403);const refresh=request('/research','POST',payload);refresh.headers.set('authorization','Bearer feed-secret');assert.equal((await scenarioPublicRoute(refresh,e,fetch,NOW)).status,200);assert.ok(!DB.conn.prepare("SELECT encrypted FROM desk_public_config WHERE id='research:nba'").get().encrypted.includes('Player'));
+ let received;const services={snapshot:async(o,g,p)=>{received=p.players;return packet}};assert.equal((await scenarioPublicRoute(request('','POST',{...opts,kind:'Player props'}),e,fetch,NOW,services)).status,202);assert.deepEqual(received,[player]);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();await scenarioPublicRoute(request('','POST',{...opts,kind:'Player props',requestId:ID.replace('7f','9f')}),e,fetch,NOW+21*60000,services);assert.deepEqual(received,[]);DB.conn.close();
 });
