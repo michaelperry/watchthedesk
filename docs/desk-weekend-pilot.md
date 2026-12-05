@@ -2,6 +2,12 @@
 
 This is an operator-only, paper-money experiment for pregame NBA, NFL and NHL winner, spread and total markets. It does **not** cover every sport or player prop, and model probabilities have not been calibrated against outcomes. Player props and unsupported leagues stay outside production allocation until an adequate evidence feed is integrated.
 
+## Selected mode for this weekend: supervised GitHub runs
+
+The operator chose supervised GitHub runs for December 5–6. Set `DESK_SCENARIO_SUPERVISED=1` on the Site. No new hosted dispatch credential is required; keep direct hosted dispatch disabled. A request in the Desk chat is handled by the operator, who dispatches `desk-scenario.yml` on main with `pilot=true`, the requested stake, sport and window, and a fresh client ID. The public Simulator links to run history and explains this supervised mode. That link does not submit a scenario. This works without the local computer runner, while preserving the existing provider secrets and encrypted receipts.
+
+There is no unattended schedule or alert subscription. Each new run is explicitly requested and supervised; no automatic paid retry occurs. The optional hosted dispatch backend below is prepared for a later rollout and is not the selected launch mode.
+
 ## Execution
 
 The hosted `/api/desk-scenario` route runs in the existing Site Worker with its existing D1 binding. A signed-in Desk operator explicitly starts each run. The backend dispatches the existing `desk-scenario.yml` workflow with `pilot=true`; all five independent jobs retain the existing `desk-ballots` provider secrets. The website never receives those model keys. It retrieves sanitized result artifacts, while original provider receipts remain encrypted. No orders, wallet actions, public paid endpoint or automatic grading are added.

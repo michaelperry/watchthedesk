@@ -71,6 +71,7 @@ async function refresh(env,run,get,now){
 export function scenarioProductionRoute(request,env,get=fetch,now=Date.now()){
  const url=new URL(request.url);if(url.pathname!==PATH)return;
  return (async()=>{
+  if(env.DESK_SCENARIO_SUPERVISED==='1'&&request.method==='GET'&&!url.searchParams.has('id'))return reply({mode:'supervised',connected:false,pilot:true,workflowURL:'https://github.com/michaelperry/watchthedesk/actions/workflows/desk-scenario.yml',scope:'Pregame NBA, NFL and NHL team markets; props excluded'});
   const access=ownerAccess(request,env),configured=!!(env.DB&&env.DESK_GITHUB_TOKEN&&env.DESK_SCENARIO_PILOT_ENABLED==='1');
   const config={mode:'hosted',connected:access.allowed&&configured,configured,pilot:true,scope:'Pregame NBA, NFL and NHL team markets; player props excluded',requiresSignIn:access.signIn,signInURL:'/signin-with-chatgpt?return_to=%2F%23simulator'};
   if(request.method==='GET'&&!url.searchParams.has('id')){

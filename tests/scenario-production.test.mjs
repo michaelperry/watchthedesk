@@ -43,3 +43,7 @@ test('compact persisted display excludes original provider bodies and full depth
  const r=compactResult({id:'dot',raw:{secret:'private'},rawResponse:{secret:'private'},originalText:'private',packet:{quotes:[{book:{ask:.5,asks:[{price:'.5',size:'1'}]}}]},ballot:{plays:[{quote:{book:{ask:.5,asks:[]}}}]}});
  assert.ok(!JSON.stringify(r).includes('private'));assert.equal(r.packet.quotes[0].book.asks,undefined);assert.equal(r.ballot.plays[0].quote.book.ask,.5);
 });
+test('supervised production mode exposes run history without credentials or model dispatch',async()=>{
+ const d=await (await scenarioProductionRoute(req('GET',null,false),{DESK_SCENARIO_SUPERVISED:'1'},()=>assert.fail('No network in supervised status'),NOW)).json();
+ assert.equal(d.mode,'supervised');assert.equal(d.connected,false);assert.equal(d.pilot,true);assert.equal(d.workflowURL,'https://github.com/michaelperry/watchthedesk/actions/workflows/desk-scenario.yml');
+});
