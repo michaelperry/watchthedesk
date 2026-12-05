@@ -8,8 +8,12 @@ import { marketQuoteRoute } from "./market-quotes.mjs";
 import { marketPilotRoute } from "./market-pilot.mjs";
 import { subscriptionRoute } from "./subscriptions.mjs";
 
+import { scenarioProductionRoute } from "./scenario-production.mjs";
+
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
+    const scenario = scenarioProductionRoute(request, env);
+    if (scenario) return scenario;
     const score = gameCenterScoreRoute(request, env);
     if (score) return score;
     const simulatorMarks = simulatorMarksRoute(request, env);

@@ -1,6 +1,10 @@
 declare namespace Cloudflare {
   interface Env {
     DB?: D1Database;
+    DESK_GITHUB_TOKEN?: string;
+    DESK_SCENARIO_OWNER_EMAIL?: string;
+    DESK_SCENARIO_PILOT_ENABLED?: string;
+    DESK_SCENARIO_DAILY_LIMIT?: string;
     BALLDONTLIE_API_KEY?: string;
     DESK_SCORE_PILOT_ENABLED?: string;
     BUCKET?: R2Bucket;
