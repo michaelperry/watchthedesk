@@ -1,4 +1,4 @@
-import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,pack,unpack} from './scenario-full.mjs';
+import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,unpack} from './scenario-full.mjs';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
 import {ANCHORS,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
@@ -90,7 +90,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(url.pathname===PATH+'/research')return refreshResearch(request,env,now);
   if(url.pathname===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(url.pathname===PATH+'/provision')return bootstrap(request,env,now);
-  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/share',PATH+'/demand'].includes(url.pathname))return json({error:'Not found'},404);
+  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand'].includes(url.pathname))return json({error:'Not found'},404);
   const rawCookie=cookie(request),session=rawCookie||Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),owner=await hash(session);
   const setCookie=rawCookie?{}:{'Set-Cookie':`${COOKIE}=${session}; Path=/api/desk-scenario; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`};
   if(request.method==='GET'&&url.pathname===PATH+'/share'){
@@ -130,6 +130,9 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    const share=row.share_id||crypto.randomUUID();await q(env.DB,'UPDATE desk_public_runs SET share_id=? WHERE id=?',share,row.id).run();return json({url:`${url.origin}/?scenario=${encodeURIComponent(share)}#simulator`});
   }
   const keys=await storedKeys(env);if(!keys||env.DESK_SCENARIO_PUBLIC_ENABLED!=='1')return json({error:'The provider connections are being prepared. No model request was sent.'},503);
+  if(url.pathname===PATH+'/retry'){
+   if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid retry request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);const result=await retryFull(row,b.anchor,env,now);return json(result,result.error?409:202);
+  }
   if(url.pathname===PATH+'/capture'){
    if(!UUID.test(b.id||''))return json({error:'Invalid capture request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row||!isFull(row)||!row.active)return json({error:'Capture run not found'},404);
    return json(await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services}),202);

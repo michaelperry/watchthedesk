@@ -60,7 +60,7 @@ export async function collectFull(db,row,now){
  const manifest=manifestFor(row),captures=all.filter(r=>r.anchor.startsWith('capture:')),packets=all.filter(r=>r.anchor.startsWith('packet:')),results=ANCHORS.map(a=>read(all.find(r=>r.anchor===a.id))).filter(Boolean);
  const accounting=captures.flatMap(r=>read(r)?.accounting||[]),counts={},excluded={};for(const a of accounting){counts[a.state]=(counts[a.state]||0)+1;for(const reason of a.state==='excluded'?[a.primaryReason||a.reasons?.[0]||'unknown_exclusion']:[])excluded[reason]=(excluded[reason]||0)+1}
  const reviewMarkets=captures.reduce((n,r)=>n+(read(r)?.reviewMarkets||0),0),reviewProgress={};
- for(const a of ANCHORS){const batch=all.filter(r=>r.anchor.startsWith(`review:${a.id}:`)),finished=batch.filter(r=>r.state==='done'),ok=finished.map(read).filter(r=>r?.coverage?.complete);reviewProgress[a.id]={total:packets.length,done:finished.length,failed:finished.length-ok.length,markets:ok.reduce((n,r)=>n+(r.coverage.reviewedMarkets||0),0),outcomes:ok.reduce((n,r)=>n+(r.coverage.reviewedOutcomes||0),0)}}
+ for(const a of ANCHORS){const batch=all.filter(r=>r.anchor.startsWith(`review:${a.id}:`)),finished=batch.filter(r=>r.state==='done'),ok=finished.map(read).filter(r=>r?.coverage?.complete);reviewProgress[a.id]={total:packets.length,done:finished.length,failed:finished.length-ok.length,issues:finished.filter(r=>!read(r)?.coverage?.complete).map(r=>({batch:r.anchor,message:read(r)?.message||'Incomplete analysis',code:read(r)?.code||null,issue:read(r)?.issue||null,usage:read(r)?.receipt?.usage||null})),markets:ok.reduce((n,r)=>n+(r.coverage.reviewedMarkets||0),0),outcomes:ok.reduce((n,r)=>n+(r.coverage.reviewedOutcomes||0),0)}}
  const captureReady=captures.length===captureCount(manifest)&&captures.every(r=>r.state==='done');
  const completeAccounting=accountingComplete(manifest,accounting.map(x=>x.marketId));
  const allReviewed=completeAccounting&&captureReady&&ANCHORS.every(a=>reviewProgress[a.id].done===packets.length&&reviewProgress[a.id].failed===0)&&captures.every(r=>read(r)?.status==='complete')&&manifest.coverage.discoveryComplete;
@@ -76,4 +76,15 @@ export async function collectFull(db,row,now){
  const quoteMap=new Map();for(const r of results){for(const p of r.ballot?.plays||[])quoteMap.set(p.quote.tokenId,p.quote);if(r.ballot?.bestPick)quoteMap.set(r.ballot.bestPick.quote.tokenId,r.ballot.bestPick.quote)}
  const phase=!captureReady?'capture':results.length===5?'completed':'review';
  return {id:row.id,createdAt:new Date(row.created).toISOString(),options:JSON.parse(row.options),status:row.active?'analyzing':'completed',ready:true,pipeline:PIPE,source:'live-api',pilot:true,shareId:row.share_id||null,results,progress:{phase,capture:{total:captureCount(manifest),done:captures.filter(r=>r.state==='done').length,failed:captures.filter(r=>r.state==='done'&&read(r)?.status!=='complete').length},reviews:reviewProgress},packet:{id:manifest.id,createdAt:manifest.createdAt,venue:'Polymarket international',options:manifest.options,coverage,marketsScanned:coverage.marketsScreened,quotes:[...quoteMap.values()],evidence:[],players:[],audit:[]}};
+}
+
+export async function retryFull(row,anchor,env,now){
+ if(!isFull(row)||!ANCHORS.some(a=>a.id===anchor))return {error:'Invalid full review'};
+ const db=env.DB,all=await rows(db,row.id),failed=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='done'&&!read(r)?.coverage?.complete),final=all.find(r=>r.anchor===anchor);
+ if(!failed.length)return {error:'No incomplete review batches to retry'};
+ if(all.some(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='running'))return {error:'This Anchor still has a review in progress'};
+ if(!row.active){const active=await q(db,'SELECT id FROM desk_public_runs WHERE active=1').first();if(active)return {error:'Another comparison is running. Retry this analysis when it finishes.'};await q(db,'UPDATE desk_public_runs SET active=1 WHERE id=?',row.id).run()}
+ // Archive failed attempts and their encrypted receipts; never erase them.
+ for(const r of [...failed,...(final?[final]:[])])await q(db,'UPDATE desk_public_ballots SET anchor=? WHERE run_id=? AND anchor=?',`archived:${now}:${r.anchor}`,row.id,r.anchor).run();
+ return {status:'analyzing',retriedBatches:failed.length,id:row.id,anchor};
 }
