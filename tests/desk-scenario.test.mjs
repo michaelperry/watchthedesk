@@ -43,7 +43,7 @@ test('ballot rejects over-budget, fabricated contracts/sources, non-positive edg
 for(const a of ANCHORS)test(a.name+' independently invokes exact configured provider and preserves receipt',async()=>{
  let calls=0;const env={[a.key]:'unit-test-key',DESK_SCENARIO_INFERENCE_ENABLED:'1'};
  const result=await analyze(a.id,opts,env,send({provider:async(url,init)=>{
-  calls++;assert.equal(url,a.endpoint);assert.equal(init.redirect,'error');assert.ok(JSON.stringify(init.headers).includes('unit-test-key'));const body=JSON.parse(init.body);assert.ok(JSON.stringify(body).includes('Work independently'));if(a.id!=='neon')assert.equal(body.model,a.model);else{assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'low');assert.equal(body.generationConfig.maxOutputTokens,6000);}
+  calls++;assert.equal(url,a.endpoint);assert.equal(init.redirect,'manual');assert.ok(JSON.stringify(init.headers).includes('unit-test-key'));const body=JSON.parse(init.body);assert.ok(JSON.stringify(body).includes('Work independently'));if(a.id!=='neon')assert.equal(body.model,a.model);else{assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'low');assert.equal(body.generationConfig.maxOutputTokens,6000);}
   const txt=JSON.stringify(ballot);return Response.json({id:'test-response',model:a.model,modelVersion:a.model,responseId:'test-response',usage:{input_tokens:1,output_tokens:1},usageMetadata:{promptTokenCount:1},status:'completed',stop_reason:'end_turn',content:[{type:'text',text:txt}],output:[{type:'message',content:[{type:'output_text',text:txt}]}],candidates:[{finishReason:'STOP',content:{parts:[{text:txt}]}}]});
  }}));assert.equal(calls,1);assert.equal(result.status,'complete');assert.equal(result.receipt.servedModel,a.model);assert.ok(result.ballot.roi>0);
  const display=publicResult(result,'test');assert.equal(display.originalText,undefined);assert.equal(display.rawResponse,undefined);assert.equal(display.raw,undefined);assert.ok(!JSON.stringify(display).includes('unit-test-key'));
@@ -80,4 +80,9 @@ test('weekend pilot excludes props and requires evidence for both teams and star
 });
 test('provider timeout is explicit and never automatically retried',async()=>{
  let calls=0;const r=await analyze('grok',opts,{XAI_API_KEY:'test',DESK_SCENARIO_INFERENCE_ENABLED:'1'},send({provider:async()=>{calls++;throw new DOMException('test','TimeoutError')}}));assert.equal(calls,1);assert.equal(r.code,'provider_timeout');assert.equal(r.attempts,1);assert.equal(r.status,'error');
+});
+
+test('market and provider redirects are rejected without forwarding credentials to another host',async()=>{
+ let calls=0;await assert.rejects(()=>snapshot(opts,async(url,init)=>{calls++;assert.equal(init.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://untrusted.test'}})}),/Data source returned HTTP 302/);assert.equal(calls,1);
+ let providerCalls=0;const result=await analyze('dot',opts,{OPENAI_API_KEY:'test-private',DESK_SCENARIO_INFERENCE_ENABLED:'1'},send({provider:async(url,init)=>{providerCalls++;assert.equal(url,ANCHORS[0].endpoint);assert.equal(init.redirect,'manual');return new Response(null,{status:307,headers:{Location:'https://untrusted.test'}})}}));assert.equal(providerCalls,1);assert.equal(result.status,'error');assert.match(result.message,/HTTP 307/);
 });
