@@ -36,6 +36,11 @@ on:
         type: choice
         default: all
         options: [all, dot, grok, muse, claude, neon]
+      pilot:
+        description: Limit analysis to supported NBA, NFL and NHL team markets with matched evidence
+        required: true
+        default: false
+        type: boolean
       generate:
         description: Request one paid inference from each of the five configured Anchors
         default: false
@@ -72,6 +77,7 @@ jobs:
           SCENARIO_KIND: ${{ inputs.kind }}
           SCENARIO_ID: ${{ inputs.client_id }}
           SCENARIO_OUTPUT: work/scenario-results
+          DESK_SCENARIO_PILOT_MODE: ${{ inputs.pilot && '1' || '0' }}
           DESK_SCENARIO_INFERENCE_ENABLED: ${{ inputs.generate && '1' || '0' }}
           OPENAI_API_KEY: ${{ matrix.anchor == 'dot' && secrets.OPENAI_API_KEY || '' }}
           XAI_API_KEY: ${{ matrix.anchor == 'grok' && secrets.XAI_API_KEY || '' }}
