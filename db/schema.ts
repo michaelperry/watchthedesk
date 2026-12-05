@@ -70,3 +70,8 @@ export const scenarioRuns = sqliteTable('desk_public_runs', {
 export const scenarioBallots = sqliteTable('desk_public_ballots', {
  runId:text('run_id').notNull(), anchor:text().notNull(), state:text().notNull(), started:integer().notNull(), result:text(), receipt:text(),
 },t=>[primaryKey({columns:[t.runId,t.anchor]})]);
+
+// Time-limited demand test. No contact details, IP, amounts, or selections.
+export const scenarioDemand = sqliteTable('desk_sim_demand', {
+ id:text().primaryKey(), day:text().notNull(), event:text().notNull(), browser:text().notNull(),
+});
