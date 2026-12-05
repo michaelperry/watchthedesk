@@ -27,7 +27,7 @@ export async function fullCapture(row,env,get,now,services=fullServices){
  const key='capture:'+next.index;if(!await claim(db,row.id,key,now))return {status:'analyzing'};
  try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');const parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
   for(let i=0;i<parts.length;i++)await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?) ON CONFLICT(run_id,anchor) DO NOTHING",row.id,`packet:${next.index}:${i}`,now,pack(parts[i])).run();
-  const reviewMarkets=new Set(parts.flatMap(p=>p.quotes.map(x=>x.marketId))).size;
+  const reviewMarkets=new Set(parts.flatMap(p=>p.quotes.map(x=>x.marketId))).size;if(reviewMarkets>0)await q(db,"UPDATE desk_public_runs SET packet=json_set(packet,'$.coverage.evidenceLinkedOutcomes',1) WHERE id=? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)=0",row.id).run();
   await save(db,row.id,key,{status:packet.coverage.bookRequestsComplete===false?'partial':'complete',coverage:packet.coverage,accounting:packet.accounting,reviewMarkets,parts:parts.length,capturedAt:packet.createdAt},env);
  }catch{await save(db,row.id,key,{status:'error',message:'This market batch could not be captured. It is explicitly excluded from complete coverage.',reviewMarkets:0,parts:0},env)}
  return {status:'analyzing'};
@@ -37,11 +37,12 @@ export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){
  const captures=all.filter(r=>r.anchor.startsWith('capture:'));
  if(captures.length!==captureCount(manifest)||captures.some(r=>r.state!=='done'))return {status:'analyzing',phase:'capture'};
  const packets=all.filter(r=>r.anchor.startsWith('packet:')).sort((a,b)=>a.anchor.localeCompare(b.anchor));
- const next=packets.find(p=>!all.some(r=>r.anchor===`review:${anchor}:${p.anchor}`));
- if(next){const key=`review:${anchor}:${next.anchor}`;if(!await claim(db,row.id,key,now))return {status:'analyzing'};
-  let result;try{result=await services.reviewBatch(anchor,read(next),{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'Provider batch unavailable. No automatic paid retry was sent.',coverage:{complete:false,reviewedMarkets:0}}}
-  await save(db,row.id,key,safeResult(result),env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);return {status:'analyzing',phase:'review'};
- }
+ const running=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='running').length;
+ const next=packets.filter(p=>!all.some(r=>r.anchor===`review:${anchor}:${p.anchor}`)).slice(0,Math.max(0,3-running));
+ if(next.length){await Promise.all(next.map(async part=>{const key=`review:${anchor}:${part.anchor}`;if(!await claim(db,row.id,key,now))return;
+  let result;try{result=await services.reviewBatch(anchor,read(part),{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'Provider batch unavailable. No automatic paid retry was sent.',coverage:{complete:false,reviewedMarkets:0}}}
+  await save(db,row.id,key,safeResult(result),env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);
+ }));return {status:'analyzing',phase:'review'};}
  const reviews=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`));if(reviews.some(r=>r.state!=='done'))return {status:'analyzing'};
  if(!await claim(db,row.id,anchor,now))return {status:'analyzing'};
  let result;
@@ -69,7 +70,7 @@ export async function collectFull(db,row,now){
  coverage.quotedMarkets=captures.reduce((n,r)=>n+(read(r)?.coverage?.quotedMarkets||0),0);
  coverage.freshOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.freshOutcomes||0),0);
  coverage.evidenceLinkedOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.evidenceLinkedOutcomes||0),0);
- coverage.propsMissingEvidence=captures.reduce((n,r)=>n+(read(r)?.coverage?.propsMissingEvidence||0),0);
+ coverage.propsMissingEvidence=manifest.coverage.propsMissingEvidence||0;
  const byType={};for(const type of ['Teams','Spreads','Totals','Player props']){byType[type]={eligible:manifest.kindCounts?.[type]??manifest.markets.filter(m=>m.kind===type).length,selected:captures.reduce((n,r)=>n+(read(r)?.coverage?.byType?.[type]?.selected||0),0)}}coverage.byType=byType;
  if(results.length===5&&row.active){await q(db,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0}
  const quoteMap=new Map();for(const r of results){for(const p of r.ballot?.plays||[])quoteMap.set(p.quote.tokenId,p.quote);if(r.ballot?.bestPick)quoteMap.set(r.ballot.bestPick.quote.tokenId,r.ballot.bestPick.quote)}
