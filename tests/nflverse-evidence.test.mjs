@@ -27,8 +27,8 @@ test('a unique exact full name plus current team and season is an explicit fallb
  const b=await collectNflverseEvidence([fixture],[{...profile,playerName:'T. Player'}],getFor({ids:noIds}).get,NOW);assert.equal(b.players[0].nflverse,undefined);
 });
 test('failed or malformed sources do not leak partially parsed records or invent substitute player data',async()=>{
- const a=await collectNflverseEvidence([fixture],[profile],getFor({players:false}).get,NOW);assert.equal(a.players[0].nflverse,undefined);assert.equal(a.status.state,'partial');assert.equal(a.status.latestGameDate,date);assert.ok(a.audit.some(x=>x.status==='unavailable'&&x.httpStatus===503));
- const b=await collectNflverseEvidence([fixture],[profile],getFor({players:sources.players+'broken,row\n'}).get,NOW);assert.equal(b.players[0].nflverse,undefined);assert.ok(b.audit.some(x=>x.reason==='csv_columns'));
+ const a=await collectNflverseEvidence([fixture],[profile],getFor({players:false}).get,NOW);assert.equal(a.players[0].nflverse.meanPerGame.targets,null);assert.equal(a.players[0].nflverse.observedCounts.targets,0);assert.equal(a.players[0].nflverse.meanPerGame.offenseSnaps,40);assert.equal(a.status.state,'partial');assert.equal(a.status.latestGameDate,date);assert.ok(a.audit.some(x=>x.status==='unavailable'&&x.httpStatus===503));
+ const b=await collectNflverseEvidence([fixture],[profile],getFor({players:sources.players+'broken,row\n'}).get,NOW);assert.equal(b.players[0].nflverse.meanPerGame.targets,null);assert.equal(b.players[0].nflverse.weeklyGames,0);assert.ok(b.audit.some(x=>x.reason==='csv_columns'));
  const c=await collectNflverseEvidence([fixture],[profile],getFor({schedule:false}).get,NOW);assert.equal(c.status.state,'unavailable');assert.deepEqual(c.players[0],profile);assert.equal(c.fixtures[0].nflverse,undefined);
 });
 test('CSV handles BOM, CRLF, quoted commas, escaped quotes and quoted newlines; malformed and oversized sources fail closed',async()=>{
@@ -36,3 +36,23 @@ test('CSV handles BOM, CRLF, quoted commas, escaped quotes and quoted newlines; 
  let calls=0;const get=async()=>{calls++;return new Response('id,name\n',{headers:{'Content-Length':String(33*1024*1024)}})};const a=await collectNflverseEvidence([fixture],[profile],get,NOW);assert.ok(a.audit.every(x=>x.reason==='source_size'));assert.equal(a.players[0].nflverse,undefined);assert.equal(calls,2);
 });
 test('non-NFL requests make no network calls and preserve their data',async()=>{const p={league:'nba',playerId:'123'},f={...fixture,league:'nba'};const r=await collectNflverseEvidence([f],[p],()=>assert.fail('No fetch'),NOW);assert.equal(r.status.state,'not_applicable');assert.deepEqual(r.players,[p]);assert.deepEqual(r.fixtures,[f]);});
+
+function participationCase(){
+ const dates=['2026-10-04','2026-10-11','2026-10-18','2026-10-25','2026-11-01','2026-11-08','2026-11-15','2026-11-22','2026-11-29','2026-12-01'];
+ const schedule=sources.schedule.split('\n')[0]+',espn\n'+dates.map((d,i)=>`p${i+1},2026,REG,${i+1},${d},ATL,CAR,21,14,-7,${101+i}`).join('\n')+'\n';
+ const players=sources.players.split('\n')[0]+'\n'+dates.flatMap((d,i)=>[1,2,9].includes(i)?[]:[`00-1,Test Player,2026,${i+1},REG,p${i+1},ATL,CAR,${i===0?10:2},0,0,0.1,20`]).join('\n')+'\n';
+ const snaps=sources.snaps.split('\n')[0]+'\n'+dates.map((d,i)=>`p${i+1},2026,REG,ATL,PlayTe00,${i===9?0:(i+1)*10},0.5`).join('\n')+'\n';
+ const games=dates.map((d,i)=>({date:i===2?'2026-10-19T00:20:00Z':d+'T18:00:00Z',eventId:String(101+i),opponent:'Carolina Panthers',teamId:profile.teamId,homeAway:'away',stats:{targets:i===1||i===2?0:2,rushing_attempts:0,passing_attempts:null}}));
+ return {overrides:{schedule,players,snaps},player:{...profile,season:2026,games}};
+}
+test('active zero-stat games enter the last-eight participation window; exact ESPN zeroes and late-US game dates are preserved',async()=>{
+ const c=participationCase(),r=await collectNflverseEvidence([fixture],[c.player],getFor(c.overrides).get,NOW),n=r.players[0].nflverse;
+ assert.equal(r.status.methodVersion,'participation-v2');assert.equal(n.games,8);assert.equal(n.weeklyGames,6);assert.equal(n.snapGames,8);assert.equal(n.espnFilledGames,2);assert.equal(n.meanPerGame.targets,1.5);assert.equal(n.meanPerGame.offenseSnaps,55);assert.equal(n.meanPerGame.offenseSnapShare,.5);assert.equal(n.observedCounts.targets,8);assert.deepEqual(n.recent.map(g=>g.week),[9,8,7,6,5,4,3,2]);assert.equal(n.recent.find(g=>g.week===3).targets,0);assert.equal(n.recent.find(g=>g.week===2).weekly,false);assert.equal(n.observedCounts.targetShare,6);assert.equal(n.meanPerGame.targetShare,null);assert.equal(n.meanObservedPerGame.targetShare,.1);assert.match(n.sampleBasis,/positive offensive snaps/);
+});
+test('missing weekly stats never become zero and mismatched ESPN identities cannot fill them',async()=>{
+ for(const bad of [g=>({...g,teamId:'wrong-team'}),g=>({...g,eventId:'wrong-event'}),g=>({...g,opponent:'Kansas City Chiefs'}),g=>({...g,date:'2026-10-12T18:00:00Z'}),g=>({...g,stats:{targets:null}})]){
+  const c=participationCase();c.player.games=c.player.games.map(g=>g.stats.targets===0?bad(g):g);const r=await collectNflverseEvidence([fixture],[c.player],getFor(c.overrides).get,NOW),n=r.players[0].nflverse;
+  assert.equal(n.games,8);assert.equal(n.meanPerGame.targets,null);assert.equal(n.meanObservedPerGame.targets,2);assert.equal(n.observedCounts.targets,6);assert.equal(n.meanPerGame.offenseSnaps,55);assert.equal(n.espnFilledGames,0);
+ }
+ const c=participationCase();c.overrides.players=sources.players.split('\n')[0]+'\n';c.player.games=[];const r=await collectNflverseEvidence([fixture],[c.player],getFor(c.overrides).get,NOW),n=r.players[0].nflverse;assert.equal(n.games,8);assert.equal(n.weeklyGames,0);assert.equal(n.observedCounts.targets,0);assert.equal(n.meanObservedPerGame.targets,null);assert.equal(n.meanPerGame.offenseSnaps,55);
+});
