@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planCapture,captureBatch,CAPTURE_BATCH_MARKETS} from '../lib/market-capture.mjs';
 import {normalizeExecutableBook} from '../lib/executable-book.mjs';
+import {pack,unpack} from '../worker/scenario-full.mjs';
 const now=Date.now(),start=new Date(now+86400000).toISOString();
 const options={stake:100,hours:72,kind:'All markets',league:'nba'};
 const source='https://www.espn.com/nba/game/_/gameId/1',evidence=[{league:'nba',name:'Away at Home',date:start,source,teams:[{name:'Away'},{name:'Home'}]}];
@@ -15,6 +16,19 @@ test('more than 1,200 markets are preserved, priced once, and accounted for in b
  const plan=await planCapture(options,get,{evidence});assert.equal(plan.markets.length,total);assert.equal(plan.batches.length,Math.ceil(total/CAPTURE_BATCH_MARKETS));let calls=0;const counts=[];
  for(let i=0;i<plan.batches.length;i++){const before=requested.length;const p=await captureBatch(plan,i,get);calls+=(requested.length-before)/100;assert.equal(p.accounting.length,plan.batches[i].marketIds.length);assert.ok(p.accounting.every(x=>x.state==='reviewable'));counts.push(...p.accounting.map(x=>x.marketId));}
  assert.equal(counts.length,total);assert.equal(new Set(counts).size,total);assert.equal(requested.length,total*2);assert.equal(new Set(requested).size,total*2);assert.ok(largest<=100);
+});
+
+test('large full manifests preserve every contract while omitting ranking-only fields and unrelated fixtures',async()=>{
+ const total=8301,input=Array.from({length:total},(_,i)=>market(i,{volume24hr:(i+1)*Math.PI,liquidityNum:(i+1)*Math.E}));
+ const unrelated={...evidence[0],name:'Other at Elsewhere',source:'https://www.espn.com/nba/game/_/gameId/2',teams:[{name:'Other'},{name:'Elsewhere'}]};
+ const get=async()=>Response.json({data:[gamma(input)],pagination:{hasMore:false,totalResults:1}});
+ const plan=await planCapture(options,get,{evidence:[...evidence,unrelated]});
+ assert.equal(plan.markets.length,total);assert.equal(plan.evidence.length,1);assert.equal(plan.evidence[0].source,source);
+ assert.deepEqual(plan.batches.flatMap(b=>b.marketIds),input.map(m=>m.id));
+ for(let i=0;i<total;i++){const actual=plan.markets[i],original=input[i];assert.equal('volume' in actual,false);assert.equal('liquidity' in actual,false);assert.equal(actual.marketId,original.id);assert.deepEqual(actual.tokenIds,original.positionIds);assert.deepEqual(actual.outcomes,original.outcomes);assert.equal(actual.rules,original.description);assert.deepEqual(actual.fee,{rate:0,exponent:1});}
+ const envelope=pack({...plan,pipeline:'full-universe-v1'});assert.ok(JSON.parse(envelope).payload.length<1800000);assert.equal(unpack(envelope).markets.length,total);
+ // Compaction must not mutate the source records used by legacy ranking.
+ assert.equal(input[100].volume24hr,101*Math.PI);assert.equal(input[100].liquidityNum,101*Math.E);
 });
 
 test('missing player data never silently removes the prop from discovery or book capture',async()=>{
