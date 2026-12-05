@@ -13,25 +13,31 @@ function parseStake(text){
  const found=String(text).trim().match(/^(?:(?:i\s+(?:want|would like)\s+to\s+)?(?:bet|simulate|risk)\s+)?\$?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)(?:\s*(?:dollars|usd))?\s*[.!]?$/i);
  const n=found?Number(found[1].replaceAll(',','')):NaN;return Number.isFinite(n)&&n>=1&&n<=10000?n:null;
 }
+function scenarioOptions(search){
+ const p=new URLSearchParams(search||'');
+ return {stake:parseStake(p.get('stake'))||100,hours:[24,72,168].includes(Number(p.get('hours')))?Number(p.get('hours')):72,kind:['All markets','Teams','Spreads','Player props','Totals'].includes(p.get('kind'))?p.get('kind'):'All markets',league:['all','nba','nfl','nhl','ncaab','soccer'].includes(p.get('league'))?p.get('league'):'all'};
+}
+function operatorURL(opts){const url=new URL('http://127.0.0.1:8789/');for(const k of ['stake','hours','kind','league'])url.searchParams.set(k,String(opts[k]));return url.href}
 function mount(root){
  if(root.dataset.scenarioMounted)return;root.dataset.scenarioMounted='1';root.classList.add('sl');
  let connected=false,current=null,poll=null,history=[];
+ const initial=scenarioOptions(window.location.search);
  try{history=JSON.parse(localStorage.getItem('desk-scenarios-v1')||'[]').filter(x=>x&&x.id&&Array.isArray(x.results)).slice(0,15)}catch{}
  const eyebrow=el('p','THE DESK / SCENARIO BETTING','sl-eyebrow'),title=el('h1','What would the Desk do?'),intro=el('p','Name your bankroll. The Anchors inspect current Polymarket teams, spreads and player props, then make their own call.','sl-lede');
  title.id=root.id==='simulator'?'game-room-title':'scenario-lab-title';
  const hero=el('section',null,'sl-hero');hero.append(eyebrow,title,intro);
  const indicator=el('span','Checking operator connection…','sl-connection');hero.append(indicator);
  const form=el('form',null,'sl-console'),label=el('label','Your hypothetical bankroll','sl-label');label.htmlFor='sl-command';
- const command=el('input');command.id='sl-command';command.value='I want to bet $100';command.autocomplete='off';command.maxLength=80;command.setAttribute('aria-describedby','sl-budget-help');
+ const command=el('input');command.id='sl-command';command.value=`I want to bet $${initial.stake}`;command.autocomplete='off';command.maxLength=80;command.setAttribute('aria-describedby','sl-budget-help');
  const run=el('button','Run all Anchors','sl-run');run.type='submit';run.disabled=true;
  const inputRow=el('div',null,'sl-command');inputRow.append(command,run);
  const help=el('p','One bankroll, five alternative plans. Each run uses the existing model APIs.','sl-help');help.id='sl-budget-help';
  const presets=el('div',null,'sl-presets');[25,50,100,250].forEach(n=>presets.append(button(usd(n),()=>{command.value=`I want to bet $${n}`})));
  const filters=el('div',null,'sl-filters');
  function select(text,id,options,defaultValue){const l=el('label',null,'sl-filter');l.append(el('span',text));const s=el('select');s.id=id;for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}s.value=defaultValue;l.append(s);filters.append(l);return s}
- const league=select('Sport','sl-league',[['all','All sports'],['nba','NBA'],['nfl','NFL'],['nhl','NHL'],['ncaab','College basketball'],['soccer','Soccer']],'all');
- const kind=select('Markets','sl-kind',['All markets','Teams','Spreads','Player props','Totals'].map(x=>[x,x]),'All markets');
- const hours=select('Looking ahead','sl-hours',[[24,'Next 24 hours'],[72,'Next 3 days'],[168,'Next 7 days']],72);
+ const league=select('Sport','sl-league',[['all','All sports'],['nba','NBA'],['nfl','NFL'],['nhl','NHL'],['ncaab','College basketball'],['soccer','Soccer']],initial.league);
+ const kind=select('Markets','sl-kind',['All markets','Teams','Spreads','Player props','Totals'].map(x=>[x,x]),initial.kind);
+ const hours=select('Looking ahead','sl-hours',[[24,'Next 24 hours'],[72,'Next 3 days'],[168,'Next 7 days']],initial.hours);
  form.append(label,inputRow,presets,filters,help);
  const notice=el('p','','sl-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
  const tools=el('div',null,'sl-toolbar'),heading=el('div');heading.append(el('p','INDEPENDENT ANALYSIS','sl-eyebrow'),el('h2','Five seats. Five decisions.'));
@@ -75,12 +81,17 @@ function mount(root){
  }
  function renderHistory(){historyList.replaceChildren();if(!history.length)historyList.append(el('p','Completed runs stay on this browser. Export a comparison to keep it.','sl-fine'));for(const r of history){historyList.append(button(`${usd(r.options.stake)} · ${time(r.createdAt)} · ${r.results.filter(x=>x.status==='complete').length}/5 decisions`,()=>{current=r;render();notice.textContent='Saved snapshot — quotes are historical. Run again for current markets.'},'sl-history-item'))}}
  function remember(){if(!current)return;history=[current,...history.filter(x=>x.id!==current.id)].slice(0,15);try{localStorage.setItem('desk-scenarios-v1',JSON.stringify(history))}catch{notice.textContent+=' Browser storage is unavailable; export this run to keep it.'}renderHistory()}
- async function tick(){if(!current||current.status==='completed')return;try{const r=await fetch('/api/desk-scenario?id='+encodeURIComponent(current.id),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Run status unavailable.');current=d;render();notice.replaceChildren(el('span',`${d.results.length}/5 results · ${d.status==='completed'?'Run finished':d.status==='queued'?'Waiting for a GitHub runner. Markets are captured when each job starts.':'Anchors are independently analyzing fresh markets.'}`));if(d.url){notice.append(document.createTextNode(' '),link('View run',d.url))}if(d.error)notice.append(el('p',d.error));if(d.status==='completed'){run.disabled=!connected;run.textContent='Run all Anchors';remember();if(d.results.length<5)notice.append(el('p','Some jobs did not return a result. Check the workflow for the missing Anchors.'));return}}catch(e){notice.textContent=e.message+' Checking again; no duplicate run will be sent.'}poll=setTimeout(tick,6000)}
- form.addEventListener('submit',async e=>{e.preventDefault();const stake=parseStake(command.value);if(stake===null){notice.textContent='Enter an amount from $1 to $10,000, for example “bet 100 dollars”.';return}if(!connected){notice.textContent='Start the operator runner in the source project: node scripts/desk-scenario-server.mjs';return}run.disabled=true;run.textContent='Starting…';notice.textContent='Starting five independent jobs using the Desk’s existing provider connections.';
+ async function tick(){if(!current||current.status==='completed')return;try{const r=await fetch('/api/desk-scenario?id='+encodeURIComponent(current.id),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Run status unavailable.');current=d;render();notice.replaceChildren(el('span',`${usd(d.options.stake)} scenario · ${d.results.length}/5 results · ${d.status==='completed'?'Run finished':d.status==='queued'?'Waiting for a GitHub runner. Markets are captured when each job starts.':'Anchors are independently analyzing fresh markets.'}`));if(d.url){notice.append(document.createTextNode(' '),link('View run',d.url))}if(d.error)notice.append(el('p',d.error));if(d.status==='completed'){run.disabled=!connected;run.textContent='Run all Anchors';remember();if(d.results.length<5)notice.append(el('p','Some jobs did not return a result. Check the workflow for the missing Anchors.'));return}}catch(e){notice.textContent=e.message+' Checking again; no duplicate run will be sent.'}poll=setTimeout(tick,6000)}
+ form.addEventListener('submit',async e=>{e.preventDefault();const stake=parseStake(command.value);if(stake===null){notice.textContent='Enter an amount from $1 to $10,000, for example “bet 100 dollars”.';return}if(!connected){window.location.assign(operatorURL({stake,hours:Number(hours.value),kind:kind.value,league:league.value}));return}run.disabled=true;run.textContent='Starting…';notice.textContent='Starting five independent jobs using the Desk’s existing provider connections.';
   try{const r=await fetch('/api/desk-scenario',{method:'POST',headers:{'Content-Type':'application/json','X-Desk-Scenario':document.querySelector('meta[name="desk-scenario-session"]')?.content||''},body:JSON.stringify({stake,hours:Number(hours.value),kind:kind.value,league:league.value})}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not start this run.');current=d;render();run.textContent='Analyzing…';clearTimeout(poll);poll=setTimeout(tick,1000)}catch(e){notice.textContent=e.message;run.disabled=!connected;run.textContent='Run all Anchors'}
  });
  render();renderHistory();
- fetch('/api/desk-scenario',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{connected=d?.connected===true;indicator.textContent=connected?'Operator connected · fresh quotes on every run':'Operator runner required';run.disabled=!connected;if(!connected){const help=el('div',null,'sl-setup');help.append(el('p','Run this desk from the project on your computer. It uses the existing protected GitHub connections.'),el('code','node scripts/desk-scenario-server.mjs'),el('p','Then open http://127.0.0.1:8789. The public site does not start paid model jobs.'));form.after(help)}}).catch(()=>{indicator.textContent='Operator runner unavailable';notice.textContent='Start node scripts/desk-scenario-server.mjs in the watchthedesk project and open http://127.0.0.1:8789.'});
+ function operatorHandoff(){
+  connected=false;indicator.textContent='Continue in the operator desk';run.disabled=false;run.textContent='Open operator desk';
+  const setup=el('div',null,'sl-setup');setup.append(el('p','Your live provider connections run through the operator desk on this computer. Continue with the button above; your bankroll and filters will carry over.'));
+  const details=el('details');details.append(el('summary','If the operator desk is not running'),el('p','Start it from the watchthedesk project:'),el('code','node scripts/desk-scenario-server.mjs'));setup.append(details);form.after(setup);
+ }
+ fetch('/api/desk-scenario',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{connected=d?.connected===true;if(connected){indicator.textContent='Operator connected · fresh quotes on every run';run.disabled=false;run.textContent='Run all Anchors'}else operatorHandoff()}).catch(operatorHandoff);
 }
-window.deskScenario={mount,parseStake};const root=document.getElementById('scenario-root');if(root)mount(root);
+window.deskScenario={mount,parseStake,scenarioOptions,operatorURL};const root=document.getElementById('scenario-root');if(root)mount(root);
 })();

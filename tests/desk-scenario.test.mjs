@@ -63,3 +63,11 @@ test('invalid model or output preserves the original receipt without accepting a
   assert.equal(r.status,'rejected');assert.ok(r.rawResponse);assert.equal(r.ballot,undefined);assert.equal(publicResult(r,'test').rawResponse,undefined);
  }
 });
+test('hosted handoff preserves bankroll and filters without submitting a job',()=>{
+ const window={};runInNewContext(readFileSync(new URL('../public/desk-scenario.js',import.meta.url),'utf8'),{window,URL,URLSearchParams,document:{getElementById:()=>null}});
+ const opts={stake:50,hours:24,kind:'Player props',league:'nba'},url=new URL(window.deskScenario.operatorURL(opts));
+ assert.equal(url.origin,'http://127.0.0.1:8789');
+ assert.deepEqual(JSON.parse(JSON.stringify(window.deskScenario.scenarioOptions(url.search))),opts);
+ const invalid=window.deskScenario.scenarioOptions('?stake=-4&hours=3&kind=parlay&league=unknown');
+ assert.deepEqual(JSON.parse(JSON.stringify(invalid)),{stake:100,hours:72,kind:'All markets',league:'all'});
+});
