@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {discoverSportsMarkets,propDescriptor} from '../lib/market-discovery.mjs';
 import {playerEvidenceFor} from '../lib/prop-evidence.mjs';
-import {snapshot,validateBallot,promptPacket} from '../lib/desk-scenario.mjs';
+import {snapshot,validateBallot,promptPacket,sizingFor} from '../lib/desk-scenario.mjs';
 const now=Date.now(),start=new Date(now+86400000).toISOString(),source='https://www.espn.com/nba/game/_/gameId/123',log='https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/1/gamelog?season=2027';
 const rules='This market will resolve to "Yes" if Test Player records more than 20.5 points, and to "No" if Test Player records 20.5 points or fewer.\n\nIf the player does not participate, this market will resolve to "No".';
 const prop={id:'1',question:'Test Player: Points O/U 20.5',sportsMarketType:'points',line:20.5,description:rules,outcomes:['Yes','No'],positionIds:['111','222'],version:'v2',active:true,closed:false,acceptingOrders:true,enableOrderBook:true,gameStartTime:start,endDate:start,feesEnabled:false};
@@ -34,3 +34,5 @@ test('actual player evidence reaches the model and is required on funded and unf
  assert.equal((await snapshot(options,get,{pilot:true,evidence,players:[]})).coverage.propsMissingEvidence,1);
  const pass={decision:'pass',reason:'Uncertainty overwhelms estimated edge',risk:'Could miss a winner',plays:[],bestPick:{...play,probability:null}};assert.equal(validateBallot(pass,p).cash,100);assert.throws(()=>validateBallot({...pass,bestPick:{...play,probability:null,sources:[source]}},p),/matched player evidence/);
 });
+
+test('thin prop books expose exact smaller stake fills instead of inviting an unfillable full stake',()=>{const quote={book:{asks:[{price:'.4',size:'20'},{price:'.42',size:'10'},{price:'.5',size:'1000'}],minSize:5},fee:{rate:.05,exponent:1}};const s=sizingFor(quote,100);assert.equal(s.maxStakeWithinSlippage,12.56);assert.equal(s.minStake,2.06);assert.ok(s.examples.some(x=>x.stake===5));assert.ok(!s.examples.some(x=>x.stake>12.56));assert.equal(sizingFor({...quote,book:{asks:[{price:'.4',size:'1'}],minSize:5}},100).maxStakeWithinSlippage,0);});
