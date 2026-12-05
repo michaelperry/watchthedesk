@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {discoverSportsMarkets,propDescriptor} from '../lib/market-discovery.mjs';
 import {playerEvidenceFor} from '../lib/prop-evidence.mjs';
-import {snapshot,validateBallot,promptPacket,sizingFor} from '../lib/desk-scenario.mjs';
+import {snapshot,validateBallot,promptPacket,sizingFor,fill} from '../lib/desk-scenario.mjs';
 const now=Date.now(),start=new Date(now+86400000).toISOString(),source='https://www.espn.com/nba/game/_/gameId/123',log='https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/1/gamelog?season=2027';
 const rules='This market will resolve to "Yes" if Test Player records more than 20.5 points, and to "No" if Test Player records 20.5 points or fewer.\n\nIf the player does not participate, this market will resolve to "No".';
 const prop={id:'1',question:'Test Player: Points O/U 20.5',sportsMarketType:'points',line:20.5,description:rules,outcomes:['Yes','No'],positionIds:['111','222'],version:'v2',active:true,closed:false,acceptingOrders:true,enableOrderBook:true,gameStartTime:start,endDate:start,feesEnabled:false};
@@ -19,9 +19,15 @@ test('prop rules preserve actual threshold, inactive outcome and separate source
 });
 test('missing, stale, ambiguous or wrong-team histories cannot support a prop; zeroes stay real',()=>{
  assert.equal(playerEvidenceFor(market,[profile],now).sample.yesHits,4);
- for(const p of [{...profile,teamName:'Other'},{...profile,observedAt:new Date(now-21*60000).toISOString()},{...profile,games:profile.games.slice(0,4)},{...profile,playerName:'Another Player'}])assert.equal(playerEvidenceFor(market,[p],now),null);
+ for(const p of [{...profile,teamName:'Other'},{...profile,observedAt:new Date(now-21*60000).toISOString()},{...profile,games:[]},{...profile,playerName:'Another Player'}])assert.equal(playerEvidenceFor(market,[p],now),null);
  assert.equal(playerEvidenceFor(market,[profile,{...profile,playerId:'99'}],now),null);
  const zero={...market,prop:{...market.prop,line:.5}};assert.equal(playerEvidenceFor(zero,[{...profile,games:profile.games.map(g=>({...g,stats:{points:0}}))}],now).sample.observedYesRate,0);
+});
+test('one to four observed stat games remain reviewable with explicit small-sample uncertainty; unknown stats never turn into observations',()=>{
+ for(const count of [1,2,3,4]){const found=playerEvidenceFor(market,[{...profile,games:profile.games.slice(0,count)}],now);assert.equal(found.sample.games,count);assert.equal(found.sample.smallSample,true);assert.match(found.sample.sampleWarning,/unstable descriptive sample/);assert.match(found.sample.note,/not a calibrated forecast/);}
+ assert.equal(playerEvidenceFor(market,[profile],now).sample.smallSample,false);
+ for(const points of [null,undefined,'0',NaN])assert.equal(playerEvidenceFor(market,[{...profile,games:profile.games.map(g=>({...g,stats:{points}}))}],now),null);
+ const observedZero=playerEvidenceFor(market,[{...profile,games:[{...profile.games[0],stats:{points:0}}]}],now);assert.equal(observedZero.sample.games,1);assert.equal(observedZero.sample.mean,0);assert.equal(observedZero.sample.smallSample,true);
 });
 test('paginated discovery includes separate NFL prop children and reports partial failures',async()=>{
  let pages=0;const d=await discoverSportsMarkets({league:'nfl',kind:'Player props',hours:72},async url=>{const page=+new URL(url).searchParams.get('offset');pages++;return Response.json({data:page===0?[{...event,id:'parent',markets:[]}]:[{...event,id:'child',teams:[],parentEventId:'parent'}],pagination:{hasMore:page===0,totalResults:2}})},now);assert.equal(pages,2);assert.equal(d.markets.length,1);assert.equal(d.coverage.discoveryComplete,true);assert.deepEqual(d.markets[0].teamNames,['Away','Home']);
@@ -35,4 +41,7 @@ test('actual player evidence reaches the model and is required on funded and unf
  const pass={decision:'pass',reason:'Uncertainty overwhelms estimated edge',risk:'Could miss a winner',plays:[],bestPick:{...play,probability:null}};assert.equal(validateBallot(pass,p).cash,100);assert.throws(()=>validateBallot({...pass,bestPick:{...play,probability:null,sources:[source]}},p),/matched player evidence/);
 });
 
-test('thin prop books expose exact smaller stake fills instead of inviting an unfillable full stake',()=>{const quote={book:{asks:[{price:'.4',size:'20'},{price:'.42',size:'10'},{price:'.5',size:'1000'}],minSize:5},fee:{rate:.05,exponent:1}};const s=sizingFor(quote,100);assert.equal(s.maxStakeWithinSlippage,12.56);assert.equal(s.minStake,2.06);assert.ok(s.examples.some(x=>x.stake===5));assert.ok(!s.examples.some(x=>x.stake>12.56));assert.equal(sizingFor({...quote,book:{asks:[{price:'.4',size:'1'}],minSize:5}},100).maxStakeWithinSlippage,0);});
+test('all visible ask depth supports exact weighted fills, fees and slippage while insufficient total shares remain unavailable',()=>{
+ const quote={book:{asks:[{price:'.4',size:'20'},{price:'.42',size:'10'},{price:'.5',size:'1000'}],minSize:5},fee:{rate:.05,exponent:1}},s=sizingFor(quote,100),full=fill(quote.book.asks,100,quote.fee,5),small=fill(quote.book.asks,5,quote.fee,5);
+ assert.equal(s.maxExecutableStake,100);assert.equal(s.maxStakeWithinSlippage,100);assert.equal(s.minStake,2.06);assert.ok(s.examples.some(x=>x.stake===100));assert.ok(Math.abs(full.shares-(30+(100-8.24-4.3218)/.5125))<1e-9);assert.ok(Math.abs(full.cost+full.fees-100)<1e-9);assert.ok(Math.abs(full.breakEven-100/full.shares)<1e-12);assert.ok(full.slippage>.03);assert.ok(full.breakEven>small.breakEven);assert.equal(full.executionPolicy,'visible_ask_depth');assert.equal(sizingFor({...quote,book:{asks:[{price:'.4',size:'1'}],minSize:5}},100).maxExecutableStake,0);
+});
