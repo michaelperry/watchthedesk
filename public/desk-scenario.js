@@ -49,7 +49,8 @@ function mount(root){
  const marketArea=el('section',null,'sl-markets');
  const historyArea=el('details',null,'sl-history');historyArea.append(el('summary','Saved scenarios on this browser'));const historyList=el('div');historyArea.append(historyList);
  const method=el('details',null,'sl-method');method.append(el('summary','How to read this simulation'));
- const methodText=el('div');methodText.append(el('p','Each Anchor starts with the same hypothetical bankroll and can split it across up to three positions or hold cash. Their plans are alternatives; $100 does not become $500. They receive no other Anchor’s answer.'));
+ const methodText=el('div');methodText.append(el('p','The percentage beside each profile is its all-time graded game-pick win rate from Track Record. Pending picks, ties and voids are excluded. It is separate from the estimated return of this scenario. A best available pick can stay on the watchlist with a PASS decision and zero dollars allocated.'));
+ methodText.append(el('p','Each Anchor starts with the same hypothetical bankroll and can split it across up to three positions or hold cash. Their plans are alternatives; $100 does not become $500. They receive no other Anchor’s answer.'));
  methodText.append(el('p','Each run discovers current Polymarket international markets and fresh order books when it starts. Pregame only, at least three minutes before the listed start. Quotes older than two minutes, missing fee schedules, wide spreads and insufficient depth are excluded. Up to 80 events and 12 markets are sampled; this is not a claim of the best bet across every market.'));
  methodText.append(el('p','Expected profit = estimated win probability × shares − all-in cost. Fees and depth are included. Probabilities are subjective model estimates, not calibrated forecasts. “If all win” is a payoff scenario, not a prediction. Open positions are never shown as realized returns.'));
  methodText.append(el('p','The models use supplied current ESPN records/statistics and market rules. Unsupported injuries, player projections or other missing evidence must lead to a pass. Selected quotes are checked again after analysis; moved or expired quotes hold the ballot.'));
@@ -60,18 +61,30 @@ function mount(root){
  function render(){
   exportButton.disabled=!current;shareButton.disabled=!current||current.status!=='completed'||current.readOnly||current.source!=='live-api';cards.replaceChildren();
   for(const a of anchors){const r=current?.results?.find(r=>r.id===a.id),card=el('article',null,'sl-card');card.style.setProperty('--anchor',a.color);
-   const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div');name.append(el('h3',a.name),el('span',a.provider));head.append(badge,name);
+   const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div',null,'sl-profile');name.append(el('h3',a.name),el('span',a.provider));head.append(badge,name);
+   const record=window.deskTrackRecord?.forAnchor(a.id),win=link(record?.count?record.displayRate+' wins':'— wins','#track-record','sl-win-rate');
+   win.append(el('small',record?.count?record.wl+' · game picks':'Game picks · ungraded'));
+   win.setAttribute('aria-label',a.name+' all-time game-pick win rate: '+(record?.count?record.displayRate+', '+record.wl+' wins–losses':'not yet graded'));
+   head.append(win);card.append(head);
    const status=r?.status==='complete'?(r.ballot.decision==='pass'?'HOLD CASH':'ALLOCATE'):r?.status==='error'?'UNAVAILABLE':r?.status==='rejected'?'BALLOT HELD':r?.status==='quotes_only'?'QUOTES ONLY':r?.status==='not_connected'?'NOT CONNECTED':r?.status==='expired'?'QUOTE EXPIRED':r?.status==='no_markets'?'NO MARKETS':r?.status==='no_evidence'?'NO EVIDENCE':current&&current.status!=='completed'?'ANALYZING':'READY';
-   head.append(el('span',status,'sl-status'));card.append(head);
+   const state=el('div',null,'sl-card-state');state.append(el('span',r?.status==='complete'?'Analysis complete':status,'sl-status'));if(r?.status==='complete')state.append(el('strong',r.ballot.decision==='pass'?'PASS · $0 bet':'BET · '+usd(r.ballot.staked),'sl-action'));card.append(state);
    if(r?.status==='complete'){
-    const b=r.ballot,stats=el('dl',null,'sl-stats');stats.append(metric('Paper stake',usd(b.staked)),metric('Cash held',usd(b.cash)),metric('Est. bankroll ROI',pct(b.roi),b.roi>0?'sl-positive':''));card.append(stats,el('p',b.reason,'sl-reason'));
+    const b=r.ballot,pick=b.bestPick,stats=el('dl',null,'sl-stats');
+    if(pick){const feature=el('div',null,'sl-best-pick');feature.append(el('p','BEST AVAILABLE PICK','sl-kicker'),el('h4',pick.quote.outcome),el('p',pick.quote.question,'sl-matchup'));
+     const price=(pick.quote.book.ask*100).toFixed(1)+'¢',prob=pick.probability===null?'Probability not estimated':(pick.probability*100).toFixed(1)+'% model probability';
+     feature.append(el('p',price+' ask · '+prob,'sl-pick-meta'),el('p',pick.reason,'sl-best-reason'));
+     if(b.decision==='pass')feature.append(el('p','Watchlist only · no paper stake','sl-watchlist'));
+     const url=safeURL(pick.quote.url);if(url)feature.append(link('View market',url));card.append(feature);
+    }else if(b.decision==='pass')card.append(el('p','No best pick was filed in this historical run. Start a new simulation for a pick and bet/pass decision.','sl-reason'));
+    stats.append(metric('Paper bet',usd(b.staked)),metric('Cash held',usd(b.cash)),metric('Est. ROI',pct(b.roi),b.roi>0?'sl-positive':''));card.append(stats,el('p',b.reason,'sl-reason'));
+    const detail=el('details',null,'sl-allocation-details');detail.append(el('summary','Full analysis'+(b.plays.length?' & allocations':'')));
     for(const p of b.plays){const block=el('div',null,'sl-pick');block.append(el('span',p.quote.kind,'sl-kicker'),el('h4',p.quote.question),el('p',p.quote.outcome,'sl-outcome'));
      const nums=el('dl',null,'sl-pick-stats');nums.append(metric('Allocation',usd(p.stake)),metric('Model probability',(p.probability*100).toFixed(1)+'%'),metric('Estimated profit',usd(p.expectedProfit)));block.append(nums,el('p',p.reason),el('p','Risk: '+p.risk,'sl-risk'));
-     const payoff=el('p',`If it wins: ${usd(p.fill.payout)} back · If it loses: ${usd(p.fill.loss)} net. Fees: ${usd(p.fill.fees)}.`,'sl-fine');block.append(payoff);const url=safeURL(p.quote.url);if(url)block.append(link('Market and resolution rules',url));card.append(block);
+     const payoff=el('p',`If it wins: ${usd(p.fill.payout)} back · If it loses: ${usd(p.fill.loss)} net. Fees: ${usd(p.fill.fees)}.`,'sl-fine');block.append(payoff);const url=safeURL(p.quote.url);if(url)block.append(link('Market and resolution rules',url));detail.append(block);
     }
-    card.append(el('p','Portfolio risk: '+b.risk,'sl-risk'));
+    detail.append(el('p','Portfolio risk: '+b.risk,'sl-risk'));card.append(detail);
    }else{
-    card.append(el('p',r?.message||'Will independently assess the available markets, estimate an edge and decide how much to keep in cash.','sl-empty'));
+    card.append(el('p',r?.message||(current&&current.status!=='completed'?'Reviewing this snapshot. A best pick and bet/pass decision will appear here.':'Ready to find a best pick and decide what to bet.'),'sl-empty'));
     if(r?.packet)card.append(el('p',`${r.packet.quotes.length} fresh outcomes · ${r.packet.marketsScanned} markets screened`,'sl-fine'));
    }
    if(r?.receipt){const d=el('details',null,'sl-receipt');d.append(el('summary','Analysis receipt'));d.append(el('p',`Served model: ${r.receipt.servedModel}`),el('p',`Sent ${time(r.receipt.sentAt)}`),el('p',`Received ${time(r.receipt.receivedAt)}`),el('p',`Response: ${r.receipt.responseId}`));card.append(d)}

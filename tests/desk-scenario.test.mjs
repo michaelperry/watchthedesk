@@ -91,3 +91,19 @@ test('a trusted timestamped feed matches the exact fixtures without requiring an
  const source='https://www.espn.com/nba/game/_/gameId/feed',evidence=[{league:'nba',date:start,name:'Away at Home',observedAt:new Date().toISOString(),source,teams:[{name:'Away'},{name:'Home'}]}];
  const live=send();const p=await snapshot(opts,async(url,init)=>{assert.ok(!url.includes('espn.com'));return live(url,init)},{pilot:true,evidence});assert.equal(p.evidence[0].source,source);assert.equal(p.coverage.evidenceLinkedOutcomes,2);
 });
+
+test('a passed ballot can name an evidence-backed watchlist pick without inventing probability or allocating money',async()=>{
+ const packet=await snapshot(opts,send(),{pilot:true}),source=packet.quotes[0].matchedSources[0];
+ const candidate={tokenId:'a',probability:null,reason:'Best candidate in a limited evidence set.',risk:'Missing lineup data prevents a bet.',sources:[source]};
+ const pass={decision:'pass',reason:'No supported edge.',risk:'The candidate may lose.',plays:[],bestPick:candidate};
+ const result=validateBallot(pass,packet);
+ assert.equal(result.bestPick.quote.tokenId,'a');assert.equal(result.bestPick.probability,null);
+ assert.equal(result.staked,0);assert.equal(result.cash,100);assert.equal(result.roi,0);assert.deepEqual(result.plays,[]);
+ // A ranked candidate may have negative expected value, but a funded play may not.
+ assert.equal(validateBallot({...pass,bestPick:{...candidate,probability:.2}},packet).bestPick.probability,.2);
+ for(const change of [{tokenId:'forged'},{probability:50},{probability:NaN},{sources:['https://forged.test']},{sources:['https://www.nba.com/game/test']}]){
+  assert.throws(()=>validateBallot({...pass,bestPick:{...candidate,...change}},packet));
+ }
+ const unlinked={...packet,quotes:packet.quotes.map(q=>({...q,matchedSources:[]}))};
+ assert.throws(()=>validateBallot(pass,unlinked),/matched fixture evidence/);
+});

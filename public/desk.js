@@ -861,6 +861,12 @@ function agentStats(key,games=releasedGames,includePrior=true){
   const rate=count?wins/count:null;
   return {count,logged,rate,displayRate:rate===null?"—":new Intl.NumberFormat("en-US",{style:"percent",maximumFractionDigits:1}).format(rate),wl:count?wins+"–"+losses:"—"};
 }
+// Reuse the published, graded game-pick record in the scenario profiles.
+window.deskTrackRecord={forAnchor(id){
+  const key=id==='dot'?'openai':id;
+  if(!['openai','grok','muse','claude','neon'].includes(key))return null;
+  return agentStats(key);
+}};
 const filedModelLabels = Object.freeze({
   "gemini-4-neon":"Gemini 4 Neon",
   "gpt-6.2-astra":"GPT-6.2 Astra",
