@@ -88,8 +88,8 @@ function mount(root){
     if(pick){const feature=el('div',null,'sl-best-pick');feature.append(el('p','BEST AVAILABLE PICK','sl-kicker'),el('h4',pick.quote.outcome),el('p',pick.quote.question,'sl-matchup'));
      const price=(pick.quote.book.ask*100).toFixed(1)+'¢',prob=pick.probability===null?'Probability not estimated':(pick.probability*100).toFixed(1)+'% model probability';
      feature.append(el('p',price+' ask · '+prob,'sl-pick-meta'),el('p',pick.reason,'sl-best-reason'));
-     const scenario=payoffFor(pick.quote.preview,pick.probability);
-     if(scenario){const upside=el('section',null,'sl-return-scenario');upside.append(el('p',`Hypothetical ${usd(scenario.spent)} on this pick · if it wins`,'sl-fine'));
+     const funded=b.plays.find(p=>p.tokenId===pick.tokenId),scenario=payoffFor(funded?.fill??pick.quote.preview,funded?.probability??pick.probability);
+     if(scenario){const upside=el('section',null,'sl-return-scenario');upside.append(el('p',`${funded?usd(scenario.spent)+' allocated to this pick':'Hypothetical '+usd(scenario.spent)+' on this pick'} · if it wins`,'sl-fine'));
       const nums=el('dl',null,'sl-upside-stats');nums.append(metric('Total returned',usd(scenario.payout)),metric('Net profit',usd(scenario.winProfit)),metric('ROI if win',pct(scenario.winRoi)));upside.append(nums);
       upside.append(el('p',`Break-even win probability: ${(scenario.breakEven*100).toFixed(1)}% after fees.`,'sl-fine'));
       upside.append(el('p',scenario.expectedRoi===null?'Expected ROI is not estimated: no model win probability was supplied.':`Model expected ROI on this pick: ${pct(scenario.expectedRoi)}. This weights winning and losing outcomes.`,'sl-fine'));feature.append(upside);
