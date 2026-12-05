@@ -7,7 +7,7 @@ const values=Object.fromEntries(['OPENAI_API_KEY','XAI_API_KEY','MUSE_API_KEY','
 function env(DB){return {DB,DESK_SCENARIO_TOKEN_KEY:KEY,DESK_SCENARIO_PROVISION_TOKEN:'provision-secret',DESK_SCENARIO_PROVISION_EXPIRES:String(NOW+600000),DESK_SCENARIO_PUBLIC_ENABLED:'1',DESK_SCENARIO_DAILY_LIMIT:'5'}}
 async function provision(e){const r=request('/provision','POST',values);r.headers.set('Authorization','Bearer provision-secret');return scenarioPublicRoute(r,e,()=>assert.fail('No provider request during provisioning'),NOW)}
 const opts={requestId:ID,stake:100,hours:72,kind:'All markets',league:'all'};
-const packet={createdAt:new Date(NOW).toISOString(),quotes:[],coverage:{selectedMarkets:0}};
+const packet={createdAt:new Date(NOW).toISOString(),quotes:[],coverage:{selectedMarkets:1,evidenceLinkedOutcomes:2}};
 test('no account is needed; config issues an anonymous secure browser cookie without leaking credentials',async()=>{const DB=db(),e=env(DB);assert.equal((await provision(e)).status,200);const r=await scenarioPublicRoute(request('','GET',null,null),e,fetch,NOW);const d=await r.json();assert.equal(d.mode,'public');assert.equal(d.requiresSignIn,false);assert.equal(d.connected,true);assert.match(r.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);assert.ok(!JSON.stringify(d).includes('private-key'));DB.conn.close()});
 test('provisioning is authenticated, time-bounded, one-use, and encrypts keys at rest',async()=>{const DB=db(),e=env(DB);assert.equal((await scenarioPublicRoute(request('/provision','POST',values),e,fetch,NOW)).status,403);assert.equal((await provision(e)).status,200);assert.equal((await provision(e)).status,409);const row=DB.conn.prepare('SELECT encrypted FROM desk_public_config').get();assert.ok(!row.encrypted.includes('private-key'));const r=request('/provision','POST',values);r.headers.set('Authorization','Bearer provision-secret');assert.equal((await scenarioPublicRoute(r,e,fetch,NOW+700000)).status,403);DB.conn.close()});
 test('one shared snapshot, five independent provider requests, idempotent per Anchor, and explicit public sharing',async()=>{const DB=db(),e=env(DB);await provision(e);let snapshots=0,calls=0;const services={snapshot:async()=>{snapshots++;return packet},analyze:async(id,options,keys,get,p)=>{calls++;assert.equal(keys.OPENAI_API_KEY,values.OPENAI_API_KEY);assert.deepEqual(p,packet);return {id,status:'complete',ballot:{decision:'pass',plays:[],cash:100,staked:0},rawResponse:{private:'body'},receipt:{responseId:'real-provider-shaped-receipt'}}}};
@@ -28,4 +28,12 @@ test('authenticated live evidence is used only while fresh, without changing the
  let observed;const services={snapshot:async(options,get,policy)=>{observed=policy.evidence;return packet},analyze:()=>assert.fail('No provider needed for source check')};
  await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services);assert.deepEqual(observed,[record]);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
  await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.replace('7f','9f')}),e,fetch,NOW+46*60000,services);assert.equal(observed,undefined);DB.conn.close();
+});
+
+test('failed data checks and no-evidence snapshots do not consume the funded analysis budget',async()=>{
+ const DB=db(),e={...env(DB),DESK_SCENARIO_DAILY_LIMIT:'1'};await provision(e);
+ const empty={...packet,coverage:{selectedMarkets:0,evidenceLinkedOutcomes:0}};let current=empty;const services={snapshot:async()=>current,analyze:()=>assert.fail('No provider calls during quota checks')};
+ for(let i=0;i<5;i++){const id=ID.slice(0,-1)+String(i);const response=await scenarioPublicRoute(request('','POST',{...opts,requestId:id}),e,fetch,NOW,services);assert.equal(response.status,202);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run()}
+ current=packet;assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'8'}),e,fetch,NOW,services)).status,202);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
+ assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'9'}),e,fetch,NOW,services)).status,429);DB.conn.close();
 });
