@@ -30,6 +30,12 @@ on:
         description: Unique run identifier (letters, digits and hyphens)
         required: true
         type: string
+      anchor:
+        description: Run all Anchors or one independently selected Anchor
+        required: true
+        type: choice
+        default: all
+        options: [all, dot, grok, muse, claude, neon]
       generate:
         description: Request one paid inference from each of the five configured Anchors
         default: false
@@ -49,17 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - anchor: dot
-            secret: OPENAI_API_KEY
-          - anchor: grok
-            secret: XAI_API_KEY
-          - anchor: muse
-            secret: MUSE_API_KEY
-          - anchor: claude
-            secret: ANTHROPIC_API_KEY
-          - anchor: neon
-            secret: GEMINI_API_KEY
+        anchor: ${{ fromJSON(inputs.anchor == 'all' && '["dot","grok","muse","claude","neon"]' || format('["{0}"]', inputs.anchor)) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,11 +73,11 @@ jobs:
           SCENARIO_ID: ${{ inputs.client_id }}
           SCENARIO_OUTPUT: work/scenario-results
           DESK_SCENARIO_INFERENCE_ENABLED: ${{ inputs.generate && '1' || '0' }}
-          OPENAI_API_KEY: ${{ matrix.secret == 'OPENAI_API_KEY' && secrets.OPENAI_API_KEY || '' }}
-          XAI_API_KEY: ${{ matrix.secret == 'XAI_API_KEY' && secrets.XAI_API_KEY || '' }}
-          MUSE_API_KEY: ${{ matrix.secret == 'MUSE_API_KEY' && secrets.MUSE_API_KEY || '' }}
-          ANTHROPIC_API_KEY: ${{ matrix.secret == 'ANTHROPIC_API_KEY' && secrets.ANTHROPIC_API_KEY || '' }}
-          GEMINI_API_KEY: ${{ matrix.secret == 'GEMINI_API_KEY' && secrets.GEMINI_API_KEY || '' }}
+          OPENAI_API_KEY: ${{ matrix.anchor == 'dot' && secrets.OPENAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ matrix.anchor == 'grok' && secrets.XAI_API_KEY || '' }}
+          MUSE_API_KEY: ${{ matrix.anchor == 'muse' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.anchor == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ matrix.anchor == 'neon' && secrets.GEMINI_API_KEY || '' }}
         run: node scripts/desk-scenario-run.mjs
       - name: Save comparison and encrypted original receipt
         if: always()
