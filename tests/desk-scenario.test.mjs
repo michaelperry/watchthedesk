@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {ANCHORS,fill,validOptions,snapshot,analyze,validateBallot} from '../lib/desk-scenario.mjs';
+import {ANCHORS,fill,sizingFor,validOptions,snapshot,analyze,validateBallot} from '../lib/desk-scenario.mjs';
 import {publicResult} from '../scripts/desk-scenario-run.mjs';
 const opts={stake:100,hours:72,kind:'All markets',league:'nba'};
 const start=new Date(Date.now()+86400000).toISOString(),end=new Date(Date.now()+90000000).toISOString();
@@ -21,10 +21,23 @@ test('all-in fill consumes cheapest depth and includes fees within budget',()=>{
  const f=fill([{price:'.52',size:'1000'},{price:'.50',size:'1000'}],100,{rate:.05,exponent:1},5);
  assert.ok(f);assert.ok(Math.abs(f.spent-100)<1e-8);assert.ok(f.fees>0);assert.equal(f.price,.5);assert.ok(f.breakEven>.5);assert.ok(Math.abs(f.winProfit-(f.shares-100))<1e-8);
 });
-test('unfillable, far-slippage and minimum-size scenarios never imply a full fill',()=>{
+test('insufficient total depth and minimum-size scenarios never imply a full fill',()=>{
  assert.equal(fill([{price:'.5',size:'1'}],100,{rate:0,exponent:1}),null);
- assert.equal(fill([{price:'.5',size:'1'},{price:'.6',size:'1000'}],100,{rate:0,exponent:1}),null);
+ assert.ok(fill([{price:'.5',size:'1'},{price:'.6',size:'1000'}],100,{rate:0,exponent:1}));
  assert.equal(fill([{price:'.5',size:'1000'}],1,{rate:0,exponent:1},5),null);
+});
+test('five shares can cross a price gap with exact weighted cost, fees and finite visible depth',()=>{
+ const asks=[{price:'.60',size:'4'},{price:'.40',size:'2'}],fee={rate:.05,exponent:1};
+ // Two shares cost $0.80, three more $1.80. Their combined taker fee is
+ // $0.06, so five shares need $2.66 despite the 20-cent price-level gap.
+ const result=fill(asks,2.66,fee,5);assert.ok(result);
+ const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-10,`${actual} != ${expected}`);
+ near(result.shares,5);near(result.cost,2.60);near(result.fees,.06);near(result.spent,2.66);near(result.price,.52);near(result.slippage,.12);near(result.breakEven,.532);
+ assert.equal(result.executionPolicy,'visible_ask_depth');
+ assert.equal(fill(asks,4,fee,5),null); // All six visible shares cost only $3.272.
+ const sizing=sizingFor({book:{asks,minSize:5},fee},100);
+ assert.equal(sizing.minStake,2.66);assert.equal(sizing.maxExecutableStake,3.27);assert.equal(sizing.maxStakeWithinSlippage,3.27);assert.equal(sizing.executionPolicy,'visible_ask_depth');
+ assert.ok(sizing.examples.some(x=>x.stake===2.66));assert.ok(sizing.examples.every(x=>x.stake<=3.27));
 });
 test('options reject invalid bankrolls, cents, sport and horizon',()=>{
  assert.ok(validOptions(opts));for(const b of [{stake:NaN},{stake:0},{stake:10001},{stake:1.001},{hours:999},{league:'unknown'},{kind:'parlay'}])assert.equal(validOptions({...opts,...b}),false);
@@ -32,13 +45,19 @@ test('options reject invalid bankrolls, cents, sport and horizon',()=>{
 test('fresh snapshot uses exact asset IDs, fee schedules, current evidence and pregame state',async()=>{
  const p=await snapshot(opts,send());assert.equal(p.quotes.length,2);assert.equal(p.quotes[0].tokenId,'111');assert.equal(p.evidence.length,1);assert.equal(p.venue,'Polymarket international');assert.ok(p.quotes[0].preview.fees>0);
  for(const change of [{closed:true},{acceptingOrders:false},{gameStartTime:new Date(Date.now()-1).toISOString()},{feeSchedule:null}])assert.equal((await snapshot(opts,send({events:[{...event,markets:[{...event.markets[0],...change}]}]}))).quotes.length,0);
- assert.equal((await snapshot(opts,send({book:b=>({...b,timestamp:String(Date.now()-180000)})}))).quotes.length,0);
+ const stateAt=Date.now()-180000,observedAfter=Date.now(),unchanged=await snapshot(opts,send({book:b=>({...b,timestamp:String(stateAt)})}));assert.equal(unchanged.quotes.length,2);assert.equal(unchanged.quotes[0].book.bookStateAt,new Date(stateAt).toISOString());assert.ok(Date.parse(unchanged.quotes[0].book.observedAt)>=observedAfter);
+ assert.equal((await snapshot(opts,send({book:b=>({...b,timestamp:'invalid'})}))).quotes.length,0);
 });
 test('ballot rejects over-budget, fabricated contracts/sources, non-positive edge and duplicate opposite outcomes',async()=>{
  const p=await snapshot(opts,send());const v=validateBallot(ballot,p);assert.ok(v.roi>0);assert.equal(v.cash,0);assert.ok(v.plays[0].fill.fees>0);
  for(const change of [{stake:101},{tokenId:'forged'},{sources:['https://forged.test']},{probability:.5},{probability:60},{stake:1.001}])assert.throws(()=>validateBallot({...ballot,plays:[{...ballot.plays[0],...change}]},p));
  assert.throws(()=>validateBallot({...ballot,plays:[{...ballot.plays[0],stake:40},{...ballot.plays[0],tokenId:'222',stake:40}]},p));
  const pass=validateBallot({decision:'pass',reason:'No evidence.',risk:'Unknown.',plays:[]},p);assert.equal(pass.cash,100);assert.equal(pass.roi,0);
+});
+
+test('a ledger-only outcome cannot fund a position even if a legacy-shaped quote is present',async()=>{
+ const packet=await snapshot(opts,send());packet.quotes[0].fundable=false;
+ assert.throws(()=>validateBallot(ballot,packet),/cannot fund/);
 });
 for(const a of ANCHORS)test(a.name+' independently invokes exact configured provider and preserves receipt',async()=>{
  let calls=0;const env={[a.key]:'unit-test-key',DESK_SCENARIO_INFERENCE_ENABLED:'1'};

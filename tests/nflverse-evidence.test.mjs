@@ -56,3 +56,21 @@ test('missing weekly stats never become zero and mismatched ESPN identities cann
  }
  const c=participationCase();c.overrides.players=sources.players.split('\n')[0]+'\n';c.player.games=[];const r=await collectNflverseEvidence([fixture],[c.player],getFor(c.overrides).get,NOW),n=r.players[0].nflverse;assert.equal(n.games,8);assert.equal(n.weeklyGames,0);assert.equal(n.observedCounts.targets,0);assert.equal(n.meanObservedPerGame.targets,null);assert.equal(n.meanPerGame.offenseSnaps,55);
 });
+function qbScoringCase(rushing='1',receiving='0'){
+ const schedule=sources.schedule.trimEnd().split('\n').map((line,i)=>line+','+(i===0?'espn':i===1?'12345':'')).join('\n')+'\n';
+ const players=sources.players.trimEnd().split('\n').map((line,i)=>line+','+(i===0?'position_group,rushing_tds,receiving_tds,passing_tds':`QB,${rushing},${receiving},6`)).join('\n')+'\n';
+ const player={...profile,games:[{eventId:'12345',date:'2026-11-30T00:15:00Z',teamId:profile.teamId,opponent:'Carolina Panthers',homeAway:'away',stats:{anytime_touchdowns:null,two_plus_touchdowns:null,rushing_touchdowns:1,receiving_touchdowns:null,passing_touchdowns:6}}]};
+ return {overrides:{schedule,players},player};
+}
+test('QB touchdown supplements require observed rushing plus receiving TDs and exact completed ESPN game provenance; passing TDs never count',async()=>{
+ const c=qbScoringCase(),before=structuredClone(c.player),r=await collectNflverseEvidence([fixture],[c.player],getFor(c.overrides).get,NOW),g=r.players[0].games[0];
+ assert.deepEqual(c.player,before);assert.equal(g.stats.anytime_touchdowns,1);assert.equal(g.stats.two_plus_touchdowns,1);assert.equal(g.stats.passing_touchdowns,6);assert.equal(g.stats.receiving_touchdowns,null);assert.equal(g.statsProvenance.provider,'nflverse');assert.equal(g.statsProvenance.nflverseGameId,'g1');assert.deepEqual(g.statsProvenance.fields,['anytime_touchdowns','two_plus_touchdowns']);assert.match(g.statsProvenance.source,/stats_player_week_2026.csv$/);assert.ok(r.players[0].sources.includes(g.statsProvenance.source));assert.equal(r.status.scoringMethodVersion,'exact-game-scoring-v1');assert.equal(r.status.scoringStatsFilled,2);
+ const zero=qbScoringCase('0','0'),z=await collectNflverseEvidence([fixture],[zero.player],getFor(zero.overrides).get,NOW);assert.equal(z.players[0].games[0].stats.anytime_touchdowns,0);
+ const consistent=qbScoringCase();consistent.player.games[0].stats.anytime_touchdowns=1;const kept=await collectNflverseEvidence([fixture],[consistent.player],getFor(consistent.overrides).get,NOW);assert.deepEqual(kept.players[0].games[0].statsProvenance.fields,['two_plus_touchdowns']);
+});
+test('QB scoring never fills missing components, mismatched games, old teams, future records or conflicting known scoring observations',async()=>{
+ for(const change of [g=>({...g,eventId:'different'}),g=>({...g,teamId:'other'}),g=>({...g,opponent:'Kansas City Chiefs'}),g=>({...g,date:'2026-11-29T00:15:00Z'}),g=>({...g,date:future}),g=>({...g,homeAway:'home'})]){const c=qbScoringCase();c.player.games=c.player.games.map(change);const r=await collectNflverseEvidence([fixture],[c.player],getFor(c.overrides).get,NOW);assert.equal(r.players[0].games[0].stats.anytime_touchdowns,null);assert.equal(r.status.scoringStatsFilled,0);}
+ const missing=qbScoringCase('1',''),a=await collectNflverseEvidence([fixture],[missing.player],getFor(missing.overrides).get,NOW);assert.equal(a.players[0].games[0].stats.anytime_touchdowns,null);
+ const oldTeam=qbScoringCase();oldTeam.player.teamName='Carolina Panthers';const b=await collectNflverseEvidence([fixture],[oldTeam.player],getFor(oldTeam.overrides).get,NOW);assert.equal(b.players[0].games[0].stats.anytime_touchdowns,null);
+ const conflict=qbScoringCase();conflict.player.games[0].stats.anytime_touchdowns=0;const c=await collectNflverseEvidence([fixture],[conflict.player],getFor(conflict.overrides).get,NOW);assert.equal(c.players[0].games[0].stats.anytime_touchdowns,0);assert.equal(c.players[0].games[0].stats.two_plus_touchdowns,null);assert.equal(c.status.scoringConflicts,1);
+});

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planCapture,captureBatch,CAPTURE_BATCH_MARKETS} from '../lib/market-capture.mjs';
+import {normalizeExecutableBook} from '../lib/executable-book.mjs';
 const now=Date.now(),start=new Date(now+86400000).toISOString();
 const options={stake:100,hours:72,kind:'All markets',league:'nba'};
 const source='https://www.espn.com/nba/game/_/gameId/1',evidence=[{league:'nba',name:'Away at Home',date:start,source,teams:[{name:'Away'},{name:'Home'}]}];
@@ -24,12 +25,45 @@ test('missing player data never silently removes the prop from discovery or book
  const p=await captureBatch(plan,0,get);assert.equal(tokens,4);assert.equal(p.coverage.quotedMarkets,2);assert.equal(p.coverage.selectedMarkets,1);assert.equal(p.accounting[1].state,'excluded');assert.deepEqual(p.accounting[1].reasons,['missing_player_evidence']);assert.equal(p.quotes.length,2);
 });
 
-test('source failure, stale books and exact minimum-depth failures stay explicit in the ledger',async()=>{
- let count=0;const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma(Array.from({length:51},(_,i)=>market(i)))],pagination:{hasMore:false}});count++;const ids=JSON.parse(init.body).map(x=>x.token_id);if(count===2)return new Response('',{status:503});return Response.json(ids.map((id,i)=>({...book(id),...(i===0?{timestamp:String(now-180000)}:{}),...(i===1?{asks:[{price:'.5',size:'1'}],bids:[{price:'.49',size:'1'}]}:{})})))};
- const plan=await planCapture(options,get,{evidence}),p=await captureBatch(plan,0,get);assert.equal(count,2);assert.equal(p.accounting.length,51);assert.equal(p.accounting[0].state,'excluded');assert.deepEqual(p.accounting[0].reasons,['stale_or_invalid_book_time','insufficient_executable_depth']);assert.equal(p.accounting[50].reasons[0],'book_request_failed');assert.equal(p.coverage.outcomeExclusions.book_request_failed,2);assert.equal(p.coverage.requestedOutcomes,102);assert.equal(p.quotes.length,98);
+test('source failure, malformed state times and exact minimum-depth failures stay explicit in the ledger',async()=>{
+ let count=0;const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma(Array.from({length:51},(_,i)=>market(i)))],pagination:{hasMore:false}});count++;const ids=JSON.parse(init.body).map(x=>x.token_id);if(count===2)return new Response('',{status:503});return Response.json(ids.map((id,i)=>({...book(id),...(i===0?{timestamp:'not-a-time'}:{}),...(i===1?{asks:[{price:'.5',size:'1'}],bids:[{price:'.49',size:'1'}]}:{})})))};
+ const plan=await planCapture(options,get,{evidence}),p=await captureBatch(plan,0,get);assert.equal(count,2);assert.equal(p.accounting.length,51);assert.equal(p.accounting[0].state,'excluded');assert.deepEqual(p.accounting[0].reasons,['invalid_or_future_book_state_time','insufficient_executable_depth']);assert.equal(p.accounting[50].reasons[0],'book_request_failed');assert.equal(p.coverage.outcomeExclusions.book_request_failed,2);assert.equal(p.coverage.requestedOutcomes,102);assert.equal(p.quotes.length,98);
 });
 
 test('discovery failure is partial and cannot claim complete universe capture',async()=>{
  const p=await planCapture(options,async()=>new Response('',{status:503}),{evidence});assert.equal(p.markets.length,0);assert.equal(p.coverage.discoveryComplete,false);assert.equal(p.coverage.universeComplete,false);
  await assert.rejects(()=>captureBatch(p,0),/Invalid/);
+});
+
+test('current reads of unchanged old, ask-only and wide books remain executable candidates',async()=>{
+ const stateAt=now-3600000;
+ const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma([market(0)])],pagination:{hasMore:false}});return Response.json(JSON.parse(init.body).map(({token_id},i)=>({...book(token_id),timestamp:String(stateAt),bids:i?[{price:'.1',size:'1000'}]:[],asks:[{price:'.5',size:'1000'},{price:'.8',size:'1000'}]})))};
+ const plan=await planCapture(options,get,{evidence}),before=Date.now(),packet=await captureBatch(plan,0,get);
+ assert.equal(packet.quotes.length,2);assert.equal(packet.accounting[0].state,'reviewable');
+ for(const quote of packet.quotes){assert.equal(quote.fundable,true);assert.equal(quote.book.bookStateAt,new Date(stateAt).toISOString());assert.ok(Date.parse(quote.book.observedAt)>=before);assert.equal(quote.book.at,quote.book.observedAt);assert.equal(quote.book.asks.length,2);assert.equal(quote.book.fillPolicy.executionPolicy,'visible_ask_depth');}
+ assert.equal(packet.quotes[0].book.bid,null);assert.equal(packet.quotes[0].book.midpoint,null);assert.ok(packet.quotes[0].book.warnings.includes('no_exit_bid'));assert.ok(packet.quotes[1].book.warnings.includes('wide_spread'));
+});
+
+test('optional unknown state time is labeled; malformed, future, crossed and stale observations remain unsafe',()=>{
+ const valid=book('token');valid.timestamp=String(now-86400000);
+ const unchanged=normalizeExecutableBook(valid,now,now);assert.ok(unchanged.book);assert.equal(unchanged.book.updatedAt,new Date(now-86400000).toISOString());
+ const missing={...valid};delete missing.timestamp;const unknown=normalizeExecutableBook(missing,now,now);assert.equal(unknown.book.updatedAt,null);assert.equal(unknown.book.bookStateTimeKnown,false);assert.ok(unknown.book.warnings.includes('unknown_book_state_time'));
+ for(const timestamp of ['not-a-time','',String(now+1)])assert.equal(normalizeExecutableBook({...valid,timestamp},now,now).reason,'invalid_or_future_book_state_time');
+ assert.equal(normalizeExecutableBook({...valid,bids:[{price:'.6',size:'5'}]},now,now).reason,'crossed_book');
+ assert.equal(normalizeExecutableBook({...valid,asks:[{price:'.5',size:'bad'}]},now,now).reason,'malformed_book_levels');
+ assert.equal(normalizeExecutableBook({...valid,asks:[]},now,now).reason,'no_executable_asks');
+ assert.equal(normalizeExecutableBook(valid,now-120001,now).reason,'stale_or_invalid_book_observation');
+ assert.equal(normalizeExecutableBook(valid,now+1,now).reason,'stale_or_invalid_book_observation');
+});
+test('book responses crossing the three-minute pregame boundary retain every ID and explicitly block funding without waiting',async t=>{
+ const plannedAt=Date.parse('2026-12-05T20:00:00Z'),kickoff=plannedAt+300000,fixtureAt=new Date(kickoff).toISOString();let clock=plannedAt;
+ t.mock.method(Date,'now',()=>clock);
+ for(const elapsed of [119999,120000,300001]){
+  clock=plannedAt;const requested=[];
+  const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma([market(0,{gameStartTime:fixtureAt,endDate:fixtureAt})])],pagination:{hasMore:false}});const ids=JSON.parse(init.body).map(x=>x.token_id);requested.push(...ids);clock=plannedAt+elapsed;return Response.json(ids.map(book));};
+  const plan=await planCapture(options,get,{now:plannedAt,evidence:[{...evidence[0],date:fixtureAt}]});assert.equal(plan.markets.length,1);
+  const packet=await captureBatch(plan,0,get);assert.equal(packet.accounting.length,1);assert.deepEqual(new Set(packet.accounting[0].outcomes.map(o=>o.tokenId)),new Set(plan.markets[0].tokenIds));assert.equal(requested.length,2);assert.equal(packet.coverage.bookRequestsComplete,true);
+  if(elapsed===119999){assert.equal(packet.quotes.length,2);assert.ok(packet.quotes.every(q=>q.fundable));}
+  else{assert.equal(packet.quotes.length,0);assert.equal(packet.coverage.selectedMarkets,0);assert.equal(packet.accounting[0].primaryReason,'outside_pregame_window_at_capture');assert.ok(packet.accounting[0].outcomes.every(o=>o.state==='excluded'&&o.reason==='outside_pregame_window_at_capture'));assert.equal(packet.coverage.outcomeExclusions.outside_pregame_window_at_capture,2);}
+ }
 });
