@@ -83,7 +83,7 @@ async function artifact(env,id,anchor,get){
 export function compactResult(value){
  const {raw,rawResponse,originalText,...r}=value;
  if(r.packet){r.packet={...r.packet,quotes:r.packet.quotes.map(q=>({...q,book:{...q.book,asks:undefined}}))};}
- if(r.ballot){r.ballot={...r.ballot,plays:r.ballot.plays.map(p=>({...p,quote:{...p.quote,book:{...p.quote.book,asks:undefined}}}))};}
+ if(r.ballot){r.ballot={...r.ballot,plays:r.ballot.plays.map(p=>({...p,quote:{...p.quote,book:{...p.quote.book,asks:undefined}}}))};if(r.ballot.bestPick)r.ballot.bestPick={...r.ballot.bestPick,quote:{...r.ballot.bestPick.quote,book:{...r.ballot.bestPick.quote.book,asks:undefined}}};}
  return r;
 }
 async function save(DB,run){await statement(DB,'UPDATE desk_scenario_runs SET active=?,payload=? WHERE id=?',run.status==='completed'||run.status==='dispatch_failed'?0:1,JSON.stringify(run),run.id).run();}
