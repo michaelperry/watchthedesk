@@ -2,6 +2,8 @@
 
 .sl-coverage{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border:1px solid var(--edge);border-radius:7px;padding:14px;margin:14px 0!important}.sl-coverage dd{font-size:20px}@media(max-width:600px){.sl-coverage{grid-template-columns:1fr 1fr}}
 
+.sl-beta{display:inline-block;margin-inline-start:.65rem;padding:.08rem .35rem;border:1px solid var(--edge);border-radius:.25rem;color:var(--dim);font-size:.75rem;line-height:1.25;letter-spacing:0;white-space:nowrap}
+
 .sl-connect {margin:1.5rem 0;padding:1.5rem;border:1px solid var(--sl-line,#344038);border-radius:12px}.sl-connect label{display:block;margin:.8rem 0}.sl-connect input[type=password]{display:block;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:#101713;border:1px solid #49554a;border-radius:6px;padding:.75rem}.sl-connect-confirm{font-size:.95rem}.sl-connect-confirm input{margin-right:.6rem}.sl-connect li{margin:.5rem 0}
 
 /* Scenario cards: profile record, candidate, and action are separate signals. */

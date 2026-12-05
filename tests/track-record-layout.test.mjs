@@ -25,3 +25,11 @@ test('headline records stay visible while secondary tracks use labeled native di
   assert.match(secondary,/id="archive-button"/);
   assert.match(secondary,/official NFL finals/);
 });
+
+test('past Lock episodes sit below the picks and records as the last section',()=>{
+  const lock=html.slice(html.indexOf('<section id="daily-dog"'),html.indexOf('<section id="scoreboard"'));
+  const markers=['id="dog-picks"','id="lock-record-heading"','id="dog-record-heading"','id="dog-archive-heading"'];
+  const positions=markers.map(marker=>lock.indexOf(marker));
+  assert.ok(positions.every((position,i)=>position>=0 && (!i || position>positions[i-1])));
+  assert.match(lock,/<ul id="desk-short-show-archive"><\/ul>\s*<\/section>\s*<\/section>\s*$/);
+});
