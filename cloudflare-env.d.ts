@@ -4,6 +4,7 @@ declare namespace Cloudflare {
     DESK_GITHUB_TOKEN?: string;
     DESK_SCENARIO_TOKEN_KEY?: string;
     DESK_SCENARIO_PUBLIC_ENABLED?: string;
+    DESK_EVIDENCE_SYNC_TOKEN?: string;
     DESK_SCENARIO_PROVISION_TOKEN?: string;
     DESK_SCENARIO_PROVISION_EXPIRES?: string;
     DESK_SCENARIO_OWNER_EMAIL?: string;

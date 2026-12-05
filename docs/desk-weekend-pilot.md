@@ -14,6 +14,10 @@ The backend captures one current Polymarket/ESPN snapshot per request and gives 
 
 Current scope is pregame NBA, NFL and NHL team, spread and total markets. Up to 80 events and 12 markets are sampled, and coverage counts are shown. This is not exhaustive analysis of all available sports or player props. Missing evidence, stale books, incomplete provider receipts and invalid ballots are explicit non-allocation statuses. Probabilities and ROI remain uncalibrated estimates. No real bets or wallet operations occur.
 
+## Live team evidence
+
+ESPN rejects the edge runtime’s requests. An existing Node/GitHub backend refreshes pregame NBA/NFL/NHL schedules and records every 15 minutes, sending them through a narrowly authenticated server-to-server evidence endpoint. No model key is involved in that job. The website accepts only timestamped future fixtures from the trusted feed and discards data older than 45 minutes. This evidence age is displayed separately from the on-demand Polymarket quote time. This is the application’s read-only data feed; it never schedules predictions, model inference or bets. Missing/stale evidence still prevents unsupported allocations.
+
 ## Public usage and sharing
 
 Same-origin JSON POSTs, one active comparison globally, six requests per browser per rolling hour, and DESK_SCENARIO_DAILY_LIMIT requests per rolling 24 hours bound public usage. The daily count is a request limit, not a guaranteed dollar budget. No visitor can read another browser’s private run or cause an Anchor to run twice for the same request. Existing owner-only simulator rows remain separate.

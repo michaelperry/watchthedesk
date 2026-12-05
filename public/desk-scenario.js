@@ -50,7 +50,7 @@ function mount(root){
  const historyArea=el('details',null,'sl-history');historyArea.append(el('summary','Saved scenarios on this browser'));const historyList=el('div');historyArea.append(historyList);
  const method=el('details',null,'sl-method');method.append(el('summary','How to read this simulation'));
  const methodText=el('div');methodText.append(el('p','Each Anchor starts with the same hypothetical bankroll and can split it across up to three positions or hold cash. Their plans are alternatives; $100 does not become $500. They receive no other Anchor’s answer.'));
- methodText.append(el('p','Every job discovers current Polymarket international markets and fresh order books when it starts. Pregame only, at least three minutes before the listed start. Quotes older than two minutes, missing fee schedules, wide spreads and insufficient depth are excluded. Up to 80 events and 12 markets are sampled; this is not a claim of the best bet across every market.'));
+ methodText.append(el('p','Each run discovers current Polymarket international markets and fresh order books when it starts. Pregame only, at least three minutes before the listed start. Quotes older than two minutes, missing fee schedules, wide spreads and insufficient depth are excluded. Up to 80 events and 12 markets are sampled; this is not a claim of the best bet across every market.'));
  methodText.append(el('p','Expected profit = estimated win probability × shares − all-in cost. Fees and depth are included. Probabilities are subjective model estimates, not calibrated forecasts. “If all win” is a payoff scenario, not a prediction. Open positions are never shown as realized returns.'));
  methodText.append(el('p','The models use supplied current ESPN records/statistics and market rules. Unsupported injuries, player projections or other missing evidence must lead to a pass. Selected quotes are checked again after analysis; moved or expired quotes hold the ballot.'));
  methodText.append(link('Polymarket fee documentation','https://docs.polymarket.com/trading/fees.md'));method.append(methodText);
@@ -78,7 +78,8 @@ function mount(root){
    cards.append(card);
   }
   marketArea.replaceChildren();const packet=current?.results?.find(r=>r.packet)?.packet;
-  if(packet){marketArea.append(el('h2','The market at this run'),el('p',`${packet.venue} · captured ${time(packet.createdAt)}. Each Anchor has its own decision snapshot.`,'sl-fine'));
+  if(packet){marketArea.append(el('h2','The market at this run'),el('p',`${packet.venue} · captured ${time(packet.createdAt)}. Each Anchor receives the same decision snapshot.`,'sl-fine'));
+   if(packet.evidence?.length){const observed=packet.evidence.map(e=>e.observedAt).filter(Boolean).sort()[0];if(observed)marketArea.append(el('p','Team evidence observed '+time(observed)+'. Market prices are fetched for this request.','sl-fine'));}
    if(packet.coverage){const c=packet.coverage,coverage=el('dl',null,'sl-coverage');coverage.append(metric('Events inspected',String(c.eventsScanned)),metric('Markets reviewed',`${c.selectedMarkets} / ${c.eligibleMarkets}`),metric('Fresh outcomes',`${c.freshOutcomes} / ${c.requestedOutcomes}`),metric('Evidence linked',String(c.evidenceLinkedOutcomes)));marketArea.append(coverage,el('p',c.scope+' · Sample coverage; no claim of exhaustive market analysis.','sl-fine'));}
    const wrap=el('div',null,'sl-table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');['Market / outcome','Type','Best ask','All-in for bankroll','If it wins'].forEach(x=>tr.append(el('th',x)));thead.append(tr);table.append(thead);const tbody=el('tbody');
    for(const q of packet.quotes.slice(0,24)){const row=el('tr'),name=el('td'),url=safeURL(q.url);name.append(url?link(q.question,url):el('span',q.question),el('small',q.outcome));row.append(name,el('td',q.kind),el('td',(q.book.ask*100).toFixed(1)+'¢'),el('td',q.preview?(q.preview.breakEven*100).toFixed(1)+'¢ / share':'Insufficient depth'),el('td',q.preview?usd(q.preview.payout):'—'));tbody.append(row)}table.append(tbody);wrap.append(table);marketArea.append(wrap)}
@@ -99,7 +100,7 @@ function mount(root){
   hostedPilot=true;hostedAction=null;connected=d.connected===true;
   indicator.textContent=connected?'Live provider APIs connected':'Connecting the Desk APIs';
   run.disabled=!connected;run.textContent='Run all Anchors';
-  help.textContent='No account needed. Five independent API analyses of pregame NBA, NFL and NHL team markets over the next 3 days. Props require further evidence.';
+  help.textContent='No account needed. Five independent API analyses of pregame NBA, NFL and NHL team markets Default window: next 3 days. Props require further evidence.';
   for(const option of [...league.options]){if(option.value==='all')option.textContent='NBA · NFL · NHL';if(['ncaab','soccer'].includes(option.value))option.disabled=true}
   for(const option of [...kind.options]){if(option.value==='All markets')option.textContent='All supported markets';if(option.value==='Player props')option.disabled=true}
   if(['ncaab','soccer'].includes(league.value))league.value='all';if(kind.value==='Player props')kind.value='All markets';
