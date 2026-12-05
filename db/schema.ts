@@ -1,4 +1,5 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { index, integer, sqliteTable, text, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
 
 export const subscribers = sqliteTable('subscribers', {
   id: integer().primaryKey({ autoIncrement: true }),
@@ -57,3 +58,15 @@ export const scorePilot = sqliteTable('desk_score_pilot', {
   dueAt: integer('due_at').notNull().default(0),
   payload: text().notNull().default('{}'),
 });
+
+
+// Public paper simulations: browser-owned runs, one model request per Anchor, explicit sharing.
+export const scenarioConfig = sqliteTable('desk_public_config', {
+ id:text().primaryKey(), encrypted:text().notNull(), created:integer().notNull(),
+});
+export const scenarioRuns = sqliteTable('desk_public_runs', {
+ id:text().primaryKey(), owner:text().notNull(), created:integer().notNull(), active:integer().notNull().default(1), options:text().notNull(), packet:text(), shareId:text('share_id').unique(),
+},t=>[index('desk_public_owner').on(t.owner,t.created),uniqueIndex('desk_public_one_active').on(t.active).where(sql`${t.active}=1`)]);
+export const scenarioBallots = sqliteTable('desk_public_ballots', {
+ runId:text('run_id').notNull(), anchor:text().notNull(), state:text().notNull(), started:integer().notNull(), result:text(), receipt:text(),
+},t=>[primaryKey({columns:[t.runId,t.anchor]})]);

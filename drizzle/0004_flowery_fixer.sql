@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `desk_public_one_active` ON `desk_public_runs` (`active`) WHERE "desk_public_runs"."active"=1;
