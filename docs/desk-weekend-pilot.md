@@ -20,7 +20,7 @@ ESPN rejects the edge runtime’s requests. An existing Node/GitHub backend refr
 
 ## Public usage and sharing
 
-Same-origin JSON POSTs, one active comparison globally, six requests per browser per rolling hour, and DESK_SCENARIO_DAILY_LIMIT requests per rolling 24 hours bound public usage. The daily count is a request limit, not a guaranteed dollar budget. No visitor can read another browser’s private run or cause an Anchor to run twice for the same request. Existing owner-only simulator rows remain separate.
+Same-origin JSON POSTs, one active comparison globally, six analysable scenarios per browser per rolling hour, thirty data checks per browser per rolling hour, and DESK_SCENARIO_DAILY_LIMIT requests per rolling 24 hours bound public usage. Failed market checks and snapshots without matched evidence do not consume the funded analysis limit. The daily count is a request limit, not a guaranteed dollar budget. No visitor can read another browser’s private run or cause an Anchor to run twice for the same request. Existing owner-only simulator rows remain separate.
 
 After completion, Share predictions creates an unguessable read-only comparison link. Opening it makes no new model calls. It shows the captured time and historical prices, with all five decisions and their receipts. Export saves the comparison as JSON. A link is public to anyone who receives it; private browser runs are not enumerated.
 
