@@ -4,6 +4,7 @@ const REPO='michaelperry/watchthedesk',API='https://api.github.com',PATH='/api/d
 const MAX_ZIP=8*1024*1024,MAX_JSON=2*1024*1024;
 const SCHEMA='CREATE TABLE IF NOT EXISTS desk_scenario_runs (id TEXT PRIMARY KEY, owner TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, payload TEXT NOT NULL)';
 const UNIQUE='CREATE UNIQUE INDEX IF NOT EXISTS desk_scenario_one_active ON desk_scenario_runs(active) WHERE active=1';
+const CONNECTION_SCHEMA='CREATE TABLE IF NOT EXISTS desk_scenario_connection (owner TEXT PRIMARY KEY, encrypted TEXT NOT NULL, updated INTEGER NOT NULL)';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const reply=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 const statement=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
@@ -12,6 +13,38 @@ export function ownerAccess(request,env){
  if(!id||!email)return {allowed:false,signIn:true};
  if(!env.DESK_SCENARIO_OWNER_EMAIL||email.toLowerCase()!==env.DESK_SCENARIO_OWNER_EMAIL.toLowerCase())return {allowed:false,signIn:false};
  return {allowed:true,id};
+}
+// The owner supplies a repository-only credential once. Encrypt it with a hosted secret;
+// neither browser storage nor result records contain the credential.
+export async function protectCredential(token,key,owner){
+ const material=await crypto.subtle.importKey('raw',Buffer.from(key,'hex'),'AES-GCM',false,['encrypt']);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(owner)},material,new TextEncoder().encode(token));
+ return Buffer.concat([iv,Buffer.from(encrypted)]).toString('base64');
+}
+export async function unprotectCredential(value,key,owner){
+ const b=Buffer.from(value,'base64'),material=await crypto.subtle.importKey('raw',Buffer.from(key,'hex'),'AES-GCM',false,['decrypt']);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:new TextEncoder().encode(owner)},material,b.subarray(12)));
+}
+async function connection(request,env,access,get,now){
+ if(!access.allowed)return reply({error:access.signIn?'Sign in to connect the Desk.':'Operator access required.'},access.signIn?401:403);
+ if(request.method!=='POST')return reply({error:'Method not allowed'},405);
+ if(request.headers.get('origin')!==new URL(request.url).origin||request.headers.get('sec-fetch-site')==='cross-site'||request.headers.get('content-type')!=='application/json')return reply({error:'Use the Desk connection form'},403);
+ if(!env.DB||!/^[a-f0-9]{64}$/i.test(env.DESK_SCENARIO_TOKEN_KEY||''))return reply({error:'Secure connection storage is unavailable.'},503);
+ let body;try{body=JSON.parse(new TextDecoder().decode(await bytes(request,1800)))}catch{return reply({error:'Invalid connection request'},400)}
+ if(typeof body.token!=='string'||!/^github_pat_[A-Za-z0-9_]{20,1000}$/.test(body.token)||body.confirm!==true)return reply({error:'Use a fine-grained token for michaelperry/watchthedesk, with Actions read/write and Contents read.'},400);
+ try{
+  const e={...env,DESK_GITHUB_TOKEN:body.token};
+  const repo=await (await api(e,`/repos/${REPO}`,{},get)).json();
+  if(repo.full_name!==REPO)return reply({error:'The connection must be scoped to the Desk repository.'},403);
+  const identity=await (await api(e,'/user',{},get)).json();
+  if(identity.login!=='michaelperry')return reply({error:'Use the repository owner’s fine-grained connection.'},403);
+  await api(e,`/repos/${REPO}/actions/workflows/desk-scenario.yml`,{},get);
+  await env.DB.prepare(CONNECTION_SCHEMA).run();
+  const encrypted=await protectCredential(body.token,env.DESK_SCENARIO_TOKEN_KEY,access.id);
+  await statement(env.DB,'INSERT INTO desk_scenario_connection (owner,encrypted,updated) VALUES (?,?,?) ON CONFLICT(owner) DO UPDATE SET encrypted=excluded.encrypted,updated=excluded.updated',access.id,encrypted,now).run();
+  return reply({connected:true,message:'The Desk is connected. Start a scenario when you are ready.'});
+ }catch{return reply({error:'The connection could not be verified. Check its expiry, repository selection and Actions permissions.'},400)}
 }
 async function api(env,path,init={},get=fetch){
  const r=await get(API+path,{...init,cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(15000),headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'The-Desk-Scenario-Pilot',Authorization:`Bearer ${env.DESK_GITHUB_TOKEN}`,...init.headers}});
@@ -69,11 +102,18 @@ async function refresh(env,run,get,now){
  run.checkedAt=now;await save(DB,run);return run;
 }
 export function scenarioProductionRoute(request,env,get=fetch,now=Date.now()){
- const url=new URL(request.url);if(url.pathname!==PATH)return;
+ const url=new URL(request.url);if(url.pathname!==PATH&&url.pathname!==PATH+'/connection')return;
  return (async()=>{
+  const access=ownerAccess(request,env);
+  if(url.pathname===PATH+'/connection')return connection(request,env,access,get,now);
   if(env.DESK_SCENARIO_SUPERVISED==='1'&&request.method==='GET'&&!url.searchParams.has('id'))return reply({mode:'supervised',connected:false,pilot:true,workflowURL:'https://github.com/michaelperry/watchthedesk/actions/workflows/desk-scenario.yml',scope:'Pregame NBA, NFL and NHL team markets; props excluded'});
-  const access=ownerAccess(request,env),configured=!!(env.DB&&env.DESK_GITHUB_TOKEN&&env.DESK_SCENARIO_PILOT_ENABLED==='1');
-  const config={mode:'hosted',connected:access.allowed&&configured,configured,pilot:true,scope:'Pregame NBA, NFL and NHL team markets; player props excluded',requiresSignIn:access.signIn,signInURL:'/signin-with-chatgpt?return_to=%2F%23simulator'};
+  if(access.allowed&&env.DB&&env.DESK_SCENARIO_TOKEN_KEY&&!env.DESK_GITHUB_TOKEN){
+   await env.DB.prepare(CONNECTION_SCHEMA).run();
+   const stored=await statement(env.DB,'SELECT encrypted FROM desk_scenario_connection WHERE owner=?',access.id).first();
+   if(stored)env={...env,DESK_GITHUB_TOKEN:await unprotectCredential(stored.encrypted,env.DESK_SCENARIO_TOKEN_KEY,access.id)};
+  }
+  const configured=!!(env.DB&&env.DESK_GITHUB_TOKEN&&env.DESK_SCENARIO_PILOT_ENABLED==='1');
+  const config={mode:'hosted',canConnect:access.allowed&&!!(env.DB&&env.DESK_SCENARIO_TOKEN_KEY),connected:access.allowed&&configured,configured,pilot:true,scope:'Pregame NBA, NFL and NHL team markets; player props excluded',requiresSignIn:access.signIn,signInURL:'/signin-with-chatgpt?return_to=%2F%23simulator'};
   if(request.method==='GET'&&!url.searchParams.has('id')){
    let activeRun=null;if(access.allowed&&configured){await env.DB.prepare(SCHEMA).run();const active=await statement(env.DB,'SELECT id FROM desk_scenario_runs WHERE owner=? AND active=1',access.id).first();activeRun=active?.id||null;}
    return reply({...config,activeRun,forbidden:!access.allowed&&!access.signIn});

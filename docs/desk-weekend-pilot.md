@@ -2,11 +2,13 @@
 
 This is an operator-only, paper-money experiment for pregame NBA, NFL and NHL winner, spread and total markets. It does **not** cover every sport or player prop, and model probabilities have not been calibrated against outcomes. Player props and unsupported leagues stay outside production allocation until an adequate evidence feed is integrated.
 
-## Selected mode for this weekend: supervised GitHub runs
+## Selected mode: contained website experience
 
-The operator chose supervised GitHub runs for December 5–6. Set `DESK_SCENARIO_SUPERVISED=1` on the Site. No new hosted dispatch credential is required; keep direct hosted dispatch disabled. A request in the Desk chat is handled by the operator, who dispatches `desk-scenario.yml` on main with `pilot=true`, the requested stake, sport and window, and a fresh client ID. The public Simulator links to run history and explains this supervised mode. That link does not submit a scenario. This works without the local computer runner, while preserving the existing provider secrets and encrypted receipts.
+The Simulator submits, follows progress, displays all five decisions and exports results inside The Desk. GitHub runs only as the protected execution backend. No repository or localhost navigation is part of a normal run. The historical NFL test is available as a clearly labelled saved example, not a current recommendation.
 
-There is no unattended schedule or alert subscription. Each new run is explicitly requested and supervised; no automatic paid retry occurs. The optional hosted dispatch backend below is prepared for a later rollout and is not the selected launch mode.
+One-time operator setup uses the Site's existing ChatGPT sign-in. The signed-in owner pastes a short-lived fine-grained GitHub token into the Desk's private connection form and explicitly enables the connection. The server verifies the GitHub identity and fixed repository/workflow, then stores only an AES-GCM encrypted credential in its isolated D1 connection table, authenticated to the operator's Site ID. The encryption key is a native hosted secret; the token is never returned, logged, or placed in browser storage. Model provider keys remain in the protected GitHub environment. This connection setup sends the supplied token only to this Site and GitHub's API. The first real dispatch verifies Actions write permission; read verification alone does not establish it.
+
+There is no unattended schedule or automatic paid retry. Each new run requires an explicit click. Live website dispatch remains unverified until the owner completes this one-time connection and submits a scenario.
 
 ## Execution
 
@@ -20,11 +22,12 @@ The public site remains public, but job creation and result access require the c
 
 Use the native Sites environment-secret tool; do not place credentials in browser code, Git, workflow inputs or chat messages:
 
-- `DESK_GITHUB_TOKEN`: a **fine-grained** token restricted to `michaelperry/watchthedesk`, Actions read/write and Contents read. For this weekend, choose a short expiry such as seven days. Do not reuse the broad local GitHub CLI OAuth credential in the hosted runtime. A GitHub App is preferable for a longer-lived deployment.
+- `DESK_SCENARIO_TOKEN_KEY`: a stable random 32-byte key encoded as 64 hex characters, configured as a native Site secret. Do not rotate without reconnecting.
+- Connection form token (or optional native `DESK_GITHUB_TOKEN`): a **fine-grained** token restricted to `michaelperry/watchthedesk`, Actions read/write and Contents read. For this weekend, choose a short expiry such as seven days. Do not reuse the broad local GitHub CLI OAuth credential in the hosted runtime. A GitHub App is preferable for a longer-lived deployment.
 - `DESK_SCENARIO_OWNER_EMAIL`: the intended Desk operator's authenticated Site email.
-- `DESK_SCENARIO_PILOT_ENABLED`: `1` only after the dispatch credential is configured.
+- `DESK_SCENARIO_PILOT_ENABLED`: `1` to permit owner-requested dispatch; without a configured credential, only the private setup form is offered.
 - `DESK_SCENARIO_DAILY_LIMIT`: optional integer from 1 to 20; default 5.
-- Keep the existing `DB` D1 binding. The pilot creates only `desk_scenario_runs` and its isolated unique index.
+- Keep the existing `DB` D1 binding. The pilot creates isolated `desk_scenario_runs` and `desk_scenario_connection` tables plus its run uniqueness index.
 
 The source contains no production credentials. A successful build or mocked test is not proof that this runtime configuration, sign-in, token permissions or live hosted dispatch works. Until configured and verified, the site displays setup status and does not pretend to be connected.
 
