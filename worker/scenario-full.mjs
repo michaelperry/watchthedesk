@@ -16,6 +16,10 @@ export function unpack(value){const d=typeof value==='string'?JSON.parse(value):
 export const isFull=row=>!!row.packet&&JSON.parse(row.packet).pipeline===PIPE;
 const rows=async(db,id)=>(await q(db,'SELECT anchor,state,result,started FROM desk_public_ballots WHERE run_id=?',id).all()).results||[];
 const read=r=>r?.result?unpack(r.result):null;
+export function matchedPlayerProfiles(captures){
+ if(!captures.length||captures.some(c=>!Array.isArray(c?.matchedPlayerIds)))return null;
+ return new Set(captures.flatMap(c=>c.matchedPlayerIds).filter(id=>typeof id==='string'&&id.length>0)).size;
+}
 async function claim(db,id,key,now){try{return !!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started) VALUES(?,?,'running',?) RETURNING anchor",id,key,now).first()}catch{return false}}
 async function save(db,id,key,result,env,raw){const receipt=raw?await protectCredential(pack(raw),env.DESK_SCENARIO_TOKEN_KEY,`receipt:${id}:${key}`):null;await q(db,"UPDATE desk_public_ballots SET state='done',result=?,receipt=? WHERE run_id=? AND anchor=? AND state='running'",pack(result),receipt,id,key).run()}
 const safeResult=r=>{const {packet,rawResponse,raw,originalText,...safe}=r;return safe};
@@ -28,7 +32,8 @@ export async function fullCapture(row,env,get,now,services=fullServices){
  try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');const parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
   for(let i=0;i<parts.length;i++)await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?) ON CONFLICT(run_id,anchor) DO NOTHING",row.id,`packet:${next.index}:${i}`,now,pack(parts[i])).run();
   const reviewMarkets=new Set(parts.flatMap(p=>p.quotes.map(x=>x.marketId))).size;if(reviewMarkets>0)await q(db,"UPDATE desk_public_runs SET packet=json_set(packet,'$.coverage.evidenceLinkedOutcomes',1) WHERE id=? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)=0",row.id).run();
-  await save(db,row.id,key,{status:packet.coverage.bookRequestsComplete===false?'partial':'complete',coverage:packet.coverage,accounting:packet.accounting,reviewMarkets,parts:parts.length,capturedAt:packet.createdAt},env);
+  const matchedPlayerIds=[...new Set(parts.flatMap(p=>p.quotes.map(q=>q.playerEvidenceId)).filter(id=>typeof id==='string'&&id.length>0))];
+  await save(db,row.id,key,{status:packet.coverage.bookRequestsComplete===false?'partial':'complete',coverage:packet.coverage,accounting:packet.accounting,reviewMarkets,matchedPlayerIds,parts:parts.length,capturedAt:packet.createdAt},env);
  }catch{await save(db,row.id,key,{status:'error',message:'This market batch could not be captured. It is explicitly excluded from complete coverage.',reviewMarkets:0,parts:0},env)}
  return {status:'analyzing'};
 }
@@ -71,6 +76,7 @@ export async function collectFull(db,row,now){
  coverage.freshOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.freshOutcomes||0),0);
  coverage.evidenceLinkedOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.evidenceLinkedOutcomes||0),0);
  coverage.propsMissingEvidence=manifest.coverage.propsMissingEvidence||0;
+ coverage.playerProfiles=matchedPlayerProfiles(captures.map(read));
  const byType={};for(const type of ['Teams','Spreads','Totals','Player props']){byType[type]={eligible:manifest.kindCounts?.[type]??manifest.markets.filter(m=>m.kind===type).length,selected:captures.reduce((n,r)=>n+(read(r)?.coverage?.byType?.[type]?.selected||0),0)}}coverage.byType=byType;
  if(results.length===5&&row.active){await q(db,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0}
  const quoteMap=new Map();for(const r of results){for(const p of r.ballot?.plays||[])quoteMap.set(p.quote.tokenId,p.quote);if(r.ballot?.bestPick)quoteMap.set(r.ballot.bestPick.quote.tokenId,r.ballot.bestPick.quote)}

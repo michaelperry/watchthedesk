@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import fs from 'node:fs';
 import {scenarioPublicRoute} from '../worker/scenario-public.mjs';
-import {unpack} from '../worker/scenario-full.mjs';
+import {pack,unpack} from '../worker/scenario-full.mjs';
+import {runInNewContext} from 'node:vm';
 const NOW=Date.now(),KEY='2a'.repeat(32),ID='7f3326b3-9c2d-45f7-8890-5c717c9f0117',BASE='https://watchthedesk.com',COOKIE='desk_scenario_browser='+'b'.repeat(64),ANCHORS=['dot','grok','muse','claude','neon'];
 const options={requestId:ID,stake:100,hours:72,kind:'All markets',league:'all'},source='https://www.espn.com/nba/game/_/gameId/123';
 function db(){const conn=new DatabaseSync(':memory:');for(const f of ['0003_wandering_omega_flight.sql','0004_flowery_fixer.sql','0005_outgoing_roulette.sql'])conn.exec(fs.readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').replaceAll('--> statement-breakpoint',''));return {conn,prepare(sql){const s=conn.prepare(sql);return {bind(...args){return {run:async()=>s.run(...args),first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)})}}}}}}
@@ -32,4 +33,26 @@ test('an owner can explicitly retry only a failed batch while preserving complet
  assert.equal((await f.route('/retry','POST',{id:ID,anchor:'claude'},NOW,'desk_scenario_browser='+'c'.repeat(64))).status,404);assert.equal(f.calls.review.length,before);
  const base=f.services.reviewBatch;f.services.reviewBatch=async(a,p,...args)=>{const r=await base(a,p,...args);if(a==='claude'&&p.quotes[0].marketId==='market-0')return {...r,status:'complete',coverage:{...r.coverage,complete:true,reviewedMarkets:1,reviewedOutcomes:1},evaluations:[{tokenId:p.quotes[0].tokenId,marketId:'market-0',probability:.6,reasonCode:'estimate'}]};return r};
  const response=await f.route('/retry','POST',{id:ID,anchor:'claude'});assert.equal(response.status,202);assert.equal((await response.json()).retriedBatches,1);assert.equal(f.calls.review.length,before);for(let i=0;i<3;i++)await f.route('/analyze','POST',{id:ID,anchor:'claude'});state=await f.read();assert.equal(f.calls.review.length,before+1);assert.equal(state.packet.coverage.universeComplete,true);assert.ok(state.results.every(r=>r.status==='complete'));assert.equal(f.DB.conn.prepare("SELECT COUNT(*) n FROM desk_public_ballots WHERE anchor LIKE 'archived:%'").get().n,2);f.DB.conn.close();
+});
+
+test('matched player profiles are unique across capture summaries; legacy unknown counts display as unknown',async()=>{
+ const f=fixture(),base=f.services.captureBatch;
+ const profileByMarket={'market-0':'nba:player-a:team-1','market-1':'nba:player-b:team-1','market-2':'nba:player-a:team-1','market-3':'nba:player-c:team-2'};
+ f.services.captureBatch=async(...args)=>{const packet=await base(...args);return {...packet,quotes:packet.quotes.map(q=>({...q,playerEvidenceId:profileByMarket[q.marketId]}))}};
+ await f.start();await f.captureAll();
+ const state=await f.read();assert.equal(state.packet.coverage.playerProfiles,3);
+ const stored=f.DB.conn.prepare("SELECT anchor,result FROM desk_public_ballots WHERE anchor LIKE 'capture:%' ORDER BY anchor").all();
+ assert.equal(stored.length,2);assert.deepEqual(unpack(stored[0].result).matchedPlayerIds,['nba:player-a:team-1','nba:player-b:team-1']);
+ assert.deepEqual(unpack(stored[1].result).matchedPlayerIds,['nba:player-a:team-1','nba:player-c:team-2']);
+ // A legacy summary has a per-batch count but no identities. Summing counts
+ // would double-count this player, and reporting zero would invent knowledge.
+ const legacy=unpack(stored[0].result);delete legacy.matchedPlayerIds;legacy.coverage.playerProfiles=2;
+ f.DB.conn.prepare('UPDATE desk_public_ballots SET result=? WHERE run_id=? AND anchor=?').run(pack(legacy),ID,stored[0].anchor);
+ const old=await f.read();assert.equal(old.packet.coverage.playerProfiles,null);
+ const window={};runInNewContext(fs.readFileSync(new URL('../public/desk-scenario.js',import.meta.url),'utf8'),{window,document:{getElementById:()=>null}});
+ assert.equal(window.deskScenario.knownCount(old.packet.coverage.playerProfiles),'—');
+ assert.equal(window.deskScenario.knownCount(undefined),'—');
+ assert.equal(window.deskScenario.knownCount(state.packet.coverage.playerProfiles),'3');
+ assert.equal(window.deskScenario.knownCount(0),'0');
+ f.DB.conn.close();
 });
