@@ -1,0 +1,93 @@
+name: Desk on-demand scenario
+run-name: Scenario $${{ inputs.stake }} · ${{ inputs.client_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      stake:
+        description: Hypothetical bankroll in USD ($1 to $10000)
+        required: true
+        default: '100'
+        type: string
+      hours:
+        description: Upcoming market window
+        required: true
+        type: choice
+        default: '72'
+        options: ['24', '72', '168']
+      league:
+        description: Sport
+        required: true
+        type: choice
+        default: all
+        options: [all, nba, nfl, nhl, ncaab, soccer]
+      kind:
+        description: Market type
+        required: true
+        type: choice
+        default: All markets
+        options: [All markets, Teams, Spreads, Player props, Totals]
+      client_id:
+        description: Unique run identifier (letters, digits and hyphens)
+        required: true
+        type: string
+      generate:
+        description: Request one paid inference from each of the five configured Anchors
+        default: false
+        required: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: desk-on-demand-scenario
+  cancel-in-progress: false
+jobs:
+  analyze:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - anchor: dot
+            secret: OPENAI_API_KEY
+          - anchor: grok
+            secret: XAI_API_KEY
+          - anchor: muse
+            secret: MUSE_API_KEY
+          - anchor: claude
+            secret: ANTHROPIC_API_KEY
+          - anchor: neon
+            secret: GEMINI_API_KEY
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Collect fresh Polymarket data and independent analysis
+        env:
+          SCENARIO_ANCHOR: ${{ matrix.anchor }}
+          SCENARIO_STAKE: ${{ inputs.stake }}
+          SCENARIO_HOURS: ${{ inputs.hours }}
+          SCENARIO_LEAGUE: ${{ inputs.league }}
+          SCENARIO_KIND: ${{ inputs.kind }}
+          SCENARIO_ID: ${{ inputs.client_id }}
+          SCENARIO_OUTPUT: work/scenario-results
+          DESK_SCENARIO_INFERENCE_ENABLED: ${{ inputs.generate && '1' || '0' }}
+          OPENAI_API_KEY: ${{ matrix.secret == 'OPENAI_API_KEY' && secrets.OPENAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ matrix.secret == 'XAI_API_KEY' && secrets.XAI_API_KEY || '' }}
+          MUSE_API_KEY: ${{ matrix.secret == 'MUSE_API_KEY' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.secret == 'ANTHROPIC_API_KEY' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ matrix.secret == 'GEMINI_API_KEY' && secrets.GEMINI_API_KEY || '' }}
+        run: node scripts/desk-scenario-run.mjs
+      - name: Save comparison and encrypted original receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desk-scenario-${{ matrix.anchor }}
+          path: work/scenario-results/
+          retention-days: 7
+          if-no-files-found: error
