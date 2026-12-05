@@ -16,7 +16,7 @@ Open `http://127.0.0.1:8789`. Type an amount, select sport, market type and hori
 
 The public Simulator tab includes the same comparison UI but cannot start paid jobs. Open the local operator runner to initiate a run. GitHub is the source mirror, not the live deployment trigger; publishing site assets still uses the existing hosting process. Existing daily slate, scores, historical simulator editions and grading are separate.
 
-The workflow can also be dispatched directly with `stake`, `hours` (24/72/168), `league` (all/nba/nfl/nhl/ncaab/soccer), `kind`, a unique `client_id`, and `generate`. `generate=false` verifies quotes without provider inference. Jobs cannot be retried into a duplicate inference (`run_attempt == 1`). A new explicit dispatch is a new scenario. GitHub may queue a job; its decision timestamp is when the job captures data, not when the operator clicked.
+The workflow can also be dispatched directly with `stake`, `hours` (24/72/168), `league` (all/nba/nfl/nhl/ncaab/soccer), `kind`, a unique `client_id`, `anchor` (all by default, or one Anchor for an explicit isolated verification), and `generate`. `generate=false` verifies quotes without provider inference. Jobs cannot be retried into a duplicate inference (`run_attempt == 1`). A new explicit dispatch is a new scenario. GitHub may queue a job; its decision timestamp is when the job captures data, not when the operator clicked.
 
 ## Results and receipts
 
@@ -36,3 +36,5 @@ The runner downloads artifacts under ignored `work/scenario-runs/`. Browser hist
 ## Verification
 
 Run `node --test tests/*.test.mjs` and `npm run build`. The scenario tests cover fee/depth arithmetic, budget and source validation, stale/started markets, direct provider identities for all five Anchors, no inference without authorization, sanitized display output, and natural-language amount parsing. Mock-provider tests do not establish production credential validity; a real protected workflow run is needed for that.
+
+Neon uses its supported low thinking setting and a 6,000-token combined output allowance to leave room for a complete JSON ballot. Incomplete provider responses remain held, with their originals encrypted.
