@@ -11,7 +11,7 @@ const event={title:'Away at Home',slug:'nba-away-home-test',teams:[{name:'Away'}
 function send(overrides={}){return async(url,init={})=>{
  if(url.includes('gamma-api'))return Response.json(overrides.events||[event]);
  if(url.endsWith('/books'))return Response.json([book('111'),book('222')].map(x=>overrides.book?overrides.book(x):x));
- if(url.includes('/book?'))return Response.json(book(new URL(url).searchParams.get('token_id')));
+ if(url.includes('/book?')){const b=book(new URL(url).searchParams.get('token_id'));return Response.json(overrides.postBook?overrides.postBook(b):b)}
  if(url.includes('espn.com'))return Response.json({events:[{name:'Away at Home',date:start,status:{type:{name:'STATUS_SCHEDULED'}},links:[{href:'https://www.espn.com/nba/game/_/gameId/test'}],competitions:[{competitors:[{team:{displayName:'Away'},records:[{summary:'10-5',type:'total'}]},{team:{displayName:'Home'},records:[{summary:'8-7',type:'total'}]}]}]}]});
  if(overrides.provider)return overrides.provider(url,init);
  assert.fail('Unexpected request '+url);
@@ -107,3 +107,5 @@ test('a passed ballot can name an evidence-backed watchlist pick without inventi
  const unlinked={...packet,quotes:packet.quotes.map(q=>({...q,matchedSources:[]}))};
  assert.throws(()=>validateBallot(pass,unlinked),/matched fixture evidence/);
 });
+
+test('a later price move preserves the valid request-time paper plan with an explicit quote warning',async()=>{const a=ANCHORS[3];const result=await analyze(a.id,opts,{[a.key]:'test',DESK_SCENARIO_INFERENCE_ENABLED:'1'},send({postBook:b=>({...b,asks:[{price:'.61',size:'1000'}],bids:[{price:'.60',size:'1000'}]}),provider:async(url,init)=>{assert.equal(JSON.parse(init.body).max_tokens,8000);return Response.json({id:'test',model:a.model,usage:{output_tokens:4000},stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(ballot)}]})}}));assert.equal(result.status,'complete');assert.equal(result.quoteChecks[0].state,'moved');assert.match(result.quoteNotice,/captured prices/);assert.equal(result.ballot.plays[0].quote.book.ask,.51);assert.ok(result.ballot.plays[0].expectedProfit>0);});
