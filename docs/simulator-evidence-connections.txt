@@ -1,0 +1,64 @@
+The Desk: simulator evidence connections
+
+Public connections (no new API keys)
+- Polymarket remains the live execution-price, depth, fee and contract source.
+- Existing ESPN fixture, roster, injury and recorded game-log collection remains.
+- nflverse supplies completed-season-to-date NFL player workload, offensive snaps,
+  target/air-yard context and team/opponent summaries. Sources are attributed;
+  current-season FTN participation and routes are not claimed or ingested.
+- National Weather Service supplies exact venue-grid kickoff-hour forecasts for
+  mapped outdoor NFL venues. MET Norway is a tested fallback implementation.
+  Fixed indoor games are inapplicable; unknown retractable-roof state is explicit.
+- GDELT discovers matching official league headline/link metadata. Rate limits or
+  outages produce unavailable status; metadata does not confirm participation.
+
+Keys needed to activate implemented optional connections
+
+1. THE_ODDS_API_KEY
+   Provider: https://the-odds-api.com/
+   Purpose: exact-line sportsbook comparisons for supported team bets and props.
+   Obtain quota appropriate for event-level player-prop polling. Default bounds
+   are 16 requests, 12 events and 120 estimated credits per scheduled refresh.
+   Coverage/caps are recorded; this is not a second exhaustive-market claim.
+
+2. SPORTSDATAIO_API_KEY plus SPORTSDATAIO_DATA_MODE=production
+   Provider: https://sportsdata.io/
+   Purpose: supplemental NBA/NFL injury/availability evidence. The key must be
+   entitled to the required scores Players and projections InjuredPlayers feeds.
+   A scrambled trial is not accepted as a production data mode.
+   Where subscriptions issue separate credentials, set overrides:
+   SPORTSDATAIO_NFL_API_KEY
+   SPORTSDATAIO_NBA_API_KEY
+   SPORTSDATAIO_NFL_PROJECTIONS_API_KEY
+   SPORTSDATAIO_NBA_PROJECTIONS_API_KEY
+   Projection keys fall back to league keys, then the global key.
+   A roster/depth listing or absent injury entry is not a confirmed starting lineup.
+
+Secure configuration location
+Set these secrets on the existing Render collector, not in browser code or chat:
+https://dashboard.render.com/cron/crn-dc9oj9gu01pc73arl3vg
+Service: desk-evidence-refresh. Preserve its existing sync token and NODE_VERSION.
+Only source records and sanitized source status are uploaded to The Desk.
+The existing schedule refreshes every five minutes. Visitors do not need accounts.
+After changing keys, deploy and verify provider authorization and matched counts;
+credential presence alone is not a successful connection.
+
+Potential later licences, no adapter currently enabled
+- FTN: richer routes/participation charting (FTN_API_KEY convention).
+- RotoWire: alternative licensed news/lineups (ROTOWIRE_API_KEY convention).
+- OpticOdds: alternative enterprise sportsbook/exchange history and streaming.
+These are not prerequisites for the public connections above, and supplying a
+key for them does not currently activate a collector.
+
+Prediction integrity
+Each agent receives timestamped, matched evidence through review and final
+comparison. Historical workload is descriptive; sportsbook consensus is a market
+benchmark. Neither establishes calibrated true probability. Evidence expiry is
+checked at capture; original observation times are preserved. No new wagers,
+accounts, subscriptions or model credentials are created by this integration.
+
+Verification
+Run node --test tests/*.test.mjs. Provider-specific tests cover identity matching,
+no look-ahead, missing/zero distinctions, unavailable sources, stale forecasts,
+exact paired sportsbook lines, missing-key no-requests, and credential redaction.
+Authenticated paid feeds cannot be validated until entitled keys are installed.
