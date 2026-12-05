@@ -2721,7 +2721,9 @@ function syncDeskTabs(){
     else tab.removeAttribute("aria-current");
   }
   const day=pacificDay(new Date());
-  if(isRoom&&!simulatorAvailable&&!gameRoomPanel.dataset.comingSoon) {
+  if(isRoom&&!simulatorAvailable&&window.deskScenario) {
+    window.deskScenario.mount(gameRoomPanel);
+  } else if(isRoom&&!simulatorAvailable&&!gameRoomPanel.dataset.comingSoon) {
     const intro=node("div",null,"intro");
     const title=node("h1","Simulator");title.id="game-room-title";
     const games=node("a","See today’s picks","daily-game-link");games.href="#games";

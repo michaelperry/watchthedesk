@@ -22,3 +22,7 @@ The public source does not include production credentials, subscriber records, u
 The site distinguishes a winner-and-score forecast from a separately filed Market Call. Historical market data is not represented as a live or executable quote. No actual wagers are placed by this software.
 
 GitHub is a source mirror, not the live site's deploy trigger. Hosted schedules, provider credentials and their private receipts are managed separately. The live site hosts the published audio and video files.
+
+## On-demand scenario simulator
+
+Enter a hypothetical bankroll and compare five independent Anchor allocations using fresh Polymarket quotes. See [operator setup and calculation limits](docs/desk-scenario.md). Start the operator UI with `node scripts/desk-scenario-server.mjs`; it reuses the protected `desk-ballots` GitHub environment.

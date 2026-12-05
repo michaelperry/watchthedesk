@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {ANCHORS,fill,validOptions,snapshot,analyze,validateBallot} from '../lib/desk-scenario.mjs';
+import {publicResult} from '../scripts/desk-scenario-run.mjs';
+const opts={stake:100,hours:72,kind:'All markets',league:'nba'};
+const start=new Date(Date.now()+86400000).toISOString(),end=new Date(Date.now()+90000000).toISOString();
+const book=id=>({asset_id:id,timestamp:String(Date.now()),asks:[{price:'.52',size:'1000'},{price:'.51',size:'1000'}],bids:[{price:'.49',size:'1000'}],min_order_size:'5',hash:'test-only'});
+const event={title:'Away at Home',slug:'nba-away-home-test',markets:[{id:'m1',slug:'m1',question:'Away at Home',sportsMarketType:'moneyline',active:true,closed:false,acceptingOrders:true,enableOrderBook:true,gameStartTime:start,endDate:end,version:'v2',positionIds:['a','b'],outcomes:'["Away","Home"]',feeSchedule:{rate:.05,exponent:1},feesEnabled:true,description:'Synthetic unit test data only.',resolutionSource:'https://www.nba.com/game/test'}]};
+function send(overrides={}){return async(url,init={})=>{
+ if(url.includes('gamma-api'))return Response.json(overrides.events||[event]);
+ if(url.endsWith('/books'))return Response.json([book('a'),book('b')].map(x=>overrides.book?overrides.book(x):x));
+ if(url.includes('/book?'))return Response.json(book(new URL(url).searchParams.get('token_id')));
+ if(url.includes('espn.com'))return Response.json({events:[{name:'Away at Home',date:start,status:{type:{name:'STATUS_SCHEDULED'}},links:[{href:'https://www.espn.com/nba/game/_/gameId/test'}],competitions:[{competitors:[{team:{displayName:'Away'},records:[{summary:'10-5',type:'total'}]}]}]}]});
+ if(overrides.provider)return overrides.provider(url,init);
+ assert.fail('Unexpected request '+url);
+}}
+const ballot={decision:'allocate',reason:'Synthetic test estimate.',risk:'Test uncertainty.',plays:[{tokenId:'a',stake:100,probability:.60,reason:'Test reason.',risk:'Test risk.',sources:['https://www.nba.com/game/test']}]};
+test('all-in fill consumes cheapest depth and includes fees within budget',()=>{
+ const f=fill([{price:'.52',size:'1000'},{price:'.50',size:'1000'}],100,{rate:.05,exponent:1},5);
+ assert.ok(f);assert.ok(Math.abs(f.spent-100)<1e-8);assert.ok(f.fees>0);assert.equal(f.price,.5);assert.ok(f.breakEven>.5);assert.ok(Math.abs(f.winProfit-(f.shares-100))<1e-8);
+});
+test('unfillable, far-slippage and minimum-size scenarios never imply a full fill',()=>{
+ assert.equal(fill([{price:'.5',size:'1'}],100,{rate:0,exponent:1}),null);
+ assert.equal(fill([{price:'.5',size:'1'},{price:'.6',size:'1000'}],100,{rate:0,exponent:1}),null);
+ assert.equal(fill([{price:'.5',size:'1000'}],1,{rate:0,exponent:1},5),null);
+});
+test('options reject invalid bankrolls, cents, sport and horizon',()=>{
+ assert.ok(validOptions(opts));for(const b of [{stake:NaN},{stake:0},{stake:10001},{stake:1.001},{hours:999},{league:'unknown'},{kind:'parlay'}])assert.equal(validOptions({...opts,...b}),false);
+});
+test('fresh snapshot uses exact asset IDs, fee schedules, current evidence and pregame state',async()=>{
+ const p=await snapshot(opts,send());assert.equal(p.quotes.length,2);assert.equal(p.quotes[0].tokenId,'a');assert.equal(p.evidence.length,1);assert.equal(p.venue,'Polymarket international');assert.ok(p.quotes[0].preview.fees>0);
+ for(const change of [{closed:true},{acceptingOrders:false},{gameStartTime:new Date(Date.now()-1).toISOString()},{feeSchedule:null}])assert.equal((await snapshot(opts,send({events:[{...event,markets:[{...event.markets[0],...change}]}]}))).quotes.length,0);
+ assert.equal((await snapshot(opts,send({book:b=>({...b,timestamp:String(Date.now()-180000)})}))).quotes.length,0);
+});
+test('ballot rejects over-budget, fabricated contracts/sources, non-positive edge and duplicate opposite outcomes',async()=>{
+ const p=await snapshot(opts,send());const v=validateBallot(ballot,p);assert.ok(v.roi>0);assert.equal(v.cash,0);assert.ok(v.plays[0].fill.fees>0);
+ for(const change of [{stake:101},{tokenId:'forged'},{sources:['https://forged.test']},{probability:.5},{probability:60},{stake:1.001}])assert.throws(()=>validateBallot({...ballot,plays:[{...ballot.plays[0],...change}]},p));
+ assert.throws(()=>validateBallot({...ballot,plays:[{...ballot.plays[0],stake:40},{...ballot.plays[0],tokenId:'b',stake:40}]},p));
+ const pass=validateBallot({decision:'pass',reason:'No evidence.',risk:'Unknown.',plays:[]},p);assert.equal(pass.cash,100);assert.equal(pass.roi,0);
+});
+for(const a of ANCHORS)test(a.name+' independently invokes exact configured provider and preserves receipt',async()=>{
+ let calls=0;const env={[a.key]:'unit-test-key',DESK_SCENARIO_INFERENCE_ENABLED:'1'};
+ const result=await analyze(a.id,opts,env,send({provider:async(url,init)=>{
+  calls++;assert.equal(url,a.endpoint);assert.equal(init.redirect,'error');assert.ok(JSON.stringify(init.headers).includes('unit-test-key'));const body=JSON.parse(init.body);assert.ok(JSON.stringify(body).includes('Work independently'));if(a.id!=='neon')assert.equal(body.model,a.model);
+  const txt=JSON.stringify(ballot);return Response.json({id:'test-response',model:a.model,modelVersion:a.model,responseId:'test-response',usage:{input_tokens:1,output_tokens:1},usageMetadata:{promptTokenCount:1},status:'completed',stop_reason:'end_turn',content:[{type:'text',text:txt}],output:[{type:'message',content:[{type:'output_text',text:txt}]}],candidates:[{finishReason:'STOP',content:{parts:[{text:txt}]}}]});
+ }}));assert.equal(calls,1);assert.equal(result.status,'complete');assert.equal(result.receipt.servedModel,a.model);assert.ok(result.ballot.roi>0);
+ const display=publicResult(result,'test');assert.equal(display.originalText,undefined);assert.equal(display.rawResponse,undefined);assert.equal(display.raw,undefined);assert.ok(!JSON.stringify(display).includes('unit-test-key'));
+});
+test('missing key and paused dispatch still fetch real snapshots but never call a model',async()=>{
+ assert.equal((await analyze('dot',opts,{},send())).status,'not_connected');assert.equal((await analyze('dot',opts,{OPENAI_API_KEY:'test'},send())).status,'paused');
+});
+test('natural-language bankroll parsing is bounded and unambiguous',()=>{
+ const window={};runInNewContext(readFileSync(new URL('../public/desk-scenario.js',import.meta.url),'utf8'),{window,document:{getElementById:()=>null}});
+ for(const s of ['100','bet 100 dollars','I want to bet $100','$100.00'])assert.equal(window.deskScenario.parseStake(s),100);
+ for(const s of ['bet $100 and $200','-100','1000000','hello','100.123'])assert.equal(window.deskScenario.parseStake(s),null);
+});
+test('invalid model or output preserves the original receipt without accepting a play',async()=>{
+ const a=ANCHORS[0];
+ for(const d of [{id:'r',model:'wrong-model',status:'completed',usage:{input_tokens:1},output:[]},{id:'r',model:a.model,status:'completed',usage:{input_tokens:1},output:[{type:'message',content:[{type:'output_text',text:'invalid JSON'}]}]}]){
+  const r=await analyze(a.id,opts,{[a.key]:'test',DESK_SCENARIO_INFERENCE_ENABLED:'1'},send({provider:async()=>Response.json(d)}));
+  assert.equal(r.status,'rejected');assert.ok(r.rawResponse);assert.equal(r.ballot,undefined);assert.equal(publicResult(r,'test').rawResponse,undefined);
+ }
+});

@@ -1,0 +1,86 @@
+/* On-demand operator scenarios. Each Anchor is a real, independently called model. */
+(function(){
+'use strict';
+const anchors=[{id:'dot',name:'Dot',provider:'OpenAI',color:'#d5fa78'},{id:'grok',name:'Grok',provider:'xAI',color:'#a7c9ff'},{id:'muse',name:'Muse',provider:'Meta',color:'#f5be91'},{id:'claude',name:'Claude',provider:'Anthropic',color:'#d4b1f2'},{id:'neon',name:'Neon',provider:'Google',color:'#9ce4d0'}];
+const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const pct=n=>(n>0?'+':'')+(n*100).toFixed(1)+'%';
+const time=x=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(new Date(x));
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==null&&text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function link(label,url,cls){const a=el('a',label,cls);a.href=url;return a}
+function button(label,fn,cls){const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b}
+function safeURL(url){try{const u=new URL(url);return u.protocol==='https:'?u.href:null}catch{return null}}
+function parseStake(text){
+ const found=String(text).trim().match(/^(?:(?:i\s+(?:want|would like)\s+to\s+)?(?:bet|simulate|risk)\s+)?\$?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)(?:\s*(?:dollars|usd))?\s*[.!]?$/i);
+ const n=found?Number(found[1].replaceAll(',','')):NaN;return Number.isFinite(n)&&n>=1&&n<=10000?n:null;
+}
+function mount(root){
+ if(root.dataset.scenarioMounted)return;root.dataset.scenarioMounted='1';root.classList.add('sl');
+ let connected=false,current=null,poll=null,history=[];
+ try{history=JSON.parse(localStorage.getItem('desk-scenarios-v1')||'[]').filter(x=>x&&x.id&&Array.isArray(x.results)).slice(0,15)}catch{}
+ const eyebrow=el('p','THE DESK / SCENARIO BETTING','sl-eyebrow'),title=el('h1','What would the Desk do?'),intro=el('p','Name your bankroll. The Anchors inspect current Polymarket teams, spreads and player props, then make their own call.','sl-lede');
+ title.id=root.id==='simulator'?'game-room-title':'scenario-lab-title';
+ const hero=el('section',null,'sl-hero');hero.append(eyebrow,title,intro);
+ const indicator=el('span','Checking operator connection…','sl-connection');hero.append(indicator);
+ const form=el('form',null,'sl-console'),label=el('label','Your hypothetical bankroll','sl-label');label.htmlFor='sl-command';
+ const command=el('input');command.id='sl-command';command.value='I want to bet $100';command.autocomplete='off';command.maxLength=80;command.setAttribute('aria-describedby','sl-budget-help');
+ const run=el('button','Run all Anchors','sl-run');run.type='submit';run.disabled=true;
+ const inputRow=el('div',null,'sl-command');inputRow.append(command,run);
+ const help=el('p','One bankroll, five alternative plans. Each run uses the existing model APIs.','sl-help');help.id='sl-budget-help';
+ const presets=el('div',null,'sl-presets');[25,50,100,250].forEach(n=>presets.append(button(usd(n),()=>{command.value=`I want to bet $${n}`})));
+ const filters=el('div',null,'sl-filters');
+ function select(text,id,options,defaultValue){const l=el('label',null,'sl-filter');l.append(el('span',text));const s=el('select');s.id=id;for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}s.value=defaultValue;l.append(s);filters.append(l);return s}
+ const league=select('Sport','sl-league',[['all','All sports'],['nba','NBA'],['nfl','NFL'],['nhl','NHL'],['ncaab','College basketball'],['soccer','Soccer']],'all');
+ const kind=select('Markets','sl-kind',['All markets','Teams','Spreads','Player props','Totals'].map(x=>[x,x]),'All markets');
+ const hours=select('Looking ahead','sl-hours',[[24,'Next 24 hours'],[72,'Next 3 days'],[168,'Next 7 days']],72);
+ form.append(label,inputRow,presets,filters,help);
+ const notice=el('p','','sl-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
+ const tools=el('div',null,'sl-toolbar'),heading=el('div');heading.append(el('p','INDEPENDENT ANALYSIS','sl-eyebrow'),el('h2','Five seats. Five decisions.'));
+ const exportButton=button('Export comparison',()=>{if(!current)return;const blob=new Blob([JSON.stringify(current,null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=link('',u);a.download=`desk-scenario-${current.id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)},'sl-secondary');exportButton.disabled=true;tools.append(heading,exportButton);
+ const cards=el('section',null,'sl-cards');cards.setAttribute('aria-label','Independent Anchor decisions');
+ const marketArea=el('section',null,'sl-markets');
+ const historyArea=el('details',null,'sl-history');historyArea.append(el('summary','Saved scenarios on this browser'));const historyList=el('div');historyArea.append(historyList);
+ const method=el('details',null,'sl-method');method.append(el('summary','How to read this simulation'));
+ const methodText=el('div');methodText.append(el('p','Each Anchor starts with the same hypothetical bankroll and can split it across up to three positions or hold cash. Their plans are alternatives; $100 does not become $500. They receive no other Anchor’s answer.'));
+ methodText.append(el('p','Every job discovers current Polymarket international markets and fresh order books when it starts. Pregame only, at least three minutes before the listed start. Quotes older than two minutes, missing fee schedules, wide spreads and insufficient depth are excluded. Up to 80 events and 12 markets are sampled; this is not a claim of the best bet across every market.'));
+ methodText.append(el('p','Expected profit = estimated win probability × shares − all-in cost. Fees and depth are included. Probabilities are subjective model estimates, not calibrated forecasts. “If all win” is a payoff scenario, not a prediction. Open positions are never shown as realized returns.'));
+ methodText.append(el('p','The models use supplied current ESPN records/statistics and market rules. Unsupported injuries, player projections or other missing evidence must lead to a pass. Selected quotes are checked again after analysis; moved or expired quotes hold the ballot.'));
+ methodText.append(link('Polymarket fee documentation','https://docs.polymarket.com/trading/fees.md'));method.append(methodText);
+ const foot=el('footer',null,'sl-foot');foot.append(el('span','SCENARIO BETTING · NO REAL WAGERS'),link('The Desk','https://watchthedesk.com'),link('Source project','https://github.com/michaelperry/watchthedesk'));
+ root.append(hero,form,notice,tools,cards,marketArea,historyArea,method,foot);
+ function metric(label,value,cls){const d=el('div');d.append(el('dt',label),el('dd',value,cls));return d}
+ function render(){
+  exportButton.disabled=!current;cards.replaceChildren();
+  for(const a of anchors){const r=current?.results?.find(r=>r.id===a.id),card=el('article',null,'sl-card');card.style.setProperty('--anchor',a.color);
+   const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div');name.append(el('h3',a.name),el('span',a.provider));head.append(badge,name);
+   const status=r?.status==='complete'?(r.ballot.decision==='pass'?'HOLD CASH':'ALLOCATE'):r?.status==='error'?'UNAVAILABLE':r?.status==='rejected'?'BALLOT HELD':r?.status==='quotes_only'?'QUOTES ONLY':r?.status==='not_connected'?'NOT CONNECTED':r?.status==='expired'?'QUOTE EXPIRED':r?.status==='no_markets'?'NO MARKETS':current&&current.status!=='completed'?'ANALYZING':'READY';
+   head.append(el('span',status,'sl-status'));card.append(head);
+   if(r?.status==='complete'){
+    const b=r.ballot,stats=el('dl',null,'sl-stats');stats.append(metric('Paper stake',usd(b.staked)),metric('Cash held',usd(b.cash)),metric('Est. bankroll ROI',pct(b.roi),b.roi>0?'sl-positive':''));card.append(stats,el('p',b.reason,'sl-reason'));
+    for(const p of b.plays){const block=el('div',null,'sl-pick');block.append(el('span',p.quote.kind,'sl-kicker'),el('h4',p.quote.question),el('p',p.quote.outcome,'sl-outcome'));
+     const nums=el('dl',null,'sl-pick-stats');nums.append(metric('Allocation',usd(p.stake)),metric('Model probability',(p.probability*100).toFixed(1)+'%'),metric('Estimated profit',usd(p.expectedProfit)));block.append(nums,el('p',p.reason),el('p','Risk: '+p.risk,'sl-risk'));
+     const payoff=el('p',`If it wins: ${usd(p.fill.payout)} back · If it loses: ${usd(p.fill.loss)} net. Fees: ${usd(p.fill.fees)}.`,'sl-fine');block.append(payoff);const url=safeURL(p.quote.url);if(url)block.append(link('Market and resolution rules',url));card.append(block);
+    }
+    card.append(el('p','Portfolio risk: '+b.risk,'sl-risk'));
+   }else{
+    card.append(el('p',r?.message||'Will independently assess the available markets, estimate an edge and decide how much to keep in cash.','sl-empty'));
+    if(r?.packet)card.append(el('p',`${r.packet.quotes.length} fresh outcomes · ${r.packet.marketsScanned} markets screened`,'sl-fine'));
+   }
+   if(r?.receipt){const d=el('details',null,'sl-receipt');d.append(el('summary','Analysis receipt'));d.append(el('p',`Served model: ${r.receipt.servedModel}`),el('p',`Sent ${time(r.receipt.sentAt)}`),el('p',`Received ${time(r.receipt.receivedAt)}`),el('p',`Response: ${r.receipt.responseId}`));card.append(d)}
+   cards.append(card);
+  }
+  marketArea.replaceChildren();const packet=current?.results?.find(r=>r.packet)?.packet;
+  if(packet){marketArea.append(el('h2','The market at this run'),el('p',`${packet.venue} · captured ${time(packet.createdAt)}. Each Anchor has its own decision snapshot.`,'sl-fine'));
+   const wrap=el('div',null,'sl-table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');['Market / outcome','Type','Best ask','All-in for bankroll','If it wins'].forEach(x=>tr.append(el('th',x)));thead.append(tr);table.append(thead);const tbody=el('tbody');
+   for(const q of packet.quotes.slice(0,24)){const row=el('tr'),name=el('td'),url=safeURL(q.url);name.append(url?link(q.question,url):el('span',q.question),el('small',q.outcome));row.append(name,el('td',q.kind),el('td',(q.book.ask*100).toFixed(1)+'¢'),el('td',q.preview?(q.preview.breakEven*100).toFixed(1)+'¢ / share':'Insufficient depth'),el('td',q.preview?usd(q.preview.payout):'—'));tbody.append(row)}table.append(tbody);wrap.append(table);marketArea.append(wrap)}
+ }
+ function renderHistory(){historyList.replaceChildren();if(!history.length)historyList.append(el('p','Completed runs stay on this browser. Export a comparison to keep it.','sl-fine'));for(const r of history){historyList.append(button(`${usd(r.options.stake)} · ${time(r.createdAt)} · ${r.results.filter(x=>x.status==='complete').length}/5 decisions`,()=>{current=r;render();notice.textContent='Saved snapshot — quotes are historical. Run again for current markets.'},'sl-history-item'))}}
+ function remember(){if(!current)return;history=[current,...history.filter(x=>x.id!==current.id)].slice(0,15);try{localStorage.setItem('desk-scenarios-v1',JSON.stringify(history))}catch{notice.textContent+=' Browser storage is unavailable; export this run to keep it.'}renderHistory()}
+ async function tick(){if(!current||current.status==='completed')return;try{const r=await fetch('/api/desk-scenario?id='+encodeURIComponent(current.id),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Run status unavailable.');current=d;render();notice.replaceChildren(el('span',`${d.results.length}/5 results · ${d.status==='completed'?'Run finished':d.status==='queued'?'Waiting for a GitHub runner. Markets are captured when each job starts.':'Anchors are independently analyzing fresh markets.'}`));if(d.url){notice.append(document.createTextNode(' '),link('View run',d.url))}if(d.error)notice.append(el('p',d.error));if(d.status==='completed'){run.disabled=!connected;run.textContent='Run all Anchors';remember();if(d.results.length<5)notice.append(el('p','Some jobs did not return a result. Check the workflow for the missing Anchors.'));return}}catch(e){notice.textContent=e.message+' Checking again; no duplicate run will be sent.'}poll=setTimeout(tick,6000)}
+ form.addEventListener('submit',async e=>{e.preventDefault();const stake=parseStake(command.value);if(stake===null){notice.textContent='Enter an amount from $1 to $10,000, for example “bet 100 dollars”.';return}if(!connected){notice.textContent='Start the operator runner in the source project: node scripts/desk-scenario-server.mjs';return}run.disabled=true;run.textContent='Starting…';notice.textContent='Starting five independent jobs using the Desk’s existing provider connections.';
+  try{const r=await fetch('/api/desk-scenario',{method:'POST',headers:{'Content-Type':'application/json','X-Desk-Scenario':document.querySelector('meta[name="desk-scenario-session"]')?.content||''},body:JSON.stringify({stake,hours:Number(hours.value),kind:kind.value,league:league.value})}),d=await r.json();if(!r.ok)throw Error(d.error||'Could not start this run.');current=d;render();run.textContent='Analyzing…';clearTimeout(poll);poll=setTimeout(tick,1000)}catch(e){notice.textContent=e.message;run.disabled=!connected;run.textContent='Run all Anchors'}
+ });
+ render();renderHistory();
+ fetch('/api/desk-scenario',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{connected=d?.connected===true;indicator.textContent=connected?'Operator connected · fresh quotes on every run':'Operator runner required';run.disabled=!connected;if(!connected){const help=el('div',null,'sl-setup');help.append(el('p','Run this desk from the project on your computer. It uses the existing protected GitHub connections.'),el('code','node scripts/desk-scenario-server.mjs'),el('p','Then open http://127.0.0.1:8789. The public site does not start paid model jobs.'));form.after(help)}}).catch(()=>{indicator.textContent='Operator runner unavailable';notice.textContent='Start node scripts/desk-scenario-server.mjs in the watchthedesk project and open http://127.0.0.1:8789.'});
+}
+window.deskScenario={mount,parseStake};const root=document.getElementById('scenario-root');if(root)mount(root);
+})();
