@@ -1,0 +1,52 @@
+Optional sportsbook reference adapter
+
+Implementation: lib/sportsbook-evidence.mjs
+Entry point: collectSportsbookEvidence(fixtures, requestedProps, config, get = fetch, now = Date.now())
+Result: {byMarket, status, audit}. No orders, subscriptions, accounts, model calls or automatic picks.
+
+SERVER SETUP
+Set THE_ODDS_API_KEY in the scheduled collector's private server environment.
+Never put the key or config object into a Site payload, public variable, URL, committed file or log.
+The adapter uses the documented x-api-key header and refuses redirects.
+No key means status.state = missing_key and zero network requests.
+The Odds API adapter is implemented here; SportsDataIO availability is implemented
+separately in lib/availability-evidence.mjs. RotoWire and FTN adapters are not implemented.
+
+INPUT
+fixtures: existing verified evidence rows with league, date, and teams [{name, side}].
+requestedProps: full discovery markets with prop, or flattened prop requests with
+marketId, league, teamNames, startsAt, playerName, stat, line, operator and optional dnpOutcome.
+Match requires normalized full team names, exact start timestamp, league, exact player,
+stat, numeric threshold, and full-game period. No fuzzy alias or kickoff matching.
+NBA: points, rebounds, assists, threes, steals, blocks.
+NFL: passing/rushing/receiving yards, receptions, passing touchdowns, longest reception.
+Anytime TD requires an explicit same-player Yes/No pair. One-sided scorer markets are rejected.
+Two-plus TD is deliberately unsupported; no guessed threshold conversion.
+Optional team markets require original sportsMarketType moneyline, spreads or totals,
+THE_ODDS_API_INCLUDE_TEAM_MARKETS=true, and supported full-game question syntax.
+This prevents team totals and period lines from silently matching full-game markets.
+
+BOUNDS (all values optional)
+THE_ODDS_API_REGIONS: us by default; at most two allowed regions (us, us2, uk, eu, au).
+THE_ODDS_API_MAX_REQUESTS: 16 default, hard ceiling 40.
+THE_ODDS_API_MAX_EVENTS: 12 default, hard ceiling 30.
+THE_ODDS_API_MAX_CREDITS: 120 default, hard ceiling 500; conservative request estimate.
+THE_ODDS_API_MAX_AGE_SECONDS: 180 default, hard ceiling 600.
+Status includes capped, exclusions, requests, estimatedCredits and observed quota headers.
+API plans still govern actual quota, entitlements and costs; no paid connection was tested.
+
+REFERENCE INTERPRETATION
+Use byMarket only as source-labeled market context. Each bookmaker must supply a fresh,
+coherent opposite-side pair at the identical threshold. Deduplicate by bookmaker, preserving
+the latest pair; bestPrices are separate and never form a cross-book probability pair.
+referenceProbabilities remove margin proportionally per bookmaker and take a median.
+They are not true probabilities, a calibrated forecast or evidence of an executable edge.
+Every reference explicitly marks sportsbook DNP/overtime/postponement/correction rules
+unverified. The feed does not establish equivalence to Polymarket settlement terms.
+Persist provider timestamps and captured context if licensed backtesting is required.
+
+Verification: node --test tests/sportsbook-evidence.test.mjs
+Primary docs:
+https://the-odds-api.com/liveapi/guides/v4/
+https://the-odds-api.com/sports-odds-data/betting-markets.html
+https://the-odds-api.com/terms-and-conditions.html
