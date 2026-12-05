@@ -15,7 +15,7 @@ export async function run(env=process.env){
  const directory=env.SCENARIO_OUTPUT||'work/scenario-results';await fs.mkdir(directory,{recursive:true,mode:0o700});
  let result;
  try{
-  if(env.DESK_SCENARIO_INFERENCE_ENABLED!=='1')result={id:anchor.id,status:'quotes_only',message:'Quote-only verification; no provider inference requested.',packet:await snapshot(opts),completedAt:new Date().toISOString()};
+  if(env.DESK_SCENARIO_INFERENCE_ENABLED!=='1')result={id:anchor.id,status:'quotes_only',message:'Quote-only verification; no provider inference requested.',packet:await snapshot(opts,fetch,{pilot:env.DESK_SCENARIO_PILOT_MODE==='1'}),completedAt:new Date().toISOString()};
   else {
    const cert=fileURLToPath(new URL('./desk-scenario-receipt.crt',import.meta.url));
    execFileSync('openssl',['x509','-in',cert,'-noout','-checkend','0'],{stdio:'ignore'});
