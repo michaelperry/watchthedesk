@@ -1,3 +1,5 @@
+import {deflateRawSync,inflateRawSync} from 'node:zlib';
+import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
 import {ANCHORS,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
 import {protectCredential,unprotectCredential,compactResult} from './scenario-production.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -5,7 +7,19 @@ const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
 const json=(d,status=200,headers={})=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...headers}});
 const hash=async s=>Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))).toString('hex');
 const COOKIE='desk_scenario_browser';
+const DAY_MS=86400000,HOUR_MS=3600000;
+const FUNDED="COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0";
+const dailyLimit=env=>Math.floor(Math.min(100,Math.max(1,Number(env.DESK_SCENARIO_DAILY_LIMIT)||5)));
 const unlimitedTestingUntil=(env,now)=>{const until=Date.parse(env.DESK_SCENARIO_UNLIMITED_UNTIL||'');return Number.isFinite(until)&&now<until?new Date(until).toISOString():null;};
+async function capacity(DB,owner,now,limit){
+ // The Nth newest row is the last one that must expire before there is room.
+ // No run IDs, counts, or other visitors’ choices leave the server.
+ const a=await q(DB,`SELECT created FROM desk_public_runs WHERE created>? AND ${FUNDED} ORDER BY created DESC LIMIT 1 OFFSET ?`,now-DAY_MS,limit-1).first();
+ const b=await q(DB,`SELECT created FROM desk_public_runs WHERE owner=? AND created>? AND ${FUNDED} ORDER BY created DESC LIMIT 1 OFFSET 5`,owner,now-HOUR_MS).first();
+ const c=await q(DB,'SELECT created FROM desk_public_runs WHERE owner=? AND created>? ORDER BY created DESC LIMIT 1 OFFSET 29',owner,now-HOUR_MS).first();
+ const until=Math.max(a?a.created+DAY_MS:0,b?b.created+HOUR_MS:0,c?c.created+HOUR_MS:0);
+ return until>now?{state:'full',retryAt:new Date(Math.ceil(until/60000)*60000).toISOString()}:null;
+}
 function cookie(request){return request.headers.get('cookie')?.match(/(?:^|; )desk_scenario_browser=([a-f0-9]{64})(?:;|$)/)?.[1]||null}
 function sameOrigin(request){return request.headers.get('origin')===new URL(request.url).origin&&request.headers.get('sec-fetch-site')!=='cross-site'&&request.headers.get('content-type')==='application/json'}
 async function body(request,max=1500){const bytes=await request.arrayBuffer();if(bytes.byteLength>max)throw Error('size');return JSON.parse(new TextDecoder().decode(bytes))}
@@ -16,10 +30,13 @@ async function collect(DB,row,now){
  const results=[];
  for(const s of slots.results||[]){
   if(s.result)results.push(JSON.parse(s.result));
-  else if(s.state==='running'&&now-s.started>150000){const r={id:s.anchor,status:'error',code:'interrupted',message:'This analysis did not complete. No automatic paid retry was sent.',completedAt:new Date(now).toISOString()};await q(DB,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",JSON.stringify(r),row.id,s.anchor).run();results.push(r)}
+  else if(s.state==='running'&&now-s.started>240000){const r={id:s.anchor,status:'error',code:'interrupted',message:'This analysis did not complete. No automatic paid retry was sent.',completedAt:new Date(now).toISOString()};await q(DB,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",JSON.stringify(r),row.id,s.anchor).run();results.push(r)}
  }
- if(results.length===5&&row.active){await q(DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0}
- return publicRun(row,results);
+ if(results.length===5&&row.active){
+  if(row.created>=DEMAND_START&&results.every(r=>r.status==='complete'))await demandEvent(DB,'complete',row.owner,now,row.id);
+  await q(DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0;
+ }
+ const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return run;
 }
 async function bootstrap(request,env,now){
  if(request.method!=='POST')return json({error:'Not found'},404);
@@ -40,6 +57,24 @@ async function refreshEvidence(request,env,now){
  await q(env.DB,'INSERT INTO desk_public_config(id,encrypted,created) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET encrypted=excluded.encrypted,created=excluded.created','evidence',encrypted,now).run();
  return json({updated:true,records:evidence.length});
 }
+async function refreshResearch(request,env,now){
+ if(request.method!=='POST'||!env.DESK_EVIDENCE_SYNC_TOKEN||request.headers.get('authorization')!==`Bearer ${env.DESK_EVIDENCE_SYNC_TOKEN}`)return json({error:'Not authorized'},403);
+ let b;try{b=await body(request,1400000)}catch{return json({error:'Invalid player research refresh'},400)}
+ if(!['nba','nfl'].includes(b.league)||!Array.isArray(b.players)||b.players.length>220||!Number.isFinite(Date.parse(b.capturedAt))||Math.abs(now-Date.parse(b.capturedAt))>300000)return json({error:'Invalid research capture'},400);
+ const source=u=>{try{const x=new URL(u);return x.protocol==='https:'&&['www.espn.com','site.api.espn.com','site.web.api.espn.com'].includes(x.hostname)}catch{return false}};
+ const players=b.players.filter(p=>p.league===b.league&&/^\d+$/.test(p.playerId||'')&&/^\d+$/.test(p.teamId||'')&&typeof p.playerName==='string'&&p.playerName.length<120&&typeof p.teamName==='string'&&p.teamName.length<120&&Number.isFinite(Date.parse(p.observedAt))&&Math.abs(now-Date.parse(p.observedAt))<=300000&&Array.isArray(p.sources)&&p.sources.length>0&&p.sources.length<15&&p.sources.every(source)&&Array.isArray(p.games)&&p.games.length>0&&p.games.length<=25&&p.games.every(g=>Number.isFinite(Date.parse(g.date))&&Date.parse(g.date)<now&&g.stats&&Object.keys(g.stats).length<=35&&Object.values(g.stats).every(v=>v===null||(typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<100000))));
+ if(!players.length)return json({error:'No valid player research; previous feed preserved'},400);
+ const value=JSON.stringify({capturedAt:b.capturedAt,players,coverage:b.coverage||{}});if(new TextEncoder().encode(value).length>1200000)return json({error:'Research league batch too large'},413);
+ const encrypted=await protectCredential(value,env.DESK_SCENARIO_TOKEN_KEY,'desk-player-research:'+b.league);
+ await q(env.DB,'INSERT INTO desk_public_config(id,encrypted,created) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET encrypted=excluded.encrypted,created=excluded.created','research:'+b.league,encrypted,now).run();return json({updated:true,league:b.league,players:players.length});
+}
+async function researchStatus(env,now){const status={};for(const league of ['nba','nfl']){const row=await q(env.DB,'SELECT created FROM desk_public_config WHERE id=?','research:'+league).first();status[league]={available:!!row&&now-row.created<=20*60000,observedAt:row?new Date(row.created).toISOString():null}}return status}
+async function currentResearch(env,now){
+ const players=[];for(const league of ['nba','nfl']){const row=await q(env.DB,'SELECT encrypted,created FROM desk_public_config WHERE id=?','research:'+league).first();if(!row||now-row.created>20*60000||row.created>now+30000)continue;const data=JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-player-research:'+league));players.push(...data.players)}return players;
+}
+function encodePacket(packet){const value=JSON.stringify(packet);if(new TextEncoder().encode(value).length>8000000)throw Error('Snapshot exceeds storage bound');return JSON.stringify({coverage:packet.coverage,encoding:'deflate-base64-v1',payload:deflateRawSync(Buffer.from(value)).toString('base64')})}
+function decodePacket(value){const d=JSON.parse(value);return d.encoding==='deflate-base64-v1'?JSON.parse(inflateRawSync(Buffer.from(d.payload,'base64'),{maxOutputLength:8000000}).toString('utf8')):d}
+
 async function currentEvidence(env,now){
  const row=await q(env.DB,'SELECT encrypted,created FROM desk_public_config WHERE id=?','evidence').first();
  if(!row||now-row.created>45*60000||row.created>now+30000)return undefined;
@@ -50,9 +85,10 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
  return (async()=>{
   if(!env.DB||!env.DESK_SCENARIO_TOKEN_KEY)return json({mode:'public',connected:false,error:'The analysis service is being connected.'},503);
   const testingUntil=unlimitedTestingUntil(env,now);
+  if(url.pathname===PATH+'/research')return refreshResearch(request,env,now);
   if(url.pathname===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(url.pathname===PATH+'/provision')return bootstrap(request,env,now);
-  if(![PATH,PATH+'/analyze',PATH+'/share'].includes(url.pathname))return json({error:'Not found'},404);
+  if(![PATH,PATH+'/analyze',PATH+'/share',PATH+'/demand'].includes(url.pathname))return json({error:'Not found'},404);
   const rawCookie=cookie(request),session=rawCookie||Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),owner=await hash(session);
   const setCookie=rawCookie?{}:{'Set-Cookie':`${COOKIE}=${session}; Path=/api/desk-scenario; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`};
   if(request.method==='GET'&&url.pathname===PATH+'/share'){
@@ -62,7 +98,9 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   }
   if(request.method==='GET'&&url.pathname===PATH&&!url.searchParams.has('id')){
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
-   return json({mode:'public',testing:testingUntil?{unlimited:true,until:testingUntil}:null,connected:!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1',requiresSignIn:false,pilot:true,activeRun:active?.id||null,scope:'Pregame NBA, NFL and NHL team markets; player props excluded',anchors:ANCHORS.map(a=>({id:a.id,connected:!!keys?.[a.key]}))},200,setCookie);
+   const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
+   const availability=connected&&!active&&!testingUntil?await capacity(env.DB,owner,now,dailyLimit(env)):null;
+   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),anchors:ANCHORS.map(a=>({id:a.id,connected:!!keys?.[a.key]}))},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
   if(request.method==='GET'&&url.pathname===PATH){
@@ -73,6 +111,17 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
   if(!sameOrigin(request))return json({error:'Use the Simulator form on this site'},403);
   let b;try{b=await body(request)}catch{return json({error:'Invalid request'},400)}
+  if(url.pathname===PATH+'/demand'){
+   if(!demandOpen(now))return json({error:'This feedback test has ended.'},410);
+   if(b.event==='view'&&Object.keys(b).length===1){
+    return await demandEvent(env.DB,'view',owner,now)?json({recorded:true}):json({error:'Feedback temporarily unavailable'},503);
+   }
+   if(b.event!=='interest'||!UUID.test(b.id||'')||Object.keys(b).length!==2)return json({error:'Invalid feedback'},400);
+   const eligible=await q(env.DB,`SELECT id FROM desk_public_runs r WHERE id=? AND owner=? AND active=0 AND created>=?
+    AND (SELECT COUNT(*) FROM desk_public_ballots WHERE run_id=r.id AND json_extract(result,'$.status')='complete')=5`,b.id,owner,DEMAND_START).first();
+   if(!eligible)return json({error:'A completed live comparison is required.'},409);
+   return await demandEvent(env.DB,'interest',owner,now)?json({recorded:true}):json({error:'Feedback temporarily unavailable'},503);
+  }
   if(url.pathname===PATH+'/share'){
    if(!UUID.test(b.id||''))return json({error:'Invalid run ID'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=? AND active=0',b.id,owner).first();if(!row)return json({error:'Only a completed comparison from this browser can be shared'},404);
@@ -88,26 +137,32 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    if(now-row.created>300000)return json({error:'The decision snapshot has expired. Start a new run for fresh data.'},409);
    try{await q(env.DB,"INSERT INTO desk_public_ballots(run_id,anchor,state,started) VALUES(?,?,'running',?)",b.id,b.anchor,now).run()}catch{return json({status:'analyzing'},202)}
    let result;
-   try{result=await services.analyze(b.anchor,JSON.parse(row.options),{...keys,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get,JSON.parse(row.packet))}catch{result={id:b.anchor,status:'error',message:'Market data or provider response unavailable. No automatic paid retry was sent.',completedAt:new Date().toISOString()}}
-   const safe=compactResult(result);
+   try{result=await services.analyze(b.anchor,JSON.parse(row.options),{...keys,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get,decodePacket(row.packet))}catch{result={id:b.anchor,status:'error',message:'Market data or provider response unavailable. No automatic paid retry was sent.',completedAt:new Date().toISOString()}}
+   const safe=compactResult(result);delete safe.packet;
    // Preserve original receipts encrypted; only sanitized ballots leave the backend.
-   const receipt=result.rawResponse?await protectCredential(JSON.stringify(result),env.DESK_SCENARIO_TOKEN_KEY,`receipt:${b.id}:${b.anchor}`):null;
+   const receipt=result.rawResponse?await protectCredential(JSON.stringify({encoding:'deflate-base64-v1',payload:deflateRawSync(Buffer.from(JSON.stringify(result))).toString('base64')}),env.DESK_SCENARIO_TOKEN_KEY,`receipt:${b.id}:${b.anchor}`):null;
    await q(env.DB,"UPDATE desk_public_ballots SET state='done',result=?,receipt=? WHERE run_id=? AND anchor=?",JSON.stringify(safe),receipt,b.id,b.anchor).run();
-   await collect(env.DB,row,Date.now());return json(safe);
+   await collect(env.DB,row,now);return json(safe);
   }
-  if(!validOptions(b)||!UUID.test(b.requestId||'')||!['all','nba','nfl','nhl'].includes(b.league)||!['All markets','Teams','Spreads','Totals'].includes(b.kind))return json({error:'Choose a bankroll and a supported team market'},400);
+  if(!validOptions(b)||!UUID.test(b.requestId||'')||!['all','nba','nfl','nhl'].includes(b.league)||!['All markets','Teams','Spreads','Totals','Player props'].includes(b.kind))return json({error:'Choose a bankroll and a supported sports market'},400);
   const existing=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.requestId,owner).first();if(existing)return json(await collect(env.DB,existing,now));
+  await demandEvent(env.DB,'attempt',owner,now);
   const active=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1').first();if(active){
    await collect(env.DB,active,now);
-   if(active.active&&now-active.created>330000){await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',active.id).run();active.active=0}
-   if(active.active)return json({error:'Another comparison is running. Please try again shortly.',...(active.owner===owner?{runId:active.id}:{})},409);
+   if(active.active&&now-active.created>600000){await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',active.id).run();active.active=0}
+   if(active.active){await demandEvent(env.DB,'busy',owner,now);return json({error:'Another comparison is running. Please try again shortly.',...(active.owner===owner?{runId:active.id}:{})},409);}
   }
-  const limit=Math.min(100,Math.max(1,Number(env.DESK_SCENARIO_DAILY_LIMIT)||5)),since=now-86400000;
+  const limit=dailyLimit(env),since=now-DAY_MS;
   const options={stake:b.stake,hours:b.hours,league:b.league,kind:b.kind};
   const inserted=testingUntil?await q(env.DB,'INSERT INTO desk_public_runs(id,owner,created,active,options) VALUES(?,?,?,1,?) RETURNING id',b.requestId,owner,now,JSON.stringify(options)).first():await q(env.DB,`INSERT INTO desk_public_runs(id,owner,created,active,options) SELECT ?,?,?,1,? WHERE (SELECT COUNT(*) FROM desk_public_runs WHERE created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<? AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<6 AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>?)<30 RETURNING id`,b.requestId,owner,now,JSON.stringify(options),since,limit,owner,now-3600000,owner,now-3600000).first();
-  if(!inserted)return json({error:'The public pilot’s analysis limit has been reached. Please try again later.'},429);
-  let packet;try{packet=await services.snapshot(options,get,{pilot:true,evidence:await currentEvidence(env,now)})}catch(e){const code=/^Data source returned HTTP \d{3}$/.test(e?.message)?e.message:['TimeoutError','AbortError'].includes(e?.name)?'source_timeout':e?.name||'source_unavailable';const host=['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com'].includes(e?.sourceHost)?e.sourceHost:'market_source';console.error(JSON.stringify({event:'desk_scenario_market_failure',host,code}));await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',b.requestId).run();return json({error:`Current market data is unavailable (${host}: ${code}). No model request was sent.`},502)}
-  await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',JSON.stringify(packet),b.requestId).run();
+  if(!inserted){
+   await demandEvent(env.DB,'capacity',owner,now);
+   const availability=await capacity(env.DB,owner,now,limit);
+   const retryAt=availability?.retryAt??new Date(now+30000).toISOString();
+   return json({code:'pilot_capacity',error:'The public pilot is at capacity. No model requests were sent.',retryAt},429,{'Retry-After':String(Math.max(1,Math.ceil((Date.parse(retryAt)-now)/1000)))});
+  }
+  let packet;try{packet=await services.snapshot(options,get,{pilot:true,evidence:await currentEvidence(env,now),players:await currentResearch(env,now)})}catch(e){const code=/^Data source returned HTTP \d{3}$/.test(e?.message)?e.message:['TimeoutError','AbortError'].includes(e?.name)?'source_timeout':e?.name||'source_unavailable';const host=['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com'].includes(e?.sourceHost)?e.sourceHost:'market_source';console.error(JSON.stringify({event:'desk_scenario_market_failure',host,code}));await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',b.requestId).run();return json({error:`Current market data is unavailable (${host}: ${code}). No model request was sent.`},502)}
+  await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',encodePacket(packet),b.requestId).run();
   return json({id:b.requestId,createdAt:new Date(now).toISOString(),options,status:'analyzing',results:[],pilot:true,source:'live-api',ready:true},202);
  })().catch(()=>json({mode:'public',connected:false,error:'The analysis service is temporarily unavailable. No success was assumed.'},503));
 }
