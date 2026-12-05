@@ -24,6 +24,11 @@ function planReturns(ballot,bankroll){
  const expectedProfit=known?positions.reduce((sum,p)=>sum+p.expectedProfit,0):null;
  return {spent,cash:Math.max(0,bankroll-spent),expectedProfit,betRoi:spent>0&&known?expectedProfit/spent:null,bankrollRoi:known?expectedProfit/bankroll:null};
 }
+function marketOutcome(q){
+ if(!q?.prop)return q?.outcome||'';const p=q.prop,yes=['Yes','Over'].includes(q.outcome),stat=p.stat.replaceAll('_',' ');
+ if(p.operator==='gte')return yes?`${p.line}+ ${stat}`:`Fewer than ${p.line} ${stat}`;
+ return `${yes?'Over':'Under'} ${p.line} ${stat}`;
+}
 function parseStake(text){
  const found=String(text).trim().match(/^(?:(?:i\s+(?:want|would like)\s+to\s+)?(?:bet|simulate|risk)\s+)?\$?([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)(?:\s*(?:dollars|usd))?\s*[.!]?$/i);
  const n=found?Number(found[1].replaceAll(',','')):NaN;return Number.isFinite(n)&&n>=1&&n<=10000?n:null;
@@ -35,11 +40,12 @@ function scenarioOptions(search){
 function operatorURL(opts){const url=new URL('http://127.0.0.1:8789/');for(const k of ['stake','hours','kind','league'])url.searchParams.set(k,String(opts[k]));return url.href}
 function mount(root){
  if(root.dataset.scenarioMounted)return;root.dataset.scenarioMounted='1';root.classList.add('sl');
- let connected=false,current=null,poll=null,history=[],hostedAction=null,hostedPilot=false,pendingRequestId=null;
+ let connected=false,current=null,poll=null,history=[],hostedAction=null,hostedPilot=false,pendingRequestId=null,capacityTimer=null,capacityNotice=false;
  const launchedAnalyses=new Set();
+ const interestedRuns=new Set();let demandPilot=false,demandSince=Infinity,viewObserver=null,viewRecorded=false;
  const initial=scenarioOptions(window.location.search);
  try{history=JSON.parse(localStorage.getItem('desk-scenarios-v1')||'[]').filter(x=>x&&x.id&&Array.isArray(x.results)).slice(0,15)}catch{}
- const eyebrow=el('p','THE DESK / SCENARIO BETTING','sl-eyebrow'),title=el('h1','What would the Desk do?'),intro=el('p','Name your bankroll. Five Anchors independently analyze available Polymarket team markets and return their paper plans here.','sl-lede');
+ const eyebrow=el('p','THE DESK / SCENARIO BETTING','sl-eyebrow'),title=el('h1','What would the Desk do?'),intro=el('p','Name your bankroll. Five Anchors independently analyze available Polymarket team markets and player props and return their paper plans here.','sl-lede');
  title.id=root.id==='simulator'?'game-room-title':'scenario-lab-title';
  if(root.id==='simulator')eyebrow.append(el('span','Beta','sl-beta'));
  const hero=el('section',null,'sl-hero');hero.append(eyebrow,title,intro);
@@ -61,19 +67,48 @@ function mount(root){
  const shareButton=button('Share predictions',async()=>{if(!current||current.status!=='completed')return;try{const response=await fetch('/api/desk-scenario/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:current.id})}),data=await response.json();if(!response.ok)throw Error(data.error||'Could not share comparison');notice.replaceChildren(el('span','Share this timestamped comparison: '),link('Open shared predictions',data.url));if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(data.url);notice.prepend(el('span','Link copied. '))}catch{/* The visible link remains available when clipboard permission is unavailable. */}}}catch(e){if(e.name!=='AbortError')notice.textContent=e.message}},'sl-secondary');shareButton.disabled=true;tools.append(shareButton);
  const example=button('View completed NFL test',async()=>{if(current&&!['completed','dispatch_failed'].includes(current.status)){notice.textContent='An analysis is running. Its results will appear here.';return}try{const response=await fetch('/desk-scenario-example.json',{cache:'no-store'});if(!response.ok)throw Error('The saved test is unavailable.');current=await response.json();render();notice.textContent='Historical $100 NFL test · five real Anchor responses. These quotes were captured on December 4 and are not current. Start a new scenario for fresh analysis.'}catch(e){notice.textContent=e.message}},'sl-secondary');tools.append(example);
  const cards=el('section',null,'sl-cards');cards.setAttribute('aria-label','Independent Anchor decisions');
- const marketArea=el('section',null,'sl-markets');
+ const marketArea=el('section',null,'sl-markets'),searchSummary=el('p','','sl-search-summary');searchSummary.setAttribute('role','status');
  const historyArea=el('details',null,'sl-history');historyArea.append(el('summary','Saved scenarios on this browser'));const historyList=el('div');historyArea.append(historyList);
  const method=el('details',null,'sl-method');method.append(el('summary','How to read this simulation'));
  const methodText=el('div');methodText.append(el('p','The percentage beside each profile is its all-time graded game-pick win rate from Track Record. Pending picks, ties and voids are excluded. It is separate from the estimated return of this scenario. A best available pick can stay on the watchlist with a PASS decision and zero dollars allocated.'));
  methodText.append(el('p','Each Anchor starts with the same hypothetical bankroll and can split it across up to three positions or hold cash. Their plans are alternatives; $100 does not become $500. They receive no other Anchor’s answer.'));
- methodText.append(el('p','Each run discovers current Polymarket international markets and fresh order books when it starts. Pregame only, at least three minutes before the listed start. Quotes older than two minutes, missing fee schedules, wide spreads and insufficient depth are excluded. Up to 80 events and 12 markets are sampled; this is not a claim of the best bet across every market.'));
+ methodText.append(el('p','Each run discovers current Polymarket international markets and fresh order books when it starts. Pregame only, at least three minutes before the listed start. Quotes older than two minutes, missing fee schedules, wide spreads and insufficient depth are excluded. Upcoming events are paginated across the selected leagues, including separate NFL player-prop events. Up to 1,200 markets receive current books, then an evidence-linked, balanced set receives independent model review within the input budget. Discovery, quoted and reviewed counts are shown separately.'));
  methodText.append(el('p','Profit if a pick wins = settlement payout − all-in cost. ROI if win divides that profit by the all-in bet cost. Expected profit = model win probability × settlement payout − all-in cost. Expected bet ROI divides expected profit by the money bet; expected bankroll return divides it by the full starting bankroll, including cash. A pass has no bet ROI. Fees and depth are included. Probabilities are subjective model estimates, not calibrated forecasts. “If all win” is a payoff scenario, not a prediction. Open positions are never shown as realized returns.'));
- methodText.append(el('p','The models use supplied current ESPN records/statistics and market rules. Unsupported injuries, player projections or other missing evidence must lead to a pass. Selected quotes are checked again after analysis; moved or expired quotes hold the ballot.'));
+ methodText.append(el('p','The models use supplied current ESPN fixture, roster, injury and player game-log evidence together with exact market rules. Player samples require at least five actual recorded appearances. Not appearing on an injury list is not confirmed availability, and historical hit rates are not calibrated forecasts. Missing player evidence excludes a prop from funded recommendations. Selected quotes are checked again after analysis; moved or expired quotes hold the ballot.'));
  methodText.append(link('Polymarket fee documentation','https://docs.polymarket.com/trading/fees.md'));method.append(methodText);
  const foot=el('footer',null,'sl-foot');foot.append(el('span','SCENARIO BETTING · NO REAL WAGERS'),link('The Desk','https://watchthedesk.com'));
- root.append(hero,form,tools,cards,marketArea,historyArea,method,foot);
+ const feedback=el('section',null,'sl-setup');feedback.hidden=true;
+ root.append(hero,form,tools,searchSummary,cards,feedback,marketArea,historyArea,method,foot);
+ async function recordDemand(event,id){
+  const r=await fetch('/api/desk-scenario/demand',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(id?{event,id}:{event})});
+  if(!r.ok)throw Error('Could not save feedback. Please try again.');
+ }
+ function observeDemand(){
+  if(viewRecorded||viewObserver||!demandPilot||typeof IntersectionObserver!=='function')return;
+  viewObserver=new IntersectionObserver(entries=>{
+   if(viewRecorded||document.visibilityState!=='visible'||!entries.some(e=>e.intersectionRatio>=0.35))return;
+   viewRecorded=true;viewObserver.disconnect();viewObserver=null;
+   recordDemand('view').catch(()=>{viewRecorded=false});
+  },{threshold:0.35});
+  viewObserver.observe(title);
+ }
+ function renderFeedback(){
+  feedback.hidden=true;feedback.replaceChildren();
+  if(!demandPilot||!(Date.parse(current?.createdAt)>=demandSince)||current?.source!=='live-api'||current.readOnly||current.status!=='completed'||current.results.filter(r=>r.status==='complete').length!==5)return;
+  const id=current.id;feedback.hidden=false;
+  if(interestedRuns.has(id)){feedback.append(el('p','Thanks for the feedback. Nothing was purchased.'));return}
+  const status=el('p','');status.setAttribute('role','status');
+  let vote;vote=button('I’d pay $4.99 for two runs',async()=>{
+   vote.disabled=true;
+   try{await recordDemand('interest',id);interestedRuns.add(id);if(current?.id===id)renderFeedback()}
+   catch(e){status.textContent=e.message;vote.disabled=false}
+  },'sl-secondary');
+  feedback.append(el('h3','Would you pay for fresh custom runs?'),el('p','We’re considering two fresh paper simulations for $4.99. This is an interest check, not a purchase. No account, payment, or email required.'),vote,status);
+ }
  function metric(label,value,cls){const d=el('div');d.append(el('dt',label),el('dd',value,cls));return d}
  function render(){
+  renderFeedback();
+  const sharedPacket=current?.packet||current?.results?.find(r=>r.packet)?.packet,coverage=sharedPacket?.coverage;searchSummary.textContent=coverage?`${coverage.marketsScreened??sharedPacket.marketsScanned} markets screened · ${coverage.quotedMarkets??coverage.selectedMarkets} with fresh books · ${coverage.modelReviewedMarkets??coverage.selectedMarkets} reviewed · ${coverage.byType?.['Player props']?.selected??0} player-prop markets. ${coverage.discoveryComplete===false?'Discovery was partial; source limits are shown below.':''}`:'';
   shareButton.disabled=!current||current.status!=='completed'||current.readOnly||current.source!=='live-api';cards.replaceChildren();
   for(const a of anchors){const r=current?.results?.find(r=>r.id===a.id),card=el('article',null,'sl-card');card.style.setProperty('--anchor',a.color);
    const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div',null,'sl-profile');name.append(el('h3',a.name),el('span',a.provider));head.append(badge,name);
@@ -85,7 +120,8 @@ function mount(root){
    const state=el('div',null,'sl-card-state');state.append(el('span',r?.status==='complete'?'Analysis complete':status,'sl-status'));if(r?.status==='complete')state.append(el('strong',r.ballot.decision==='pass'?'PASS · $0 bet':'BET · '+usd(r.ballot.staked),'sl-action'));card.append(state);
    if(r?.status==='complete'){
     const b=r.ballot,pick=b.bestPick,returns=planReturns(b,current.options.stake),stats=el('dl',null,'sl-stats');
-    if(pick){const feature=el('div',null,'sl-best-pick');feature.append(el('p','BEST AVAILABLE PICK','sl-kicker'),el('h4',pick.quote.outcome),el('p',pick.quote.question,'sl-matchup'));
+    if(pick){const feature=el('div',null,'sl-best-pick');feature.append(el('p','BEST AVAILABLE PICK','sl-kicker'),el('h4',pick.quote.prop?pick.quote.prop.playerName:pick.quote.outcome),el('p',pick.quote.question,'sl-matchup'));
+     if(pick.quote.prop)feature.append(el('p',marketOutcome(pick.quote),'sl-outcome'));
      const price=(pick.quote.book.ask*100).toFixed(1)+'¢',prob=pick.probability===null?'Probability not estimated':(pick.probability*100).toFixed(1)+'% model probability';
      feature.append(el('p',price+' ask · '+prob,'sl-pick-meta'),el('p',pick.reason,'sl-best-reason'));
      const funded=b.plays.find(p=>p.tokenId===pick.tokenId),scenario=payoffFor(funded?.fill??pick.quote.preview,funded?.probability??pick.probability);
@@ -95,17 +131,17 @@ function mount(root){
       upside.append(el('p',scenario.expectedRoi===null?'Expected ROI is not estimated: no model win probability was supplied.':`Model expected ROI on this pick: ${pct(scenario.expectedRoi)}. This weights winning and losing outcomes.`,'sl-fine'));feature.append(upside);
      }else feature.append(el('p','Not enough captured depth to price the full bankroll on this pick.','sl-fine'));
      if(b.decision==='pass')feature.append(el('p','Watchlist only · no paper stake','sl-watchlist'));
-     const url=safeURL(pick.quote.url);if(url)feature.append(link('View market',url));card.append(feature);
+     const url=safeURL(pick.quote.url);if(url)feature.append(link('View market',url));const researchURL=(pick.sources||[]).find(u=>u.includes('espn.com')&&u.includes('gamelog'));if(researchURL&&safeURL(researchURL))feature.append(link('Player game log',researchURL,'sl-research-source'));card.append(feature);
     }else if(b.decision==='pass')card.append(el('p','No best pick was filed in this historical run. Start a new simulation for a pick and bet/pass decision.','sl-reason'));
     stats.append(metric('Paper bet',usd(returns?.spent??b.staked)),metric('Cash held',usd(returns?.cash??b.cash)),metric('Expected bet ROI',returns?.betRoi==null?'—':pct(returns.betRoi),returns?.betRoi>0?'sl-positive':''));card.append(stats);
     if(b.decision==='pass'){
-     const c=r.packet?.coverage,scope=c?`${c.selectedMarkets} markets reviewed out of ${c.eligibleMarkets} eligible in the sampled events. `:'';
-     card.append(el('p','WHY HOLD CASH?','sl-pass-label'),el('p',b.reason,'sl-reason'),el('p',scope+'This pass applies to the reviewed sample. Player props were excluded.','sl-pass-context'),el('p',`${usd(returns?.cash??b.cash)} stays in cash. No bet ROI applies; this plan’s bankroll change is $0 (0%).`,'sl-bankroll-note'));
+     const c=(r.packet||sharedPacket)?.coverage,scope=c?`${c.selectedMarkets} markets reviewed out of ${c.eligibleMarkets} eligible in the sampled events. `:'';
+     card.append(el('p','WHY HOLD CASH?','sl-pass-label'),el('p',b.reason,'sl-reason'),el('p',scope+'This pass applies to the reviewed sample. '+((c?.byType?.['Player props']?.selected||0)>0?`${c.byType['Player props'].selected} matched player-prop markets were included.`:'No matched player props were reviewed for this filter and evidence snapshot.'),'sl-pass-context'),el('p',`${usd(returns?.cash??b.cash)} stays in cash. No bet ROI applies; this plan’s bankroll change is $0 (0%).`,'sl-bankroll-note'));
     }else{
      card.append(el('p',returns?.expectedProfit==null?'Expected bankroll return is unavailable.':`Model expected net profit: ${usd(returns.expectedProfit)} · ${pct(returns.bankrollRoi)} of the starting bankroll. Cash held is included.`,'sl-bankroll-note'),el('p',b.reason,'sl-reason'));
     }
     const detail=el('details',null,'sl-allocation-details');detail.append(el('summary','Full analysis'+(b.plays.length?' & allocations':'')));
-    for(const p of b.plays){const block=el('div',null,'sl-pick');block.append(el('span',p.quote.kind,'sl-kicker'),el('h4',p.quote.question),el('p',p.quote.outcome,'sl-outcome'));
+    for(const p of b.plays){const block=el('div',null,'sl-pick');block.append(el('span',p.quote.kind,'sl-kicker'),el('h4',p.quote.question),el('p',marketOutcome(p.quote),'sl-outcome'));
      const nums=el('dl',null,'sl-pick-stats');nums.append(metric('Allocation',usd(p.stake)),metric('Model probability',(p.probability*100).toFixed(1)+'%'),metric('Estimated profit',usd(p.expectedProfit)));block.append(nums,el('p',p.reason),el('p','Risk: '+p.risk,'sl-risk'));
      const payoff=el('p',`If it wins: ${usd(p.fill.payout)} returned, ${usd(p.fill.winProfit)} net profit (${pct(p.fill.winProfit/p.fill.spent)} ROI on the bet) · If it loses: ${usd(p.fill.loss)} net. Fees: ${usd(p.fill.fees)}.`,'sl-fine');block.append(payoff);const url=safeURL(p.quote.url);if(url)block.append(link('Market and resolution rules',url));detail.append(block);
     }
@@ -117,10 +153,10 @@ function mount(root){
    if(r?.receipt){const d=el('details',null,'sl-receipt');d.append(el('summary','Analysis receipt'));d.append(el('p',`Served model: ${r.receipt.servedModel}`),el('p',`Sent ${time(r.receipt.sentAt)}`),el('p',`Received ${time(r.receipt.receivedAt)}`),el('p',`Response: ${r.receipt.responseId}`));card.append(d)}
    cards.append(card);
   }
-  marketArea.replaceChildren();const packet=current?.results?.find(r=>r.packet)?.packet;
+  marketArea.replaceChildren();const packet=sharedPacket;
   if(packet){marketArea.append(el('h2','The market at this run'),el('p',`${packet.venue} · captured ${time(packet.createdAt)}. Each Anchor receives the same decision snapshot.`,'sl-fine'));
    if(packet.evidence?.length){const observed=packet.evidence.map(e=>e.observedAt).filter(Boolean).sort()[0];if(observed)marketArea.append(el('p','Team evidence observed '+time(observed)+'. Market prices are fetched for this request.','sl-fine'));}
-   if(packet.coverage){const c=packet.coverage,coverage=el('dl',null,'sl-coverage');coverage.append(metric('Events inspected',String(c.eventsScanned)),metric('Markets reviewed',`${c.selectedMarkets} / ${c.eligibleMarkets}`),metric('Fresh outcomes',`${c.freshOutcomes} / ${c.requestedOutcomes}`),metric('Evidence linked',String(c.evidenceLinkedOutcomes)));marketArea.append(coverage,el('p',c.scope+' · Sample coverage; no claim of exhaustive market analysis.','sl-fine'));}
+   if(packet.coverage){const c=packet.coverage,coverage=el('dl',null,'sl-coverage');coverage.append(metric('Events inspected',String(c.eventsScanned)),metric('Markets screened',String(c.marketsScreened??packet.marketsScanned)),metric('Fresh-book markets',String(c.quotedMarkets??c.selectedMarkets)),metric('Markets reviewed',String(c.modelReviewedMarkets??c.selectedMarkets)),metric('Player props reviewed',String(c.byType?.['Player props']?.selected??0)),metric('Player profiles',String(c.playerProfiles??0)));marketArea.append(coverage,el('p',c.scope+' · '+(c.discoveryComplete?'Discovery pagination completed for the selected leagues and window. ':'Discovery is partial. ')+`Excluded rule conflicts: ${c.ruleConflicts??0}; props without matched player evidence: ${c.propsMissingEvidence??0}. Model review is bounded, with no global-best-return guarantee.`,'sl-fine'));}
    const wrap=el('div',null,'sl-table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');['Market / outcome','Type','Best ask','All-in for bankroll','If it wins'].forEach(x=>tr.append(el('th',x)));thead.append(tr);table.append(thead);const tbody=el('tbody');
    for(const q of packet.quotes.slice(0,24)){const row=el('tr'),name=el('td'),url=safeURL(q.url);name.append(url?link(q.question,url):el('span',q.question),el('small',q.outcome));row.append(name,el('td',q.kind),el('td',(q.book.ask*100).toFixed(1)+'¢'),el('td',q.preview?(q.preview.breakEven*100).toFixed(1)+'¢ / share':'Insufficient depth'),el('td',q.preview?usd(q.preview.payout):'—'));tbody.append(row)}table.append(tbody);wrap.append(table);marketArea.append(wrap)}
  }
@@ -128,8 +164,8 @@ function mount(root){
  function remember(){if(!current)return;history=[current,...history.filter(x=>x.id!==current.id)].slice(0,15);try{localStorage.setItem('desk-scenarios-v1',JSON.stringify(history))}catch{notice.textContent+=' Browser storage is unavailable; share predictions to keep a link.'}renderHistory()}
  function detachSharedSnapshot(){const url=new URL(window.location.href);if(url.searchParams.has('scenario')){url.searchParams.delete('scenario');window.history.replaceState(null,'',url.href)}}
  async function tick(){if(!current||['completed','dispatch_failed'].includes(current.status))return;try{const r=await fetch('/api/desk-scenario?id='+encodeURIComponent(current.id),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Run status unavailable.');current=d;if(d.ready&&d.status!=='completed')startAnalyses(d.id);render();notice.replaceChildren(el('span',`${usd(d.options.stake)} · requested ${time(d.createdAt)} · ${d.results.filter(r=>r.status==='complete').length}/5 accepted decisions · ${d.results.length}/5 responses · ${d.status==='completed'?'Run finished':d.status==='queued'?'Waiting for an analysis worker. Markets are captured when each job starts.':'Anchors are independently analyzing fresh markets.'}`));if(d.error)notice.append(el('p',d.error));if(['completed','dispatch_failed'].includes(d.status)){run.disabled=!connected;run.textContent='Simulate';remember();if(d.results.length<5)notice.append(el('p','Some Anchors did not return a result. Their cards show the available status; no decision was assumed.'));return}}catch(e){notice.textContent=e.message+' Checking again; no duplicate run will be sent.'}poll=setTimeout(tick,6000)}
- form.addEventListener('submit',async e=>{e.preventDefault();const stake=parseStake(command.value);if(stake===null){notice.textContent='Enter an amount from $1 to $10,000, for example “bet 100 dollars”.';return}if(hostedAction){if(hostedAction.signInURL)window.location.assign(hostedAction.signInURL);else notice.textContent=hostedAction.message;return}if(!connected){if(hostedPilot){notice.textContent='The Desk APIs are not ready. No sign-in is required.';return}window.location.assign(operatorURL({stake,hours:Number(hours.value),kind:kind.value,league:league.value}));return}detachSharedSnapshot();run.disabled=true;run.textContent='Starting…';notice.textContent='Starting five independent jobs using the Desk’s existing provider connections.';
-  try{const r=await fetch('/api/desk-scenario',{method:'POST',headers:{'Content-Type':'application/json','X-Desk-Scenario':document.querySelector('meta[name="desk-scenario-session"]')?.content||''},body:JSON.stringify({stake,hours:Number(hours.value),kind:kind.value,league:league.value,...(hostedPilot?{requestId:pendingRequestId||(pendingRequestId=crypto.randomUUID())}:{})})}),d=await r.json();if(!r.ok){if(d.runId){current=await (await fetch('/api/desk-scenario?id='+encodeURIComponent(d.runId),{cache:'no-store'})).json();render();poll=setTimeout(tick,1000);return}pendingRequestId=null;throw Error(d.error||'Could not start this run.')}pendingRequestId=null;current=d;render();if(hostedPilot)startAnalyses(d.id);run.textContent='Analyzing…';clearTimeout(poll);poll=setTimeout(tick,1000)}catch(e){notice.textContent=e.message;notice.focus({preventScroll:true});notice.scrollIntoView({block:'nearest'});run.disabled=!connected;run.textContent='Simulate'}
+ form.addEventListener('submit',async e=>{e.preventDefault();const stake=parseStake(command.value);if(stake===null){notice.textContent='Enter an amount from $1 to $10,000, for example “bet 100 dollars”.';return}if(hostedAction){if(hostedAction.signInURL)window.location.assign(hostedAction.signInURL);else notice.textContent=hostedAction.message;return}if(!connected){if(hostedPilot){notice.textContent='The Desk APIs are not ready. No sign-in is required.';return}window.location.assign(operatorURL({stake,hours:Number(hours.value),kind:kind.value,league:league.value}));return}detachSharedSnapshot();run.disabled=true;run.textContent='Starting…';notice.textContent='Searching team and player-prop markets, checking current prices and matching sports evidence.';
+  try{const r=await fetch('/api/desk-scenario',{method:'POST',headers:{'Content-Type':'application/json','X-Desk-Scenario':document.querySelector('meta[name="desk-scenario-session"]')?.content||''},body:JSON.stringify({stake,hours:Number(hours.value),kind:kind.value,league:league.value,...(hostedPilot?{requestId:pendingRequestId||(pendingRequestId=crypto.randomUUID())}:{})})}),d=await r.json();if(!r.ok){if(d.runId){current=await (await fetch('/api/desk-scenario?id='+encodeURIComponent(d.runId),{cache:'no-store'})).json();render();poll=setTimeout(tick,1000);return}pendingRequestId=null;if(r.status===429&&d.code==='pilot_capacity'&&showCapacity(d.retryAt))return;throw Error(d.error||'Could not start this run.')}pendingRequestId=null;current=d;render();if(hostedPilot)startAnalyses(d.id);run.textContent='Analyzing…';clearTimeout(poll);poll=setTimeout(tick,1000)}catch(e){notice.textContent=e.message;notice.focus({preventScroll:true});notice.scrollIntoView({block:'nearest'});run.disabled=!connected;run.textContent='Simulate'}
  });
  render();renderHistory();
  function operatorHandoff(){
@@ -137,16 +173,26 @@ function mount(root){
   const setup=el('div',null,'sl-setup');setup.append(el('p','Your live provider connections run through the operator desk on this computer. Continue with the button above; your bankroll and filters will carry over.'));
   const details=el('details');details.append(el('summary','If the operator desk is not running'),el('p','Start it from the watchthedesk project:'),el('code','node scripts/desk-scenario-server.mjs'));setup.append(details);form.after(setup);
  }
+ function showCapacity(retryAt){
+  const retry=Date.parse(retryAt);if(!Number.isFinite(retry))return false;
+  const stamp=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(retry);
+  capacityNotice=true;indicator.textContent='Public pilot at capacity';run.disabled=true;run.textContent='At capacity';
+  notice.replaceChildren(el('span',`No new analysis started. Next estimated opening: ${stamp}. `),button('View past test',()=>example.click(),'sl-secondary'));
+  clearTimeout(capacityTimer);capacityTimer=setTimeout(loadConfig,Math.max(15000,Math.min(86460000,retry-Date.now()+1000)));
+  return true;
+ }
  function publicSetup(d){
-  hostedPilot=true;hostedAction=null;connected=d.connected===true;
+  hostedPilot=true;hostedAction=null;connected=d.connected===true;demandPilot=d.demandPilot===true;demandSince=Date.parse(d.demandSince);observeDemand();
   indicator.textContent=connected?'Live provider APIs connected':'Connecting the Desk APIs';
   run.disabled=!connected;run.textContent='Simulate';
-  help.textContent='No account needed. Five independent API analyses of pregame NBA, NFL and NHL team markets. Default window: next 3 days. Covers winners, spreads and game totals; player props are not connected. Up to 12 markets are reviewed per run.';
+  help.textContent='No account needed. Five independent API analyses. Default window: next 3 days. Searches NBA, NFL and NHL winners, spreads and totals, plus evidence-linked NBA/NFL player props. Coverage is shown for each run.';
   if(d.testing?.unlimited)help.textContent+=' Unlimited weekend test runs are open.';
   for(const option of [...league.options]){if(option.value==='all')option.textContent='NBA · NFL · NHL';if(['ncaab','soccer'].includes(option.value))option.disabled=true}
-  for(const option of [...kind.options]){if(option.value==='All markets')option.textContent='All supported markets';if(option.value==='Player props'){option.disabled=true;option.textContent='Player props · not connected'}}
-  if(['ncaab','soccer'].includes(league.value))league.value='all';if(kind.value==='Player props')kind.value='All markets';
+  for(const option of [...kind.options]){if(option.value==='All markets')option.textContent='All supported markets';if(option.value==='Player props'){option.disabled=false;option.textContent='Player props'}}
+  if(['ncaab','soccer'].includes(league.value))league.value='all';
   if(!connected)notice.textContent='The Desk’s provider connections are being prepared. No sign-in or API key is needed from you.';
+  else if(d.availability?.state==='full'&&!d.activeRun)showCapacity(d.availability.retryAt);
+  else if(capacityNotice){capacityNotice=false;notice.textContent='Capacity is available. Select Simulate to start a new run.';}
   if(d.activeRun){detachSharedSnapshot();current={id:d.activeRun,status:'analyzing',results:[],options:{stake:initial.stake}};run.disabled=true;run.textContent='Resuming…';startAnalyses(d.activeRun);clearTimeout(poll);poll=setTimeout(tick,10)}
  }
  function startAnalyses(id){for(const anchor of anchors){const key=id+anchor.id;if(launchedAnalyses.has(key))continue;launchedAnalyses.add(key);fetch('/api/desk-scenario/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,anchor:anchor.id})}).then(r=>{if(!r.ok)launchedAnalyses.delete(key)}).catch(()=>{});}}
