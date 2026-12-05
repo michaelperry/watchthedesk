@@ -37,3 +37,27 @@ test('failed data checks and no-evidence snapshots do not consume the funded ana
  current=packet;assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'8'}),e,fetch,NOW,services)).status,202);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
  assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'9'}),e,fetch,NOW,services)).status,429);DB.conn.close();
 });
+
+test('authorized unlimited testing bypasses all run-count caps and expires automatically',async()=>{
+ const DB=db(),until=NOW+60000,e={...env(DB),DESK_SCENARIO_DAILY_LIMIT:'1',DESK_SCENARIO_UNLIMITED_UNTIL:new Date(until).toISOString()};await provision(e);
+ let snapshots=0;const services={snapshot:async()=>{snapshots++;return packet},analyze:()=>assert.fail('Quota tests must not invoke providers')};
+ const id=i=>ID.slice(0,-12)+i.toString(16).padStart(12,'0');
+ for(let i=0;i<35;i++){
+  const b={...opts,requestId:id(i)};
+  assert.equal((await scenarioPublicRoute(request('','POST',b),e,fetch,NOW,services)).status,202);
+  assert.equal((await scenarioPublicRoute(request('','POST',b),e,fetch,NOW,services)).status,200);
+  // An actual in-flight comparison still protects against overlapping dispatch.
+  if(i===0)assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:id(100)}),e,fetch,NOW,services)).status,409);
+  DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
+ }
+ assert.equal(snapshots,35);
+ const open=await(await scenarioPublicRoute(request(),e,fetch,NOW,services)).json();
+ assert.equal(open.availability,null);assert.equal(open.testing.unlimited,true);assert.equal(open.testing.until,new Date(until).toISOString());
+ const crossSite=request('','POST',{...opts,requestId:id(101)});crossSite.headers.set('origin','https://evil.test');
+ assert.equal((await scenarioPublicRoute(crossSite,e,fetch,NOW,services)).status,403);
+ for(const config of [e,{...e,DESK_SCENARIO_UNLIMITED_UNTIL:'invalid'}]){
+  const closed=await(await scenarioPublicRoute(request(),config,fetch,until,services)).json();assert.equal(closed.availability.state,'full');assert.equal(closed.testing,null);
+  assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId:id(102)}),config,fetch,until,services)).status,429);
+ }
+ assert.equal(snapshots,35);DB.conn.close();
+});
