@@ -8,6 +8,7 @@ import {protectCredential,unprotectCredential,compactResult} from './scenario-pr
 import {safeEvidenceURL,sourceStatus} from '../lib/evidence-sources.mjs';
 import {prepareGlobal} from './scenario-global.mjs';
 import {computeGatewayRoute} from './scenario-runner-gateway.mjs';
+import {scenarioProviderRelayRoute as museProviderRelayRoute} from './scenario-provider-relay.mjs';
 import {reportCapability,reportMailConfigured,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
@@ -221,6 +222,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(path===PATH+'/research')return refreshResearch(request,env,now);
   if(path===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(path===PATH+'/provision')return bootstrap(request,env,now);
+  if(path.startsWith(PATH+'/runner/muse/'))return museProviderRelayRoute(request,env,{getProviders:()=>storedKeys(env),get});
   if(path===PATH+'/runner/compute')return computeGatewayRoute(request,env,{getProviders:()=>storedKeys(env),housekeeping:()=>remoteHousekeeping(env,get,Date.now())},now);
   if(path===PATH+'/runner')return backgroundStep(request,env,get,now,services);
   if(path===PATH+'/report'){

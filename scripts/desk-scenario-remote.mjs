@@ -46,6 +46,22 @@ export function createComputeRPC({env=process.env,get=fetch}={}){
   if(!data||typeof data!=='object'||data.error)throw Error('compute_rpc_invalid_response');return data;
  };
 }
+export function createMuseRelayGet({env=process.env,get=fetch}={}){
+ const config=runnerConfig(env),routes=new Map([
+  ['https://api.meta.ai/v1/models',{method:'GET',suffix:'models'}],
+  ['https://api.meta.ai/v1/responses/input_tokens',{method:'POST',suffix:'input_tokens'}],
+  ['https://api.meta.ai/v1/responses',{method:'POST',suffix:'responses'}],
+ ]);
+ return async(input,init={})=>{
+  const href=typeof input==='string'?input:input instanceof URL?input.href:null,route=routes.get(href);
+  if(!route)return get(input,init);
+  if(String(init.method||'GET').toUpperCase()!==route.method)throw Error('muse_relay_method_not_allowed');
+  const headers=new Headers(init.headers);headers.set('Authorization','Bearer '+config.secret);
+  // The Site changes only egress/authentication. Keep the exact request body,
+  // abort lifecycle and response stream; no assembly, retry or analysis here.
+  return get(config.url+'/muse/'+route.suffix,{...init,method:route.method,headers,redirect:'manual'});
+ };
+}
 export class RemoteD1{
  constructor(rpc){if(typeof rpc!=='function')throw Error('compute_rpc_required');this.rpc=rpc;}
  prepare(sql){
@@ -78,7 +94,7 @@ export async function traceRecentStage(DB,now,log){
  log(JSON.stringify({event:'desk_run_stage_snapshot',ageSeconds:Math.round(Math.max(0,now-row.created)/1000),active:!!row.active,packetStored:Number(row.packet_bytes)>0,timedOut:!!row.timeout,capture:{...stats(capture),failed:rows.filter(r=>capture(r.anchor)&&r.state==='done'&&r.outcome!=='complete').length},plan:{...stats(plan),outcome:['error','complete'].includes(rows.find(r=>plan(r.anchor))?.outcome)?rows.find(r=>plan(r.anchor))?.outcome:null,issue:planningIssue},reviews:stats(review),finals:stats(final),accepted:rows.filter(r=>final(r.anchor)&&r.state==='done'&&r.outcome==='complete').length,firstCaptureSeconds:clock(oldest(capture)),firstProviderSeconds:clock(oldest(review))}));
 }
 export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleepDefault,signal,log=console.log,maxSteps=Infinity,invoke=scenarioPublicRoute,services,now=Date.now,heartbeatMs=30000}={}){
- const config=runnerConfig(env),rpc=createComputeRPC({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false,initialTrace=false;
+ const config=runnerConfig(env),rpc=createComputeRPC({env,get}),providerGet=createMuseRelayGet({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false,initialTrace=false;
  const housekeeping=()=>{if(housekeepingTask)return housekeepingTask;housekeepingTask=rpc({action:'housekeeping'}).catch(error=>logFailure(log,error)).finally(()=>{housekeepingTask=null;});return housekeepingTask;};
  // This timer continues while native provider requests are awaiting completion.
  const timer=setInterval(()=>{void housekeeping();},heartbeatMs);timer.unref?.();
@@ -92,10 +108,10 @@ export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleep
     if(signal?.aborted)break;
     // Opt-in once per process, after bootstrap and only when the queue is idle.
     // If startup finds an active job, defer these non-generation checks.
-    if(!runId&&!connectionsChecked&&env.DESK_SCENARIO_CHECK_CONNECTIONS==='1'){connectionsChecked=true;await checkProviderConnections(runtime,get,log,{signal});if(signal?.aborted)break;}
+    if(!runId&&!connectionsChecked&&env.DESK_SCENARIO_CHECK_CONNECTIONS==='1'){connectionsChecked=true;await checkProviderConnections(runtime,providerGet,log,{signal});if(signal?.aborted)break;}
     if(!initialTrace&&env.DESK_SCENARIO_CHECK_CONNECTIONS==='1'){initialTrace=true;try{await traceRecentStage(DB,now(),log);}catch{log(JSON.stringify({event:'desk_run_stage_snapshot_unavailable'}));}}
     const request=new Request(config.url,{method:'POST',headers:{Authorization:'Bearer '+config.secret,'Content-Type':'application/json'},body:JSON.stringify({action:'tick'})});
-    const response=await invoke(request,runtime,get,now(),services);if(!response?.ok)throw Error('remote_step_http_'+(response?.status||503));
+    const response=await invoke(request,runtime,providerGet,now(),services);if(!response?.ok)throw Error('remote_step_http_'+(response?.status||503));
     const data=await response.json();if(data.ok!==true)throw Error('remote_step_invalid_response');
     if(data.work)wait=25;await housekeeping();
    }catch(error){logFailure(log,error);wait=30000;}
