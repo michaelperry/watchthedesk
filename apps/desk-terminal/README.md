@@ -46,3 +46,7 @@ This branch does not register a bundle ID, archive, sign, or upload a build. Ver
 - The app stores an expiring native session in Keychain and never holds model or vendor credentials. The site retains the existing market checks, shared funded caps, duplicate suppression, and run receipts. If a request is interrupted, check the same run instead of silently recreating it.
 - Reports show available decisions and clearly separate paper stake, cash, total payout, net result and loss. Pending/failed statuses are not transformed into picks. All results remain paper-only.
 - Push notifications are not enabled in this build. Reliable background completion and the app’s signed APNs configuration are separate prerequisites.
+
+### Build 6 reliability
+- Build 5’s on-device watchdog report traces its main-thread stall to per-card recalculation of the full day’s fixture list and date formatting. Build 6 prepares cached cards off the UI thread once per refresh. Cards use stable identifiers across refresh and rollover.
+- Analyze now distinguishes market capture from Anchor review and shows how many responses have arrived. This does not shorten or change the server’s coverage checks.

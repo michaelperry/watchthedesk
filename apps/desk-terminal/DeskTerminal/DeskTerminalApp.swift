@@ -33,7 +33,7 @@ enum DeskAction: String, Identifiable, CaseIterable {
     }
 }
 
-struct DeskGame: Identifiable, Equatable {
+struct DeskGame: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let date: String
@@ -76,19 +76,10 @@ struct DeskGame: Identifiable, Equatable {
     }
 }
 
-struct DeskFixture: Decodable {
+struct DeskFixture: Decodable, Sendable {
     let id, league, startsAt, away, home: String
     let order: String?
-    var date: Date? { ISO8601DateFormatter().date(from: startsAt) }
     var title: String { "\(away) \(order == "vs" ? "vs." : "at") \(home)" }
-    var time: String {
-        guard let date else { return "" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "America/Los_Angeles")
-        f.dateFormat = "h:mm a 'PT'"
-        return f.string(from: date)
-    }
 
     // The first-party public schedule embeds a JSON array. No script execution.
     static func parse(_ data: Data) throws -> [DeskFixture] {
@@ -103,10 +94,10 @@ struct DeskFixture: Decodable {
     }
 }
 
-struct EpisodeCatalog: Decodable {
+struct EpisodeCatalog: Decodable, Sendable {
     let schemaVersion: Int
     let episodes: [Entry]
-    struct Entry: Decodable, Equatable {
+    struct Entry: Decodable, Equatable, Sendable {
         let day, title, page, poster, mp4, description: String
         let stream: String?
     }
@@ -138,22 +129,37 @@ struct EpisodeCatalog: Decodable {
             summary: online ? "No full episode has been published today." : "Checking for today’s episode…",
             mp4Name: "", picks: [], pending: true, featured: true)
         let sides = feature.title.lowercased().components(separatedBy: " at ")
+        let iso = ISO8601DateFormatter()
+        let localDay = DateFormatter()
+        localDay.locale = Locale(identifier: "en_US_POSIX")
+        localDay.calendar = Calendar(identifier: .gregorian)
+        localDay.timeZone = TimeZone(identifier: "America/Los_Angeles")
+        localDay.dateFormat = "yyyy-MM-dd"
+        let time = DateFormatter()
+        time.locale = localDay.locale
+        time.timeZone = localDay.timeZone
+        time.dateFormat = "h:mm a 'PT'"
         var seen = Set<String>()
-        let slate = fixtures.filter { fixture in
-            guard let date = fixture.date, pacificDay(date) == day, seen.insert(fixture.id).inserted else { return false }
-            return !(sides.count == 2 && fixture.away.lowercased().hasSuffix(" " + sides[0]) &&
-                     fixture.home.lowercased().hasSuffix(" " + sides[1]))
-        }.sorted { $0.startsAt == $1.startsAt ? $0.id < $1.id : $0.startsAt < $1.startsAt }
+        let slate = fixtures.compactMap { fixture -> (DeskFixture, Date)? in
+            guard let date = iso.date(from: fixture.startsAt), localDay.string(from: date) == day,
+                  seen.insert(fixture.id).inserted else { return nil }
+            if sides.count == 2 && fixture.away.lowercased().hasSuffix(" " + sides[0]) &&
+                fixture.home.lowercased().hasSuffix(" " + sides[1]) { return nil }
+            return (fixture, date)
+        }.sorted { $0.1 == $1.1 ? $0.0.id < $1.0.id : $0.1 < $1.1 }
         return [feature] + slate.map {
-            DeskGame(id: $0.id, title: $0.title, date: day, summary: $0.time,
-                     mp4Name: "", picks: [], pending: true, league: $0.league)
+            DeskGame(id: $0.0.id, title: $0.0.title, date: day, summary: time.string(from: $0.1),
+                     mp4Name: "", picks: [], pending: true, league: $0.0.league)
         }
     }
 }
 
 struct TerminalView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var gameIndex = 0
+    @State private var selectionID: String?
+    @State private var games = EpisodeCatalog.games([], fixtures: [], day: EpisodeCatalog.pacificDay(), online: false)
+    private var currentGame: DeskGame? { games.first(where: { $0.id == selectionID }) ?? games.first }
+    private var gameIndex: Int { games.firstIndex(where: { $0.id == selectionID }) ?? 0 }
     @State private var inlineGameID: String?
     @State private var currentDay = EpisodeCatalog.pacificDay()
     @State private var entries: [EpisodeCatalog.Entry] = []
@@ -163,7 +169,6 @@ struct TerminalView: View {
     @State private var showBuyMenu = false
     @State private var showSimulator = false
     @State private var coinbaseUnavailable = false
-    private var games: [DeskGame] { EpisodeCatalog.games(entries, fixtures: fixtures, day: currentDay, online: online) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -177,11 +182,11 @@ struct TerminalView: View {
             if showSimulator {
                 NativeSimulatorView(close: { showSimulator = false })
             } else if detail != nil {
-                detailView(game: games[gameIndex])
+                detailView(game: currentGame)
             } else {
-                TabView(selection: $gameIndex) {
-                    ForEach(games.indices, id: \.self) { index in
-                        gameCard(games[index]).tag(index)
+                TabView(selection: $selectionID) {
+                    ForEach(games) { game in
+                        gameCard(game).tag(Optional(game.id))
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -204,7 +209,7 @@ struct TerminalView: View {
                         }
                         .buttonStyle(.bordered)
                         .tint(.white)
-                        .disabled(action == .show && games[gameIndex].pending)
+                        .disabled(action == .show && currentGame?.pending != false)
                         .keyboardShortcut(action.key, modifiers: [])
                         .accessibilityIdentifier("desk.\(action.rawValue.lowercased())")
                     }
@@ -234,7 +239,7 @@ struct TerminalView: View {
             }
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
-        .onChange(of: gameIndex) { _, _ in inlineGameID = nil }
+        .onChange(of: selectionID) { _, _ in inlineGameID = nil }
         .confirmationDialog("Open a trading app", isPresented: $showBuyMenu, titleVisibility: .visible) {
             Button("Open Coinbase") {
                 // Coinbase associates its HTTPS home URL with its own iOS app.
@@ -272,8 +277,9 @@ struct TerminalView: View {
         let day = EpisodeCatalog.pacificDay()
         guard day != currentDay else { return }
         inlineGameID = nil
-        gameIndex = 0
         currentDay = day
+        games = EpisodeCatalog.games([], fixtures: [], day: day, online: online)
+        selectionID = games.first?.id
     }
 
     @MainActor
@@ -283,11 +289,27 @@ struct TerminalView: View {
         async let scheduleData = try? Self.get("desk-schedule.js", limit: 1_000_000)
         let (ed, sd) = await (episodeData, scheduleData)
         guard !Task.isCancelled else { return }
-        let selected = games[gameIndex].id, preserve = gameIndex > 0
-        if let ed, let catalog = try? JSONDecoder().decode(EpisodeCatalog.self, from: ed),
-           catalog.schemaVersion == 1 { entries = catalog.episodes; online = true }
-        if let sd, let rows = try? DeskFixture.parse(sd) { fixtures = rows }
-        if preserve { gameIndex = games.firstIndex(where: { $0.id == selected }) ?? 0 }
+        let cachedEntries = entries, cachedFixtures = fixtures, cachedOnline = online, day = currentDay
+        let (nextEntries, nextFixtures, nextOnline, nextGames) = await Task.detached(priority: .userInitiated) {
+            let catalog = ed.flatMap { try? JSONDecoder().decode(EpisodeCatalog.self, from: $0) }
+                .flatMap { $0.schemaVersion == 1 ? $0 : nil }
+            let rows = sd.flatMap { try? DeskFixture.parse($0) } ?? cachedFixtures
+            let episodeRows = catalog?.episodes ?? cachedEntries
+            let connected = catalog != nil || cachedOnline
+            return (episodeRows, rows, connected,
+                    EpisodeCatalog.games(episodeRows, fixtures: rows, day: day, online: connected))
+        }.value
+        guard !Task.isCancelled, currentDay == day else { return }
+        let selected = gameIndex == 0 ? nextGames.first?.id : selectionID
+        entries = nextEntries
+        fixtures = nextFixtures
+        online = nextOnline
+        if nextGames != games { games = nextGames }
+        if let selected, nextGames.contains(where: { $0.id == selected }) {
+            selectionID = selected
+        } else {
+            selectionID = nextGames.first?.id
+        }
     }
 
     private func gameCard(_ game: DeskGame) -> some View {
@@ -361,7 +383,7 @@ struct TerminalView: View {
         let next = gameIndex + offset
         return Button {
             guard games.indices.contains(next) else { return }
-            withAnimation(.easeInOut(duration: 0.22)) { gameIndex = next }
+            withAnimation(.easeInOut(duration: 0.22)) { selectionID = games[next].id }
         } label: {
             Image(systemName: icon).font(.headline)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -372,13 +394,13 @@ struct TerminalView: View {
         .disabled(!games.indices.contains(next))
     }
 
-    private func detailView(game: DeskGame) -> some View {
+    private func detailView(game: DeskGame?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Button("Back to games", systemImage: "chevron.left") { detail = nil }
                     .buttonStyle(.bordered)
                     .keyboardShortcut(.escape, modifiers: [])
-                Text(game.title).font(.headline).foregroundStyle(.secondary)
+                Text(game?.title ?? "Today’s games").font(.headline).foregroundStyle(.secondary)
                 Label("PAPER ONLY", systemImage: "flask").font(.caption.monospaced())
                 Text("Paper sell preview").font(.title.bold())
                 Text("There’s no open paper position for this archived game.")
@@ -393,7 +415,7 @@ struct TerminalView: View {
         if action != .show { inlineGameID = nil }
         switch action {
         case .show:
-            if !games[gameIndex].pending { inlineGameID = games[gameIndex].id }
+            if let currentGame, !currentGame.pending { inlineGameID = currentGame.id }
         case .buy: showBuyMenu = true
         case .analyze: showSimulator = true
         case .sell: detail = action
@@ -525,7 +547,11 @@ struct NativeConfig: Decodable, Sendable {
     let activeRun: String?
 }
 struct NativeRun: Decodable, Sendable {
-    struct Progress: Decodable, Sendable { let phase: String? }
+    struct Progress: Decodable, Sendable {
+        struct Capture: Decodable, Sendable { let total, done: Int? }
+        let phase: String?
+        let capture: Capture?
+    }
     struct Result: Decodable, Sendable, Identifiable {
         struct Ballot: Decodable, Sendable {
             struct Pick: Decodable, Sendable {
@@ -701,8 +727,11 @@ struct NativeSimulatorView: View {
                     HStack(spacing: 12) { controls }
                     VStack(alignment: .leading, spacing: 8) { controls }
                 }
-                Text(phase).font(.footnote).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("desk.analyze.status")
+                HStack {
+                    if working { ProgressView().controlSize(.small) }
+                    Text(phase).font(.footnote).foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("desk.analyze.status")
                 if !working, let id = config?.activeRun ?? (lastRunID.isEmpty ? nil : lastRunID),
                    run?.id != id || run?.finished == false {
                     Button("Resume comparison") { launch(id: id, options: nil) }.buttonStyle(.bordered)
@@ -806,7 +835,14 @@ struct NativeSimulatorView: View {
             while !Task.isCancelled && Date.now < deadline {
                 let state = try await api.status(id)
                 run = state
-                phase = "\(state.results.filter { $0.status == "complete" }.count) / 5 verified decisions · Paper only"
+                if state.progress?.phase == "capture", let done = state.progress?.capture?.done,
+                   let total = state.progress?.capture?.total, total > 0 {
+                    phase = "Checking markets · \(done) of \(total) batches"
+                } else if !state.finished {
+                    phase = "Anchors reviewing · \(state.results.count) of 5 responses"
+                } else {
+                    phase = "\(state.results.filter { $0.status == "complete" }.count) / 5 verified decisions · Paper only"
+                }
                 if state.finished {
                     if state.status != "completed" { phase = "This run did not finish. No new run was sent." }
                     lastRunID = ""
