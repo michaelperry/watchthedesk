@@ -29,3 +29,8 @@ This branch does not register a bundle ID, archive, sign, or upload a build. Ver
 - Swipe the archive card in either direction or use the previous/next arrows. The two archived episodes and pregame picks should change together. This is not a complete live slate.
 - On each game, tap Watch full episode and then Show; confirm moving video and audible playback, use Back or Escape, then reopen. HLS is primary, with a local-download MP4 fallback and a visible Desk link.
 - Analyze opens the live first-party Simulator in an in-app Safari view; close it to return to the same game. Verify the site opens to Simulator without automatically running a simulation. Check the Sell paper preview from both games. Buy opens a separate app chooser. On a phone with Coinbase installed, choose Open Coinbase and verify it opens the app home screen, with no order or market prefilled. If app opening fails, the user can explicitly visit the App Store instead. No provider accounts or credentials are connected.
+
+### Build 3 featured-game home
+- Source: Desk’s versioned, public /desk-terminal-editions-v1.json, generated from the same released episode inventory used by the home page. No media is manufactured or bundled.
+- Today follows America/Los_Angeles and always occupies the first slot. Published shows have the official cover and a large Play target. Play stays on the card; Show opens the full-screen player. Before publication the first slot shows an unavailable state, and previous episodes remain separately labeled.
+- The catalog refreshes once a minute in the foreground. An older episode never takes today’s slot, including after midnight or a fetch error. Unrecognized schemas are ignored.
