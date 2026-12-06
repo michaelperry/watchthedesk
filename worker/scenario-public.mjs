@@ -33,7 +33,15 @@ async function body(request,max=1500){const bytes=await request.arrayBuffer();if
 export function publicRun(row,results=[]){return {id:row.id,createdAt:new Date(row.created).toISOString(),options:JSON.parse(row.options),status:row.active?'analyzing':'completed',results,shareId:row.share_id||null,source:'live-api',ready:!!row.packet,pilot:true}}
 const localCompute=env=>!!env.DESK_SCENARIO_LOCAL_PROVIDERS&&typeof env.DESK_SCENARIO_LOCAL_PROVIDERS==='object';
 const remoteCompute=env=>env.DESK_SCENARIO_COMPUTE_MODE==='remote';
-async function storedKeys(env){if(localCompute(env))return env.DESK_SCENARIO_LOCAL_PROVIDERS;const row=await q(env.DB,'SELECT encrypted FROM desk_public_config WHERE id=?','providers').first();return row?JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-provider-runtime')):null}
+async function storedKeys(env){
+ if(localCompute(env))return env.DESK_SCENARIO_LOCAL_PROVIDERS;
+ const row=await q(env.DB,'SELECT encrypted FROM desk_public_config WHERE id=?','providers').first();if(!row)return null;
+ const keys=JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-provider-runtime'));
+ // An explicitly managed secret repairs this connection without re-provisioning
+ // or exposing any of the other four encrypted provider credentials.
+ if(env.MUSE_API_KEY!==undefined){const key=typeof env.MUSE_API_KEY==='string'?env.MUSE_API_KEY.trim():'';if(key.length<10||key.length>4000)throw Error('Invalid Muse runtime connection');keys.MUSE_API_KEY=key;}
+ return keys;
+}
 const MAX_PUBLIC_RUN_MS=12*60000;
 async function expireOverlongRun(DB,row,now){
  if(!row?.active||!Number.isFinite(row.created)||now-row.created<MAX_PUBLIC_RUN_MS)return;

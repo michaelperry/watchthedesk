@@ -10,6 +10,7 @@ const CONNECTION_MODELS=new Set([...ANCHORS.map(a=>a.model),'gemini-4-carbon']);
 const CONNECTION_CODES=new Set(['token_count_missing_connection','token_count_invalid_response','token_count_response_too_large','token_count_timeout','token_count_transport_error']);
 const CONNECTION_PROVIDER_CODES=new Set(['invalid_request_error','invalid_argument','context_length_exceeded','unsupported_parameter','unsupported_value','invalid_value','model_not_found','model_not_supported','rate_limit_error','rate_limit_exceeded','insufficient_quota','authentication_error','permission_error','permission_denied','invalid_api_key','overloaded_error','server_error','internal_error','resource_exhausted','not_found','bad_request','unauthenticated','unavailable','deadline_exceeded']);
 const CONNECTION_PROMPT='Availability check. Count the tokens in this sentence only.';
+const PUBLIC_META_MODEL_ID=/^(muse|llama|meta-llama|sam)[A-Za-z0-9._:/-]{0,110}$/;
 // This checks authentication/model availability, not prediction quality. Native
 // count calls generate no forecast; each has its own existing 20-second bound.
 export async function checkProviderConnections(runtime,get=fetch,log=console.log,{signal}={}){
@@ -22,11 +23,12 @@ export async function checkProviderConnections(runtime,get=fetch,log=console.log
    log(JSON.stringify({...base,ok:false,code,...(httpStatus?{httpStatus}:{}),...(CONNECTION_PROVIDER_CODES.has(error?.providerCode)?{providerCode:error.providerCode}:{})}));
    if(anchor.id==='muse'&&httpStatus===404&&!signal?.aborted){
     // Official catalog: https://dev.meta.ai/docs/models . Never log its model
-    // objects, account-scoped IDs, owners or credentials. Check only public documented names.
-    let status=null,available,spark;
-    try{const response=await get('https://api.meta.ai/v1/models',{method:'GET',redirect:'manual',headers:{Authorization:'Bearer '+configured[anchor.key]},signal:AbortSignal.timeout(20000)});status=response.status;if(response.ok){const catalog=await response.json();if(Array.isArray(catalog?.data)){available=catalog.data.some(model=>model?.id===requested);spark=catalog.data.some(model=>model?.id==='muse-spark-1.3');}}}
+    // objects, unknown namespaces, owners or credentials. Retain at most64
+    // distinct bounded public-family IDs, solely to diagnose model access.
+    let status=null,available,spark,availableModelIds;
+    try{const response=await get('https://api.meta.ai/v1/models',{method:'GET',redirect:'manual',headers:{Authorization:'Bearer '+configured[anchor.key]},signal:AbortSignal.timeout(20000)});status=response.status;if(response.ok){const catalog=await response.json();if(Array.isArray(catalog?.data)){available=catalog.data.some(model=>model?.id===requested);spark=catalog.data.some(model=>model?.id==='muse-spark-1.3');availableModelIds=[...new Set(catalog.data.map(model=>model?.id).filter(id=>typeof id==='string'&&PUBLIC_META_MODEL_ID.test(id)))].slice(0,64);}}}
     catch{}
-    log(JSON.stringify({event:'desk_provider_model_availability',anchor:'muse',model:base.model,httpStatus:status,...(typeof available==='boolean'?{configuredModelAvailable:available}:{})}));
+    log(JSON.stringify({event:'desk_provider_model_availability',anchor:'muse',model:base.model,httpStatus:status,...(typeof available==='boolean'?{configuredModelAvailable:available,availableModelIds}:{})}));
     if(spark===true&&!signal?.aborted){
      try{await countRequestTokens(anchor,{...configured,[anchor.modelKey]:'muse-spark-1.3'},CONNECTION_PROMPT,get);log(JSON.stringify({event:'desk_muse_spark_probe',available:true}));}
      catch{log(JSON.stringify({event:'desk_muse_spark_probe',available:false}));}
@@ -102,3 +104,4 @@ export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleep
  }finally{clearInterval(timer);if(housekeepingTask)await housekeepingTask;}
  return {steps};
 }
+
