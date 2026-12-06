@@ -57,14 +57,14 @@ test('optional connection checks wait for the first idle queue, run five native 
  let disabled=0;await runRemoteBackground({env,get:async(url,init)=>{assert.equal(url,BASE+'/api/desk-scenario/runner/compute');const p=JSON.parse(init.body);return Response.json(p.action==='db'?{result:null}:p.action==='bootstrap'?{providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}}:{ok:true})},maxSteps:1,invoke:async()=>{disabled++;return Response.json({ok:true,work:false})}});assert.equal(disabled,1);
 });
 test('Muse 404 checks official model availability and logs only safe public IDs without keys, owners or raw catalog',async()=>{
- const secret='private-key-or-response-secret',logs=[],warn=console.warn;console.warn=()=>{};let catalogs=0,calls=0;
+ const secret='private-key-or-response-secret',logs=[],metaCalls=[],warn=console.warn;console.warn=()=>{};let catalogs=0,calls=0;
  try{
   await checkProviderConnections({DESK_SCENARIO_LOCAL_PROVIDERS:providers},async(url,init)=>{
-   calls++;if(url==='https://api.meta.ai/v1/models'){catalogs++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+providers.MUSE_API_KEY);assert.ok(init.signal);return Response.json({data:[{id:secret,owned_by:secret},{id:'muse-wonder-1.0',metadata:secret},{id:'muse-spark-1.2',owned_by:secret},{id:'meta-llama/Llama-4-public'},{id:'sam-public'}]});}
+   calls++;if(url.startsWith('https://api.meta.ai/'))metaCalls.push({url,body:init.body});if(url==='https://api.meta.ai/v1/models'){catalogs++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+providers.MUSE_API_KEY);assert.ok(init.signal);return Response.json({data:[{id:secret,owned_by:secret},{id:'muse-wonder-1.0',metadata:secret},{id:'muse-spark-1.2',owned_by:secret},{id:'meta-llama/Llama-4-public'},{id:'sam-public'}]});}
    if(url==='https://api.meta.ai/v1/responses/input_tokens')return Response.json({error:{code:'model_not_found',message:secret}},{status:404});
    return url.endsWith('/tokenize-text')?Response.json({token_ids:[{token_id:1}]}):url.endsWith(':countTokens')?Response.json({totalTokens:1}):Response.json({input_tokens:1});
   },value=>logs.push(JSON.parse(value)));
-  assert.equal(calls,6);assert.equal(catalogs,1);assert.equal(JSON.stringify(logs).includes(secret),false);
+  assert.equal(calls,8);assert.equal(catalogs,2);assert.deepEqual(metaCalls.map(c=>new URL(c.url).pathname),['/v1/responses/input_tokens','/v1/models','/v1/responses/input_tokens','/v1/models']);assert.equal(metaCalls[0].body,metaCalls[2].body,'Only one identical read-only native count retry follows a fresh positive catalog');assert.equal(JSON.stringify(logs).includes(secret),false);
   assert.deepEqual(logs.find(e=>e.anchor==='muse'&&e.event==='desk_provider_connection_check'),{event:'desk_provider_connection_check',anchor:'muse',model:'muse-wonder-1.0',ok:false,code:'token_count_http_404',httpStatus:404,providerCode:'model_not_found'});
   assert.deepEqual(logs.find(e=>e.event==='desk_provider_model_availability'),{event:'desk_provider_model_availability',anchor:'muse',model:'muse-wonder-1.0',httpStatus:200,configuredModelAvailable:true,availableModelIds:['muse-wonder-1.0','muse-spark-1.2','meta-llama/Llama-4-public','sam-public']});
    assert.deepEqual(logs.find(e=>e.event==='desk_muse_spark_probe'),{event:'desk_muse_spark_probe',available:false});

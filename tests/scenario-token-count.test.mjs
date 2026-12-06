@@ -33,3 +33,24 @@ test('native-count failures emit only fixed safe diagnostics even when provider 
   for(const raw of logs){const log=JSON.parse(raw);assert.equal(log.event,'desk_provider_token_count_failed');assert.equal(log.provider,'claude');assert.deepEqual(Object.keys(log).filter(k=>!['event','provider','code','httpStatus','providerCode'].includes(k)),[]);}
  }finally{console.warn=warn;}
 });
+
+test('Meta exact catalog confirmation permits one byte-identical count recovery and no generation',async()=>{
+ const anchor=ANCHORS.find(a=>a.id==='muse'),requests=[];let counts=0;
+ const result=await countRequestTokens(anchor,env(anchor),'Exact full board with 🏈, rules and sources.',async(url,init)=>{requests.push({url,method:init.method,body:init.body,headers:init.headers,redirect:init.redirect});assert.ok(init.signal instanceof AbortSignal);if(url==='https://api.meta.ai/v1/models'){assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(new Headers(init.headers).get('authorization'),'Bearer test-private-key');return Response.json({data:[{id:anchor.model}]});}assert.equal(url,'https://api.meta.ai/v1/responses/input_tokens');assert.equal(init.method,'POST');return ++counts===1?Response.json({error:{code:'model_not_found',message:'private provider message'}},{status:404}):Response.json({input_tokens:13952});});
+ assert.equal(counts,2);assert.equal(requests.length,3);assert.equal(requests[0].body,requests[2].body);assert.deepEqual(requests[0].headers,requests[2].headers);assert.equal(requests[0].redirect,requests[2].redirect);assert.equal(result.inputTokens,13952);assert.equal(result.providerNative,true);assert.equal(result.countAttempts,2);assert.equal(result.model,anchor.model);
+});
+
+test('Meta missing, ambiguous, failed or oversized catalogs preserve the original model access error without another count',async()=>{
+ const anchor=ANCHORS.find(a=>a.id==='muse'),warn=console.warn;console.warn=()=>{};try{
+  const catalogs=[()=>Response.json({data:[{id:anchor.model+'-other'}]}),()=>Response.json({data:[]}),()=>Response.json({models:[anchor.model]}),()=>Response.json({data:[{id:anchor.model}]},{status:503}),()=>new Response('{invalid'),()=>{throw Error('private-catalog-network-error');},()=>new Response('x'.repeat(256*1024+1)),()=>new Response(null,{status:307,headers:{Location:'https://other.test'}})];
+  for(const catalog of catalogs){let counts=0,gets=0;await assert.rejects(countRequestTokens(anchor,env(anchor),'board',async(url,init)=>{if(url==='https://api.meta.ai/v1/models'){gets++;return catalog();}assert.equal(url,'https://api.meta.ai/v1/responses/input_tokens');counts++;return Response.json({error:{code:'model_not_found'}},{status:404});}),e=>e.code==='token_count_http_404'&&e.httpStatus===404&&e.providerCode==='model_not_found'&&e.countAttempts===undefined);assert.equal(counts,1);assert.equal(gets,1);}
+ }finally{console.warn=warn;}
+});
+
+test('a failed second Meta count remains a hard access failure and never starts a third count',async()=>{
+ const anchor=ANCHORS.find(a=>a.id==='muse'),warn=console.warn;console.warn=()=>{};try{for(const second of [()=>Response.json({error:{code:'model_not_found'}},{status:404}),()=>Response.json({error:{code:'server_error'}},{status:503}),()=>{throw new DOMException('private-network-message','TimeoutError');},()=>Response.json({input_tokens:'bad'})]){let counts=0;await assert.rejects(countRequestTokens(anchor,env(anchor),'board',async url=>{if(url==='https://api.meta.ai/v1/models')return Response.json({data:[{id:anchor.model}]});assert.equal(url,'https://api.meta.ai/v1/responses/input_tokens');return ++counts===1?Response.json({error:{code:'model_not_found'}},{status:404}):second();}),e=>e.code==='token_count_http_404'&&e.httpStatus===404&&e.providerCode==='model_not_found'&&e.countAttempts===2&&!e.message.includes('private'));assert.equal(counts,2);}}finally{console.warn=warn;}
+});
+
+test('catalog recovery is restricted to Meta model_not_found counts and leaves other count failures single-attempt',async()=>{
+ const warn=console.warn;console.warn=()=>{};try{for(const [id,status,code]of [['dot',404,'model_not_found'],['muse',401,'invalid_api_key'],['muse',404,'not_found'],['muse',429,'rate_limit_exceeded']]){const anchor=ANCHORS.find(a=>a.id===id);let calls=0;await assert.rejects(countRequestTokens(anchor,env(anchor),'board',async url=>{calls++;assert.ok(url.endsWith('/responses/input_tokens'));return Response.json({error:{code}},{status});}));assert.equal(calls,1);}}finally{console.warn=warn;}
+});
