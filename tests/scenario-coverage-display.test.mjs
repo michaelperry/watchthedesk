@@ -25,3 +25,8 @@ test('older snapshots do not invent unavailable counts or full model coverage',(
 });
 
 test('a finished historical sample cannot be labeled as still analyzing',()=>{const text=summary({marketsScreened:2990,eligibleMarkets:2990,modelReviewedMarkets:12},'completed');assert.match(text,/Historical review finished with limited coverage/);assert.doesNotMatch(text,/Analysis is in progress/);});
+
+test('compact ballots distinguish the complete supplied menu from individual probability judgments',()=>{
+ const text=summary({modelReviewMode:'global-ballot-v1',marketsScreened:8722,eligibleMarkets:8694,quoteAttemptedMarkets:8694,modelSuppliedMarkets:7914,unavailableMarkets:780,modelReviewedMarkets:null,allInputProvided:true},'completed');
+ assert.match(text,/7914 supplied to every Anchor/);assert.match(text,/780 unavailable/);assert.match(text,/Every executable option was included/);assert.doesNotMatch(text,/model-reviewed|probability estimated for every/);
+});

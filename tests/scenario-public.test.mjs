@@ -106,3 +106,31 @@ test('player research refresh is protected, encrypted, fresh and passed to publi
  assert.equal((await scenarioPublicRoute(request('/research','POST',payload),e,fetch,NOW)).status,403);const refresh=request('/research','POST',payload);refresh.headers.set('authorization','Bearer feed-secret');assert.equal((await scenarioPublicRoute(refresh,e,fetch,NOW)).status,200);assert.ok(!DB.conn.prepare("SELECT encrypted FROM desk_public_config WHERE id='research:nba'").get().encrypted.includes('Player'));
  let received;const services={snapshot:async(o,g,p)=>{received=p.players;return packet}};assert.equal((await scenarioPublicRoute(request('','POST',{...opts,kind:'Player props'}),e,fetch,NOW,services)).status,202);assert.deepEqual(received,[player]);DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();await scenarioPublicRoute(request('','POST',{...opts,kind:'Player props',requestId:ID.replace('7f','9f')}),e,fetch,NOW+21*60000,services);assert.deepEqual(received,[]);DB.conn.close();
 });
+
+test('native Run uses the shared engine, owner isolation, idempotency and normal funded caps',async()=>{
+ const DB=db(),e={...env(DB),DESK_SCENARIO_DAILY_LIMIT:'1',DESK_SCENARIO_UNLIMITED_UNTIL:new Date(NOW+60000).toISOString()};await provision(e);
+ let snapshots=0,calls=0;
+ const services={snapshot:async()=>{snapshots++;return packet},
+  analyze:async id=>{calls++;return {id,status:'complete',ballot:{decision:'pass',plays:[],cash:100,staked:0}}}};
+ const noNetwork=()=>assert.fail('No network allowed in native route tests');
+ const send=(path='',token,body)=>scenarioPublicRoute(new Request(BASE+'/api/desk-scenario/native'+path,{method:body?'POST':'GET',
+  headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},
+  ...(body?{body:JSON.stringify(body)}:{})}),e,noNetwork,NOW,services);
+ const {token}=await (await send('/session')).json();
+ const get=await (await send('',token)).json();
+ assert.equal(get.testing,null);
+ assert.equal(snapshots+calls,0);
+ assert.equal((await send('',token,opts)).status,202);
+ assert.equal((await send('',token,opts)).status,200);
+ assert.equal(snapshots,1);
+ for(const anchor of ['dot','grok','muse','claude','neon']){
+  assert.equal((await send('/analyze',token,{id:ID,anchor})).status,200);
+  assert.equal((await send('/analyze',token,{id:ID,anchor})).status,200);
+ }
+ const run=await (await send('?id='+ID,token)).json();
+ assert.equal(run.status,'completed');assert.equal(run.results.length,5);assert.equal(calls,5);
+ const other=(await (await send('/session')).json()).token;
+ assert.equal((await send('?id='+ID,other)).status,404);
+ assert.equal((await send('',other,{...opts,requestId:ID.replace('7f','8f')})).status,429);
+ assert.equal(snapshots,1);DB.conn.close();
+});

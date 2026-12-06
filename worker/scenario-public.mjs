@@ -1,9 +1,11 @@
+import {issueNativeSession,verifyNativeSession} from './scenario-native-session.mjs';
 import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,unpack} from './scenario-full.mjs';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
-import {ANCHORS,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
+import {ANCHORS,qualityMetadata,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
 import {protectCredential,unprotectCredential,compactResult} from './scenario-production.mjs';
 import {safeEvidenceURL,sourceStatus} from '../lib/evidence-sources.mjs';
+import {prepareGlobal} from './scenario-global.mjs';
 import {reportCapability,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
@@ -37,7 +39,7 @@ async function collect(DB,row,now){
   else if(s.state==='running'&&now-s.started>240000){const r={id:s.anchor,status:'error',code:'interrupted',message:'This analysis did not complete. No automatic paid retry was sent.',completedAt:new Date(now).toISOString()};await q(DB,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",JSON.stringify(r),row.id,s.anchor).run();results.push(r)}
  }
  if(results.length===5&&row.active){
-  if(row.created>=DEMAND_START&&results.every(r=>r.status==='complete'))await demandEvent(DB,'complete',row.owner,now,row.id);
+  if(!row.owner.startsWith('native:')&&row.created>=DEMAND_START&&results.every(r=>r.status==='complete'))await demandEvent(DB,'complete',row.owner,now,row.id);
   await q(DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0;
  }
  const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return run;
@@ -59,7 +61,7 @@ async function nextBackgroundWork(env,row,now){
  if(capturePending)return {capture:true};
  const terminal=(await q(env.DB,"SELECT anchor FROM desk_public_ballots WHERE run_id=? AND anchor IN ('dot','grok','muse','claude','neon')",row.id).all()).results||[];
  const occupied=new Set(terminal.map(r=>r.anchor)),pending=ANCHORS.filter(a=>!occupied.has(a.id));
- const reviewCounts=(await q(env.DB,"SELECT SUBSTR(anchor,8,INSTR(SUBSTR(anchor,8),':')-1) AS id,COUNT(*) AS batches,MAX(started) AS latest FROM desk_public_ballots WHERE run_id=? AND anchor LIKE 'review:%' GROUP BY 1",row.id).all()).results||[];
+ const reviewCounts=(await q(env.DB,"SELECT CASE WHEN anchor LIKE 'global-review:%' THEN SUBSTR(anchor,15,INSTR(SUBSTR(anchor,15),':')-1) ELSE SUBSTR(anchor,8,INSTR(SUBSTR(anchor,8),':')-1) END AS id,COUNT(*) AS batches,MAX(started) AS latest FROM desk_public_ballots WHERE run_id=? AND (anchor LIKE 'review:%' OR anchor LIKE 'global-review:%') GROUP BY 1",row.id).all()).results||[];
  const score=new Map(reviewCounts.map(r=>[r.id,r]));
  pending.sort((a,b)=>(score.get(a.id)?.batches||0)-(score.get(b.id)?.batches||0)||(score.get(a.id)?.latest||0)-(score.get(b.id)?.latest||0));
  return {anchor:pending[0]?.id||null};
@@ -77,7 +79,12 @@ async function backgroundStep(request,env,get,now,services){
   const work=await nextBackgroundWork(env,row,now);
   if(row.active){
    if(work.capture)await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services});
-   else if(work.anchor)await fullAnalyze(row,work.anchor,{...env,...keys},get,now,{...fullServices,...services});
+   else if((JSON.parse(row.packet).summary?.coverage||JSON.parse(row.packet).coverage)?.modelReviewMode==='global-ballot-v1'){
+    const runtime={...env,...keys},globalServices={...fullServices,...services};
+    await prepareGlobal(row,runtime,get,now,globalServices);
+    const current=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',row.id).first();
+    if(current?.active)await Promise.all(ANCHORS.map(a=>fullAnalyze(current,a.id,runtime,get,clock(),globalServices)));
+   }else if(work.anchor)await fullAnalyze(row,work.anchor,{...env,...keys},get,now,{...fullServices,...services});
   }
   run=await collectWithReport(env,row,clock());
  }
@@ -135,54 +142,75 @@ async function currentSources(env,now){
 }
 export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),services={analyze,snapshot,...fullServices}){
  const url=new URL(request.url);if(!url.pathname.startsWith(PATH))return;
+ const nativePath=PATH+'/native';
+ const native=url.pathname===nativePath||url.pathname.startsWith(nativePath+'/');
+ const path=native?PATH+url.pathname.slice(nativePath.length):url.pathname;
  return (async()=>{
   if(!env.DB||!env.DESK_SCENARIO_TOKEN_KEY)return json({mode:'public',connected:false,error:'The analysis service is being connected.'},503);
-  const testingUntil=unlimitedTestingUntil(env,now);
-  if(url.pathname===PATH+'/research')return refreshResearch(request,env,now);
-  if(url.pathname===PATH+'/evidence')return refreshEvidence(request,env,now);
-  if(url.pathname===PATH+'/provision')return bootstrap(request,env,now);
-  if(url.pathname===PATH+'/runner')return backgroundStep(request,env,get,now,services);
-  if(url.pathname===PATH+'/report'){
+  let nativeOwner=null;
+  if(native){
+   if(path===PATH+'/session'){
+    if(request.method!=='GET')return json({error:'Method not allowed'},405);
+    return json({token:await issueNativeSession(env.DESK_SCENARIO_TOKEN_KEY,now)});
+   }
+   if(![PATH,PATH+'/capture',PATH+'/analyze'].includes(path))return json({error:'Not found'},404);
+   nativeOwner=await verifyNativeSession(request,env.DESK_SCENARIO_TOKEN_KEY,now);
+   if(!nativeOwner)return json({error:'This native session is missing or expired.'},401);
+  }
+  // Never extend website-only unmetered pilots to a new client.
+  const testingUntil=native?null:unlimitedTestingUntil(env,now);
+  if(path===PATH+'/research')return refreshResearch(request,env,now);
+  if(path===PATH+'/evidence')return refreshEvidence(request,env,now);
+  if(path===PATH+'/provision')return bootstrap(request,env,now);
+  if(path===PATH+'/runner')return backgroundStep(request,env,get,now,services);
+  if(path===PATH+'/report'){
    if(request.method!=='GET')return json({error:'Method not allowed'},405);
    const id=await reportRunId(env,url.searchParams.get('token'),now),row=id?await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first():null;
    if(!row)return json({error:'This private report link is invalid or has expired.'},404);
    const run=await collectWithReport(env,row,now);run.readOnly=true;delete run.shareId;return json(run,200,{'Referrer-Policy':'no-referrer'});
   }
-  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand',PATH+'/notify'].includes(url.pathname))return json({error:'Not found'},404);
-  const rawCookie=cookie(request),session=rawCookie||Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),owner=await hash(session);
+  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand',PATH+'/notify',PATH+'/cancel'].includes(path))return json({error:'Not found'},404);
+  const rawCookie=nativeOwner||cookie(request),session=rawCookie||Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),owner=(native?'native:':'')+await hash(session);
   const setCookie=rawCookie?{}:{'Set-Cookie':`${COOKIE}=${session}; Path=/api/desk-scenario; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`};
-  if(request.method==='GET'&&url.pathname===PATH+'/share'){
+  if(request.method==='GET'&&path===PATH+'/share'){
    const id=url.searchParams.get('id');if(!UUID.test(id||''))return json({error:'Invalid comparison'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE share_id=? AND active=0',id).first();if(!row)return json({error:'Comparison not found'},404);
    const run=await collect(env.DB,row,now);run.readOnly=true;delete run.shareId;return json(run);
   }
-  if(request.method==='GET'&&url.pathname===PATH&&!url.searchParams.has('id')){
+  if(request.method==='GET'&&path===PATH&&!url.searchParams.has('id')){
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
    const availability=connected&&!active&&!testingUntil?await capacity(env.DB,owner,now,dailyLimit(env)):null;
-   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>({id:a.id,provider:a.provider,model:keys?.[a.modelKey]||a.model,reasoningEffort:'low',reviewMaxOutputTokens:10000,finalMaxOutputTokens:8000,connected:!!keys?.[a.key]}))},200,setCookie);
+   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-high-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
-  if(request.method==='GET'&&url.pathname===PATH+'/notify'){
+  if(request.method==='GET'&&path===PATH+'/notify'){
    const id=url.searchParams.get('id');if(!UUID.test(id||''))return json({error:'Invalid run ID'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',id,owner).first();if(!row)return json({error:'Run not found'},404);
    return json(await reportRequestStatus(env,row,now));
   }
-  if(request.method==='GET'&&url.pathname===PATH){
+  if(request.method==='GET'&&path===PATH){
    const id=url.searchParams.get('id');if(!UUID.test(id||''))return json({error:'Invalid run ID'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',id,owner).first();if(!row)return json({error:'Run not found'},404);
    return json(await collectWithReport(env,row,now));
   }
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
-  if(!sameOrigin(request))return json({error:'Use the Simulator form on this site'},403);
+  if(native?request.headers.get('content-type')!=='application/json':!sameOrigin(request))return json({error:'Use the Simulator form on this site'},403);
   let b;try{b=await body(request)}catch{return json({error:'Invalid request'},400)}
-  if(url.pathname===PATH+'/notify'){
+  if(path===PATH+'/cancel'){
+   if(!UUID.test(b.id||'')||Object.keys(b).length!==1)return json({error:'Invalid run ID'},400);
+   const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
+   if(!isFull(row))return json({error:'Stopping this older run is unavailable.'},409);
+   if(row.active){const options={...JSON.parse(row.options),stoppedAt:new Date(now).toISOString()};await q(env.DB,'UPDATE desk_public_runs SET active=0,options=? WHERE id=? AND owner=?',JSON.stringify(options),row.id,owner).run();row.active=0;row.options=JSON.stringify(options);}
+   return json(await collectWithReport(env,row,now));
+  }
+  if(path===PATH+'/notify'){
    if(!UUID.test(b.id||'')||Object.keys(b).some(k=>!['id','email','consent'].includes(k)))return json({error:'Invalid report request'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
    if(row.active&&!isFull(row))return json({error:'Email completion is unavailable for this older run. Keep this tab open.'},409);
    const result=await requestReport(env,row,b.email,b.consent,now);return json(result.body,result.status);
   }
-  if(url.pathname===PATH+'/demand'){
+  if(path===PATH+'/demand'){
    if(!demandOpen(now))return json({error:'This feedback test has ended.'},410);
    if(b.event==='view'&&Object.keys(b).length===1){
     return await demandEvent(env.DB,'view',owner,now)?json({recorded:true}):json({error:'Feedback temporarily unavailable'},503);
@@ -193,20 +221,20 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    if(!eligible)return json({error:'A completed live comparison is required.'},409);
    return await demandEvent(env.DB,'interest',owner,now)?json({recorded:true}):json({error:'Feedback temporarily unavailable'},503);
   }
-  if(url.pathname===PATH+'/share'){
+  if(path===PATH+'/share'){
    if(!UUID.test(b.id||''))return json({error:'Invalid run ID'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=? AND active=0',b.id,owner).first();if(!row)return json({error:'Only a completed comparison from this browser can be shared'},404);
    const share=row.share_id||crypto.randomUUID();await q(env.DB,'UPDATE desk_public_runs SET share_id=? WHERE id=?',share,row.id).run();return json({url:`${url.origin}/?scenario=${encodeURIComponent(share)}#simulator`});
   }
   const keys=await storedKeys(env);if(!keys||env.DESK_SCENARIO_PUBLIC_ENABLED!=='1')return json({error:'The provider connections are being prepared. No model request was sent.'},503);
-  if(url.pathname===PATH+'/retry'){
+  if(path===PATH+'/retry'){
    if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid retry request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);const result=await retryFull(row,b.anchor,env,now);return json(result,result.error?409:202);
   }
-  if(url.pathname===PATH+'/capture'){
+  if(path===PATH+'/capture'){
    if(!UUID.test(b.id||''))return json({error:'Invalid capture request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row||!isFull(row)||!row.active)return json({error:'Capture run not found'},404);
    return json(await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services}),202);
   }
-  if(url.pathname===PATH+'/analyze'){
+  if(path===PATH+'/analyze'){
    if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid analysis request'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
    if(isFull(row)){const result=await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services});await collectWithReport(env,row,now);return json(result);}
@@ -225,23 +253,24 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   }
   if(!validOptions(b)||!UUID.test(b.requestId||'')||!['all','nba','nfl','nhl'].includes(b.league)||!['All markets','Teams','Spreads','Totals','Player props'].includes(b.kind))return json({error:'Choose a bankroll and a supported sports market'},400);
   const existing=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.requestId,owner).first();if(existing)return json(await collect(env.DB,existing,now));
-  await demandEvent(env.DB,'attempt',owner,now);
+  if(!native)await demandEvent(env.DB,'attempt',owner,now);
   const active=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1').first();if(active){
    await collect(env.DB,active,now);
    const latest=isFull(active)?await q(env.DB,'SELECT MAX(started) AS latest FROM desk_public_ballots WHERE run_id=?',active.id).first():null;
    if(active.active&&now-(latest?.latest||active.created)>600000){await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',active.id).run();active.active=0}
-   if(active.active){await demandEvent(env.DB,'busy',owner,now);return json({error:'Another comparison is running. Please try again shortly.',...(active.owner===owner?{runId:active.id}:{})},409);}
+   if(active.active){if(!native)await demandEvent(env.DB,'busy',owner,now);return json({error:'Another comparison is running. Please try again shortly.',...(active.owner===owner?{runId:active.id}:{})},409);}
   }
   const limit=dailyLimit(env),since=now-DAY_MS;
   const options={stake:b.stake,hours:b.hours,league:b.league,kind:b.kind};
   const inserted=testingUntil?await q(env.DB,'INSERT INTO desk_public_runs(id,owner,created,active,options) VALUES(?,?,?,1,?) RETURNING id',b.requestId,owner,now,JSON.stringify(options)).first():await q(env.DB,`INSERT INTO desk_public_runs(id,owner,created,active,options) SELECT ?,?,?,1,? WHERE (SELECT COUNT(*) FROM desk_public_runs WHERE created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<? AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<6 AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>?)<30 RETURNING id`,b.requestId,owner,now,JSON.stringify(options),since,limit,owner,now-3600000,owner,now-3600000).first();
   if(!inserted){
-   await demandEvent(env.DB,'capacity',owner,now);
+   if(!native)await demandEvent(env.DB,'capacity',owner,now);
    const availability=await capacity(env.DB,owner,now,limit);
    const retryAt=availability?.retryAt??new Date(now+30000).toISOString();
    return json({code:'pilot_capacity',error:'The public pilot is at capacity. No model requests were sent.',retryAt},429,{'Retry-After':String(Math.max(1,Math.ceil((Date.parse(retryAt)-now)/1000)))});
   }
   let packet;try{const policy={pilot:true,evidence:await currentEvidence(env,now),players:await currentResearch(env,now),sourcesStatus:await currentSources(env,now)};packet=await (services.planCapture?makePlan(options,get,policy,services):services.snapshot(options,get,policy))}catch(e){const code=/^Data source returned HTTP \d{3}$/.test(e?.message)?e.message:['TimeoutError','AbortError'].includes(e?.name)?'source_timeout':e?.name||'source_unavailable';const host=['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com'].includes(e?.sourceHost)?e.sourceHost:'market_source';console.error(JSON.stringify({event:'desk_scenario_market_failure',host,code}));await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',b.requestId).run();return json({error:`Current market data is unavailable (${host}: ${code}). No model request was sent.`},502)}
+  if(packet.pipeline&&env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1')packet.coverage={...packet.coverage,modelReviewMode:'global-ballot-v1',qualityProfile:'interactive-high-v1',agentModels:Object.fromEntries(ANCHORS.map(a=>[a.id,keys?.[a.modelKey]||a.model]))};
   await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',packet.pipeline?pack(packet):encodePacket(packet),b.requestId).run();
   return json({id:b.requestId,createdAt:new Date(now).toISOString(),options,status:'analyzing',results:[],pilot:true,source:'live-api',ready:true,...(packet.pipeline?{pipeline:packet.pipeline}: {})},202);
  })().catch(()=>json({mode:'public',connected:false,error:'The analysis service is temporarily unavailable. No success was assumed.'},503));

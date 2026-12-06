@@ -13,7 +13,7 @@ const manifestFor=row=>{const envelope=JSON.parse(row.packet);return envelope.su
 const captureCount=m=>m.batchCount??m.batches.length,eligibleCount=m=>m.marketCount??m.markets.length;
 const outcomeAccountingComplete=(m,accounting)=>{const ids=accounting.flatMap(a=>(a.outcomes||[]).map(o=>o.tokenId));return new Set(ids).size===ids.length&&(!m.outcomeIdDigest||ids.length===m.outcomeCount&&digest(ids)===m.outcomeIdDigest)};
 const accountingComplete=(m,ids)=>ids.length===eligibleCount(m)&&new Set(ids).size===ids.length&&(m.marketIdDigest?digest(ids)===m.marketIdDigest:ids.every(id=>m.markets.some(x=>x.marketId===id)));
-function stageProjection(value){if(value.pipeline||Array.isArray(value.quotes)||!value.status)return null;const {candidates,packet,raw,rawResponse,originalText,...projection}=value;return projection}
+function stageProjection(value){if(value.pipeline||value.globalPacket===1||Array.isArray(value.quotes)||!value.status)return null;const {candidates,packet,raw,rawResponse,originalText,...projection}=value;return projection}
 export function pack(value){const raw=Buffer.from(JSON.stringify(value));if(raw.length>32000000)throw Error('Capture storage bound exceeded');const payload=deflateRawSync(raw,{level:9}).toString('base64');if(payload.length>1850000)throw Error('Compressed capture storage bound exceeded');return JSON.stringify({pipeline:value.pipeline,...(value.pipeline?{summary:manifestSummary(value)}:{}),coverage:value.coverage,...(stageProjection(value)?{progress:stageProjection(value)}:{}),encoding:'deflate-base64-v1',payload})}
 export function unpack(value){const d=typeof value==='string'?JSON.parse(value):value;return d.encoding==='deflate-base64-v1'?JSON.parse(inflateRawSync(Buffer.from(d.payload,'base64'),{maxOutputLength:32000000}).toString()):d}
 export const isFull=row=>!!row.packet&&JSON.parse(row.packet).pipeline===PIPE;
@@ -70,7 +70,7 @@ export async function fullCapture(row,env,get,now,services=fullServices){
  manifest.markets=selected;
  const activityInput={markets:selected.length,outcomes:selected.every(m=>Array.isArray(m.tokenIds))?selected.reduce((n,m)=>n+m.tokenIds.length,0):null,examples:selected.slice(0,3).map(m=>({question:m.question,event:m.event,kind:m.kind})),evidence:inventory.evidence,evidenceScope:'capture_inventory'};
  if(!await claim(db,row.id,key,now,activityInput))return {status:'analyzing'};
- try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');validateCaptureOutcomes(manifest,next,packet);const parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
+ try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');validateCaptureOutcomes(manifest,next,packet);let parts;if(manifest.coverage?.modelReviewMode==='global-ballot-v1'){try{pack(packet);parts=[packet]}catch{parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100})}}else parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
   for(let i=0;i<parts.length;i++)await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?) ON CONFLICT(run_id,anchor) DO NOTHING",row.id,`packet:${next.index}:${i}`,now,pack(parts[i])).run();
   const reviewMarkets=new Set(parts.flatMap(p=>p.quotes.map(x=>x.marketId))).size;if(reviewMarkets>0)await q(db,"UPDATE desk_public_runs SET packet=json_set(packet,'$.coverage.evidenceLinkedOutcomes',1) WHERE id=? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)=0",row.id).run();
   for(const a of ANCHORS)await storeRuleAssessment(db,row.id,key,packet.accounting,a.id,now);
@@ -79,7 +79,8 @@ export async function fullCapture(row,env,get,now,services=fullServices){
  }catch{await save(db,row.id,key,{status:'error',message:'This market batch could not be captured. It is explicitly excluded from complete coverage.',reviewMarkets:0,parts:0},env)}
  return {status:'analyzing'};
 }
-export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){
+export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return (await import('./scenario-global.mjs')).globalAnalyze(row,anchor,env,get,now,services);return fullAnalyzeLegacy(row,anchor,env,get,now,services)}
+export async function fullAnalyzeLegacy(row,anchor,env,get,now,services=fullServices){
  const db=env.DB,all=await rows(db,row.id),manifest=manifestFor(row),done=all.find(r=>r.anchor===anchor);if(done)return done.state==='done'?((await loadPacket(db,row.id,anchor))||{status:'analyzing'}):{status:'analyzing',phase:'final'};if(!row.active)return {id:anchor,status:'error',message:'This run is no longer active; no new provider request was sent.'};
  const captures=all.filter(r=>r.anchor.startsWith('capture:'));
  if(captures.length!==captureCount(manifest)||captures.some(r=>r.state!=='done'))return {status:'analyzing',phase:'capture'};
@@ -118,7 +119,8 @@ export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){
  result.reviewCoverage={...result.reviewCoverage,...summary,reviewedMarkets:summary.modelReviewedMarkets,reviewedOutcomes:summary.modelReviewedOutcomes,complete:!incomplete,availableUniverseReviewed:!incomplete};result.canFund=!incomplete&&result.status==='complete'&&result.ballot?.decision==='allocate'&&result.ballot.plays.every(p=>p.quote.fundable!==false);
  const safe=compactResult(result);delete safe.packet;await save(db,row.id,anchor,safe,env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);return safe;
 }
-export async function collectFull(db,row,now){
+export async function collectFull(db,row,now){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return (await import('./scenario-global.mjs')).collectGlobal(db,row,now);return collectFullLegacy(db,row,now)}
+export async function collectFullLegacy(db,row,now){
  let all=await rows(db,row.id);for(const r of all){if(r.state==='running'&&now-r.started>480000){const value={id:r.anchor,status:'error',completedAt:new Date(now).toISOString(),coverage:{complete:false,reviewedMarkets:0},message:'This step was interrupted. No automatic paid retry was sent.'};await q(db,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",pack(value),row.id,r.anchor).run();r.state='done';r.value=value}}
  const manifest=manifestFor(row),captures=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith('capture:'))),packets=all.filter(r=>r.anchor.startsWith('packet:')),finals=await loadStages(db,row.id,all.filter(r=>ANCHORS.some(a=>a.id===r.anchor))),results=finals.filter(r=>r.state==='done').map(read).filter(Boolean);
  for(const r of [...captures,...finals]){const original=all.find(x=>x.anchor===r.anchor);if(original)original.value=read(r)}
@@ -155,7 +157,8 @@ export async function collectFull(db,row,now){
  return {id:row.id,createdAt:new Date(row.created).toISOString(),options:JSON.parse(row.options),status:row.active?'analyzing':'completed',ready:true,pipeline:PIPE,source:'live-api',pilot:true,shareId:row.share_id||null,results,progress:{phase,capture:{total:captureCount(manifest),done:captures.filter(r=>r.state==='done').length,failed:captures.filter(r=>r.state==='done'&&read(r)?.status!=='complete').length},reviews:reviewProgress},packet:{id:manifest.id,createdAt:manifest.createdAt,venue:'Polymarket international',options:manifest.options,coverage,marketsScanned:coverage.marketsScreened,quotes:[...quoteMap.values()],evidence:[],players:[],audit:[]}};
 }
 
-export async function retryFull(row,anchor,env,now){
+export async function retryFull(row,anchor,env,now){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return (await import('./scenario-global.mjs')).retryGlobal(row,anchor,env,now);return retryFullLegacy(row,anchor,env,now)}
+export async function retryFullLegacy(row,anchor,env,now){
  if(!isFull(row)||!ANCHORS.some(a=>a.id===anchor))return {error:'Invalid full review'};
  const db=env.DB,all=await rows(db,row.id),own=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)||r.anchor===anchor),{evaluations:false}),failed=own.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='done'&&!read(r)?.coverage?.complete),final=own.find(r=>r.anchor===anchor);
  if(!failed.length)return {error:'No incomplete review batches to retry'};
@@ -165,3 +168,5 @@ export async function retryFull(row,anchor,env,now){
  for(const r of [...failed,...(final?[final]:[])])await q(db,'UPDATE desk_public_ballots SET anchor=? WHERE run_id=? AND anchor=?',`archived:${now}:${r.anchor}`,row.id,r.anchor).run();
  return {status:'analyzing',retriedBatches:failed.length,id:row.id,anchor};
 }
+
+export {rows as fullStageRows,loadStages as fullLoadStages,loadPacket as fullLoadPacket,manifestFor as fullManifest,claim as claimFullStage,save as saveFullStage,safeResult as safeFullResult,read as readFullStage};
