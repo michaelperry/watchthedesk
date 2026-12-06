@@ -63,6 +63,21 @@ function validateBudget(b,digest,plan,now){
    b.spentCents+b.otherCommittedCents+plan.reduce((sum,j)=>sum+b.maxCentsPerJob[j.provider],0)>b.capCents)
   throw Error('unverified_or_insufficient_shared_budget');
 }
+function validateTodayOverride(m,digest,plan,now,env=process.env){
+ const expectedDigest='9f9472262e5861cdf6c6eebdae8a2a40d7a5c0e0474036e20ab7eff43c5b6c3c';
+ if(env.DESK_DEC06_OWNER_APPROVAL!=='true'||env.GITHUB_EVENT_NAME!=='workflow_dispatch'||
+   env.GITHUB_REPOSITORY!=='michaelperry/watchthedesk'||env.GITHUB_REF!=='refs/heads/main'||
+   env.GITHUB_ACTOR!=='michaelperry'||env.GITHUB_TRIGGERING_ACTOR!=='michaelperry'||
+   env.GITHUB_RUN_ATTEMPT!=='1'||!/^\d+$/.test(env.GITHUB_RUN_ID||'')||env.GITHUB_RUN_NUMBER!=='1'||
+   day(now)!=='2026-12-06'||m.datePT!=='2026-12-06'||digest!==expectedDigest||m.fixtures.length!==59||
+   !plan.length||plan.length>45||plan.reduce((sum,j)=>sum+j.fixtures.length,0)>295||
+   plan.some(j=>!Object.hasOwn(cfg,j.provider)||j.fixtures.length<1||j.fixtures.length>7))
+  throw Error('today_only_override_not_authorized');
+}
+function validateSpend(m,digest,plan,now){
+ if(process.env.DESK_DEC06_OWNER_APPROVAL==='true')return validateTodayOverride(m,digest,plan,now);
+ return validateBudget(JSON.parse(process.env.DESK_RECOVERY_BUDGET_JSON??'null'),digest,plan,now);
+}
 function receiptInfo(raw,res,provider,requested){
  const claude=provider==='claude',neon=provider==='neon';
  const served=neon?raw.modelVersion:raw.model, usage=neon?raw.usageMetadata:raw.usage;
@@ -83,7 +98,7 @@ async function main(){
  const plan=makePlan(m,now,missing);
  if(cmd==='--plan'||cmd==='--check-budget'){
   if(cmd==='--check-budget'){
-   validateBudget(JSON.parse(process.env.DESK_RECOVERY_BUDGET_JSON??'null'),digest,plan,now);
+   validateSpend(m,digest,plan,now);
    if(!plan.length)throw Error('no_eligible_fixtures');
   }
   console.log(JSON.stringify({datePT:m.datePT,manifestSha256:digest,plannedAt:stamp(now),fixtures:m.fixtures.length,jobs:plan.map(j=>({provider:j.provider,slot:j.slot,ids:j.fixtures.map(r=>r.fixtureId)}))}));return;
@@ -98,7 +113,7 @@ async function main(){
  const planned=utc(locked?.plannedAt);
  assert(locked?.manifestSha256===digest&&locked.datePT===m.datePT&&planned<=now&&now-planned<=600000);
  const frozen=makePlan(m,planned,missing);
- validateBudget(JSON.parse(process.env.DESK_RECOVERY_BUDGET_JSON??'null'),digest,frozen,now);
+ validateSpend(m,digest,frozen,now);
  assert(JSON.stringify(frozen.map(j=>({provider:j.provider,slot:j.slot,ids:j.fixtures.map(r=>r.fixtureId)})))===JSON.stringify(locked.jobs));
  const slot=Number(process.env.SLOT);
  const selected=frozen.find(j=>j.provider===provider&&j.slot===slot);
@@ -130,6 +145,12 @@ function test(){
  assert.equal(parse(JSON.stringify([...JSON.parse(req),...JSON.parse(req)]),[row],t).length,0);
  assert.equal(parse('[["fixture-1","VIS",100,101,"Wrong winner"]]',[row],t).length,0);
  assert.throws(()=>validateBudget(null,'sha',plan,t));
+ const overrideEnv={DESK_DEC06_OWNER_APPROVAL:'true',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REPOSITORY:'michaelperry/watchthedesk',GITHUB_REF:'refs/heads/main',GITHUB_ACTOR:'michaelperry',GITHUB_TRIGGERING_ACTOR:'michaelperry',GITHUB_RUN_ATTEMPT:'1',GITHUB_RUN_ID:'123',GITHUB_RUN_NUMBER:'1'};
+ const manifest=readManifest(),wave=makePlan(manifest.m,t);
+ validateTodayOverride(manifest.m,manifest.digest,wave,t,overrideEnv);
+ for(const invalid of [{GITHUB_RUN_ATTEMPT:'2'},{GITHUB_ACTOR:'another-user'},{GITHUB_REF:'refs/heads/recovery/dec06-pregame'},{GITHUB_EVENT_NAME:'schedule'},{DESK_DEC06_OWNER_APPROVAL:'false'}])assert.throws(()=>validateTodayOverride(manifest.m,manifest.digest,wave,t,{...overrideEnv,...invalid}),/today_only_override_not_authorized/);
+ assert.throws(()=>validateTodayOverride(manifest.m,manifest.digest,wave,t+86400000,overrideEnv),/today_only_override_not_authorized/);
+ assert.throws(()=>validateTodayOverride(manifest.m,manifest.digest,[...wave,...wave],t,overrideEnv),/today_only_override_not_authorized/);
  const b={manifestSha256:'sha',budgetDayPT:m.datePT,verifiedUsageSource:'Usage ledger test',verifiedAt:stamp(t),capCents:1000,spentCents:300,otherCommittedCents:200,maxCentsPerJob:Object.fromEntries(Object.keys(cfg).map(k=>[k,25]))};
  validateBudget(b,'sha',plan,t);
  assert.throws(()=>validateBudget({...b,spentCents:800},'sha',plan,t));
@@ -137,4 +158,4 @@ function test(){
  assert.throws(()=>receiptInfo({model:'grok-4.7'},{headers:new Headers()},'grok','grok-4.7'));
  console.log('Offline guardrails passed; no provider was called.');
 }
-main().catch(e=>{console.error(/^(arguments|no_eligible_fixtures|invalid_manifest|invalid_manifest_fixture|owner_first_dispatch_required|unverified_or_insufficient_shared_budget|unknown_slot|missing_environment_key|prompt_size|provider_transport|provider_http_\d{3}|unverified_receipt|incomplete_response|invalid_response)$/.test(e.message)?e.message:'invalid_plan_or_receipt');process.exitCode=1;});
+main().catch(e=>{console.error(/^(arguments|no_eligible_fixtures|invalid_manifest|invalid_manifest_fixture|owner_first_dispatch_required|unverified_or_insufficient_shared_budget|today_only_override_not_authorized|unknown_slot|missing_environment_key|prompt_size|provider_transport|provider_http_\d{3}|unverified_receipt|incomplete_response|invalid_response)$/.test(e.message)?e.message:'invalid_plan_or_receipt');process.exitCode=1;});

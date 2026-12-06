@@ -1,6 +1,12 @@
 name: Desk Dec. 6 pregame recovery
 on:
   workflow_dispatch:
+    inputs:
+      approve_dec6_one_wave:
+        description: Allow one bounded Dec. 6 pregame recovery wave beyond the normal API budget if needed
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -8,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == '1' && github.run_attempt == '1'
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == '1' && github.run_attempt == '1' && inputs.approve_dec6_one_wave
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -21,6 +27,7 @@ jobs:
       - id: plan
         env:
           DESK_MISSING_JSON: ${{ vars.DESK_DEC06_MISSING_JSON }}
+          DESK_DEC06_OWNER_APPROVAL: ${{ inputs.approve_dec6_one_wave }}
           DESK_RECOVERY_BUDGET_JSON: ${{ vars.DESK_DEC06_VERIFIED_BUDGET_JSON }}
         run: |
           node desk-recovery/dec06/recover.mjs --test
@@ -45,6 +52,7 @@ jobs:
           SLOT: ${{ matrix.slot }}
           DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
           DESK_MISSING_JSON: ${{ vars.DESK_DEC06_MISSING_JSON }}
+          DESK_DEC06_OWNER_APPROVAL: ${{ inputs.approve_dec6_one_wave }}
           DESK_RECOVERY_BUDGET_JSON: ${{ vars.DESK_DEC06_VERIFIED_BUDGET_JSON }}
           OPENAI_API_KEY: ${{ matrix.provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
           XAI_API_KEY: ${{ matrix.provider == 'grok' && secrets.XAI_API_KEY || '' }}
