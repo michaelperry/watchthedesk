@@ -1,0 +1,28 @@
+name: Desk nightly picks coverage gate
+on:
+  schedule:
+    - cron: '17 0 * * *'
+      timezone: America/Los_Angeles
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desk-nightly-picks-readiness.yml'
+      - 'desk-recovery/nightly/readiness.mjs'
+      - 'desk-recovery/nightly/readiness.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: desk-nightly-picks-readiness
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test desk-recovery/nightly/readiness.test.mjs
+      - name: Verify the two-day live board without provider calls
+        run: node desk-recovery/nightly/readiness.mjs --post-rollover
