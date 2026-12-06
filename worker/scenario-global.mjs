@@ -35,7 +35,7 @@ export async function prepareGlobal(row,env,get,now,services={}){
  const manifest=fullManifest(row);env=frozenEnv(manifest,env);const captures=await fullLoadStages(db,row.id,all.filter(r=>r.anchor.startsWith('capture:')));
  if(captures.length!==(manifest.batchCount??manifest.batches?.length??0)||captures.some(r=>r.state!=='done'))return null;
  if(!await claimFullStage(db,row.id,'global-plan',now,{scope:'all_captured_options',markets:manifest.marketCount??null,outcomes:manifest.outcomeCount??null,examples:[],evidence:{}}))return null;
- try{
+ const planningDeadlineAt=Date.now()+240000;try{
   if(!captureComplete(manifest,captures))throw Error('Some current market books or discovery pages were unavailable. A complete all-option input cannot be claimed.');
   const packets=all.filter(r=>r.anchor.startsWith('packet:')).sort((a,b)=>a.anchor.localeCompare(b.anchor)),builder=(services.createGlobalBoardBuilder||createGlobalBoardBuilder)({options:JSON.parse(row.options),createdAt:manifest.createdAt});
   for(const part of packets){const packet=await fullLoadPacket(db,row.id,part.anchor);builder.addPacket(packet,{packetKey:part.anchor})}
@@ -44,7 +44,7 @@ export async function prepareGlobal(row,env,get,now,services={}){
   const bindings=[...board.optionMap.values()],optionIndex=new Map(bindings.map((o,i)=>[o.tokenId,i])),marketIds=[...new Set(bindings.map(o=>o.marketId))],marketIndex=new Map(marketIds.map((id,i)=>[id,i])),kindByOrdinal=new Map(),kindByMarket=new Map();for(const g of board.input.groups||[])for(const r of g.rows)kindByOrdinal.set(r[0],g.context[1]);for(const [alias,o] of board.optionMap)kindByMarket.set(o.marketId,kindByOrdinal.get(Number(alias.match(/^m(\d+)o\d+$/)?.[1])));
   const byAnchor={};await mapLimit(ANCHORS,3,async anchor=>{
    if(!summary.providedOutcomes){byAnchor[anchor.id]={parts:[]};return}
-   const partition=await (services.planGlobalShards||planGlobalShards)(anchor.id,board,env,get,{countInput:services.globalCountInput});
+   const partition=await (services.planGlobalShards||planGlobalShards)(anchor.id,board,env,get,{countInput:services.globalCountInput,deadlineAt:planningDeadlineAt});
    if(partition.error){byAnchor[anchor.id]={parts:[],error:partition.error,code:partition.code};return}
    const seen=new Set(),seenMarkets=new Set(),parts=[];for(const [i,part] of partition.boards.entries()){
     const s=boardSummary(part);for(const item of part.optionMap.values()){if(seen.has(item.tokenId))throw Error('Context chunks duplicated an outcome');seen.add(item.tokenId)}for(const id of new Set([...part.optionMap.values()].map(o=>o.marketId))){if(seenMarkets.has(id))throw Error('A market was split between context chunks');seenMarkets.add(id)}

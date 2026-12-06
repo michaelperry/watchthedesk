@@ -15,6 +15,14 @@ test('the public route freezes high quality and models only on new global manife
 test('the background public route prepares one plan, fans out five independent Anchors, and never duplicates paid work',async()=>{
  const f=fixture();try{await f.start();for(let i=0;i<3;i++)assert.equal((await f.runner()).status,200);assert.equal(f.calls.capture,1);assert.equal(f.calls.plans.length,5);assert.deepEqual([...f.calls.models].sort(),ANCHORS.map(a=>a.id).sort());assert.equal(f.calls.maxActive,5);assert.equal(f.conn.prepare("SELECT COUNT(*) n FROM desk_public_ballots WHERE anchor='global-plan'").get().n,1);assert.equal(f.conn.prepare('SELECT active FROM desk_public_runs').get().active,0);await f.runner();assert.equal(f.calls.models.length,5);}finally{f.conn.close();}
 });
+
+test('dedicated mode keeps website and legacy driver requests from starting model analysis',async()=>{
+ const f=fixture();try{await f.start();f.env.DESK_SCENARIO_COMPUTE_MODE='remote';
+  const config=await(await f.route()).json();assert.equal(config.execution,'background-worker');
+  const queued=await f.route('/analyze','POST',{id:ID,anchor:'dot'});assert.equal(queued.status,202);assert.equal((await queued.json()).phase,'background');
+  const driver=await(await f.runner()).json();assert.equal(driver.delegated,true);assert.equal(f.calls.models.length,0);assert.equal(f.calls.capture,0);assert.equal(f.calls.plans.length,0);
+ }finally{f.conn.close();}
+});
 test('stopping while native context planning waits prevents any new paid global calls after the stop',async()=>{
  const f=fixture();let release,entered;const gate=new Promise(resolve=>release=resolve),planning=new Promise(resolve=>entered=resolve);try{await f.start();await f.runner();const base=f.services.planGlobalShards;f.services.planGlobalShards=async(...args)=>{entered();await gate;return base(...args);};const running=f.runner();await planning;assert.equal((await f.route('/cancel','POST',{id:ID})).status,200);release();assert.equal((await running).status,200);assert.equal(f.calls.models.length,0);assert.equal(f.conn.prepare('SELECT active FROM desk_public_runs').get().active,0);}finally{release?.();f.conn.close();}
 });

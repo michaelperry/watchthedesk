@@ -1,0 +1,29 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {createComputeRPC,RemoteD1,runRemoteBackground} from '../scripts/desk-scenario-remote.mjs';
+import {ANCHORS} from '../lib/desk-scenario.mjs';
+const BASE='https://watchthedesk.com',SECRET='unit-remote-runner-secret-'.repeat(2),env={DESK_SCENARIO_BASE_URL:BASE,DESK_SCENARIO_RUNNER_SECRET:SECRET};
+const providers=Object.fromEntries(ANCHORS.flatMap(a=>[[a.key,'unit-key-'+a.id],[a.modelKey,a.model]]));
+test('RemoteD1 preserves D1 result shapes, exact SQL bindings and optional first-column reads without mutation retries',async()=>{
+ const calls=[],DB=new RemoteD1(async payload=>{calls.push(payload);return {result:payload.operation==='all'?{results:[{id:'x'}],success:true}:payload.operation==='first'?{id:'x'}:{success:true,meta:{changes:1}}}});
+ assert.deepEqual(await DB.prepare('SELECT id FROM desk_public_runs WHERE id=?').bind('x').all(),{results:[{id:'x'}],success:true});
+ assert.equal(await DB.prepare('SELECT id FROM desk_public_runs WHERE id=?').bind('x').first('id'),'x');
+ assert.deepEqual(await DB.prepare('UPDATE desk_public_runs SET active=? WHERE id=?').bind(0,'x').run(),{success:true,meta:{changes:1}});
+ assert.deepEqual(calls.map(c=>c.bindings),[['x'],['x'],[0,'x']]);assert.ok(calls.every(c=>c.action==='db'));
+ let failures=0;const unavailable=new RemoteD1(async()=>{failures++;throw Error('compute_rpc_http_503')});await assert.rejects(unavailable.prepare('UPDATE desk_public_runs SET active=0').run(),/compute_rpc_http_503/);assert.equal(failures,1);
+});
+test('compute RPC uses authenticated HTTPS without redirects and never returns raw transport or provider error messages',async()=>{
+ let calls=0;const rpc=createComputeRPC({env,get:async(url,init)=>{calls++;assert.equal(url,BASE+'/api/desk-scenario/runner/compute');assert.equal(init.headers.Authorization,'Bearer '+SECRET);assert.equal(init.redirect,'manual');assert.ok(init.signal);return Response.json({result:{id:'x'}})}});assert.deepEqual(await rpc({action:'db',operation:'first',sql:'SELECT id FROM desk_public_runs',bindings:[]}),{result:{id:'x'}});assert.equal(calls,1);
+ const secret='master-key-secret';for(const get of [async()=>{throw Error(secret)},async()=>new Response(secret,{status:503}),async()=>new Response(secret)]){await assert.rejects(createComputeRPC({env,get})({action:'bootstrap'}),error=>/^compute_rpc_/.test(error.message)&&!error.message.includes(secret));}
+});
+test('remote loop refreshes ephemeral bootstrap on new jobs and keeps control-plane and master secrets outside local runtime',async()=>{
+ let steps=0,boots=0,protectedReceipt=0;const waits=[];
+ const get=async(url,init)=>{assert.equal(url,BASE+'/api/desk-scenario/runner/compute');const p=JSON.parse(init.body);if(p.action==='db')return Response.json({result:{id:steps?'run2':'run1'}});if(p.action==='bootstrap'){boots++;return Response.json({providers:{...providers,DESK_SCENARIO_TOKEN_KEY:'must-not-copy'},config:{DESK_SCENARIO_PUBLIC_ENABLED:'1',DESK_SCENARIO_TOKEN_KEY:'must-not-copy',DESK_RESEND_API_KEY:'must-not-copy'}})}if(p.action==='protect_receipt'){protectedReceipt++;assert.deepEqual(p,{action:'protect_receipt',runId:'run1',stage:'global-review:dot:0',value:'packed-private-receipt'});return Response.json({receipt:'encrypted-on-site'})}if(p.action==='housekeeping')return Response.json({ok:true});assert.fail('Unknown RPC action');};
+ const result=await runRemoteBackground({env,get,maxSteps:2,sleep:async ms=>waits.push(ms),invoke:async(request,runtime,providerFetch)=>{assert.equal(new URL(request.url).pathname,'/api/desk-scenario/runner');assert.equal(providerFetch,get);assert.equal(runtime.DESK_SCENARIO_TOKEN_KEY,'remote-placeholder-present');assert.equal(runtime.DESK_RESEND_API_KEY,undefined);assert.deepEqual(runtime.DESK_SCENARIO_LOCAL_PROVIDERS,providers);assert.equal(await runtime.DESK_SCENARIO_PROTECT_RECEIPT('packed-private-receipt','run1','global-review:dot:0'),'encrypted-on-site');steps++;return Response.json({ok:true,work:true})}});
+ assert.deepEqual(result,{steps:2});assert.deepEqual(waits,[25]);assert.equal(boots,2);assert.equal(protectedReceipt,2);
+});
+test('housekeeping continues during computation and SIGTERM stops new steps while the current step drains once',async()=>{
+ const controller=new AbortController();let calls=0,beats=0,entered,release;const active=new Promise(resolve=>entered=resolve),gate=new Promise(resolve=>release=resolve);
+ const get=async(url,init)=>{const p=JSON.parse(init.body);if(p.action==='housekeeping'){beats++;return Response.json({ok:true})}if(p.action==='db')return Response.json({result:{id:'run1'}});if(p.action==='bootstrap')return Response.json({providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}});assert.fail('Unexpected request');};
+ const running=runRemoteBackground({env,get,signal:controller.signal,maxSteps:3,heartbeatMs:5,invoke:async()=>{calls++;entered();await gate;return Response.json({ok:true,work:true})},sleep:async()=>assert.fail('No next-step sleep after SIGTERM')});
+ await active;controller.abort();await new Promise(resolve=>setTimeout(resolve,22));assert.ok(beats>=2);assert.equal(calls,1);release();assert.deepEqual(await running,{steps:1});assert.equal(calls,1);
+});
