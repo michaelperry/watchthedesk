@@ -34,8 +34,24 @@ export function publicRun(row,results=[]){return {id:row.id,createdAt:new Date(r
 const localCompute=env=>!!env.DESK_SCENARIO_LOCAL_PROVIDERS&&typeof env.DESK_SCENARIO_LOCAL_PROVIDERS==='object';
 const remoteCompute=env=>env.DESK_SCENARIO_COMPUTE_MODE==='remote';
 async function storedKeys(env){if(localCompute(env))return env.DESK_SCENARIO_LOCAL_PROVIDERS;const row=await q(env.DB,'SELECT encrypted FROM desk_public_config WHERE id=?','providers').first();return row?JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-provider-runtime')):null}
+const MAX_PUBLIC_RUN_MS=12*60000;
+async function expireOverlongRun(DB,row,now){
+ if(!row?.active||!Number.isFinite(row.created)||now-row.created<MAX_PUBLIC_RUN_MS)return;
+ // A read, a background tick, or a subsequent admission can close a stale run.
+ // None sends a new provider request. Late saved receipts remain readable.
+ const updated=await q(DB,"UPDATE desk_public_runs SET active=0,options=json_set(options,'$.timedOutAt',?) WHERE id=? AND active=1 RETURNING options",new Date(now).toISOString(),row.id).first();
+ if(updated){row.active=0;row.options=updated.options;}
+ else{const saved=await q(DB,'SELECT active,options FROM desk_public_runs WHERE id=?',row.id).first();if(saved){row.active=saved.active;row.options=saved.options;}}
+}
+function timeoutNotice(run){
+ if(run.options?.timedOutAt&&run.results.filter(r=>r.status==='complete'||r.status==='no_evidence').length<5){
+  run.code='run_time_limit';run.error='This run exceeded its time limit. Returned decisions are preserved. No automatic retry was sent.';
+ }
+ return run;
+}
 async function collect(DB,row,now){
- if(isFull(row))return collectFull(DB,row,now);
+ await expireOverlongRun(DB,row,now);
+ if(isFull(row))return timeoutNotice(await collectFull(DB,row,now));
  const slots=await q(DB,"SELECT anchor,state,result,started FROM desk_public_ballots WHERE run_id=? AND anchor NOT LIKE 'manifest:%'",row.id).all();
  const results=[];
  for(const s of slots.results||[]){
@@ -46,7 +62,7 @@ async function collect(DB,row,now){
   if(!row.owner.startsWith('native:')&&row.created>=DEMAND_START&&results.every(r=>r.status==='complete'))await demandEvent(DB,'complete',row.owner,now,row.id);
   await q(DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0;
  }
- const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return run;
+ const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return timeoutNotice(run);
 }
 async function collectWithReport(env,row,now){const run=await collect(env.DB,row,now);await queueCompletedReport(env,run,now);return run;}
 async function remoteHousekeeping(env,get,now){
@@ -108,7 +124,8 @@ async function backgroundStep(request,env,get,now,services){
  if(remoteCompute(env)&&!local){const delivery=await remoteHousekeeping(env,get,now),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();return json({ok:true,delegated:true,work:!!active,runId:active?.id||null,delivery});}
  const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
  let run=null;
- if(row&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
+ await expireOverlongRun(env.DB,row,now);
+ if(row?.active&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
   const work=await nextBackgroundWork(env,row,now);
   if(row.active){
    if(work.capture)await (local?fullCaptureParallel:fullCapture)(row,{...env,...keys},get,now,{...fullServices,...services});
@@ -213,7 +230,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    const run=await collect(env.DB,row,now);run.readOnly=true;delete run.shareId;return json(run);
   }
   if(request.method==='GET'&&path===PATH&&!url.searchParams.has('id')){
-   const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
+   const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1 AND created>?',owner,now-MAX_PUBLIC_RUN_MS).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
    const availability=connected&&!active&&!testingOpen?await capacity(env.DB,owner,now,dailyLimit(env)):null;
    return json({mode:'public',connected,availability,testing:testingOpen?{unlimited:true,until:uncappedTesting?null:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,execution:remoteCompute(env)?'background-worker':'website',activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-high-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000,...(env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?{promptVersion:'global-ballot-v2'}:{})});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
@@ -263,7 +280,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   }
   const keys=await storedKeys(env);if(!keys||env.DESK_SCENARIO_PUBLIC_ENABLED!=='1')return json({error:'The provider connections are being prepared. No model request was sent.'},503);
   if(path===PATH+'/retry'){
-   if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid retry request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);const result=await retryFull(row,b.anchor,env,now);return json(result,result.error?409:202);
+   if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid retry request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);await expireOverlongRun(env.DB,row,now);if(JSON.parse(row.options).timedOutAt)return json({error:'That snapshot timed out and is no longer current. Start a new run for fresh data.'},409);const result=await retryFull(row,b.anchor,env,now);return json(result,result.error?409:202);
   }
   if(path===PATH+'/capture'){
    if(!UUID.test(b.id||''))return json({error:'Invalid capture request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row||!isFull(row)||!row.active)return json({error:'Capture run not found'},404);

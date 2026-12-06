@@ -21,3 +21,17 @@ test('only the owner can stop a run; accepted work and receipts remain, and no n
  const rejected=await fullAnalyze(saved,'grok',{...env,...keys},()=>assert.fail('Stopped work must not call providers'),NOW+2000,services);assert.equal(rejected.status,'error');assert.match(rejected.message,/no longer active/);
  const repeat=await(await scenarioPublicRoute(request('/cancel',{id:ID}),env,fetch,NOW+3000)).json();assert.equal(repeat.options.stoppedAt,result.options.stoppedAt);DB.conn.close();
 });
+test('an abandoned long comparison returns a terminal status and preserves completed receipts',async()=>{
+ const DB=database(),env={DB,DESK_SCENARIO_TOKEN_KEY:'2a'.repeat(32),DESK_SCENARIO_PUBLIC_ENABLED:'1',DESK_SCENARIO_PROVISION_TOKEN:'provision-secret',DESK_SCENARIO_PROVISION_EXPIRES:String(NOW+60000)};
+ const keys=Object.fromEntries(['OPENAI_API_KEY','XAI_API_KEY','MUSE_API_KEY','ANTHROPIC_API_KEY','GEMINI_API_KEY'].map(k=>[k,'test-never-sent-'+k]));
+ const provision=request('/provision',keys);provision.headers.set('Authorization','Bearer provision-secret');assert.equal((await scenarioPublicRoute(provision,env,()=>assert.fail('No external calls'),NOW)).status,200);
+ const options={requestId:ID,stake:100,hours:72,league:'all',kind:'All markets'},services={planCapture:async()=>({id:'test',capturePlan:1,createdAt:new Date(NOW).toISOString(),options,venue:'Test',markets:[{marketId:'m',kind:'Teams',league:'nba'}],batches:[{index:0,marketIds:['m']}],coverage:{discoveryComplete:true}})};
+ assert.equal((await scenarioPublicRoute(request('',options),env,()=>assert.fail('No model calls'),NOW,services)).status,202);
+ DB.conn.prepare("INSERT INTO desk_public_ballots(run_id,anchor,state,started,result,receipt) VALUES(?,?,'done',?,?,?)").run(ID,'dot',NOW,pack({id:'dot',status:'no_evidence'}),'opaque-encrypted-receipt');
+ const read=async ms=>await(await scenarioPublicRoute(new Request(BASE+'/api/desk-scenario?id='+ID,{headers:{Cookie:COOKIE}}),env,()=>assert.fail('No network'),NOW+ms)).json();
+ assert.equal((await read(60000)).status,'analyzing');
+ const expired=await read(46*60000);assert.equal(expired.status,'completed');assert.equal(expired.code,'run_time_limit');assert.equal(expired.results.length,1);assert.equal(expired.results[0].id,'dot');
+ assert.equal((await read(47*60000)).options.timedOutAt,expired.options.timedOutAt);assert.equal(DB.conn.prepare('SELECT receipt FROM desk_public_ballots WHERE run_id=?').get(ID).receipt,'opaque-encrypted-receipt');
+ assert.equal((await scenarioPublicRoute(request('/retry',{id:ID,anchor:'dot'}),env,()=>assert.fail('Expired run must not retry'),NOW+46*60000)).status,409);
+ DB.conn.close();
+});
