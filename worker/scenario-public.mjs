@@ -43,6 +43,27 @@ async function collect(DB,row,now){
  const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return run;
 }
 async function collectWithReport(env,row,now){const run=await collect(env.DB,row,now);await queueCompletedReport(env,run,now);return run;}
+async function nextBackgroundWork(env,row,now){
+ // Read only scheduling facts. Keeping collectFull's response alive over a
+ // provider await can retain the complete captured universe in the isolate.
+ const total=JSON.parse(row.packet).summary?.batchCount;
+ let capturePending;
+ if(Number.isInteger(total)&&total>=0){
+  const captured=await q(env.DB,"SELECT COUNT(*) AS done FROM desk_public_ballots WHERE run_id=? AND anchor LIKE 'capture:%' AND state='done'",row.id).first();
+  capturePending=captured.done<total;
+ }else{
+  // Older envelopes have no compact summary; release this snapshot before
+  // returning only its small scheduling decision to the provider-call scope.
+  const snapshot=await collectWithReport(env,row,now);capturePending=snapshot.progress.capture.done<snapshot.progress.capture.total;
+ }
+ if(capturePending)return {capture:true};
+ const terminal=(await q(env.DB,"SELECT anchor FROM desk_public_ballots WHERE run_id=? AND anchor IN ('dot','grok','muse','claude','neon')",row.id).all()).results||[];
+ const occupied=new Set(terminal.map(r=>r.anchor)),pending=ANCHORS.filter(a=>!occupied.has(a.id));
+ const reviewCounts=(await q(env.DB,"SELECT SUBSTR(anchor,8,INSTR(SUBSTR(anchor,8),':')-1) AS id,COUNT(*) AS batches,MAX(started) AS latest FROM desk_public_ballots WHERE run_id=? AND anchor LIKE 'review:%' GROUP BY 1",row.id).all()).results||[];
+ const score=new Map(reviewCounts.map(r=>[r.id,r]));
+ pending.sort((a,b)=>(score.get(a.id)?.batches||0)-(score.get(b.id)?.batches||0)||(score.get(a.id)?.latest||0)-(score.get(b.id)?.latest||0));
+ return {anchor:pending[0]?.id||null};
+}
 async function backgroundStep(request,env,get,now,services){
  const wallStart=Date.now(),clock=()=>now+Math.max(0,Date.now()-wallStart);
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
@@ -53,12 +74,12 @@ async function backgroundStep(request,env,get,now,services){
  const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
  let run=null;
  if(row&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
-  run=await collectWithReport(env,row,now);
-  if(run.status!=='completed'){
-   if(run.progress.capture.done<run.progress.capture.total)await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services});
-   else await Promise.all(ANCHORS.filter(a=>!run.results.some(r=>r.id===a.id)).map(a=>fullAnalyze(row,a.id,{...env,...keys},get,now,{...fullServices,...services})));
-   run=await collectWithReport(env,row,clock());
+  const work=await nextBackgroundWork(env,row,now);
+  if(row.active){
+   if(work.capture)await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services});
+   else if(work.anchor)await fullAnalyze(row,work.anchor,{...env,...keys},get,now,{...fullServices,...services});
   }
+  run=await collectWithReport(env,row,clock());
  }
  const finishedAt=clock();await runnerHeartbeat(env,finishedAt);
  const delivery=await drainReportOutbox(env,async id=>{const item=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return item?collectWithReport(env,item,clock()):null},get,finishedAt);
@@ -139,7 +160,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
    const availability=connected&&!active&&!testingUntil?await capacity(env.DB,owner,now,dailyLimit(env)):null;
-   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>({id:a.id,connected:!!keys?.[a.key]}))},200,setCookie);
+   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>({id:a.id,provider:a.provider,model:keys?.[a.modelKey]||a.model,reasoningEffort:'low',reviewMaxOutputTokens:10000,finalMaxOutputTokens:8000,connected:!!keys?.[a.key]}))},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
   if(request.method==='GET'&&url.pathname===PATH+'/notify'){
