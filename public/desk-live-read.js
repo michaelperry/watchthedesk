@@ -23,9 +23,10 @@ export function mount(panel,view){
     if(Date.now()-checked>60000){answer.textContent='Feed delayed. Waiting for a fresh game update.';return;}
     const [a,h]=g.scores;
     if(a==null || h==null){answer.textContent='Waiting for a complete score.';return;}
+    const quote=g.quote && Date.now()-Date.parse(g.quote.asOf)<=45000?g.quote:null;
     const lead=a===h?'The game is tied.':(a>h?view.away:view.home)+' leads by '+Math.abs(a-h)+'.';
     if(intent==='total'){
-      const line=total.valueAsNumber;
+      const line=total.value?total.valueAsNumber:quote?.total;
       if(!Number.isFinite(line)||line<=0){answer.textContent='Enter the current full-game total to see what the over needs.';return;}
       const need=Math.max(0,Math.floor(line-a-h)+1);
       const halves=league==='NCAA men’s basketball', periods=halves?2:4;
@@ -34,7 +35,7 @@ export function mount(panel,view){
       const minutes=clock && g.period>=1 && g.period<=periods?(periods-g.period)*length+Number(clock[1])+Number(clock[2])/60:null;
       const elapsed=minutes==null?null:periods*length-minutes;
       answer.textContent=need===0?'The reported score has already cleared that total. Check whether the market is still open.':
-        'Over '+line+' needs '+need+' more combined points. '+(minutes>0 && elapsed>0?
+        (!total.value && quote?quote.book+' · ':'')+'Over '+line+' needs '+need+' more combined points. '+(minutes>0 && elapsed>0?
         'With '+minutes.toFixed(1)+' regulation minutes left, that takes '+(need/minutes).toFixed(2)+' points per minute. This game has averaged '+((a+h)/elapsed).toFixed(2)+'. Overtime and late-game tactics can change that pace.':'Waiting for a regulation clock to compare scoring pace.');
       return;
     }
@@ -50,12 +51,12 @@ export function mount(panel,view){
     }
     const p=side.selectedIndex===1?g.homeProbability:1-g.homeProbability;
     const team=side.options[side.selectedIndex].text;
-    const raw=price.value.trim(), odd=Number(raw);
+    const raw=price.value.trim()||String(quote?.odds[side.selectedIndex]??''), odd=Number(raw);
     const base='ESPN gives '+team+' '+pct(p)+' to win at '+g.phase+'. Model break-even moneyline: '+fair(p)+'. ';
     if(!raw){answer.textContent=base+'Enter the current moneyline to compare.';return;}
     if(!/^[+-]?\d+$/.test(raw)||!Number.isSafeInteger(odd)||Math.abs(odd)<100){answer.textContent='Enter American odds such as −110 (type -110) or +140.';return;}
     const implied=odd>0?100/(odd+100):-odd/(100-odd);
-    answer.textContent=base+'Your price implies '+pct(implied)+'. '+(p>implied?'Worth a closer look: the model is '+((p-implied)*100).toFixed(1)+' percentage points above break-even before fees.':'Pass at this price. The model does not clear break-even.');
+    answer.textContent=base+(price.value.trim()?'Your price':quote.book+' '+(odd>0?'+':'')+odd)+' implies '+pct(implied)+'. '+(p>implied?'Worth a closer look: the model is '+((p-implied)*100).toFixed(1)+' percentage points above break-even before fees.':'Pass at this price. The model does not clear break-even.');
   }
   const questions=[['read','What changed?'],['price','Is this moneyline worth it?']];
   if(['NFL','NBA','NBA Cup','NCAA men’s basketball','NCAA football'].includes(league))questions.push(['total','What does the over need?']);
@@ -91,6 +92,9 @@ export function mount(panel,view){
     const g=snap;
     game.textContent=[view.awayCode+' '+(g.scores[0]??'—'),view.homeCode+' '+(g.scores[1]??'—'),g.phase].join(' · ');
     stamp.textContent='ESPN · checked '+new Date(checked).toLocaleTimeString();
+    if(g.quote && Date.now()-Date.parse(g.quote.asOf)<=45000){
+      stamp.textContent+=' · '+g.quote.book+' at '+new Date(g.quote.asOf).toLocaleTimeString()+' · '+[view.awayCode,view.homeCode].map((code,i)=>code+' '+(g.quote.odds[i]>0?'+':'')+g.quote.odds[i]).join(' / ')+(g.quote.total?' · Total '+g.quote.total:'');
+    }
     const row=(cells,header)=>{const tr=el('tr');for(const t of cells)tr.append(el(header?'th':'td',t));return tr;};
     table.replaceChildren(row(['Stat',view.awayCode,view.homeCode],true),...g.stats.map(s=>row([s.label,s.away,s.home])));
     stats.hidden=!g.stats.length;
@@ -105,7 +109,7 @@ export function mount(panel,view){
     if(stopped||document.hidden||ctl)return;
     const until=start-30*60000-Date.now();
     if(until>0){timer=setTimeout(read,Math.min(until,3600000));return;}
-    ctl=new AbortController();const limit=setTimeout(()=>ctl?.abort(),11000);
+    ctl=new AbortController();const limit=setTimeout(()=>ctl?.abort(),16000);
     try{
       const r=await fetch('/api/desk-game-live?'+params,{signal:ctl.signal,cache:'no-store'});
       const data=await r.json();if(stopped)return;
