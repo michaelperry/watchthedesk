@@ -1,5 +1,5 @@
-# Independent report completion runner. The report queue and model keys stay in
-# the existing Site. This Blueprint does not change the evidence-refresh cron.
+# Dedicated Node computation. The Site owns durable storage and encrypted keys;
+# the worker receives only transient provider credentials over authenticated TLS.
 services:
   - type: worker
     name: desk-scenario-background
@@ -18,5 +18,7 @@ services:
         value: "24"
       - key: DESK_SCENARIO_BASE_URL
         value: https://watchthedesk.com
+      - key: DESK_SCENARIO_EXECUTOR
+        value: remote
       - key: DESK_SCENARIO_RUNNER_SECRET
         sync: false

@@ -1,5 +1,5 @@
-// Independent driver. Queue, provider keys and execution claims remain on the Site.
-// This process can stop/restart safely; it never requests a paid analysis retry.
+// The default driver is retained for compatibility. The remote executor runs
+// the analysis in Node while the Site retains durable claims and secret storage.
 import {pathToFileURL} from 'node:url';
 
 export function runnerConfig(env=process.env){
@@ -25,5 +25,6 @@ export async function runBackground({env=process.env,get=fetch,sleep=ms=>new Pro
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const controller=new AbortController();process.once('SIGTERM',()=>controller.abort());process.once('SIGINT',()=>controller.abort());
- runBackground({signal:controller.signal}).catch(error=>{console.error(error.message);process.exitCode=1;});
+ const execution=process.env.DESK_SCENARIO_EXECUTOR==='remote'?import('./desk-scenario-remote.mjs').then(({runRemoteBackground})=>runRemoteBackground({signal:controller.signal})):runBackground({signal:controller.signal});
+ execution.catch(()=>{console.error('Background execution stopped unexpectedly. Existing claims are preserved.');process.exitCode=1;});
 }

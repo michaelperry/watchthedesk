@@ -7,7 +7,8 @@ import {globalRequestSpec,restoreGlobalBoard} from '../lib/global-ballot.mjs';
 import {protectCredential,unprotectCredential,compactResult} from './scenario-production.mjs';
 import {safeEvidenceURL,sourceStatus} from '../lib/evidence-sources.mjs';
 import {prepareGlobal} from './scenario-global.mjs';
-import {reportCapability,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
+import {computeGatewayRoute} from './scenario-runner-gateway.mjs';
+import {reportCapability,reportMailConfigured,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
 const json=(d,status=200,headers={})=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...headers}});
@@ -30,7 +31,9 @@ function cookie(request){return request.headers.get('cookie')?.match(/(?:^|; )de
 function sameOrigin(request){return request.headers.get('origin')===new URL(request.url).origin&&request.headers.get('sec-fetch-site')!=='cross-site'&&request.headers.get('content-type')==='application/json'}
 async function body(request,max=1500){const bytes=await request.arrayBuffer();if(bytes.byteLength>max)throw Error('size');return JSON.parse(new TextDecoder().decode(bytes))}
 export function publicRun(row,results=[]){return {id:row.id,createdAt:new Date(row.created).toISOString(),options:JSON.parse(row.options),status:row.active?'analyzing':'completed',results,shareId:row.share_id||null,source:'live-api',ready:!!row.packet,pilot:true}}
-async function storedKeys(env){const row=await q(env.DB,'SELECT encrypted FROM desk_public_config WHERE id=?','providers').first();return row?JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-provider-runtime')):null}
+const localCompute=env=>!!env.DESK_SCENARIO_LOCAL_PROVIDERS&&typeof env.DESK_SCENARIO_LOCAL_PROVIDERS==='object';
+const remoteCompute=env=>env.DESK_SCENARIO_COMPUTE_MODE==='remote';
+async function storedKeys(env){if(localCompute(env))return env.DESK_SCENARIO_LOCAL_PROVIDERS;const row=await q(env.DB,'SELECT encrypted FROM desk_public_config WHERE id=?','providers').first();return row?JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-provider-runtime')):null}
 async function collect(DB,row,now){
  if(isFull(row))return collectFull(DB,row,now);
  const slots=await q(DB,'SELECT anchor,state,result,started FROM desk_public_ballots WHERE run_id=?',row.id).all();
@@ -46,6 +49,11 @@ async function collect(DB,row,now){
  const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return run;
 }
 async function collectWithReport(env,row,now){const run=await collect(env.DB,row,now);await queueCompletedReport(env,run,now);return run;}
+async function remoteHousekeeping(env,get,now){
+ await runnerHeartbeat(env,now);
+ if(reportMailConfigured(env)){const waiting=(await q(env.DB,"SELECT DISTINCT run_id FROM desk_report_requests WHERE state='waiting' LIMIT 10").all()).results||[];for(const item of waiting){const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',item.run_id).first();if(row)await collectWithReport(env,row,now);}}
+ return drainReportOutbox(env,async id=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collectWithReport(env,row,Date.now()):null},get,now);
+}
 async function nextBackgroundWork(env,row,now){
  // Read only scheduling facts. Keeping collectFull's response alive over a
  // provider await can retain the complete captured universe in the isolate.
@@ -84,7 +92,9 @@ async function backgroundStep(request,env,get,now,services){
   return json({id:row.id,createdAt:new Date(row.created).toISOString(),active:!!row.active,planning:plan?Object.fromEntries(ANCHORS.map(a=>[a.id,{error:plan.byAnchor?.[a.id]?.error,parts:plan.byAnchor?.[a.id]?.parts?.map(p=>({markets:p.providedMarkets,outcomes:p.providedOutcomes,inputTokenInfo:p.inputTokenInfo}))}])):null,results,tokenCount,profile:board?{anchor,part:b.part||0,inputBytes:size(board.input),sections:Object.fromEntries(Object.entries(board.input).map(([key,value])=>[key,size(value)])),execution:Object.fromEntries(Object.entries(board.input.execution||{}).map(([key,value])=>[key,size(value)]))}:null,...(b.includeInput&&board?{board}:{})});
  }
  if(!b||!['tick','heartbeat'].includes(b.action)||Object.keys(b).length!==1)return json({error:'Invalid runner step'},400);
- await runnerHeartbeat(env,now);if(b.action==='heartbeat')return json({ok:true});
+ const local=localCompute(env);
+ if(!local)await runnerHeartbeat(env,now);if(b.action==='heartbeat')return json({ok:true});
+ if(remoteCompute(env)&&!local){const delivery=await remoteHousekeeping(env,get,now),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();return json({ok:true,delegated:true,work:!!active,runId:active?.id||null,delivery});}
  const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
  let run=null;
  if(row&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
@@ -98,8 +108,9 @@ async function backgroundStep(request,env,get,now,services){
     if(current?.active)await Promise.all(ANCHORS.map(a=>fullAnalyze(current,a.id,runtime,get,clock(),globalServices)));
    }else if(work.anchor)await fullAnalyze(row,work.anchor,{...env,...keys},get,now,{...fullServices,...services});
   }
-  run=await collectWithReport(env,row,clock());
+  run=local?await collect(env.DB,row,clock()):await collectWithReport(env,row,clock());
  }
+ if(local)return json({ok:true,work:!!run&&run.status!=='completed',runId:run?.id||null,status:run?.status||null,phase:run?.progress?.phase||null,delivery:{accepted:0,failed:0}});
  const finishedAt=clock();await runnerHeartbeat(env,finishedAt);
  const delivery=await drainReportOutbox(env,async id=>{const item=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return item?collectWithReport(env,item,clock()):null},get,finishedAt);
  return json({ok:true,work:!!run&&run.status!=='completed',runId:run?.id||null,status:run?.status||null,phase:run?.progress?.phase||null,delivery});
@@ -174,6 +185,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(path===PATH+'/research')return refreshResearch(request,env,now);
   if(path===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(path===PATH+'/provision')return bootstrap(request,env,now);
+  if(path===PATH+'/runner/compute')return computeGatewayRoute(request,env,{getProviders:()=>storedKeys(env),housekeeping:()=>remoteHousekeeping(env,get,Date.now())},now);
   if(path===PATH+'/runner')return backgroundStep(request,env,get,now,services);
   if(path===PATH+'/report'){
    if(request.method!=='GET')return json({error:'Method not allowed'},405);
@@ -193,7 +205,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
    const availability=connected&&!active&&!testingOpen?await capacity(env.DB,owner,now,dailyLimit(env)):null;
-   return json({mode:'public',connected,availability,testing:testingOpen?{unlimited:true,until:uncappedTesting?null:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-high-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000,...(env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?{promptVersion:'global-ballot-v2'}:{})});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
+   return json({mode:'public',connected,availability,testing:testingOpen?{unlimited:true,until:uncappedTesting?null:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,execution:remoteCompute(env)?'background-worker':'website',activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-high-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000,...(env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?{promptVersion:'global-ballot-v2'}:{})});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
   if(request.method==='GET'&&path===PATH+'/notify'){
@@ -244,12 +256,13 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   }
   if(path===PATH+'/capture'){
    if(!UUID.test(b.id||''))return json({error:'Invalid capture request'},400);const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row||!isFull(row)||!row.active)return json({error:'Capture run not found'},404);
+   if(remoteCompute(env)&&!localCompute(env))return json({status:'queued',phase:'background',captureReady:false,delegated:true},202);
    return json(await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services}),202);
   }
   if(path===PATH+'/analyze'){
    if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid analysis request'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
-   if(isFull(row)){const result=await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services});const global=JSON.parse(row.packet).summary?.coverage?.modelReviewMode==='global-ballot-v1';if(!global||result.status!=='analyzing')await collectWithReport(env,row,now);return json(result);}
+   if(isFull(row)){if(remoteCompute(env)&&!localCompute(env)){const existing=await fullLoadPacket(env.DB,row.id,b.anchor);return json(existing?.status&&existing.status!=='analyzing'?existing:{status:'queued',phase:'background',id:row.id,anchor:b.anchor},existing?.status&&existing.status!=='analyzing'?200:202);}const result=await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services});const global=JSON.parse(row.packet).summary?.coverage?.modelReviewMode==='global-ballot-v1';if(!global||result.status!=='analyzing')await collectWithReport(env,row,now);return json(result);}
    const existing=await q(env.DB,'SELECT state,result FROM desk_public_ballots WHERE run_id=? AND anchor=?',b.id,b.anchor).first();
    if(existing)return existing.result?json(JSON.parse(existing.result)):json({status:'analyzing'},202);
    if(!row.active||!row.packet)return json({error:'This run cannot start another analysis'},409);
@@ -285,5 +298,5 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(packet.pipeline&&env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1')packet.coverage={...packet.coverage,modelReviewMode:'global-ballot-v1',qualityProfile:'interactive-high-v1',promptVersion:'global-ballot-v2',agentModels:Object.fromEntries(ANCHORS.map(a=>[a.id,keys?.[a.modelKey]||a.model]))};
   await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',packet.pipeline?pack(packet):encodePacket(packet),b.requestId).run();
   return json({id:b.requestId,createdAt:new Date(now).toISOString(),options,status:'analyzing',results:[],pilot:true,source:'live-api',ready:true,...(packet.pipeline?{pipeline:packet.pipeline}: {})},202);
- })().catch(()=>json({mode:'public',connected:false,error:'The analysis service is temporarily unavailable. No success was assumed.'},503));
+ })().catch(error=>{const message=String(error?.message||''),readProperty=/reading ['"]([A-Za-z0-9_.]{1,80})['"]/.exec(message)?.[1],property=['reason','ballot','parts','byAnchor','input','optionMap','selectionLabels','coverage','summary','length','map','model','status','quotes','evidence','players','usage','startsWith','providedCoverage','markets','outcomes','id','state','packet'].includes(readProperty)?readProperty:null,sql=/\b(SQLITE_[A-Z_]+)\b/.exec(message)?.[1],category=/different request|I\/O on behalf/i.test(message)?'request_context':/memory|heap/i.test(message)?'memory':/D1_|SQLITE|SQL/i.test(message)?'database':/Invalid time value/i.test(message)?'invalid_time':'unexpected',frames=String(error?.stack||'').split('\n').slice(1,4).map(line=>({function:/\bat (?:async )?([A-Za-z0-9_.$]{1,100})/.exec(line)?.[1]||'unknown',position:/:([0-9]+):([0-9]+)\)?$/.exec(line)?.slice(1)||[]}));console.error('desk_scenario_route_failed',JSON.stringify({name:['TypeError','RangeError','SyntaxError','Error'].includes(error?.name)?error.name:'Error',category,...(property?{property}:{}),...(sql?{sql}:{}),frames}));return json({mode:'public',connected:false,error:'The analysis service is temporarily unavailable. No success was assumed.'},503);});
 }

@@ -1,4 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DatabaseSync} from 'node:sqlite';import fs from 'node:fs';
+test('unexpected route errors log only safe categories and stack locations',async()=>{
+ const messages=[],original=console.error;console.error=(...args)=>messages.push(args.join(' '));
+ try{const e=env({prepare(){throw Error('private-provider-secret-value must stay private');}});const response=await scenarioPublicRoute(request(),e,fetch,NOW);assert.equal(response.status,503);assert.match(messages.join(' '),/desk_scenario_route_failed/);assert.ok(!messages.join(' ').includes('private-provider-secret-value'));assert.ok(!(await response.text()).includes('private-provider-secret-value'));}finally{console.error=original;}
+});
 import {scenarioPublicRoute} from '../worker/scenario-public.mjs';
 const NOW=Date.now(),KEY='2a'.repeat(32),ID='7f3326b3-9c2d-45f7-8890-5c717c9f0117',BASE='https://watchthedesk.com',COOKIE='desk_scenario_browser='+'b'.repeat(64);
 function db(){const conn=new DatabaseSync(':memory:');for(const f of ['0003_wandering_omega_flight.sql','0004_flowery_fixer.sql','0005_outgoing_roulette.sql'])conn.exec(fs.readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').replaceAll('--> statement-breakpoint',''));return {conn,prepare(sql){const s=conn.prepare(sql);return {bind(...args){return {run:async()=>s.run(...args),first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)})}}}}}}

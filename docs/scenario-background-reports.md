@@ -1,14 +1,14 @@
 # Background simulations and requested report emails
 
-The public simulator uses anonymous browser ownership. Its existing D1 execution claims prevent duplicate provider work. The independent runner advances those same capture/review/final steps after the visitor closes the page. It never invokes the paid-analysis retry route.
+The public simulator uses anonymous browser ownership. D1 execution claims prevent duplicate provider work. The dedicated Node worker assembles inputs, counts tokens and calls all five model APIs independently of browser requests. The Site handles short storage operations, visitor ownership and email delivery. The worker never invokes the paid-analysis retry route.
 
 Run the independent process with Node 22 or newer:
 
 ```sh
-node scripts/desk-scenario-background.mjs
+DESK_SCENARIO_EXECUTOR=remote node scripts/desk-scenario-background.mjs
 ```
 
-The script uses only Node built-ins; a package installation/build is unnecessary for this process. Use a separate Render background worker, leaving the evidence refresh cron unchanged. Its HTTP timeout is 420 seconds, allowing a provider call plus a schema-correction call while staying below the 480-second interruption threshold. Stop signals prevent new steps and let the in-flight HTTP step settle. Render's maximum 300-second shutdown grace can interrupt an unusually long in-flight step during a deployment; the existing claim is then preserved and reported incomplete rather than automatically incurring another paid retry. D1 remains the durable queue and model keys remain encrypted on the Site.
+The script uses only Node built-ins; a package installation/build is unnecessary. Reuse the approved Render background worker, leaving the evidence refresh cron unchanged. Model calls have a 180-second deadline; authenticated storage RPCs have a 60-second deadline. Complete-board token planning has a shared 240-second budget, with an already-started bounded count request allowed to settle. Stop signals prevent new steps and let accepted work settle. Render's 300-second shutdown grace can interrupt an unusually long step; the claim is preserved and reported incomplete rather than automatically retried. The historical HTTP-only driver remains available without the remote executor setting, but is not the production computation path.
 
 Set these on the runner:
 
@@ -16,8 +16,9 @@ Set these on the runner:
 | --- | --- |
 | `DESK_SCENARIO_BASE_URL` | `https://watchthedesk.com` |
 | `DESK_SCENARIO_RUNNER_SECRET` | Dedicated random secret, at least 32 characters |
+| `DESK_SCENARIO_EXECUTOR` | `remote` |
 
-Set the same `DESK_SCENARIO_RUNNER_SECRET` as a Site secret. It authorizes only heartbeat and progress of already-created active jobs. It cannot create a simulation, provision model keys, refresh evidence, retrieve report recipients, or retry failed model work. Do not reuse `DESK_EVIDENCE_SYNC_TOKEN`.
+Set the same `DESK_SCENARIO_RUNNER_SECRET` as a Site secret, and set the Site's `DESK_SCENARIO_COMPUTE_MODE=remote`. Website analysis requests then queue work instead of calling model APIs. The restricted `/api/desk-scenario/runner/compute` gateway supplies only the five provider credentials and model overrides transiently in Node memory. It permits the simulator's bounded storage SQL against three job/heartbeat tables, encryption of receipts for claimed stages, and server-side housekeeping. It rejects other tables, arbitrary functions, DDL, multi-statements and access to report recipients. The master encryption key stays on the Site. Do not reuse `DESK_EVIDENCE_SYNC_TOKEN`, log bootstrap responses or store provider keys in files.
 
 Before deploying the routes, apply the additive Drizzle migration `drizzle/0006_bored_lady_bullseye.sql` through the Site deployment tools. Its tables store the background heartbeat and one requested transactional report per run.
 
@@ -35,10 +36,10 @@ The existing `DESK_SCENARIO_TOKEN_KEY` encrypts recipients and private report to
 
 Delivery uses a durable lease, stable Resend idempotency key, bounded retries within 20 hours of readiness, and reconciliation for completion/opt-in races. A provider acceptance is reported as accepted for delivery, not as confirmed inbox delivery. Reports show five outcomes, mark incomplete analyses, distinguish PASS from BET, label model expected ROI, and state that no real bets were placed.
 
-The runner polls idle jobs every 15 seconds and continues active steps after 3 seconds. Each step captures one market batch or advances one Anchor, retaining the existing maximum of three running review batches for that Anchor. Scheduling favors the Anchor with the fewest claimed review batches, then the oldest activity, so work rotates fairly without holding five captured universes in one isolate. It does not call providers again after an interrupted/failed claim. Such runs finish with an incomplete result unless the browser owner explicitly requests a retry.
+The remote runner polls idle jobs every 15 seconds and continues active steps after 25 milliseconds. All five Anchors can run in parallel, with up to three context calls per Anchor. Decoded input assembly is bounded separately from network waits. Independent housekeeping runs every 30 seconds and after each step, so email reconciliation and heartbeat continue during long model calls. Original claim timestamps remain unchanged; interrupted or failed generation is never retried automatically. The website remains uncapped while `DESK_SCENARIO_TESTING_UNCAPPED=1`; this setting does not create scheduled model runs.
 
 Focused verification:
 
 ```sh
-node --test tests/scenario-notifications.test.mjs tests/scenario-public.test.mjs tests/scenario-full.test.mjs
+node --test tests/scenario-remote-execution.test.mjs tests/scenario-remote-adapter.test.mjs tests/scenario-runner-gateway.test.mjs tests/scenario-notifications.test.mjs
 ```

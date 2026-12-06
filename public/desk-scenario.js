@@ -85,7 +85,7 @@ function scenarioOptions(search){
 function operatorURL(opts){const url=new URL('http://127.0.0.1:8789/');for(const k of ['stake','hours','kind','league'])url.searchParams.set(k,String(opts[k]));return url.href}
 function mount(root){
  if(root.dataset.scenarioMounted)return;root.dataset.scenarioMounted='1';root.classList.add('sl');
- let connected=false,current=null,poll=null,history=[],hostedAction=null,hostedPilot=false,pendingRequestId=null,capacityTimer=null,capacityNotice=false,configuredSources=[],configuredPolicies=new Map();
+ let connected=false,current=null,poll=null,history=[],hostedAction=null,hostedPilot=false,backgroundCompute=false,pendingRequestId=null,capacityTimer=null,capacityNotice=false,configuredSources=[],configuredPolicies=new Map();
  const launchedAnalyses=new Set();
  const interestedRuns=new Set();let demandPilot=false,demandSince=Infinity,viewObserver=null,viewRecorded=false;
  const initial=scenarioOptions(window.location.search);
@@ -249,7 +249,7 @@ function mount(root){
  function publicSetup(d){
   configuredSources=Array.isArray(d.sources)?d.sources:[];configuredPolicies=new Map((d.anchors||[]).map(a=>[a.id,a]));
   renderSources(d.sources);
-  hostedPilot=true;hostedAction=null;connected=d.connected===true;demandPilot=d.demandPilot===true;demandSince=Date.parse(d.demandSince);observeDemand();
+  hostedPilot=true;backgroundCompute=d.execution==='background-worker';hostedAction=null;connected=d.connected===true;demandPilot=d.demandPilot===true;demandSince=Date.parse(d.demandSince);observeDemand();
   indicator.textContent=connected?'Live provider APIs connected':'Connecting the Desk APIs';
   run.disabled=!connected;run.textContent='Simulate';
   help.textContent='No account needed. Five independent API analyses. Default window: next 3 days. Searches NBA, NFL and NHL winners, spreads and totals, plus evidence-linked NBA/NFL player props. Coverage is shown for each run.';
@@ -264,7 +264,7 @@ function mount(root){
  }
  const activeCapture=new Set();
  async function captureAll(id){if(activeCapture.has(id))return;activeCapture.add(id);try{while(current?.id===id&&current.status!=='completed'&&(!current.progress||current.progress.phase==='capture')){const r=await fetch('/api/desk-scenario/capture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)break;const status=await r.json();if(status.captureReady)break;await new Promise(resolve=>setTimeout(resolve,200));}}catch{}finally{activeCapture.delete(id)}}
- function startAnalyses(id){if(current?.pipeline&&(!current.progress||current.progress.phase==='capture')){captureAll(id);return}for(const anchor of anchors){const key=id+anchor.id;if(launchedAnalyses.has(key)||current?.results?.some(r=>r.id===anchor.id))continue;launchedAnalyses.add(key);(async()=>{try{do{const r=await fetch('/api/desk-scenario/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,anchor:anchor.id})});if(!r.ok)break;const d=await r.json();if(!current?.pipeline||d.status!=='analyzing')break;await new Promise(resolve=>setTimeout(resolve,d.phase==='prepare'?2500:current.packet?.coverage?.modelReviewMode==='global-ballot-v1'?200:1000));}while(current?.id===id&&current.status!=='completed')}catch{}finally{launchedAnalyses.delete(key)}})();}}
+ function startAnalyses(id){if(backgroundCompute)return;if(current?.pipeline&&(!current.progress||current.progress.phase==='capture')){captureAll(id);return}for(const anchor of anchors){const key=id+anchor.id;if(launchedAnalyses.has(key)||current?.results?.some(r=>r.id===anchor.id))continue;launchedAnalyses.add(key);(async()=>{try{do{const r=await fetch('/api/desk-scenario/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,anchor:anchor.id})});if(!r.ok)break;const d=await r.json();if(!current?.pipeline||d.status!=='analyzing')break;await new Promise(resolve=>setTimeout(resolve,d.phase==='prepare'?2500:current.packet?.coverage?.modelReviewMode==='global-ballot-v1'?200:1000));}while(current?.id===id&&current.status!=='completed')}catch{}finally{launchedAnalyses.delete(key)}})();}}
 
  async function loadConfig(){
   try{const response=await fetch('/api/desk-scenario',{cache:'no-store'}),d=await response.json();
