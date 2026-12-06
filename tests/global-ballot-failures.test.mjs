@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildGlobalBoard} from '../lib/global-board-codec.mjs';
-import {analyzeGlobalShard} from '../lib/global-ballot.mjs';
+import {analyzeGlobalShard,planGlobalShards} from '../lib/global-ballot.mjs';
 import {ANCHORS} from '../lib/desk-scenario.mjs';
 
 const PRIVATE='private-provider-message-key-and-request-body',SOURCE='https://www.espn.com/nfl/game/_/gameId/123',NOW=new Date().toISOString();
@@ -31,4 +31,21 @@ test('unknown provider diagnostics, malformed JSON and transport exceptions neve
  const unknown=await failure('muse',()=>Response.json({error:{code:PRIVATE,type:PRIVATE,message:PRIVATE,param:PRIVATE}},{status:404}));assert.equal(unknown.code,'provider_http_error');assert.equal(unknown.providerCode,undefined);assert.equal(unknown.httpStatus,404);assert.match(unknown.message,/model or endpoint/);
  const invalid=await failure('dot',()=>new Response('{'+PRIVATE,{status:200,headers:{'Content-Type':'application/json'}}));assert.equal(invalid.code,'provider_response_invalid');assert.match(invalid.message,/valid JSON/);
  const transport=await failure('dot',()=>{const e=new Error(PRIVATE);e.code=PRIVATE;e.providerCode=PRIVATE;e.httpStatus=999;throw e;});assert.equal(transport.code,'provider_transport_error');assert.equal(transport.providerCode,undefined);assert.equal(transport.httpStatus,undefined);assert.match(transport.message,/connection.*ended/i);
+});
+
+test('native counting rejects confirmed model or authorization failures before partitioning or generation',async()=>{
+ const cases=[[404,'model_not_found','provider_model_unavailable'],[404,'model_not_supported','provider_model_unavailable'],[401,'invalid_api_key','provider_not_authorized'],[403,'permission_denied','provider_not_authorized'],[401,null,'provider_not_authorized']];
+ for(const [status,providerCode,code] of cases){const b=board(),groups=b.input.groups;let counts=0;Object.defineProperty(b.input,'groups',{enumerable:true,get(){assert.equal(counts,0,'A hard access failure must return before any partition or second prompt.');return groups;}});const logs=[],original=console.warn;console.warn=line=>logs.push(line);try{const result=await planGlobalShards('muse',b,{MUSE_API_KEY:'unit-private-api-key'},async url=>{assert.ok(url.endsWith('/responses/input_tokens'),'No generation endpoint is permitted after an access failure.');counts++;return Response.json({error:{...(providerCode?{code:providerCode}:{}),message:PRIVATE}},{status});});assert.equal(counts,1);assert.equal(result.code,code);assert.equal(result.httpStatus,status);assert.equal(result.providerCode,providerCode??undefined);assert.equal(result.countFailure.providerCode,providerCode??undefined);assert.equal(result.generationSent,false);assert.ok(!result.boards);assert.match(result.error,/Meta.*muse-wonder-1\.0/);assert.match(result.error,/No generation request was sent/);assert.ok(!JSON.stringify(result).includes(PRIVATE));assert.ok(!logs.join(' ').includes(PRIVATE));}finally{console.warn=original;}}
+});
+
+test('successful native counts and unavailable count endpoints retain full-board planning behavior',async()=>{
+ for(const [status,providerCode] of [[200,null],[404,null],[404,'not_found'],[400,'unsupported_parameter'],[429,'rate_limit_exceeded'],[503,'server_error']]){const b=board();let calls=0;const original=console.warn;console.warn=()=>{};try{const result=await planGlobalShards('muse',b,{MUSE_API_KEY:'unit'},async url=>{calls++;assert.ok(url.endsWith('/responses/input_tokens'));return Response.json(status===200?{input_tokens:123}:{error:{...(providerCode?{code:providerCode}:{}),message:PRIVATE}},{status});});assert.equal(calls,1);assert.ok(!result.error);assert.equal(result.boards.length,1);assert.equal(result.boards[0].optionMap.size,b.optionMap.size);if(status===200){assert.equal(result.counts[0].inputTokens,123);assert.equal(result.counts[0].providerNative,true);}else{assert.equal(result.counts[0].method,'utf8_byte_upper_bound');assert.equal(result.counts[0].countFailure.httpStatus,status);assert.equal(result.counts[0].countFailure.providerCode,providerCode??undefined);}}finally{console.warn=original;}}
+});
+
+test('timeouts and unsafe injected count errors keep conservative bounds without leaking arbitrary codes',async()=>{
+ for(const error of [new DOMException(PRIVATE,'TimeoutError'),Object.assign(new Error(PRIVATE),{code:PRIVATE,providerCode:PRIVATE,httpStatus:999})]){const original=console.warn;console.warn=()=>{};try{const result=await planGlobalShards('muse',board(),{MUSE_API_KEY:'unit'},async()=>{throw error;});assert.ok(!result.error);assert.equal(result.counts[0].method,'utf8_byte_upper_bound');assert.ok(!JSON.stringify(result).includes(PRIVATE));assert.equal(result.counts[0].countFailure.providerCode,undefined);}finally{console.warn=original;}}
+});
+
+test('a later chunk count that proves model absence stops the plan instead of using its byte fallback',async()=>{
+ let calls=0;const original=console.warn;console.warn=()=>{};try{const result=await planGlobalShards('muse',board(),{MUSE_API_KEY:'unit'},async url=>{assert.ok(url.endsWith('/responses/input_tokens'));calls++;return calls===1?Response.json({input_tokens:2000000}):Response.json({error:{code:'model_not_found',message:PRIVATE}},{status:404});});assert.equal(calls,2);assert.equal(result.code,'provider_model_unavailable');assert.equal(result.countFailure.providerCode,'model_not_found');assert.ok(!result.boards);assert.equal(result.generationSent,false);}finally{console.warn=original;}
 });
