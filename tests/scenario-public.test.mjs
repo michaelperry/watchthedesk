@@ -101,6 +101,20 @@ test('authorized unlimited testing bypasses all run-count caps and expires autom
  assert.equal(snapshots,35);DB.conn.close();
 });
 
+test('open daily testing has no weekend expiry and bypasses run-count caps until disabled',async()=>{
+ const DB=db(),e={...env(DB),DESK_SCENARIO_DAILY_LIMIT:'1',DESK_SCENARIO_TESTING_UNCAPPED:'1',DESK_SCENARIO_UNLIMITED_UNTIL:new Date(NOW-86400000).toISOString()};await provision(e);
+ const services={snapshot:async()=>packet,analyze:()=>assert.fail('Access checks must not invoke providers')};
+ for(let i=0;i<35;i++){
+  const requestId=ID.slice(0,-12)+i.toString(16).padStart(12,'0');
+  assert.equal((await scenarioPublicRoute(request('','POST',{...opts,requestId}),e,fetch,NOW,services)).status,202);
+  DB.conn.prepare('UPDATE desk_public_runs SET active=0').run();
+ }
+ for(const now of [NOW,NOW+30*86400000]){
+  const config=await(await scenarioPublicRoute(request(),e,fetch,now,services)).json();assert.equal(config.availability,null);assert.deepEqual(config.testing,{unlimited:true,until:null});
+ }
+ const closed=await(await scenarioPublicRoute(request(),{...e,DESK_SCENARIO_TESTING_UNCAPPED:'0'},fetch,NOW,services)).json();assert.equal(closed.testing,null);assert.equal(closed.availability.state,'full');DB.conn.close();
+});
+
 test('player research refresh is protected, encrypted, fresh and passed to public prop runs without a login',async()=>{
  const DB=db(),e={...env(DB),DESK_EVIDENCE_SYNC_TOKEN:'feed-secret'};await provision(e);const player={league:'nba',playerId:'1',teamId:'2',playerName:'Player',teamName:'Team',observedAt:new Date(NOW).toISOString(),sources:['https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/1/gamelog?season=2027'],games:[{date:new Date(NOW-86400000).toISOString(),stats:{points:0,assists:null}}]},payload={league:'nba',capturedAt:new Date(NOW).toISOString(),players:[player]};
  assert.equal((await scenarioPublicRoute(request('/research','POST',payload),e,fetch,NOW)).status,403);const refresh=request('/research','POST',payload);refresh.headers.set('authorization','Bearer feed-secret');assert.equal((await scenarioPublicRoute(refresh,e,fetch,NOW)).status,200);assert.ok(!DB.conn.prepare("SELECT encrypted FROM desk_public_config WHERE id='research:nba'").get().encrypted.includes('Player'));

@@ -94,3 +94,8 @@ test('background ticks load one Anchor at a time and fairly rotate independent a
  for(let i=0;i<5;i++){const before=f.calls.review;await f.runner();assert.equal(f.calls.review,before+1);}
  assert.deepEqual(reviewed,['dot','grok','muse','claude','neon']);assert.equal(maxActive,1);await f.finish();assert.equal(f.calls.final,5);f.DB.conn.close();
 });
+test('email reports withhold unconfirmed historical global selections and their ROI',()=>{
+ const run={createdAt:new Date().toISOString(),options:{stake:100,hours:72},packet:{coverage:{modelReviewMode:'global-ballot-v1'}},results:[{id:'muse',status:'complete',globalReview:true,ballot:{decision:'allocate',reason:'Unconfirmed side',plays:[{stake:100,fill:{spent:100},expectedProfit:193}],bestPick:{quote:{question:'Unsafe market selection',outcome:'Opposite side'}}}}]};
+ const mail=reportMessage({DESK_REPORT_EMAIL_FROM:'x@example.com'},run,'reader@example.com','a'.repeat(64));
+ assert.match(mail.text,/LABELS UNCONFIRMED/);assert.doesNotMatch(mail.text,/Expected bet ROI:|Unsafe market selection|Opposite side/);assert.match(mail.subject,/incomplete/);
+});

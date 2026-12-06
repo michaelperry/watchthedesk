@@ -31,3 +31,13 @@ test('provider failure diagnostics expose only allowlisted fields and never echo
   assert.equal(events.length,3);assert.deepEqual(events[0],{event:'desk_provider_request_failed',provider:'Meta',model:anchor.model,httpStatus:400,parameter:'max_output_tokens',providerCode:'unsupported_value'});assert.ok(!JSON.stringify(events).includes(secret));assert.equal(events[1].providerCode,undefined);assert.equal(events[2].httpStatus,503);
  }finally{console.warn=original;}
 });
+test('generation transport and response-read failures log fixed safe codes once and preserve original errors without retries',async()=>{
+ const warn=console.warn,events=[],secret='private-key-and-entire-board',anchor=ANCHORS[0];console.warn=value=>events.push(JSON.parse(value));
+ try{
+  for(const [reading,error,code] of [[false,new DOMException(secret,'TimeoutError'),'provider_timeout'],[false,Error(secret),'provider_transport_error'],[true,new DOMException(secret,'AbortError'),'provider_timeout'],[true,new SyntaxError(secret),'provider_response_invalid'],[true,Error(secret),'provider_response_read_error']]){
+   let calls=0;await assert.rejects(providerCall(anchor,{OPENAI_API_KEY:secret,DESK_SCENARIO_QUALITY_PROFILE:'interactive-high-v1'},secret,async()=>{calls++;if(!reading)throw error;return {ok:true,json:async()=>{throw error}}}),actual=>actual===error);
+   assert.equal(calls,1);assert.deepEqual(events.at(-1),{event:'desk_provider_transport_failed',provider:'OpenAI',model:'gpt-6.2-astra',code});
+  }
+  assert.equal(events.length,5);assert.equal(JSON.stringify(events).includes(secret),false);
+ }finally{console.warn=warn;}
+});
