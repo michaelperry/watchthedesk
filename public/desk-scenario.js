@@ -250,7 +250,7 @@ function mount(root){
   configuredSources=Array.isArray(d.sources)?d.sources:[];configuredPolicies=new Map((d.anchors||[]).map(a=>[a.id,a]));
   renderSources(d.sources);
   hostedPilot=true;backgroundCompute=d.execution==='background-worker';hostedAction=null;connected=d.connected===true;demandPilot=d.demandPilot===true;demandSince=Date.parse(d.demandSince);observeDemand();
-  indicator.textContent=connected?'Live provider APIs connected':'Connecting the Desk APIs';
+  indicator.textContent=connected?'Five agent connections configured':'Connecting the Desk APIs';
   run.disabled=!connected;run.textContent='Simulate';
   help.textContent='No account needed. Five independent API analyses. Default window: next 3 days. Searches NBA, NFL and NHL winners, spreads and totals, plus evidence-linked NBA/NFL player props. Coverage is shown for each run.';
   if(d.testing?.unlimited)help.textContent+=d.testing.until?' Unlimited test runs are open.':' Open testing: daily runs are uncapped.';

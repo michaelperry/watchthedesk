@@ -45,3 +45,5 @@ node --test tests/scenario-remote-execution.test.mjs tests/scenario-remote-adapt
 ```
 
 For read-only provider startup diagnostics, set `DESK_SCENARIO_CHECK_CONNECTIONS=1` on the Node worker. Once the queue is idle, it checks the five native token-count endpoints without generating forecasts. Logs contain only fixed status fields; a Meta model-not-found response also checks whether the configured model appears in its official model catalog. It sends no automatic generation retry.
+
+Production validation on December 5, 2026 remains incomplete. A live NFL team-market test checked 273 eligible contracts and supplied 269 executable, evidence-linked contracts. Dot returned a validated ballot; Grok, Claude and Neon reached the 180-second request deadline; Meta rejected Muse Wonder with `model_not_found`. A subsequent check from Render confirmed the other four native count endpoints responded, while the Meta model catalog did not expose the configured Wonder model. These checks validate execution and failure handling, not forecast calibration or a profitable betting edge. Do not describe the simulator as ready for real-money decisions from this evidence.
