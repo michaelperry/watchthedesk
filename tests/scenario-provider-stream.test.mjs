@@ -37,6 +37,25 @@ test('actual provider activity can outlast the initial-event allowance while rem
  const anchor=ANCHORS[0],frames=responseFrames(anchor),first=frames[0],last=frames.at(-1);let timer;const response=new Response(new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode(first));let count=0;timer=setInterval(()=>{if(++count<7)controller.enqueue(new TextEncoder().encode(': heartbeat\n\n'));else{clearInterval(timer);controller.enqueue(new TextEncoder().encode(last));controller.close();}},10);},cancel(){clearInterval(timer);}}),{headers:{'Content-Type':'text/event-stream'}});const {result}=await call(anchor,()=>response,{providerStreamBounds:{firstEventMs:30,inactivityMs:30,hardWallMs:250}});assert.equal(result.issue,null);assert.ok(result.receipt.stream.elapsedMs>=50);assert.equal(result.receipt.stream.limits.hardWallMs,250);
 });
 
+test('acknowledged Gemini SSE thinking may emit its first event after the connection allowance within the original hard wall',async()=>{
+ const anchor=ANCHORS.find(a=>a.id==='neon');let timer;const response=new Response(new ReadableStream({start(controller){timer=setTimeout(()=>{controller.enqueue(new TextEncoder().encode(responseFrames(anchor).join('')));controller.close();},70);},cancel(){clearTimeout(timer);}}),{headers:{'Content-Type':'text/event-stream'}});
+ const {result,updates,calls}=await call(anchor,()=>response,{providerStreamBounds:{firstEventMs:20,inactivityMs:25,hardWallMs:180}});assert.equal(result.issue,null);assert.equal(calls,1);assert.ok(result.receipt.stream.firstEventLatencyMs>=50);assert.equal(result.receipt.stream.limits.connectionHeaderMs,20);assert.equal(result.receipt.stream.limits.firstEventMs,180);assert.equal(result.receipt.stream.limits.hardWallMs,180);assert.equal(result.receipt.stream.firstEventPolicy,'accepted_gemini_until_hard_wall');assert.ok(result.receipt.stream.firstEventAllowanceMs>100&&result.receipt.stream.firstEventAllowanceMs<=180);const connected=updates.find(v=>v.eventType==='http.headers');assert.equal(connected.responseId,null);assert.equal(connected.usage,null);assert.equal(connected.eventCount,0);
+});
+
+test('Gemini without accepted SSE headers and all other providers retain the original first-event bound',async()=>{
+ const original=console.warn;console.warn=()=>{};try{
+  const neon=ANCHORS.find(a=>a.id==='neon');let signal;await assert.rejects(call(neon,async(url,init)=>{signal=init.signal;return new Promise(()=>{});},{providerStreamBounds:{firstEventMs:20,inactivityMs:25,hardWallMs:180}}),e=>e.timeoutPhase==='first_event'&&e.timeoutMs===20);assert.equal(signal.aborted,true);
+  for(const [anchor,type,status]of [[neon,'application/json',200],[ANCHORS[0],'text/event-stream',200]]){let cancelled=false;const response=new Response(new ReadableStream({cancel(){cancelled=true;}}),{status,headers:{'Content-Type':type}});await assert.rejects(call(anchor,()=>response,{providerStreamBounds:{firstEventMs:20,inactivityMs:25,hardWallMs:180}}),e=>e.timeoutPhase==='first_event'&&e.timeoutMs===20);assert.equal(cancelled,true);}
+ }finally{console.warn=original;}
+});
+
+test('Gemini acceptance cannot renew the hard wall and its real events still start the inactivity bound',async()=>{
+ const anchor=ANCHORS.find(a=>a.id==='neon'),original=console.warn;console.warn=()=>{};try{
+  let timer;const response=new Response(new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode(responseFrames(anchor,{terminal:false})[0]));timer=setInterval(()=>controller.enqueue(new TextEncoder().encode(': native heartbeat\n\n')),5);},cancel(){clearInterval(timer);}}),{headers:{'Content-Type':'text/event-stream'}});await assert.rejects(call(anchor,()=>response,{providerStreamBounds:{firstEventMs:20,inactivityMs:25,hardWallMs:70}}),e=>e.timeoutPhase==='hard_wall'&&e.timeoutMs===70);
+  let cancelled=false;await assert.rejects(call(anchor,()=>stream(responseFrames(anchor,{terminal:false}).slice(0,1),{keepOpen:true,onCancel:()=>cancelled=true}),{providerStreamBounds:{firstEventMs:20,inactivityMs:25,hardWallMs:180}}),e=>e.timeoutPhase==='inactivity'&&e.timeoutMs===25);assert.equal(cancelled,true);
+ }finally{console.warn=original;}
+});
+
 test('malformed, oversized and mismatched stream envelopes fail closed and cancel their reader',async()=>{
  const anchor=ANCHORS[0],original=console.warn;console.warn=()=>{};try{
   for(const [frames,limits,code]of [[['event: response.created\ndata: {broken\n\n'],{},'provider_stream_invalid_json'],[['event: response.created\ndata: {"type":"response.completed"}\n\n'],{},'provider_stream_event_mismatch'],[[event('response.created',{response:{id:'one',model:anchor.model}}),event('response.completed',{response:{id:'two',model:anchor.model,status:'completed'}})],{},'provider_stream_identity_changed'],[[event('response.created',{response:{id:'one',model:anchor.model}})],{maxBytes:20},'provider_stream_response_bound']]){let cancelled=false;await assert.rejects(call(anchor,()=>stream(frames,{keepOpen:true,onCancel:()=>cancelled=true}),{providerStreamBounds:limits}),e=>e.code===code);assert.equal(cancelled,true);}

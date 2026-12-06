@@ -23,6 +23,13 @@ function activityView(run,anchorId,now=Date.now()){
  const estimate=activity.estimate,remaining=activityCount(estimate?.remainingMs),eta=stage==='review'&&estimate?.isEstimate===true&&remaining!==null&&remaining>0&&estimate.basedOnCompletedBatches>0?{remaining,batches:estimate.basedOnCompletedBatches}:null;
  return {stage,global:run.packet?.coverage?.modelReviewMode==='global-ballot-v1'||run.packet?.coverage?.analysisMode==='global-ballot-v1',title:titles[stage],running:!finished,elapsed,bar,batches,markets,capture,examples,evidence,sharedCapture:activeItem?.sharedCapture===true||activeItem?.evidenceScope==='capture_inventory',usage,eta,starting:run.status==='starting',message:result?.message||null};
 }
+function terminalPrompt(){
+ const prompt=el('span',null,'sl-thinking-prompt');prompt.hidden=true;prompt.setAttribute('aria-hidden','true');
+ prompt.append(el('span','›','sl-thinking-chevron'),el('i'),el('i'),el('i'));return prompt;
+}
+function showTerminalPrompt(run,foreground){
+ return !!run&&(!run.readOnly||run._preview===true)&&(foreground||run._preview===true)&&['starting','queued','analyzing'].includes(run.status);
+}
 function activityPanel(view,anchor){
  const panel=el('section',null,'sl-live-activity'+(view.running?' is-live':''));panel.setAttribute('aria-label',anchor.name+' analysis activity');
  const top=el('div',null,'sl-activity-top'),signal=el('span',null,'sl-activity-signal');signal.setAttribute('aria-hidden','true');const title=el('div');title.append(el('p',view.stage==='capture'?'LIVE MARKET SEARCH':view.stage==='prepare'?'PREPARING THE BOARD':view.stage==='queued'?'IN THE QUEUE':view.stage==='final'?'FINAL COMPARISON':view.running?'INDEPENDENT ANALYSIS':'ANALYSIS RECEIPT','sl-activity-eyebrow'),el('h4',view.title));
@@ -116,7 +123,7 @@ function mount(root){
  const kind=select('Markets','sl-kind',['All markets','Teams','Spreads','Player props','Totals'].map(x=>[x,x]),initial.kind);
  const hours=select('Looking ahead','sl-hours',[[24,'Next 24 hours'],[72,'Next 3 days'],[168,'Next 7 days']],initial.hours);
  const timing=el('p','Run time depends on market volume and provider response. Broad searches can take several minutes. Follow each Anchor’s live progress below.','sl-timing');
- const notice=el('p','','sl-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');notice.tabIndex=-1;form.append(label,inputRow,notice,presets,filters,help,timing);
+ const thinking=terminalPrompt(),noticeRow=el('div',null,'sl-notice-row');const notice=el('p','','sl-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');notice.tabIndex=-1;noticeRow.append(thinking,notice);form.append(label,inputRow,noticeRow,presets,filters,help,timing);
  const tools=el('div',null,'sl-toolbar'),heading=el('div');heading.append(el('p','INDEPENDENT ANALYSIS','sl-eyebrow'),el('h2','Five seats. Five decisions.'));
  tools.append(heading);
  const stopButton=button('Stop',async()=>{if(!current?.id||current.readOnly)return;const stoppingId=current.id;stopButton.disabled=true;try{const response=await fetch('/api/desk-scenario/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:stoppingId})}),data=await response.json();if(!response.ok)throw Error(data.error||'Could not stop this run.');if(current?.id!==stoppingId)return;clearTimeout(poll);viewGeneration++;current={...data,_activityReceivedAt:Date.now()};render();remember();notice.textContent='Stopped early. Completed analysis and receipts are preserved. Select Simulate for a fresh run.';run.disabled=!connected;run.textContent='Simulate';}catch(error){notice.textContent=error.message;}finally{stopButton.disabled=false;}},'sl-secondary');stopButton.hidden=true;tools.append(stopButton);
@@ -167,6 +174,7 @@ function mount(root){
  }
  function metric(label,value,cls){const d=el('div');d.append(el('dt',label),el('dd',value,cls));return d}
  function render(){
+  thinking.hidden=!showTerminalPrompt(current,Date.now()<foregroundUntil);
   stopButton.hidden=!(current?.id&&current.pipeline&&!current.readOnly&&current.status!=='completed'&&current.status!=='dispatch_failed');
   renderFeedback();
   if(current?.packet?.coverage)renderSources(current.packet.coverage.sources||[],true);
@@ -174,7 +182,7 @@ function mount(root){
   const sharedPacket=current?.packet||current?.results?.find(r=>r.packet)?.packet,coverage=sharedPacket?.coverage;searchSummary.textContent=coverage?coverageSummary({...coverage,marketsScreened:coverage.marketsScreened??sharedPacket.marketsScanned},current.status):'';
   shareButton.disabled=!current||current.status!=='completed'||current.readOnly||current.source!=='live-api';cards.replaceChildren();
   for(const a of anchors){const saved=current?.results?.find(r=>r.id===a.id),r=saved?.status==='complete'&&!acceptedResult(saved,current)?{...saved,status:'selection_unconfirmed',message:'This earlier report did not confirm the exact question and outcome in its answer. Its probability and ROI are withheld. Start a new simulation for confirmed selection labels.'}:saved,activity=activityView(current,a.id),card=el('article',null,'sl-card'+(activity?.running?' sl-card-live':''));card.style.setProperty('--anchor',a.color);if(activity)card.style.setProperty('--activity-offset',-(activity.elapsed%5000)+'ms');
-   const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div',null,'sl-profile');name.append(el('h3',a.name),el('span',a.provider));const quality=r?.receipt?.qualityPolicy||current?.progress?.reviews?.[a.id]?.activity?.qualityPolicy||(!current||coverage?.qualityProfile==='interactive-high-v1'?configuredPolicies.get(a.id):null);if(quality?.model&&quality.requestedEffort)name.append(el('small',quality.model+' · '+quality.requestedEffort+' reasoning','sl-model-label'));head.append(badge,name);
+   const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div',null,'sl-profile');name.append(el('h3',a.name),el('span',a.provider));const quality=r?.receipt?.qualityPolicy||current?.progress?.reviews?.[a.id]?.activity?.qualityPolicy||(!current||coverage?.qualityProfile===configuredPolicies.get(a.id)?.qualityProfile?configuredPolicies.get(a.id):null);if(quality?.model&&quality.requestedEffort)name.append(el('small',quality.model+' · '+quality.requestedEffort+' reasoning','sl-model-label'));head.append(badge,name);
    const record=window.deskTrackRecord?.forAnchor(a.id),win=link(record?.count?record.displayRate+' wins':'— wins','#track-record','sl-win-rate');
    win.append(el('small',record?.count?record.wl+' · game picks':'Game picks · ungraded'));
    win.setAttribute('aria-label',a.name+' all-time game-pick win rate: '+(record?.count?record.displayRate+', '+record.wl+' wins–losses':'not yet graded'));
@@ -243,8 +251,8 @@ function mount(root){
   if(['completed','dispatch_failed'].includes(d.status)){run.disabled=!connected;run.textContent='Simulate';remember();if(d.results.length<5)notice.append(el('p','Some Anchors did not return a result. Their cards show the available status; no decision was assumed.'));return}}catch(e){if(current?.id!==id||viewGeneration!==generation)return;notice.textContent=e.name==='AbortError'?'The status check timed out.':e.message+' Checking again; no duplicate run will be sent.'}
   if(Date.now()>=foregroundUntil){
    const n=current.results?.filter(r=>acceptedResult(r,current)).length||0;
-   run.textContent='Waiting in background';
-   notice.replaceChildren(el('span',n?`Showing ${n} of 5 confirmed decisions. More may be ready later. `:'No confirmed decisions within a minute. The run may still be processing. '),button('Check status',()=>{foregroundUntil=Date.now()+FOREGROUND_WAIT_MS;clearTimeout(poll);void tick();},'sl-secondary'));
+   run.textContent='Waiting in background';thinking.hidden=true;
+   notice.replaceChildren(el('span',n?`Showing ${n} of 5 confirmed decisions. More may be ready later. `:'No confirmed decisions within a minute. The run may still be processing. '),button('Check status',()=>{foregroundUntil=Date.now()+FOREGROUND_WAIT_MS;thinking.hidden=!showTerminalPrompt(current,true);clearTimeout(poll);void tick();},'sl-secondary'));
    return;
   }
   poll=setTimeout(tick,Math.min(foregroundUntil-Date.now(),(current?.packet?.coverage?.eligibleMarkets||0)>2000?5000:2500));
@@ -281,7 +289,7 @@ function mount(root){
   if(!connected)notice.textContent='The Desk’s provider connections are being prepared. No sign-in or API key is needed from you.';
   else if(d.availability?.state==='full'&&!d.activeRun)showCapacity(d.availability.retryAt);
   else if(capacityNotice){capacityNotice=false;notice.textContent='Capacity is available. Select Simulate to start a new run.';}
-  const savedPending=history.find(item=>item.id&&!item.readOnly&&!['completed','dispatch_failed'].includes(item.status)&&Date.now()-Date.parse(item.createdAt)<86400000),resumeId=d.activeRun||savedPending?.id;if(resumeId&&!new URLSearchParams(location.search).has('report')){detachSharedSnapshot();current={id:resumeId,status:'analyzing',createdAt:new Date().toISOString(),results:[],options:{stake:initial.stake},progress:{phase:'capture'}};run.disabled=true;run.textContent='Resuming…';render();clearTimeout(poll);viewGeneration++;foregroundUntil=Date.now()+FOREGROUND_WAIT_MS;poll=setTimeout(tick,10)}
+  const savedPending=history.find(item=>item.id&&!item.readOnly&&!['completed','dispatch_failed'].includes(item.status)&&Date.now()-Date.parse(item.createdAt)<86400000),resumeId=d.activeRun||savedPending?.id;if(resumeId&&!new URLSearchParams(location.search).has('report')){detachSharedSnapshot();current={id:resumeId,status:'analyzing',createdAt:new Date().toISOString(),results:[],options:{stake:initial.stake},progress:{phase:'capture'}};run.disabled=true;run.textContent='Resuming…';foregroundUntil=Date.now()+FOREGROUND_WAIT_MS;render();clearTimeout(poll);viewGeneration++;poll=setTimeout(tick,10)}
  }
  const activeCapture=new Set();
  async function captureAll(id){if(activeCapture.has(id))return;activeCapture.add(id);try{while(current?.id===id&&current.status!=='completed'&&(!current.progress||current.progress.phase==='capture')){const r=await fetch('/api/desk-scenario/capture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)break;const status=await r.json();if(status.captureReady)break;await new Promise(resolve=>setTimeout(resolve,200));}}catch{}finally{activeCapture.delete(id)}}
@@ -297,5 +305,5 @@ function mount(root){
  }
  loadConfig();
 }
-window.deskScenario={mount,parseStake,scenarioOptions,operatorURL,payoffFor,planReturns,knownCount,acceptedResult,coverageSummary,activityView,activityPanel,elapsedLabel,previewActivity:(root,fixture)=>root?.deskScenarioPreview?.(fixture)};const root=document.getElementById('scenario-root');if(root)mount(root);
+window.deskScenario={mount,parseStake,scenarioOptions,operatorURL,payoffFor,planReturns,knownCount,acceptedResult,coverageSummary,activityView,activityPanel,elapsedLabel,terminalPrompt,showTerminalPrompt,previewActivity:(root,fixture)=>root?.deskScenarioPreview?.(fixture)};const root=document.getElementById('scenario-root');if(root)mount(root);
 })();

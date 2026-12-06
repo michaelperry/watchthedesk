@@ -19,7 +19,7 @@ const q=(db,sql,...args)=>db.prepare(sql).bind(...args),hash=ids=>createHash('sh
 // Claim and cancellation share the durable active flag. A stale runner or tab
 // cannot schedule another paid stage after Stop; already claimed work may finish.
 async function claimActive(db,id,key,now,activityInput=null){try{return !!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) SELECT ?,?,'running',?,? FROM desk_public_runs WHERE id=? AND active=1 RETURNING anchor",id,key,now,activityInput?pack({status:'analyzing',activityInput}):null,id).first()}catch{return false}}
-function frozenEnv(manifest,env){const models=manifest.coverage?.agentModels||{},next={...env};for(const a of ANCHORS){const value=Array.isArray(models)?models.find(x=>x.id===a.id):models[a.id],model=typeof value==='string'?value:value?.model||value?.requestedModel;if(model)next[a.modelKey]=model}return next}
+function frozenEnv(manifest,env){const models=manifest.coverage?.agentModels||{},next={...env,DESK_SCENARIO_QUALITY_PROFILE:manifest.coverage?.qualityProfile||'interactive-high-v1'};for(const a of ANCHORS){const value=Array.isArray(models)?models.find(x=>x.id===a.id):models[a.id],model=typeof value==='string'?value:value?.model||value?.requestedModel;if(model)next[a.modelKey]=model}return next}
 async function mapLimit(items,limit,fn){let index=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(index<items.length){const i=index++;await fn(items[i],i)}}))}
 const reviewKey=(anchor,index)=>`global-review:${anchor}:${index}`;
 const hasReceipt=result=>!!(result?.receipt?.responseId||result?.receipt?.requestId||result?.receiptHistory?.some(r=>r?.responseId||r?.requestId));
