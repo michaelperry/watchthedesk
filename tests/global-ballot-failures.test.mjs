@@ -18,7 +18,7 @@ test('both a request timeout and an aborted response-body read report the actual
 });
 
 test('credential, permission, rate and quota failures retain distinct safe diagnostics',async()=>{
- const cases=[['claude',401,'invalid_api_key',/API credentials/],['neon',403,'permission_error',/did not permit/],['grok',429,'rate_limit_exceeded',/rate or usage limit/],['dot',429,'insufficient_quota',/usage quota is exhausted/]];
+ const cases=[['claude',401,'invalid_api_key',/API credentials/],['neon',402,'resource_exhausted',/billing or prepaid credits require attention/],['neon',403,'permission_error',/did not permit/],['grok',429,'rate_limit_exceeded',/rate or usage limit/],['dot',429,'insufficient_quota',/usage quota is exhausted/]];
  for(const [id,status,code,message] of cases){const r=await failure(id,()=>Response.json({error:{code,message:PRIVATE}},{status}));assert.equal(r.code,code);assert.equal(r.httpStatus,status);assert.equal(r.providerCode,code);assert.match(r.message,message);}
 });
 
