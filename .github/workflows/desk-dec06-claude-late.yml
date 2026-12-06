@@ -1,0 +1,59 @@
+name: Desk Dec. 6 bounded Claude late-game recovery
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/desk-dec06-claude-late.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desk-dec06-pregame-recovery-once
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == '1' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/michaelperry/watchthedesk/actions/runs/47681143074 > original-run.json
+          gh api repos/michaelperry/watchthedesk/actions/runs/47681143074/jobs?per_page=100 > original-jobs.json
+          curl -fsS --max-time 15 https://watchthedesk.com/desk-terminal-picks-v1.json > live-picks.json
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const read=x=>JSON.parse(fs.readFileSync(x));const r=read("original-run.json"), j=read("original-jobs.json"), live=read("live-picks.json").days.find(d=>d.day==="2026-12-06"), ids=read("desk-recovery/dec06/dec06-claude-late.json").claude;assert.equal(r.id,47681143074);assert.equal(r.path,".github/workflows/desk-dec06-pregame-gaps.yml");assert.equal(r.event,"push");assert.equal(r.status,"completed");assert.equal(r.conclusion,"failure");assert.equal(r.actor.login,"michaelperry");assert.equal(r.triggering_actor.login,"michaelperry");assert.equal(r.head_branch,"main");assert.equal(r.head_sha,"f431395cd95cf91c70c5e17b612eb645bf451cf7");assert.equal(r.run_attempt,1);assert.equal(r.run_number,1);assert.equal(j.total_count,9);assert.equal(j.jobs.length,9);const failed=j.jobs.filter(x=>x.conclusion!=="success");assert.equal(failed.length,1);assert.equal(failed[0].id,146182310584);assert.equal(failed[0].name,"collect (claude, 0)");assert.equal(failed[0].conclusion,"failure");assert(live.games.flatMap(g=>g.picks).length>=243);assert.equal(ids.length,5);for(const id of ids){const g=live.games.find(g=>g.id===id);assert(g&&!g.picks.some(x=>x.anchor==="claude"&&x.forecast));}'
+          export DESK_DEC06_FAILED_CLAUDE_WAVE=47681143074
+          node desk-recovery/dec06/recover-claude.mjs --test
+          node desk-recovery/dec06/recover-claude.mjs --check-budget > plan.json
+          node -e 'const p=require("./plan.json");const {appendFileSync}=require("node:fs");const verifiedOriginal="47681143074";appendFileSync(process.env.GITHUB_OUTPUT,"plan="+JSON.stringify({...p,verifiedOriginal})+"\nmatrix="+JSON.stringify({include:p.jobs.map(({provider,slot})=>({provider,slot}))})+"\n")'
+  collect:
+    needs: plan
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: File independent pregame forecasts
+        env:
+          PROVIDER: ${{ matrix.provider }}
+          SLOT: ${{ matrix.slot }}
+          DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          DESK_DEC06_FAILED_CLAUDE_WAVE: ${{ fromJSON(needs.plan.outputs.plan).verifiedOriginal }}
+          ANTHROPIC_API_KEY: ${{ matrix.provider == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: node desk-recovery/dec06/recover-claude.mjs --collect
