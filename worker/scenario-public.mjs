@@ -75,6 +75,17 @@ async function nextBackgroundWork(env,row,now){
  pending.sort((a,b)=>(score.get(a.id)?.batches||0)-(score.get(b.id)?.batches||0)||(score.get(a.id)?.latest||0)-(score.get(b.id)?.latest||0));
  return {anchor:pending[0]?.id||null};
 }
+async function drainLocalAnchor(row,anchor,env,get,clock,services){
+ const stages=async()=>(await q(env.DB,'SELECT anchor,state FROM desk_public_ballots WHERE run_id=? AND (anchor=? OR anchor LIKE ? OR anchor=?) ORDER BY anchor',row.id,anchor,`global-review:${anchor}:%`,'global-replan:'+anchor).all()).results||[];
+ // At most twelve input parts plus planning/finalization. A bound yields to the
+ // next tick; it never retries a recorded provider call or omits an input part.
+ for(let step=0;step<16;step++){
+  const current=await q(env.DB,'SELECT active FROM desk_public_runs WHERE id=?',row.id).first();if(!current?.active)return;
+  const before=await stages();if(before.some(r=>r.anchor===anchor))return;
+  const result=await fullAnalyze({...row,active:current.active},anchor,env,get,clock(),services);if(result.status!=='analyzing')return;
+  const after=await stages();if(after.some(r=>r.anchor===anchor)||JSON.stringify(before)===JSON.stringify(after))return;
+ }
+}
 async function backgroundStep(request,env,get,now,services){
  const wallStart=Date.now(),clock=()=>now+Math.max(0,Date.now()-wallStart);
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
@@ -105,7 +116,7 @@ async function backgroundStep(request,env,get,now,services){
     const runtime={...env,...keys},globalServices={...fullServices,...services};
     await prepareGlobal(row,runtime,get,now,globalServices);
     const current=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',row.id).first();
-    if(current?.active)await Promise.all(ANCHORS.map(a=>fullAnalyze(current,a.id,runtime,get,clock(),globalServices)));
+    if(current?.active)await Promise.all(ANCHORS.map(a=>local?drainLocalAnchor(current,a.id,runtime,get,clock,globalServices):fullAnalyze(current,a.id,runtime,get,clock(),globalServices)));
    }else if(work.anchor)await fullAnalyze(row,work.anchor,{...env,...keys},get,now,{...fullServices,...services});
   }
   run=local?await collect(env.DB,row,clock()):await collectWithReport(env,row,clock());

@@ -1,11 +1,36 @@
 // The Node worker owns expensive computation and provider I/O. The Site owns
 // durable claims, encrypted receipts, visitor identity and report delivery.
 import {scenarioPublicRoute} from '../worker/scenario-public.mjs';
-import {ANCHORS} from '../lib/desk-scenario.mjs';
+import {ANCHORS,countRequestTokens} from '../lib/desk-scenario.mjs';
 import {runnerConfig} from './desk-scenario-background.mjs';
 
 const CONFIG_KEYS=new Set(['PUBLIC_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k));
 const sleepDefault=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const CONNECTION_MODELS=new Set([...ANCHORS.map(a=>a.model),'gemini-4-carbon']);
+const CONNECTION_CODES=new Set(['token_count_missing_connection','token_count_invalid_response','token_count_response_too_large','token_count_timeout','token_count_transport_error']);
+const CONNECTION_PROVIDER_CODES=new Set(['invalid_request_error','invalid_argument','context_length_exceeded','unsupported_parameter','unsupported_value','invalid_value','model_not_found','model_not_supported','rate_limit_error','rate_limit_exceeded','insufficient_quota','authentication_error','permission_error','permission_denied','invalid_api_key','overloaded_error','server_error','internal_error','resource_exhausted','not_found','bad_request','unauthenticated','unavailable','deadline_exceeded']);
+const CONNECTION_PROMPT='Availability check. Count the tokens in this sentence only.';
+// This checks authentication/model availability, not prediction quality. Native
+// count calls generate no forecast; each has its own existing 20-second bound.
+export async function checkProviderConnections(runtime,get=fetch,log=console.log,{signal}={}){
+ const configured={...runtime,...runtime.DESK_SCENARIO_LOCAL_PROVIDERS,DESK_SCENARIO_QUALITY_PROFILE:'interactive-high-v1'};
+ await Promise.all(ANCHORS.map(async anchor=>{
+  if(signal?.aborted)return;const requested=configured[anchor.modelKey]||anchor.model,base={event:'desk_provider_connection_check',anchor:anchor.id,model:CONNECTION_MODELS.has(requested)?requested:null};
+  try{const counted=await countRequestTokens(anchor,configured,CONNECTION_PROMPT,get);log(JSON.stringify({...base,ok:true,inputTokens:counted.inputTokens}));}
+  catch(error){
+   const code=CONNECTION_CODES.has(error?.code)||/^token_count_http_[1-5]\d{2}$/.test(error?.code||'')?error.code:'connection_check_failed',httpStatus=Number.isInteger(error?.httpStatus)&&error.httpStatus>=100&&error.httpStatus<=599?error.httpStatus:null;
+   log(JSON.stringify({...base,ok:false,code,...(httpStatus?{httpStatus}:{}),...(CONNECTION_PROVIDER_CODES.has(error?.providerCode)?{providerCode:error.providerCode}:{})}));
+   if(anchor.id==='muse'&&httpStatus===404&&!signal?.aborted){
+    // Official catalog: https://dev.meta.ai/docs/models . Never log its model
+    // objects, alternate IDs, owners or credentials; retain only exact access.
+    let status=null,available;
+    try{const response=await get('https://api.meta.ai/v1/models',{method:'GET',redirect:'manual',headers:{Authorization:'Bearer '+configured[anchor.key]},signal:AbortSignal.timeout(20000)});status=response.status;if(response.ok){const catalog=await response.json();if(Array.isArray(catalog?.data))available=catalog.data.some(model=>model?.id===requested);}}
+    catch{}
+    log(JSON.stringify({event:'desk_provider_model_availability',anchor:'muse',model:base.model,httpStatus:status,...(typeof available==='boolean'?{configuredModelAvailable:available}:{})}));
+   }
+  }
+ }));
+}
 export function createComputeRPC({env=process.env,get=fetch}={}){
  const config=runnerConfig(env),url=config.url+'/compute';
  return async payload=>{
@@ -33,7 +58,7 @@ function bootstrapRuntime(data,DB,rpc,secret){
 }
 function logFailure(log,error){const code=/^(?:compute_(?:rpc_(?:http_\d{3}|transport_error|invalid_response)|bootstrap_(?:invalid|incomplete)|receipt_invalid)|remote_step_(?:http_\d{3}|invalid_response))$/.test(error?.message||'')?error.message:'remote_step_failed';log('Remote compute unavailable: '+code+'. Existing execution claims are preserved.');}
 export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleepDefault,signal,log=console.log,maxSteps=Infinity,invoke=scenarioPublicRoute,services,now=Date.now,heartbeatMs=30000}={}){
- const config=runnerConfig(env),rpc=createComputeRPC({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null;
+ const config=runnerConfig(env),rpc=createComputeRPC({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false;
  const housekeeping=()=>{if(housekeepingTask)return housekeepingTask;housekeepingTask=rpc({action:'housekeeping'}).catch(error=>logFailure(log,error)).finally(()=>{housekeepingTask=null;});return housekeepingTask;};
  // This timer continues while native provider requests are awaiting completion.
  const timer=setInterval(()=>{void housekeeping();},heartbeatMs);timer.unref?.();
@@ -45,6 +70,9 @@ export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleep
     const active=await DB.prepare('SELECT id FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first(),runId=active?.id||null;
     if(!runtime||now()-lastBootstrap>=15*60000||runId&&runId!==knownRun){runtime=bootstrapRuntime(await rpc({action:'bootstrap'}),DB,rpc,config.secret);lastBootstrap=now();}knownRun=runId;
     if(signal?.aborted)break;
+    // Opt-in once per process, after bootstrap and only when the queue is idle.
+    // If startup finds an active job, defer these non-generation checks.
+    if(!runId&&!connectionsChecked&&env.DESK_SCENARIO_CHECK_CONNECTIONS==='1'){connectionsChecked=true;await checkProviderConnections(runtime,get,log,{signal});if(signal?.aborted)break;}
     const request=new Request(config.url,{method:'POST',headers:{Authorization:'Bearer '+config.secret,'Content-Type':'application/json'},body:JSON.stringify({action:'tick'})});
     const response=await invoke(request,runtime,get,now(),services);if(!response?.ok)throw Error('remote_step_http_'+(response?.status||503));
     const data=await response.json();if(data.ok!==true)throw Error('remote_step_invalid_response');

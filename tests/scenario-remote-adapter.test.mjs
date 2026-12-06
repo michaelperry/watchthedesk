@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createComputeRPC,RemoteD1,runRemoteBackground} from '../scripts/desk-scenario-remote.mjs';
+import {createComputeRPC,RemoteD1,runRemoteBackground,checkProviderConnections} from '../scripts/desk-scenario-remote.mjs';
 import {ANCHORS} from '../lib/desk-scenario.mjs';
 const BASE='https://watchthedesk.com',SECRET='unit-remote-runner-secret-'.repeat(2),env={DESK_SCENARIO_BASE_URL:BASE,DESK_SCENARIO_RUNNER_SECRET:SECRET};
 const providers=Object.fromEntries(ANCHORS.flatMap(a=>[[a.key,'unit-key-'+a.id],[a.modelKey,a.model]]));
@@ -26,4 +26,27 @@ test('housekeeping continues during computation and SIGTERM stops new steps whil
  const get=async(url,init)=>{const p=JSON.parse(init.body);if(p.action==='housekeeping'){beats++;return Response.json({ok:true})}if(p.action==='db')return Response.json({result:{id:'run1'}});if(p.action==='bootstrap')return Response.json({providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}});assert.fail('Unexpected request');};
  const running=runRemoteBackground({env,get,signal:controller.signal,maxSteps:3,heartbeatMs:5,invoke:async()=>{calls++;entered();await gate;return Response.json({ok:true,work:true})},sleep:async()=>assert.fail('No next-step sleep after SIGTERM')});
  await active;controller.abort();await new Promise(resolve=>setTimeout(resolve,22));assert.ok(beats>=2);assert.equal(calls,1);release();assert.deepEqual(await running,{steps:1});assert.equal(calls,1);
+});
+test('optional connection checks wait for the first idle queue, run five native counts once, and never generate a forecast',async()=>{
+ let steps=0,counts=0;const logs=[];
+ const get=async(url,init)=>{
+  if(url===BASE+'/api/desk-scenario/runner/compute'){const p=JSON.parse(init.body);if(p.action==='db')return Response.json({result:steps===0?{id:'active-job'}:null});if(p.action==='bootstrap')return Response.json({providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}});if(p.action==='housekeeping')return Response.json({ok:true});assert.fail('Unexpected control action');}
+  assert.equal(steps,1,'An active job never runs startup availability checks');assert.match(url,/\/responses\/input_tokens$|\/messages\/count_tokens$|:countTokens$|\/tokenize-text$/);assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.ok(init.signal);const b=JSON.parse(init.body);assert.equal(b.max_output_tokens,undefined);assert.equal(b.max_tokens,undefined);assert.ok(JSON.stringify(b).includes('Availability check.'));counts++;return url.endsWith('/tokenize-text')?Response.json({token_ids:[{token_id:1}]}):url.endsWith(':countTokens')?Response.json({totalTokens:1}):Response.json({input_tokens:1});
+ };
+ await runRemoteBackground({env:{...env,DESK_SCENARIO_CHECK_CONNECTIONS:'1'},get,maxSteps:3,log:value=>logs.push(value),sleep:async()=>{},invoke:async()=>{steps++;return Response.json({ok:true,work:false})}});
+ assert.equal(counts,5);assert.equal(logs.length,5);assert.deepEqual(logs.map(v=>JSON.parse(v).anchor).sort(),ANCHORS.map(a=>a.id).sort());assert.ok(logs.every(v=>{const e=JSON.parse(v);return e.ok===true&&e.inputTokens===1&&e.event==='desk_provider_connection_check'}));
+ let disabled=0;await runRemoteBackground({env,get:async(url,init)=>{assert.equal(url,BASE+'/api/desk-scenario/runner/compute');const p=JSON.parse(init.body);return Response.json(p.action==='db'?{result:null}:p.action==='bootstrap'?{providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}}:{ok:true})},maxSteps:1,invoke:async()=>{disabled++;return Response.json({ok:true,work:false})}});assert.equal(disabled,1);
+});
+test('Muse 404 checks only official model availability and logs no keys, alternate IDs, provider messages or raw catalog',async()=>{
+ const secret='private-key-or-response-secret',logs=[],warn=console.warn;console.warn=()=>{};let catalogs=0,calls=0;
+ try{
+  await checkProviderConnections({DESK_SCENARIO_LOCAL_PROVIDERS:providers},async(url,init)=>{
+   calls++;if(url==='https://api.meta.ai/v1/models'){catalogs++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+providers.MUSE_API_KEY);assert.ok(init.signal);return Response.json({data:[{id:secret,owned_by:secret},{id:'muse-wonder-1.0',metadata:secret}]});}
+   if(url==='https://api.meta.ai/v1/responses/input_tokens')return Response.json({error:{code:'model_not_found',message:secret}},{status:404});
+   return url.endsWith('/tokenize-text')?Response.json({token_ids:[{token_id:1}]}):url.endsWith(':countTokens')?Response.json({totalTokens:1}):Response.json({input_tokens:1});
+  },value=>logs.push(JSON.parse(value)));
+  assert.equal(calls,6);assert.equal(catalogs,1);assert.equal(JSON.stringify(logs).includes(secret),false);
+  assert.deepEqual(logs.find(e=>e.anchor==='muse'&&e.event==='desk_provider_connection_check'),{event:'desk_provider_connection_check',anchor:'muse',model:'muse-wonder-1.0',ok:false,code:'token_count_http_404',httpStatus:404,providerCode:'model_not_found'});
+  assert.deepEqual(logs.find(e=>e.event==='desk_provider_model_availability'),{event:'desk_provider_model_availability',anchor:'muse',model:'muse-wonder-1.0',httpStatus:200,configuredModelAvailable:true});
+ }finally{console.warn=warn;}
 });
