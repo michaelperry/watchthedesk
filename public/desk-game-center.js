@@ -207,20 +207,27 @@
     if(final)panel.append(link("Compare all Anchor records","#track-record","gcx-link gcx-record"));
     else if(pastStart)panel.append(tag("p","The Desk will grade these calls after the final is verified.","gcx-help"));
   }
-  let featuredRenderKey;
+  let featuredRenderKey, stopLive, liveGeneration=0;
+  function attachLive(panel, view){
+    const generation=liveGeneration;
+    import('/desk-live-read.js').then(({mount})=>{
+      if(generation===liveGeneration)stopLive=mount(panel,view);
+    }).catch(()=>{});
+  }
   function render(panel, view, id) {
     const enhanced=featured[id]&&view;
-    const key=enhanced?JSON.stringify([Date.now()>=Date.parse(view.startsAt),view.final,view.picks.map(p=>[p.name,p.forecast,p.result])]):null;
-    if(activePanel===panel&&currentId===id&&(!enhanced||featuredRenderKey===key))return;
+    const key=enhanced?JSON.stringify([Date.now()>=Date.parse(view.startsAt),view.final,view.picks.map(p=>[p.name,p.forecast,p.result])]):JSON.stringify(view?.final??null);
+    if(activePanel===panel&&currentId===id&&featuredRenderKey===key)return;
     const same=activePanel===panel&&currentId===id;
     featuredRenderKey=key;
+    ++liveGeneration;stopLive?.();stopLive=undefined;
     stop();currentId=id;activePanel=panel;visibleRead=undefined;
     const back=link("Back to Games","#games-view","gc-back");
     const title=tag("h1",view?view.title:"Matchup not found");title.id="game-center-title";title.tabIndex=-1;
     panel.replaceChildren(back);
     if(!view){panel.append(title,tag("p","This matchup isn’t on a published Desk slate."));title.focus();document.title="The Desk · Matchup not found";return;}
     document.title=view.title+" · The Desk";
-    if(enhanced){renderFeatured(panel,title,view,featured[id]);if(!same)title.focus();return;}
+    if(enhanced){renderFeatured(panel,title,view,featured[id]);attachLive(panel,view);if(!same)title.focus();return;}
     const official=view.official??(id===pilot?{label:"Official NBA Game Center",href:officialPilot}:null);
     const score=[tag("span",view.final?.awayScore!=null?String(view.final.awayScore):"—","gc-score"),tag("span",view.final?.homeScore!=null?String(view.final.homeScore):"—","gc-score")];
     const state=tag("strong",view.final?view.final.status==="void"?"Voided":view.final.status==="tie"?"Final · Tie":"Verified final":
@@ -291,12 +298,13 @@
       picks.append(halftime);
     }
     panel.append(switcher,overview,plays,picks);
+    attachLive(panel,view);
     if(id===pilot&&!view.final)visibleRead=poll(view,score,{state,fresh});
     title.focus();
   }
   window.deskGameCenter={
     match(hash){const m=/^#game\/([0-9a-zA-Z-]{1,80})$/.exec(hash);return m?.[1]??null;},
     render,
-    clear(){if(!currentId)return;stop();currentId=null;visibleRead=undefined;activePanel=null;}
+    clear(){if(!currentId)return;++liveGeneration;stopLive?.();stopLive=undefined;stop();currentId=null;visibleRead=undefined;activePanel=null;}
   };
 })();
