@@ -33,6 +33,62 @@ enum DeskAction: String, Identifiable, CaseIterable {
     }
 }
 
+struct DeskPickFeed: Decodable, Sendable {
+    let schemaVersion: Int
+    let days: [Day]
+    struct Day: Decodable, Sendable {
+        let day: String
+        let episode: String?
+        let games: [Row]
+    }
+    struct Row: Decodable, Equatable, Sendable {
+        let id, away, home: String
+        let picks: [Pick]
+    }
+    struct Pick: Decodable, Equatable, Sendable, Identifiable {
+        var id: String { anchor }
+        let anchor: String
+        let forecast: Forecast?
+        let market: Market?
+        let spread: Spread?
+        struct Forecast: Decodable, Equatable, Sendable {
+            let team, reason, counterpoint: String?
+            let awayScore, homeScore: Int?
+        }
+        struct Market: Decodable, Equatable, Sendable {
+            let kind: String
+            let team: String?
+            let points: Double?
+            let reason: String?
+        }
+        struct Spread: Decodable, Equatable, Sendable {
+            let team: String?
+            let points: Double?
+            let reason: String?
+        }
+        var primary: String {
+            forecast?.team ?? market?.team ?? spread?.team ?? (market?.kind == "pass" ? "Pass" : "Not filed")
+        }
+        var call: String? {
+            if let market {
+                switch market.kind {
+                case "straight_up": return "Straight up · \(market.team ?? "")"
+                case "spread": return "Spread · \(market.team ?? "") \(Self.signed(market.points))"
+                case "pass": return "Market call: Pass"
+                default: break
+                }
+            }
+            if let spread { return "Spread · \(spread.team ?? "") \(Self.signed(spread.points))" }
+            return nil
+        }
+        static func signed(_ points: Double?) -> String {
+            guard let points else { return "" }
+            return points.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...1)))
+        }
+    }
+    static let roster = [("dot","Dot"), ("grok","Grok"), ("muse","Muse"), ("claude","Claude"), ("neon","Neon")]
+}
+
 struct DeskGame: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
@@ -44,6 +100,7 @@ struct DeskGame: Identifiable, Equatable, Sendable {
     var pending = false
     var featured = false
     var league: String? = nil
+    var published: DeskPickFeed.Row? = nil
     static let names = ["Dot", "Grok", "Muse", "Claude", "Neon"]
     static let archive = [
         DeskGame(id: "celtics-pistons-dec05", title: "Celtics at Pistons", date: "2026-12-05",
@@ -109,7 +166,8 @@ struct EpisodeCatalog: Decodable, Sendable {
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: now)
     }
-    static func games(_ entries: [Entry], fixtures: [DeskFixture], day: String, online: Bool) -> [DeskGame] {
+    static func games(_ entries: [Entry], fixtures: [DeskFixture], day: String, online: Bool,
+                      pickFeed: DeskPickFeed? = nil) -> [DeskGame] {
         let loaded = entries.first { entry in
             entry.day == day && DeskGame.resource(entry.page, prefix: "/") != nil &&
             DeskGame.resource(entry.poster, prefix: "/video/") != nil &&
@@ -125,7 +183,7 @@ struct EpisodeCatalog: Decodable, Sendable {
             item.featured = true
             return item
         }
-        let feature = loaded ?? known ?? DeskGame(id: "today", title: "Today’s featured game", date: day,
+        var feature = loaded ?? known ?? DeskGame(id: "today", title: "Today’s featured game", date: day,
             summary: online ? "No full episode has been published today." : "Checking for today’s episode…",
             mp4Name: "", picks: [], pending: true, featured: true)
         let sides = feature.title.lowercased().components(separatedBy: " at ")
@@ -139,6 +197,15 @@ struct EpisodeCatalog: Decodable, Sendable {
         time.locale = localDay.locale
         time.timeZone = localDay.timeZone
         time.dateFormat = "h:mm a 'PT'"
+        let picks = pickFeed?.days.first(where: { $0.day == day })
+        if picks?.episode == feature.id && sides.count == 2 {
+            let matches = picks?.games.filter {
+                $0.away.lowercased().hasSuffix(" " + sides[0]) &&
+                $0.home.lowercased().hasSuffix(" " + sides[1])
+            } ?? []
+            if matches.count == 1 { feature.published = matches.first }
+        }
+        let picksByID = Dictionary(picks?.games.map { ($0.id, $0) } ?? [], uniquingKeysWith: { a, _ in a })
         var seen = Set<String>()
         let slate = fixtures.compactMap { fixture -> (DeskFixture, Date)? in
             guard let date = iso.date(from: fixture.startsAt), localDay.string(from: date) == day,
@@ -149,7 +216,7 @@ struct EpisodeCatalog: Decodable, Sendable {
         }.sorted { $0.1 == $1.1 ? $0.0.id < $1.0.id : $0.1 < $1.1 }
         return [feature] + slate.map {
             DeskGame(id: $0.0.id, title: $0.0.title, date: day, summary: time.string(from: $0.1),
-                     mp4Name: "", picks: [], pending: true, league: $0.0.league)
+                     mp4Name: "", picks: [], pending: true, league: $0.0.league, published: picksByID[$0.0.id])
         }
     }
 }
@@ -164,6 +231,8 @@ struct TerminalView: View {
     @State private var currentDay = EpisodeCatalog.pacificDay()
     @State private var entries: [EpisodeCatalog.Entry] = []
     @State private var fixtures: [DeskFixture] = []
+    @State private var pickFeed: DeskPickFeed?
+    @State private var pickDetail: DeskPickFeed.Pick?
     @State private var online = false
     @State private var detail: DeskAction?
     @State private var showBuyMenu = false
@@ -240,6 +309,36 @@ struct TerminalView: View {
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: selectionID) { _, _ in inlineGameID = nil }
+        .sheet(item: $pickDetail) { item in
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(item.primary).font(.title2.bold())
+                        if let forecast = item.forecast,
+                           let a = forecast.awayScore, let h = forecast.homeScore {
+                            Text("Score forecast (away–home): \(a)–\(h)").monospacedDigit()
+                        }
+                        if let reason = item.forecast?.reason { Text(reason) }
+                        if let counterpoint = item.forecast?.counterpoint {
+                            Text(counterpoint).foregroundStyle(.secondary)
+                        }
+                        if let market = item.call {
+                            Divider()
+                            Text(market).font(.headline)
+                            if let why = item.market?.reason ?? item.spread?.reason { Text(why) }
+                        } else {
+                            Text("No separate market call filed.").foregroundStyle(.secondary)
+                        }
+                        if item.forecast?.reason == nil && item.market?.reason == nil && item.spread?.reason == nil {
+                            Text("No analysis note was published for this pick.").foregroundStyle(.secondary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                }
+                .navigationTitle(DeskPickFeed.roster.first(where: { $0.0 == item.anchor })?.1 ?? "Pick details")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { pickDetail = nil } } }
+            }
+        }
         .confirmationDialog("Open a trading app", isPresented: $showBuyMenu, titleVisibility: .visible) {
             Button("Open Coinbase") {
                 // Coinbase associates its HTTPS home URL with its own iOS app.
@@ -287,23 +386,28 @@ struct TerminalView: View {
         updateDay()
         async let episodeData = try? Self.get("desk-terminal-editions-v1.json", limit: 128_000)
         async let scheduleData = try? Self.get("desk-schedule.js", limit: 1_000_000)
-        let (ed, sd) = await (episodeData, scheduleData)
+        async let pickData = try? Self.get("desk-terminal-picks-v1.json", limit: 2_000_000)
+        let (ed, sd, pd) = await (episodeData, scheduleData, pickData)
         guard !Task.isCancelled else { return }
-        let cachedEntries = entries, cachedFixtures = fixtures, cachedOnline = online, day = currentDay
-        let (nextEntries, nextFixtures, nextOnline, nextGames) = await Task.detached(priority: .userInitiated) {
+        let cachedEntries = entries, cachedFixtures = fixtures, cachedOnline = online, cachedPicks = pickFeed, day = currentDay
+        let (nextEntries, nextFixtures, nextOnline, nextPicks, nextGames) = await Task.detached(priority: .userInitiated) {
             let catalog = ed.flatMap { try? JSONDecoder().decode(EpisodeCatalog.self, from: $0) }
                 .flatMap { $0.schemaVersion == 1 ? $0 : nil }
             let rows = sd.flatMap { try? DeskFixture.parse($0) } ?? cachedFixtures
             let episodeRows = catalog?.episodes ?? cachedEntries
             let connected = catalog != nil || cachedOnline
-            return (episodeRows, rows, connected,
-                    EpisodeCatalog.games(episodeRows, fixtures: rows, day: day, online: connected))
+            let loadedPicks = pd.flatMap { try? JSONDecoder().decode(DeskPickFeed.self, from: $0) }
+                .flatMap { $0.schemaVersion == 1 && $0.days.contains(where: { $0.day == day }) ? $0 : nil }
+            let nativePicks = loadedPicks ?? cachedPicks
+            return (episodeRows, rows, connected, nativePicks,
+                    EpisodeCatalog.games(episodeRows, fixtures: rows, day: day, online: connected, pickFeed: nativePicks))
         }.value
         guard !Task.isCancelled, currentDay == day else { return }
         let selected = gameIndex == 0 ? nextGames.first?.id : selectionID
         entries = nextEntries
         fixtures = nextFixtures
         online = nextOnline
+        pickFeed = nextPicks
         if nextGames != games { games = nextGames }
         if let selected, nextGames.contains(where: { $0.id == selected }) {
             selectionID = selected
@@ -315,7 +419,15 @@ struct TerminalView: View {
     private func gameCard(_ game: DeskGame) -> some View {
         HStack(alignment: .top, spacing: 12) {
             GeometryReader { space in
-                if game.pending {
+                if !game.featured {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(game.title).font(.title2.bold())
+                            picksPanel(game)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    }.background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+                    .frame(width: space.size.width, height: space.size.height)
+                } else if game.pending {
                     RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.07))
                         .overlay {
                             VStack(spacing: 10) {
@@ -360,22 +472,45 @@ struct TerminalView: View {
                         .font(.caption2.monospaced()).foregroundStyle(.secondary)
                     Text(game.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text(game.summary).font(.caption).foregroundStyle(.secondary)
-                    if !game.picks.isEmpty {
-                        Divider()
-                        ForEach(game.picks.indices, id: \.self) { index in
-                            HStack { Text(DeskGame.names[index]); Spacer(); Text(game.picks[index]).monospacedDigit().bold() }
-                                .font(.caption)
-                        }
-                    } else if !game.pending {
-                        Link("Open episode page", destination: game.page).font(.caption)
-                    } else if !game.featured {
-                        Link("View today’s Picks", destination: DeskGame.base).font(.caption)
-                    }
+                    if game.featured { picksPanel(game) }
                 }
                 .padding(12)
             }
             .frame(idealWidth: 230, maxWidth: 240, maxHeight: .infinity)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    @ViewBuilder private func picksPanel(_ game: DeskGame) -> some View {
+        if let published = game.published {
+            let byID = Dictionary(published.picks.map { ($0.anchor, $0) }, uniquingKeysWith: { a, _ in a })
+            Text("PUBLISHED PICKS").font(.caption2.monospaced()).foregroundStyle(.secondary)
+            ForEach(DeskPickFeed.roster, id: \.0) { anchor, name in
+                if let p = byID[anchor] {
+                    Button { pickDetail = p } label: {
+                        HStack(alignment: .top) {
+                            Text(name).font(.caption.bold())
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(p.primary).font(.caption).multilineTextAlignment(.trailing)
+                                if let f = p.forecast, let a = f.awayScore, let h = f.homeScore {
+                                    Text("\(a)–\(h) · away/home").font(.caption2.monospacedDigit())
+                                }
+                                if let call = p.call {
+                                    Text(call).font(.caption2).multilineTextAlignment(.trailing)
+                                }
+                            }
+                            Image(systemName: "chevron.right").font(.caption2)
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    HStack { Text(name); Spacer(); Text("Not filed").foregroundStyle(.secondary) }
+                        .font(.caption)
+                }
+            }
+        } else {
+            Text("Published picks not loaded here yet.").font(.caption).foregroundStyle(.secondary)
         }
     }
 

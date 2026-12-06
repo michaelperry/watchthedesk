@@ -50,3 +50,7 @@ This branch does not register a bundle ID, archive, sign, or upload a build. Ver
 ### Build 6 reliability
 - Build 5’s on-device watchdog report traces its main-thread stall to per-card recalculation of the full day’s fixture list and date formatting. Build 6 prepares cached cards off the UI thread once per refresh. Cards use stable identifiers across refresh and rollover.
 - Analyze now distinguishes market capture from Anchor review and shows how many responses have arrived. This does not shorten or change the server’s coverage checks.
+
+### Build 7 native picks
+- Each day’s valid published picks are read natively from the Desk release’s derived, versioned snapshot, independently of Simulator capacity. Cards show winner/score forecast, separately filed spread or market choice, and details when tapped. Missing picks are shown only after a matching authoritative snapshot loads; a network miss is not a missing ballot.
+- The app keeps the current Pacific day only, links the cover to its exact day and matchup, and keeps parsing off the UI thread. No paid calls are needed to browse picks.
