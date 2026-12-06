@@ -82,3 +82,24 @@ test('book responses crossing the three-minute pregame boundary retain every ID 
   else{assert.equal(packet.quotes.length,0);assert.equal(packet.coverage.selectedMarkets,0);assert.equal(packet.accounting[0].primaryReason,'outside_pregame_window_at_capture');assert.ok(packet.accounting[0].outcomes.every(o=>o.state==='excluded'&&o.reason==='outside_pregame_window_at_capture'));assert.equal(packet.coverage.outcomeExclusions.outside_pregame_window_at_capture,2);}
  }
 });
+
+test('one transient book response is retried with identical token scope and no stale quote',async()=>{
+ const plan=await planCapture(options,async()=>Response.json({data:[gamma([market(0),market(1)])],pagination:{hasMore:false}}),{evidence});
+ const requests=[];
+ const result=await captureBatch(plan,0,async(url,init)=>{
+  const ids=JSON.parse(init.body).map(x=>x.token_id);requests.push(ids);
+  return requests.length===1?new Response('',{status:503}):Response.json(ids.map(book));
+ });
+ assert.deepEqual(requests[0],requests[1]);assert.equal(requests.length,2);
+ assert.equal(result.coverage.bookRequestsComplete,true);assert.equal(result.quotes.length,4);
+ assert.deepEqual(result.audit.map(a=>[a.attempt,a.status]),[[1,503],[2,200]]);
+});
+
+test('never re-read permanent book failures or ignore a longer provider retry window',async()=>{
+ const plan=await planCapture(options,async()=>Response.json({data:[gamma([market(0)])],pagination:{hasMore:false}}),{evidence});
+ for(const [status,headers] of [[403,{}],[429,{'Retry-After':'60'}]]){
+  let calls=0;const result=await captureBatch(plan,0,async()=>{calls++;return new Response('',{status,headers});});
+  assert.equal(calls,1);assert.equal(result.quotes.length,0);assert.equal(result.coverage.bookRequestsComplete,false);
+  assert.equal(result.accounting[0].outcomes.length,2);
+ }
+});
