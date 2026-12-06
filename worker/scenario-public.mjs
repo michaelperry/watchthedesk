@@ -1,5 +1,5 @@
 import {issueNativeSession,verifyNativeSession} from './scenario-native-session.mjs';
-import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,unpack,fullLoadPacket} from './scenario-full.mjs';
+import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,packCaptureManifest,saveCaptureManifestShards,unpack,fullLoadPacket} from './scenario-full.mjs';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
 import {ANCHORS,qualityMetadata,countRequestTokens,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
@@ -36,7 +36,7 @@ const remoteCompute=env=>env.DESK_SCENARIO_COMPUTE_MODE==='remote';
 async function storedKeys(env){if(localCompute(env))return env.DESK_SCENARIO_LOCAL_PROVIDERS;const row=await q(env.DB,'SELECT encrypted FROM desk_public_config WHERE id=?','providers').first();return row?JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-provider-runtime')):null}
 async function collect(DB,row,now){
  if(isFull(row))return collectFull(DB,row,now);
- const slots=await q(DB,'SELECT anchor,state,result,started FROM desk_public_ballots WHERE run_id=?',row.id).all();
+ const slots=await q(DB,"SELECT anchor,state,result,started FROM desk_public_ballots WHERE run_id=? AND anchor NOT LIKE 'manifest:%'",row.id).all();
  const results=[];
  for(const s of slots.results||[]){
   if(s.result)results.push(JSON.parse(s.result));
@@ -307,7 +307,29 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   }
   let packet;try{const policy={pilot:true,evidence:await currentEvidence(env,now),players:await currentResearch(env,now),sourcesStatus:await currentSources(env,now)};packet=await (services.planCapture?makePlan(options,get,policy,services):services.snapshot(options,get,policy))}catch(e){const code=/^Data source returned HTTP \d{3}$/.test(e?.message)?e.message:['TimeoutError','AbortError'].includes(e?.name)?'source_timeout':e?.name||'source_unavailable';const host=['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com'].includes(e?.sourceHost)?e.sourceHost:'market_source';console.error(JSON.stringify({event:'desk_scenario_market_failure',host,code}));await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',b.requestId).run();return json({error:`Current market data is unavailable (${host}: ${code}). No model request was sent.`},502)}
   if(packet.pipeline&&env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1')packet.coverage={...packet.coverage,modelReviewMode:'global-ballot-v1',qualityProfile:'interactive-high-v1',promptVersion:'global-ballot-v2',agentModels:Object.fromEntries(ANCHORS.map(a=>[a.id,keys?.[a.modelKey]||a.model]))};
-  await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',packet.pipeline?pack(packet):encodePacket(packet),b.requestId).run();
+  // Admission reserves the single public slot before discovery. If encoding or
+  // persistence fails, release only this unpublished row. Do not clear a run
+  // whose packet was committed even if the database response was interrupted.
+  let setupStage='encode';
+  try{
+   const plan=packet.pipeline?packCaptureManifest(packet):{stored:encodePacket(packet),shards:[]};
+   setupStage='persist';
+   await saveCaptureManifestShards(env.DB,b.requestId,plan.shards,now);
+   await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',plan.stored,b.requestId).run();
+  }catch(error){
+   const reason=['Capture storage bound exceeded','Compressed capture storage bound exceeded'].includes(error?.message)?'capture_storage_bound':setupStage==='persist'?'capture_write_failed':'capture_encode_failed';
+   console.error('desk_scenario_setup_failed',JSON.stringify({stage:setupStage,reason}));
+   try{
+    const released=await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=? AND owner=? AND packet IS NULL AND active=1 RETURNING id',b.requestId,owner).first();
+    if(released){
+     try{await q(env.DB,"UPDATE desk_public_ballots SET result=NULL WHERE run_id=? AND anchor LIKE 'manifest:%'",b.requestId).run();}catch{console.error('desk_scenario_setup_shard_cleanup_failed');}
+     return json({code:reason,error:'The market snapshot could not be saved. No analysis started and the run slot was released.'},503);
+    }
+    const committed=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.requestId,owner).first();
+    if(committed?.packet)return json(await collect(env.DB,committed,now),202);
+   }catch{console.error('desk_scenario_setup_cleanup_failed');}
+   return json({code:reason,error:'The market snapshot could not be saved. The run status could not be confirmed.'},503);
+  }
   return json({id:b.requestId,createdAt:new Date(now).toISOString(),options,status:'analyzing',results:[],pilot:true,source:'live-api',ready:true,...(packet.pipeline?{pipeline:packet.pipeline}: {})},202);
  })().catch(error=>{const message=String(error?.message||''),readProperty=/reading ['"]([A-Za-z0-9_.]{1,80})['"]/.exec(message)?.[1],property=['reason','ballot','parts','byAnchor','input','optionMap','selectionLabels','coverage','summary','length','map','model','status','quotes','evidence','players','usage','startsWith','providedCoverage','markets','outcomes','id','state','packet'].includes(readProperty)?readProperty:null,sql=/\b(SQLITE_[A-Z_]+)\b/.exec(message)?.[1],category=/different request|I\/O on behalf/i.test(message)?'request_context':/memory|heap/i.test(message)?'memory':/D1_|SQLITE|SQL/i.test(message)?'database':/Invalid time value/i.test(message)?'invalid_time':'unexpected',frames=String(error?.stack||'').split('\n').slice(1,4).map(line=>({function:/\bat (?:async )?([A-Za-z0-9_.$]{1,100})/.exec(line)?.[1]||'unknown',position:/:([0-9]+):([0-9]+)\)?$/.exec(line)?.slice(1)||[]}));console.error('desk_scenario_route_failed',JSON.stringify({name:['TypeError','RangeError','SyntaxError','Error'].includes(error?.name)?error.name:'Error',category,...(property?{property}:{}),...(sql?{sql}:{}),frames}));return json({mode:'public',connected:false,error:'The analysis service is temporarily unavailable. No success was assumed.'},503);});
 }

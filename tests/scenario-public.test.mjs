@@ -152,3 +152,65 @@ test('native Run uses the shared engine, owner isolation, idempotency and normal
  assert.equal((await send('',other,{...opts,requestId:ID.replace('7f','8f')})).status,429);
  assert.equal(snapshots,1);DB.conn.close();
 });
+
+test('a capture storage failure releases the slot without analysis or leaking diagnostics',async()=>{
+ const DB=db(),e=env(DB);await provision(e);
+ const original=DB.prepare.bind(DB);
+ DB.prepare=sql=>{
+  if(sql==='UPDATE desk_public_runs SET packet=? WHERE id=?')return {bind:()=>({run:async()=>{throw Error('private storage message')}})};
+  return original(sql);
+ };
+ const services={snapshot:async()=>packet,analyze:()=>assert.fail('No model calls when setup fails')};
+ const res=await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services);
+ assert.equal(res.status,503);const answer=await res.json();
+ assert.equal(answer.code,'capture_write_failed');
+ assert.match(answer.error,/run slot was released/);
+ assert.doesNotMatch(JSON.stringify(answer),/private storage message/);
+ assert.deepEqual([...DB.conn.prepare('SELECT active,packet FROM desk_public_runs').all()].map(x=>[x.active,x.packet]),[[0,null]]);
+ DB.prepare=original;
+ const retry=await scenarioPublicRoute(request('','POST',{...opts,requestId:ID.slice(0,-1)+'8'}),e,fetch,NOW+1000,services);
+ assert.equal(retry.status,202);
+ DB.conn.close();
+});
+
+test('a capture encoding failure releases only its own unpublished run',async()=>{
+ const DB=db(),e=env(DB);await provision(e);
+ const services={planCapture:async()=>({markets:[{marketId:'1'}],batches:[],toJSON(){throw Error('private malformed manifest')}}),analyze:()=>assert.fail('No model calls when encoding fails')};
+ const r=await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services);
+ assert.equal(r.status,503);
+ assert.equal((await r.json()).code,'capture_encode_failed');
+ assert.equal(DB.conn.prepare('SELECT active FROM desk_public_runs WHERE id=?').get(ID).active,0);
+ DB.conn.close();
+});
+
+test('an interrupted write acknowledgement does not stop a committed comparison',async()=>{
+ const DB=db(),e=env(DB);await provision(e);
+ const original=DB.prepare.bind(DB);
+ DB.prepare=sql=>sql==='UPDATE desk_public_runs SET packet=? WHERE id=?'
+  ?{bind:(...a)=>({run:async()=>{await original(sql).bind(...a).run();throw Error('interrupted write acknowledgement')}})}
+  :original(sql);
+ const services={snapshot:async()=>packet,analyze:()=>assert.fail('No model calls during setup')};
+ const r=await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services);
+ assert.equal(r.status,202);const answer=await r.json();assert.equal(answer.id,ID);assert.equal(answer.status,'analyzing');assert.equal(answer.ready,true);
+ assert.equal(DB.conn.prepare('SELECT active FROM desk_public_runs WHERE id=?').get(ID).active,1);
+ DB.conn.close();
+});
+
+test('a market manifest wider than one storage cell starts without dropping any data',async()=>{
+ const [{randomBytes},{pack,readCaptureManifest,fullStageRows}]=await Promise.all([import('node:crypto'),import('../worker/scenario-full.mjs')]);
+ const DB=db(),e=env(DB);await provision(e);
+ const manifest={markets:[{kind:'Teams',marketId:'m1',tokenIds:['101','102']}],batches:[{index:0,marketIds:['m1']}],coverage:{},enrichmentBlob:randomBytes(1650000).toString('base64')};
+ assert.throws(()=>pack({...manifest,pipeline:'full-universe-v1'}),/Compressed capture storage bound exceeded/);
+ const services={planCapture:async()=>manifest,analyze:()=>assert.fail('No models called during capture admission')};
+ const r=await scenarioPublicRoute(request('','POST',opts),e,fetch,NOW,services);assert.equal(r.status,202);
+ const row=DB.conn.prepare('SELECT * FROM desk_public_runs WHERE id=?').get(ID);
+ const head=JSON.parse(row.packet);assert.equal(head.encoding,'desk-manifest-shards-v1');
+ assert.equal(head.summary.outcomeCount,2);
+ const parts=DB.conn.prepare('SELECT LENGTH(result) AS size FROM desk_public_ballots WHERE run_id=?').all(ID);
+ assert.ok(parts.length>=3&&parts.every(p=>p.size<=750002));
+ assert.deepEqual(await readCaptureManifest(DB,row),{...manifest,pipeline:'full-universe-v1'});
+ assert.deepEqual(await fullStageRows(DB,ID),[]);
+ DB.conn.prepare("UPDATE desk_public_ballots SET result='null' WHERE run_id=? AND anchor='manifest:0'").run(ID);
+ await assert.rejects(readCaptureManifest(DB,row),/Missing capture manifest shard/);
+ DB.conn.close();
+});

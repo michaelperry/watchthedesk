@@ -14,10 +14,37 @@ const captureCount=m=>m.batchCount??m.batches.length,eligibleCount=m=>m.marketCo
 const outcomeAccountingComplete=(m,accounting)=>{const ids=accounting.flatMap(a=>(a.outcomes||[]).map(o=>o.tokenId));return new Set(ids).size===ids.length&&(!m.outcomeIdDigest||ids.length===m.outcomeCount&&digest(ids)===m.outcomeIdDigest)};
 const accountingComplete=(m,ids)=>ids.length===eligibleCount(m)&&new Set(ids).size===ids.length&&(m.marketIdDigest?digest(ids)===m.marketIdDigest:ids.every(id=>m.markets.some(x=>x.marketId===id)));
 function stageProjection(value){if(value.pipeline||value.globalPacket===1||Array.isArray(value.quotes)||!value.status)return null;const {candidates,packet,raw,rawResponse,originalText,...projection}=value;return projection}
-export function pack(value){const raw=Buffer.from(JSON.stringify(value));if(raw.length>32000000)throw Error('Capture storage bound exceeded');const payload=deflateRawSync(raw,{level:9}).toString('base64');if(payload.length>1850000)throw Error('Compressed capture storage bound exceeded');return JSON.stringify({pipeline:value.pipeline,...(value.pipeline?{summary:manifestSummary(value)}:{}),coverage:value.coverage,...(stageProjection(value)?{progress:stageProjection(value)}:{}),encoding:'deflate-base64-v1',payload})}
+const CAPTURE_CELL_LIMIT=1850000, CAPTURE_RAW_LIMIT=32000000, MANIFEST_SHARD_SIZE=750000, MAX_MANIFEST_SHARDS=64;
+function compress(value){const raw=Buffer.from(JSON.stringify(value));if(raw.length>CAPTURE_RAW_LIMIT)throw Error('Capture storage bound exceeded');return deflateRawSync(raw,{level:9}).toString('base64')}
+function envelope(value){return {pipeline:value.pipeline,...(value.pipeline?{summary:manifestSummary(value)}:{}),coverage:value.coverage,...(stageProjection(value)?{progress:stageProjection(value)}:{})}}
+export function pack(value){const payload=compress(value);if(payload.length>CAPTURE_CELL_LIMIT)throw Error('Compressed capture storage bound exceeded');return JSON.stringify({...envelope(value),encoding:'deflate-base64-v1',payload})}
+export function packCaptureManifest(value){
+ const payload=compress(value),metadata=envelope(value);
+ if(payload.length<=CAPTURE_CELL_LIMIT)return {stored:JSON.stringify({...metadata,encoding:'deflate-base64-v1',payload}),shards:[]};
+ const shards=[];for(let start=0;start<payload.length;start+=MANIFEST_SHARD_SIZE)shards.push(payload.slice(start,start+MANIFEST_SHARD_SIZE));
+ if(shards.length>MAX_MANIFEST_SHARDS)throw Error('Capture storage bound exceeded');
+ return {stored:JSON.stringify({...metadata,encoding:'desk-manifest-shards-v1',shardCount:shards.length,compressedDigest:createHash('sha256').update(payload).digest('hex')}),shards};
+}
+export async function saveCaptureManifestShards(db,id,shards,now){
+ for(let i=0;i<shards.length;i++)await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?)",id,'manifest:'+i,now,JSON.stringify(shards[i])).run();
+}
+export async function readCaptureManifest(db,row){
+ const stored=JSON.parse(row.packet);
+ if(stored.encoding!=='desk-manifest-shards-v1')return unpack(stored);
+ if(!Number.isInteger(stored.shardCount)||stored.shardCount<1||stored.shardCount>MAX_MANIFEST_SHARDS)throw Error('Invalid capture shard count');
+ const shards=[];for(let i=0;i<stored.shardCount;i++){
+  const r=await q(db,'SELECT result FROM desk_public_ballots WHERE run_id=? AND anchor=?',row.id,'manifest:'+i).first();
+  const value=typeof r?.result==='string'?JSON.parse(r.result):null;
+  if(typeof value!=='string'||!value.length||value.length>MANIFEST_SHARD_SIZE)throw Error('Missing capture manifest shard');
+  shards.push(value);
+ }
+ const payload=shards.join('');
+ if(createHash('sha256').update(payload).digest('hex')!==stored.compressedDigest)throw Error('Capture manifest shard mismatch');
+ return unpack({encoding:'deflate-base64-v1',payload});
+}
 export function unpack(value){const d=typeof value==='string'?JSON.parse(value):value;return d.encoding==='deflate-base64-v1'?JSON.parse(inflateRawSync(Buffer.from(d.payload,'base64'),{maxOutputLength:32000000}).toString()):d}
 export const isFull=row=>!!row.packet&&JSON.parse(row.packet).pipeline===PIPE;
-const rows=async(db,id)=>(await q(db,"SELECT anchor,state,started,length(COALESCE(json_extract(result,'$.progress'),result)) AS bytes FROM desk_public_ballots WHERE run_id=?",id).all()).results||[];
+const rows=async(db,id)=>(await q(db,"SELECT anchor,state,started,length(COALESCE(json_extract(result,'$.progress'),result)) AS bytes FROM desk_public_ballots WHERE run_id=? AND anchor NOT LIKE 'manifest:%'",id).all()).results||[];
 const read=r=>r?.value??(r?.result?unpack(r.result):null);
 // Fetch bounded output pages; never materialize the stored input universe.
 async function loadStages(db,id,inventory,{evaluations=true}={}){const loaded=[];let offset=0;while(offset<inventory.length){const keys=[];let bytes=0;while(offset<inventory.length&&keys.length<40&&(keys.length===0||bytes+(inventory[offset].bytes||0)<=1500000)){const r=inventory[offset++];keys.push(r.anchor);bytes+=r.bytes||0}const page=(await q(db,`SELECT anchor,state,started,COALESCE(json_extract(result,'$.progress'),result) AS result FROM desk_public_ballots WHERE run_id=? AND anchor IN (${keys.map(()=>'?').join(',')})`,id,...keys).all()).results||[];for(const r of page){const value=read(r),{candidates,packet,raw,rawResponse,originalText,...slim}=value||{};if(!evaluations)delete slim.evaluations;r.value=value?slim:null;delete r.result;loaded.push(r)}}return loaded}
@@ -77,7 +104,7 @@ async function save(db,id,key,result,env,raw){const receipt=raw?await (typeof en
 const safeResult=r=>{const {packet,rawResponse,raw,originalText,...safe}=r;return safe};
 export async function makePlan(options,get,policy,services=fullServices){const plan=await services.planCapture(options,get,policy);return {...plan,pipeline:PIPE}}
 export async function fullCapture(row,env,get,now,services=fullServices){
- const db=env.DB,manifest=unpack(row.packet),all=await rows(db,row.id);
+ const db=env.DB,manifest=await readCaptureManifest(db,row),all=await rows(db,row.id);
  const next=manifest.batches.find(b=>!all.some(r=>r.anchor==='capture:'+b.index));
  if(!next)return {status:'analyzing',captureReady:all.filter(r=>r.anchor.startsWith('capture:')&&r.state==='done').length===manifest.batches.length};
  const key='capture:'+next.index,selected=manifest.markets.filter(m=>next.marketIds.includes(m.marketId)),inventory=packetActivity({...manifest,quotes:[]});
