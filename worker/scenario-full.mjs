@@ -119,6 +119,7 @@ export async function fullCaptureParallel(row,env,get,now,services=fullServices)
  let cursor=0;
  await Promise.all(Array.from({length:Math.min(6,pending.length)},async()=>{
   while(cursor<pending.length){
+   if(typeof env.DESK_SCENARIO_CAN_CONTINUE==='function'&&env.DESK_SCENARIO_CAN_CONTINUE()===false)return;
    const next=pending[cursor++];
    if(!(await q(db,'SELECT active FROM desk_public_runs WHERE id=?',row.id).first())?.active)return;
    await captureOne(row,env,get,now,services,manifest,next,activity,true);
@@ -129,6 +130,7 @@ async function captureOne(row,env,get,now,services,source,next,inventory,activeO
  const db=env.DB,key='capture:'+next.index,ids=new Set(next.marketIds),selected=source.markets.filter(m=>ids.has(m.marketId)),manifest={...source,markets:selected};
  const activityInput={markets:selected.length,outcomes:selected.every(m=>Array.isArray(m.tokenIds))?selected.reduce((n,m)=>n+m.tokenIds.length,0):null,examples:selected.slice(0,3).map(m=>({question:m.question,event:m.event,kind:m.kind})),evidence:inventory.evidence,evidenceScope:'capture_inventory'};
  let claimed;
+ if(typeof env.DESK_SCENARIO_CAN_CONTINUE==='function'&&env.DESK_SCENARIO_CAN_CONTINUE()===false)return {status:'analyzing'};
  if(activeOnly){try{claimed=!!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) SELECT ?,?,'running',?,? FROM desk_public_runs WHERE id=? AND active=1 RETURNING anchor",row.id,key,now,pack({status:'analyzing',activityInput}),row.id).first()}catch{claimed=false}}
  else claimed=await claim(db,row.id,key,now,activityInput);
  if(!claimed)return {status:'analyzing'};

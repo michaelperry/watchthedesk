@@ -105,6 +105,9 @@ export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleep
    try{
     const active=await DB.prepare('SELECT id FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first(),runId=active?.id||null;
     if(!runtime||now()-lastBootstrap>=15*60000||runId&&runId!==knownRun){runtime=bootstrapRuntime(await rpc({action:'bootstrap'}),DB,rpc,config.secret);lastBootstrap=now();}knownRun=runId;
+    // Transient process state, never a visitor input or persisted secret. Do not
+    // bind this signal to requests already sent: accepted work must settle.
+    runtime.DESK_SCENARIO_CAN_CONTINUE=()=>!signal?.aborted;
     if(signal?.aborted)break;
     // Opt-in once per process, after bootstrap and only when the queue is idle.
     // If startup finds an active job, defer these non-generation checks.

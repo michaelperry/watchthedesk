@@ -35,3 +35,8 @@ test('stopping during six open market requests prevents later batches from start
  const pending=fullCaptureParallel(f.row,{DB:f.DB},()=>assert.fail('No network'),now,{captureBatch:async(m,i)=>{called.push(i);if(called.length===6)open();await gate;return captured(m,i);}});
  await opened;f.conn.exec('UPDATE desk_public_runs SET active=0');release();await pending;assert.equal(called.length,6);f.conn.close();
 });
+
+test('SIGTERM drains six accepted captures without claiming later batches while the durable run remains active',async()=>{
+ const f=fixture(9),drain=new AbortController();let open,release;const opened=new Promise(r=>open=r),gate=new Promise(r=>release=r),called=[];
+ try{const pending=fullCaptureParallel(f.row,{DB:f.DB,DESK_SCENARIO_CAN_CONTINUE:()=>!drain.signal.aborted},()=>assert.fail('No network'),now,{captureBatch:async(m,i)=>{called.push(i);if(called.length===6)open();await gate;return captured(m,i);}});await opened;drain.abort();release();await pending;assert.equal(called.length,6);assert.equal(f.conn.prepare('SELECT active FROM desk_public_runs').get().active,1);const stages=f.conn.prepare("SELECT state FROM desk_public_ballots WHERE anchor LIKE 'capture:%'").all();assert.equal(stages.length,6);assert.ok(stages.every(r=>r.state==='done'));}finally{release?.();f.conn.close();}
+});
