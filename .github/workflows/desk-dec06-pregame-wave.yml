@@ -1,0 +1,64 @@
+name: Desk Dec. 6 verified one-wave recovery
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/desk-dec06-pregame-wave.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desk-dec06-pregame-recovery-once
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == '1' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESK_MISSING_JSON: ${{ vars.DESK_DEC06_MISSING_JSON }}
+        run: |
+          set -euo pipefail
+          gh api repos/michaelperry/watchthedesk/actions/runs/47678406201 > original-run.json
+          gh api repos/michaelperry/watchthedesk/actions/runs/47678406201/jobs > original-jobs.json
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const read=x=>JSON.parse(fs.readFileSync(x));const r=read("original-run.json"), j=read("original-jobs.json"); assert.equal(r.id,47678406201);assert.equal(r.path,".github/workflows/desk-dec06-pregame-recovery.yml");assert.equal(r.event,"workflow_dispatch");assert.equal(r.status,"completed");assert.equal(r.conclusion,"skipped");assert.equal(r.actor.login,"michaelperry");assert.equal(r.triggering_actor.login,"michaelperry");assert.equal(r.head_branch,"main");assert.equal(r.head_sha,"f30236d8eb9706ced474760aa3c232b1735aaa75");assert.equal(r.run_attempt,1);assert.equal(r.run_number,1);assert.equal(j.total_count,2);assert.deepEqual(j.jobs.map(x=>x.name).sort(),["collect","plan"]);assert(j.jobs.every(x=>x.run_id===r.id&&x.status==="completed"&&x.conclusion==="skipped"&&!(x.steps?.length)));'
+          export DESK_DEC06_SKIPPED_RUN=47678406201
+          node desk-recovery/dec06/recover-push.mjs --test
+          node desk-recovery/dec06/recover-push.mjs --check-budget > plan.json
+          node -e 'const p=require("./plan.json");const {appendFileSync}=require("node:fs");const verifiedOriginal="47678406201";appendFileSync(process.env.GITHUB_OUTPUT,"plan="+JSON.stringify({...p,verifiedOriginal})+"\nmatrix="+JSON.stringify({include:p.jobs.map(({provider,slot})=>({provider,slot}))})+"\n")'
+  collect:
+    needs: plan
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      max-parallel: 45
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: File independent pregame forecasts
+        env:
+          PROVIDER: ${{ matrix.provider }}
+          SLOT: ${{ matrix.slot }}
+          DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          DESK_DEC06_SKIPPED_RUN: ${{ fromJSON(needs.plan.outputs.plan).verifiedOriginal }}
+          DESK_MISSING_JSON: ${{ vars.DESK_DEC06_MISSING_JSON }}
+          OPENAI_API_KEY: ${{ matrix.provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ matrix.provider == 'grok' && secrets.XAI_API_KEY || '' }}
+          MUSE_API_KEY: ${{ matrix.provider == 'muse' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.provider == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ matrix.provider == 'neon' && secrets.GEMINI_API_KEY || '' }}
+        run: node desk-recovery/dec06/recover-push.mjs --collect
