@@ -13,11 +13,16 @@ const manifestFor=row=>{const envelope=JSON.parse(row.packet);return envelope.su
 const captureCount=m=>m.batchCount??m.batches.length,eligibleCount=m=>m.marketCount??m.markets.length;
 const outcomeAccountingComplete=(m,accounting)=>{const ids=accounting.flatMap(a=>(a.outcomes||[]).map(o=>o.tokenId));return new Set(ids).size===ids.length&&(!m.outcomeIdDigest||ids.length===m.outcomeCount&&digest(ids)===m.outcomeIdDigest)};
 const accountingComplete=(m,ids)=>ids.length===eligibleCount(m)&&new Set(ids).size===ids.length&&(m.marketIdDigest?digest(ids)===m.marketIdDigest:ids.every(id=>m.markets.some(x=>x.marketId===id)));
-export function pack(value){const raw=Buffer.from(JSON.stringify(value));if(raw.length>32000000)throw Error('Capture storage bound exceeded');const payload=deflateRawSync(raw,{level:9}).toString('base64');if(payload.length>1850000)throw Error('Compressed capture storage bound exceeded');return JSON.stringify({pipeline:value.pipeline,...(value.pipeline?{summary:manifestSummary(value)}:{}),coverage:value.coverage,encoding:'deflate-base64-v1',payload})}
+function stageProjection(value){if(value.pipeline||Array.isArray(value.quotes)||!value.status)return null;const {candidates,packet,raw,rawResponse,originalText,...projection}=value;return projection}
+export function pack(value){const raw=Buffer.from(JSON.stringify(value));if(raw.length>32000000)throw Error('Capture storage bound exceeded');const payload=deflateRawSync(raw,{level:9}).toString('base64');if(payload.length>1850000)throw Error('Compressed capture storage bound exceeded');return JSON.stringify({pipeline:value.pipeline,...(value.pipeline?{summary:manifestSummary(value)}:{}),coverage:value.coverage,...(stageProjection(value)?{progress:stageProjection(value)}:{}),encoding:'deflate-base64-v1',payload})}
 export function unpack(value){const d=typeof value==='string'?JSON.parse(value):value;return d.encoding==='deflate-base64-v1'?JSON.parse(inflateRawSync(Buffer.from(d.payload,'base64'),{maxOutputLength:32000000}).toString()):d}
 export const isFull=row=>!!row.packet&&JSON.parse(row.packet).pipeline===PIPE;
-const rows=async(db,id)=>(await q(db,'SELECT anchor,state,result,started FROM desk_public_ballots WHERE run_id=?',id).all()).results||[];
-const read=r=>r?.result?unpack(r.result):null;
+const rows=async(db,id)=>(await q(db,"SELECT anchor,state,started,length(COALESCE(json_extract(result,'$.progress'),result)) AS bytes FROM desk_public_ballots WHERE run_id=?",id).all()).results||[];
+const read=r=>r?.value??(r?.result?unpack(r.result):null);
+// Fetch bounded output pages; never materialize the stored input universe.
+async function loadStages(db,id,inventory,{evaluations=true}={}){const loaded=[];let offset=0;while(offset<inventory.length){const keys=[];let bytes=0;while(offset<inventory.length&&keys.length<40&&(keys.length===0||bytes+(inventory[offset].bytes||0)<=1500000)){const r=inventory[offset++];keys.push(r.anchor);bytes+=r.bytes||0}const page=(await q(db,`SELECT anchor,state,started,COALESCE(json_extract(result,'$.progress'),result) AS result FROM desk_public_ballots WHERE run_id=? AND anchor IN (${keys.map(()=>'?').join(',')})`,id,...keys).all()).results||[];for(const r of page){const value=read(r),{candidates,packet,raw,rawResponse,originalText,...slim}=value||{};if(!evaluations)delete slim.evaluations;r.value=value?slim:null;delete r.result;loaded.push(r)}}return loaded}
+async function loadPacket(db,id,key){const r=await q(db,'SELECT result FROM desk_public_ballots WHERE run_id=? AND anchor=?',id,key).first();return read(r)}
+function reviewPacket(value){return {id:value.id,createdAt:value.createdAt,options:value.options,venue:value.venue,pilot:value.pilot,coverage:value.coverage,quotes:value.quotes,evidence:value.evidence||[],players:value.players||[],marketsScanned:value.marketsScanned,reviewBatch:value.reviewBatch}}
 export function matchedPlayerProfiles(captures){
  if(!captures.length||captures.some(c=>!Array.isArray(c?.matchedPlayerIds)))return null;
  return new Set(captures.flatMap(c=>c.matchedPlayerIds).filter(id=>typeof id==='string'&&id.length>0)).size;
@@ -60,6 +65,9 @@ export async function fullCapture(row,env,get,now,services=fullServices){
  const next=manifest.batches.find(b=>!all.some(r=>r.anchor==='capture:'+b.index));
  if(!next)return {status:'analyzing',captureReady:all.filter(r=>r.anchor.startsWith('capture:')&&r.state==='done').length===manifest.batches.length};
  const key='capture:'+next.index,selected=manifest.markets.filter(m=>next.marketIds.includes(m.marketId)),inventory=packetActivity({...manifest,quotes:[]});
+ // The persisted manifest remains complete; only this request's working copy
+ // is narrowed before waiting on external books.
+ manifest.markets=selected;
  const activityInput={markets:selected.length,outcomes:selected.every(m=>Array.isArray(m.tokenIds))?selected.reduce((n,m)=>n+m.tokenIds.length,0):null,examples:selected.slice(0,3).map(m=>({question:m.question,event:m.event,kind:m.kind})),evidence:inventory.evidence,evidenceScope:'capture_inventory'};
  if(!await claim(db,row.id,key,now,activityInput))return {status:'analyzing'};
  try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');validateCaptureOutcomes(manifest,next,packet);const parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
@@ -72,43 +80,63 @@ export async function fullCapture(row,env,get,now,services=fullServices){
  return {status:'analyzing'};
 }
 export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){
- const db=env.DB,all=await rows(db,row.id),manifest=manifestFor(row),done=all.find(r=>r.anchor===anchor);if(done)return done.state==='done'?(read(done)||{status:'analyzing'}):{status:'analyzing',phase:'final'};if(!row.active)return {id:anchor,status:'error',message:'This run is no longer active; no new provider request was sent.'};
+ const db=env.DB,all=await rows(db,row.id),manifest=manifestFor(row),done=all.find(r=>r.anchor===anchor);if(done)return done.state==='done'?((await loadPacket(db,row.id,anchor))||{status:'analyzing'}):{status:'analyzing',phase:'final'};if(!row.active)return {id:anchor,status:'error',message:'This run is no longer active; no new provider request was sent.'};
  const captures=all.filter(r=>r.anchor.startsWith('capture:'));
  if(captures.length!==captureCount(manifest)||captures.some(r=>r.state!=='done'))return {status:'analyzing',phase:'capture'};
- const missingAssessments=captures.filter(c=>!all.some(r=>r.anchor===`assessment:${anchor}:${c.anchor}`));if(missingAssessments.length){for(const c of missingAssessments.slice(0,6))await storeRuleAssessment(db,row.id,c.anchor,read(c)?.accounting||[],anchor,now);return {status:'analyzing',phase:'assessment'}}
+ const missingAssessments=captures.filter(c=>!all.some(r=>r.anchor===`assessment:${anchor}:${c.anchor}`));if(missingAssessments.length){for(const c of missingAssessments.slice(0,6))await storeRuleAssessment(db,row.id,c.anchor,(await loadPacket(db,row.id,c.anchor))?.accounting||[],anchor,now);return {status:'analyzing',phase:'assessment'}}
  const packets=all.filter(r=>r.anchor.startsWith('packet:')).sort((a,b)=>a.anchor.localeCompare(b.anchor));
  const running=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='running').length;
  const next=packets.filter(p=>!all.some(r=>r.anchor===`review:${anchor}:${p.anchor}`)).slice(0,Math.max(0,3-running));
- if(next.length){await Promise.all(next.map(async part=>{const key=`review:${anchor}:${part.anchor}`,packet=read(part);if(!await claim(db,row.id,key,now,packetActivity(packet)))return;
+ if(next.length){await Promise.all(next.map(async part=>{const key=`review:${anchor}:${part.anchor}`,packet=reviewPacket(await loadPacket(db,row.id,part.anchor));if(!await claim(db,row.id,key,now,packetActivity(packet)))return;
   let result;try{result=await services.reviewBatch(anchor,packet,{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'Provider batch unavailable. No automatic paid retry was sent.',coverage:{complete:false,reviewedMarkets:0}}}
   await save(db,row.id,key,safeResult(result),env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);
  }));return {status:'analyzing',phase:'review'};}
  const reviews=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`));if(reviews.some(r=>r.state!=='done'))return {status:'analyzing'};
  if(!await claim(db,row.id,anchor,now,{markets:null,outcomes:null,examples:[],evidence:{},scope:'own_global_finalists'}))return {status:'analyzing'};
  let result;
- const accounted=captures.flatMap(r=>read(r)?.accounting||[]).map(x=>x.marketId);const completeAccounting=accountingComplete(manifest,accounted);
- const assessments=all.filter(r=>r.anchor.startsWith(`assessment:${anchor}:`)).map(read),summary=assessmentSummary(captures.flatMap(readCapture=>read(readCapture)?.accounting||[]),reviews.map(read),assessments,eligibleCount(manifest),manifest.outcomeCount??null);
- const incomplete=!summary.assessmentComplete||!outcomeAccountingComplete(manifest,captures.flatMap(r=>read(r)?.accounting||[]))||!completeAccounting||!manifest.coverage.discoveryComplete||captures.some(r=>read(r)?.status!=='complete')||reviews.length!==packets.length||reviews.some(r=>!read(r)?.coverage?.complete);
+ const captureValues=await loadStages(db,row.id,captures),accounting=captureValues.flatMap(r=>read(r)?.accounting||[]),accounted=accounting.map(x=>x.marketId);
+ const reviewValues=await loadStages(db,row.id,reviews),reviewByKey=new Map(reviewValues.map(r=>[r.anchor,read(r)])),assessments=(await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`assessment:${anchor}:`)))).map(read);
+ const summary=assessmentSummary(accounting,[...reviewByKey.values()],assessments,eligibleCount(manifest),manifest.outcomeCount??null);
+ const incomplete=!summary.assessmentComplete||!outcomeAccountingComplete(manifest,accounting)||!accountingComplete(manifest,accounted)||!manifest.coverage.discoveryComplete||captureValues.some(r=>read(r)?.status!=='complete')||reviews.length!==packets.length||[...reviewByKey.values()].some(r=>!r?.coverage?.complete);
+ // Drop per-capture ledgers before any final provider wait.
+ captureValues.length=0;accounting.length=0;assessments.length=0;
  if(incomplete)result={id:anchor,status:'coverage_incomplete',message:'Some markets or analysis batches were unavailable. A best-across-all recommendation cannot be claimed. Completed batches are counted below.'};
  else if(!packets.length)result={id:anchor,status:'no_evidence',message:'Every eligible market was checked, but none had the matched evidence, executable depth and fresh prices required for a recommendation.'};
- else{const entries=[];for(const p of packets){const packet=read(p),review=read(reviews.find(r=>r.anchor===`review:${anchor}:${p.anchor}`));const picks=selectCandidates(review,packet,20),ids=new Set(picks.map(x=>x.tokenId));const quotes=packet.quotes.filter(x=>ids.has(x.tokenId));entries.push({packet:{...packet,quotes},result:review})}
-  const nomineeQuotes=entries.flatMap(e=>e.packet.quotes),nomineePlayers=[...new Map(entries.flatMap(e=>e.packet.players||[]).map(p=>[p.id,p])).values()],nomineeEvidence=[...new Map(entries.flatMap(e=>e.packet.evidence||[]).map(e=>[e.source,e])).values()];
-  const nominees={...entries[0].packet,quotes:nomineeQuotes,players:nomineePlayers,evidence:nomineeEvidence},finalists=selectCandidates({status:'complete',coverage:{complete:true},evaluations:entries.flatMap(e=>e.result.evaluations)},nominees,20).map(c=>c.quote),finalPlayerIds=new Set(finalists.map(q=>q.playerEvidenceId)),finalSources=new Set(finalists.flatMap(q=>q.matchedSources||[]));
-  await q(db,"UPDATE desk_public_ballots SET result=? WHERE run_id=? AND anchor=? AND state='running'",pack({status:'analyzing',activityInput:{...packetActivity({quotes:finalists,players:nomineePlayers.filter(p=>finalPlayerIds.has(p.id)),evidence:nomineeEvidence.filter(e=>finalSources.has(e.source))}),scope:'own_global_finalists'}}),row.id,anchor).run();
+ else{
+  const entries=[],top=[];
+  for(const [index,p] of packets.entries()){
+   const packet=reviewPacket(await loadPacket(db,row.id,p.anchor)),review=reviewByKey.get(`review:${anchor}:${p.anchor}`),picks=selectCandidates(review,packet,20);
+   entries.push({packet:{id:packet.id,createdAt:packet.createdAt,options:packet.options,venue:packet.venue,pilot:packet.pilot,coverage:packet.coverage,quotes:[],evidence:[],players:[]},result:review});
+   for(const c of picks){const sources=new Set(c.quote.matchedSources||[]);top.push({...c,index,evidence:(packet.evidence||[]).filter(e=>sources.has(e.source)),players:(packet.players||[]).filter(p=>p.id===c.quote.playerEvidenceId)})}
+   top.sort((a,b)=>(b.expectedRoi??-Infinity)-(a.expectedRoi??-Infinity)||(b.expectedProfit??-Infinity)-(a.expectedProfit??-Infinity)||a.tokenId.localeCompare(b.tokenId));top.length=Math.min(top.length,20);
+  }
+  for(const c of top){const target=entries[c.index].packet;target.quotes.push(c.quote);for(const e of c.evidence)if(!target.evidence.some(x=>x.source===e.source))target.evidence.push(e);for(const p of c.players)if(!target.players.some(x=>x.id===p.id))target.players.push(p)}
+  const finalQuotes=top.map(c=>c.quote),finalPlayers=[...new Map(top.flatMap(c=>c.players).map(p=>[p.id,p])).values()],finalEvidence=[...new Map(top.flatMap(c=>c.evidence).map(e=>[e.source,e])).values()];
+  await q(db,"UPDATE desk_public_ballots SET result=? WHERE run_id=? AND anchor=? AND state='running'",pack({status:'analyzing',activityInput:{...packetActivity({quotes:finalQuotes,players:finalPlayers,evidence:finalEvidence}),scope:'own_global_finalists'}}),row.id,anchor).run();
   try{result=await services.finalReview(anchor,entries,{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'The final comparison did not complete. No automatic paid retry was sent.'}}
  }
  result.reviewCoverage={...result.reviewCoverage,...summary,reviewedMarkets:summary.modelReviewedMarkets,reviewedOutcomes:summary.modelReviewedOutcomes,complete:!incomplete,availableUniverseReviewed:!incomplete};result.canFund=!incomplete&&result.status==='complete'&&result.ballot?.decision==='allocate'&&result.ballot.plays.every(p=>p.quote.fundable!==false);
  const safe=compactResult(result);delete safe.packet;await save(db,row.id,anchor,safe,env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);return safe;
 }
 export async function collectFull(db,row,now){
- const readCache=new Map(),read=r=>{if(!r?.result)return null;if(!readCache.has(r))readCache.set(r,unpack(r.result));return readCache.get(r)};
- let all=await rows(db,row.id);for(const r of all){if(r.state==='running'&&now-r.started>480000){await q(db,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",pack({id:r.anchor,status:'error',completedAt:new Date(now).toISOString(),coverage:{complete:false,reviewedMarkets:0},message:'This step was interrupted. No automatic paid retry was sent.'}),row.id,r.anchor).run();r.state='done';r.result=pack({status:'error',completedAt:new Date(now).toISOString(),coverage:{complete:false,reviewedMarkets:0}})}}
- const manifest=manifestFor(row),captures=all.filter(r=>r.anchor.startsWith('capture:')),packets=all.filter(r=>r.anchor.startsWith('packet:')),results=ANCHORS.map(a=>read(all.find(r=>r.anchor===a.id&&r.state==='done'))).filter(Boolean);
- const accounting=captures.flatMap(r=>read(r)?.accounting||[]),counts={},excluded={};for(const a of accounting){counts[a.state]=(counts[a.state]||0)+1;for(const reason of a.state==='excluded'?[a.primaryReason||a.reasons?.[0]||'unknown_exclusion']:[])excluded[reason]=(excluded[reason]||0)+1}
+ let all=await rows(db,row.id);for(const r of all){if(r.state==='running'&&now-r.started>480000){const value={id:r.anchor,status:'error',completedAt:new Date(now).toISOString(),coverage:{complete:false,reviewedMarkets:0},message:'This step was interrupted. No automatic paid retry was sent.'};await q(db,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",pack(value),row.id,r.anchor).run();r.state='done';r.value=value}}
+ const manifest=manifestFor(row),captures=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith('capture:'))),packets=all.filter(r=>r.anchor.startsWith('packet:')),finals=await loadStages(db,row.id,all.filter(r=>ANCHORS.some(a=>a.id===r.anchor))),results=finals.filter(r=>r.state==='done').map(read).filter(Boolean);
+ for(const r of [...captures,...finals]){const original=all.find(x=>x.anchor===r.anchor);if(original)original.value=read(r)}
+ const accounting=captures.flatMap(r=>read(r)?.accounting||[]),excluded={};for(const a of accounting)if(a.state==='excluded'){const reason=a.primaryReason||a.reasons?.[0]||'unknown_exclusion';excluded[reason]=(excluded[reason]||0)+1}
  const reviewMarkets=captures.reduce((n,r)=>n+(read(r)?.reviewMarkets||0),0),reviewableOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.reviewableOutcomes??read(r)?.coverage?.evidenceLinkedOutcomes??0),0),reviewProgress={};
- for(const a of ANCHORS){const batch=all.filter(r=>r.anchor.startsWith(`review:${a.id}:`)),finished=batch.filter(r=>r.state==='done'),ok=finished.map(read).filter(r=>r?.coverage?.complete);reviewProgress[a.id]={total:packets.length,done:finished.length,failed:finished.length-ok.length,issues:finished.filter(r=>!read(r)?.coverage?.complete).map(r=>({batch:r.anchor,message:read(r)?.message||'Incomplete analysis',code:read(r)?.code||null,issue:read(r)?.issue||null,usage:read(r)?.receipt?.usage||null})),markets:ok.reduce((n,r)=>n+(r.coverage.reviewedMarkets||0),0),outcomes:ok.reduce((n,r)=>n+(r.coverage.reviewedOutcomes||0),0)}}
- for(const a of ANCHORS){const summary=assessmentSummary(accounting,all.filter(r=>r.anchor.startsWith(`review:${a.id}:`)).map(read),all.filter(r=>r.anchor.startsWith(`assessment:${a.id}:`)).map(read),eligibleCount(manifest),manifest.outcomeCount??null);Object.assign(reviewProgress[a.id],summary,{markets:summary.modelReviewedMarkets,outcomes:summary.modelReviewedOutcomes});}
- for(const a of ANCHORS)reviewProgress[a.id].activity=buildAgentActivity({anchor:a.id,provider:a.provider,row,manifest,all,captures,packets,progress:{...reviewProgress[a.id],reviewableMarkets:reviewMarkets,reviewableOutcomes},now,read});
+ for(const a of ANCHORS){
+  const batch=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`review:${a.id}:`))),finished=batch.filter(r=>r.state==='done'),ok=finished.map(read).filter(r=>r?.coverage?.complete),rules=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`assessment:${a.id}:`)));
+  const summary=assessmentSummary(accounting,batch.map(read),rules.map(read),eligibleCount(manifest),manifest.outcomeCount??null);
+  reviewProgress[a.id]={total:packets.length,done:finished.length,failed:finished.length-ok.length,issues:finished.filter(r=>!read(r)?.coverage?.complete).map(r=>({batch:r.anchor,message:read(r)?.message||'Incomplete analysis',code:read(r)?.code||null,issue:read(r)?.issue||null,usage:read(r)?.receipt?.usage||null})),...summary,markets:summary.modelReviewedMarkets,outcomes:summary.modelReviewedOutcomes};
+  // Keep only small receipts/activity for progress; the large evaluation matrices
+  // are released before loading the next Anchor's independent results.
+  for(const r of batch){const value=read(r);if(value)delete value.evaluations;const original=all.find(x=>x.anchor===r.anchor);if(original)original.value=value}
+  const archived=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith('archived:')&&(r.anchor.endsWith(':'+a.id)||r.anchor.includes(`:review:${a.id}:`))),{evaluations:false});for(const r of archived){const original=all.find(x=>x.anchor===r.anchor);if(original)original.value=read(r)}
+  // Legacy running records may lack saved activity. Only their three current
+  // input packets can be loaded, never the remaining input universe.
+  for(const r of batch.filter(r=>r.state==='running').slice(0,3))if(!read(r)?.activityInput){const key=r.anchor.slice(`review:${a.id}:`.length),packet=await loadPacket(db,row.id,key);r.value={...(read(r)||{}),activityInput:packetActivity(packet)};const original=all.find(x=>x.anchor===r.anchor);if(original)original.value=r.value}
+  reviewProgress[a.id].activity=buildAgentActivity({anchor:a.id,provider:a.provider,row,manifest,all,captures,packets,progress:{...reviewProgress[a.id],reviewableMarkets:reviewMarkets,reviewableOutcomes},now,read});
+ }
  const captureReady=captures.length===captureCount(manifest)&&captures.every(r=>r.state==='done');
  const completeAccounting=accountingComplete(manifest,accounting.map(x=>x.marketId));
  const allReviewed=outcomeAccountingComplete(manifest,accounting)&&ANCHORS.every(a=>reviewProgress[a.id].assessmentComplete)&&completeAccounting&&captureReady&&ANCHORS.every(a=>reviewProgress[a.id].done===packets.length&&reviewProgress[a.id].failed===0)&&captures.every(r=>read(r)?.status==='complete')&&manifest.coverage.discoveryComplete;
@@ -129,7 +157,7 @@ export async function collectFull(db,row,now){
 
 export async function retryFull(row,anchor,env,now){
  if(!isFull(row)||!ANCHORS.some(a=>a.id===anchor))return {error:'Invalid full review'};
- const db=env.DB,all=await rows(db,row.id),failed=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='done'&&!read(r)?.coverage?.complete),final=all.find(r=>r.anchor===anchor);
+ const db=env.DB,all=await rows(db,row.id),own=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)||r.anchor===anchor),{evaluations:false}),failed=own.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='done'&&!read(r)?.coverage?.complete),final=own.find(r=>r.anchor===anchor);
  if(!failed.length)return {error:'No incomplete review batches to retry'};
  if(all.some(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='running'))return {error:'This Anchor still has a review in progress'};
  if(!row.active){const active=await q(db,'SELECT id FROM desk_public_runs WHERE active=1').first();if(active)return {error:'Another comparison is running. Retry this analysis when it finishes.'};await q(db,'UPDATE desk_public_runs SET active=1 WHERE id=?',row.id).run()}

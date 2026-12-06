@@ -35,7 +35,7 @@ The existing `DESK_SCENARIO_TOKEN_KEY` encrypts recipients and private report to
 
 Delivery uses a durable lease, stable Resend idempotency key, bounded retries within 20 hours of readiness, and reconciliation for completion/opt-in races. A provider acceptance is reported as accepted for delivery, not as confirmed inbox delivery. Reports show five outcomes, mark incomplete analyses, distinguish PASS from BET, label model expected ROI, and state that no real bets were placed.
 
-The runner polls idle jobs every 15 seconds and continues active steps after 3 seconds. Each step captures one market batch or advances at most five Anchors; each Anchor retains the existing maximum of three running review batches. It does not call providers again after an interrupted/failed claim. Such runs finish with an incomplete result unless the browser owner explicitly requests a retry.
+The runner polls idle jobs every 15 seconds and continues active steps after 3 seconds. Each step captures one market batch or advances one Anchor, retaining the existing maximum of three running review batches for that Anchor. Scheduling favors the Anchor with the fewest claimed review batches, then the oldest activity, so work rotates fairly without holding five captured universes in one isolate. It does not call providers again after an interrupted/failed claim. Such runs finish with an incomplete result unless the browser owner explicitly requests a retry.
 
 Focused verification:
 

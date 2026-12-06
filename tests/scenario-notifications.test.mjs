@@ -18,7 +18,8 @@ function fixture({fail=false,emailEnabled=true}={}){
  const route=(path='',method='GET',body,now=NOW,cookie=COOKIE)=>scenarioPublicRoute(request(path,method,body,cookie),env,get,now,services);
  const runner=async(action='tick',now=NOW,secret=SECRET)=>{const req=request('/runner','POST',{action},null);req.headers.set('Authorization','Bearer '+secret);return scenarioPublicRoute(req,env,get,now,services);};
  const start=async()=>{const req=request('/provision','POST',Object.fromEntries(['OPENAI_API_KEY','XAI_API_KEY','MUSE_API_KEY','ANTHROPIC_API_KEY','GEMINI_API_KEY'].map(k=>[k,'fake-provider-'+k])));req.headers.set('Authorization','Bearer test-provision');assert.equal((await scenarioPublicRoute(req,env,get,NOW,services)).status,200);assert.equal((await route('','POST',options)).status,202);};
- return {DB,env,calls,route,runner,start,services};
+ const finish=async()=>{for(let i=0;i<20;i++){const response=await runner();assert.equal(response.status,200);if((await response.json()).status==='completed')return;}assert.fail('Background fixture did not finish within its bounded steps');};
+ return {DB,env,calls,route,runner,start,services,finish};
 }
 test('email readiness requires a configured sender and a healthy independent driver; disabled requests are never collected',async()=>{
  const f=fixture();await f.start();assert.equal((await reportCapability(f.env,NOW)).reason,'background_unavailable');
@@ -31,7 +32,7 @@ test('background-only steps finish all five independent analyses and email exact
  const requested=await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});assert.equal(requested.status,202);
  assert.equal((await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true})).status,200);
  const stored=f.DB.conn.prepare('SELECT * FROM desk_report_requests').get();assert.ok(!JSON.stringify(stored).includes('reader@example.com'));
- for(let i=0;i<4;i++)assert.equal((await f.runner()).status,200);
+ await f.finish();await f.runner();
  assert.equal(f.calls.capture,1);assert.equal(f.calls.review,5);assert.equal(f.calls.final,5);assert.equal(f.calls.emails.length,1);assert.equal(f.DB.conn.prepare('SELECT active FROM desk_public_runs').get().active,0);
  const email=f.calls.emails[0].payload;assert.match(email.text,/Dot[\s\S]*Grok[\s\S]*Muse[\s\S]*Claude[\s\S]*Neon/);assert.match(email.text,/not applicable \(no bet\)/);assert.doesNotMatch(email.text,/Expected bet ROI: 0\.0%/);assert.match(email.text,/No real bets were placed/);
  const token=email.text.match(/\?report=([a-f0-9]{64})/)[1];assert.ok(!stored.recipient.includes(token));assert.notEqual(stored.access_hash,token);
@@ -41,7 +42,7 @@ test('background-only steps finish all five independent analyses and email exact
  assert.equal((await(await f.route('/notify?id='+ID)).json()).status,'sent');f.DB.conn.close();
 });
 test('incomplete model results are emailed as incomplete and background polling never repeats failed paid work',async()=>{
- const f=fixture({fail:true});await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});for(let i=0;i<5;i++)await f.runner();
+ const f=fixture({fail:true});await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});await f.finish();await f.runner();
  assert.equal(f.calls.review,5);assert.equal(f.calls.final,0);assert.equal(f.calls.emails.length,1);assert.match(f.calls.emails[0].payload.subject,/incomplete/);assert.match(f.calls.emails[0].payload.text,/INCOMPLETE/);f.DB.conn.close();
 });
 test('cross-site and missing consent requests cannot create email audience rows',async()=>{
@@ -60,13 +61,13 @@ test('a real accepted allocation ballot renders its fee-adjusted expected ROI, p
 });
 test('an opt-in inserted after durable completion is reconciled and delivered without another browser visit',async()=>{
  const f=fixture();await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});
- for(let i=0;i<3;i++)await f.runner();assert.equal(f.calls.emails.length,1);
+ await f.finish();assert.equal(f.calls.emails.length,1);
  // Represents the ordering: completion hook ran before an opt-in's waiting INSERT.
  f.DB.conn.prepare("UPDATE desk_report_requests SET state='waiting',ready_at=NULL,attempts=0,provider_id=NULL").run();
  await f.runner();assert.equal(f.DB.conn.prepare('SELECT state FROM desk_report_requests').get().state,'sent');assert.equal(f.calls.emails[0].key,f.calls.emails[1].key);assert.equal(f.calls.review,5);f.DB.conn.close();
 });
 test('uncertain provider attempts retain one idempotency key; a delivery lease prevents overlapping submissions',async()=>{
- const f=fixture();await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});for(let i=0;i<3;i++)await f.runner();
+ const f=fixture();await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});await f.finish();
  const run=await(await f.route('?id='+ID)).json();f.DB.conn.prepare("UPDATE desk_report_requests SET state='retry',next_at=?,attempts=1").run(NOW);
  const keys=[];await drainReportOutbox(f.env,async()=>run,async(url,init)=>{keys.push(init.headers['Idempotency-Key']);throw Error('connection_lost_after_acceptance');},NOW);assert.equal(f.DB.conn.prepare('SELECT state FROM desk_report_requests').get().state,'retry');
  let release,entered;const started=new Promise(resolve=>entered=resolve),provider=async(url,init)=>{keys.push(init.headers['Idempotency-Key']);entered();await new Promise(resolve=>release=resolve);return Response.json({id:'same-provider-id'});};
@@ -77,7 +78,7 @@ test('the standalone runner keeps secrets in headers and makes only bounded step
  let steps=0;const waits=[];await runBackground({env:{DESK_SCENARIO_RUNNER_SECRET:SECRET},maxSteps:2,get:async(url,init)=>{assert.equal(url,BASE+'/api/desk-scenario/runner');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+SECRET);assert.deepEqual(JSON.parse(init.body),{action:'tick'});steps++;return Response.json({ok:true,work:true})},sleep:async ms=>waits.push(ms)});assert.equal(steps,2);assert.deepEqual(waits,[3000]);
 });
 test('a long provider step advances completion, queue and heartbeat clocks instead of reusing tick-start time',async()=>{
- const f=fixture();await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});await f.runner();await f.runner();
+ const f=fixture();await f.start();await f.runner('heartbeat');await f.route('/notify','POST',{id:ID,email:'reader@example.com',consent:true});for(let i=0;i<10;i++)await f.runner();assert.equal(f.calls.review,5);assert.equal(f.calls.final,4);
  const realNow=Date.now,baseFinal=f.services.finalReview;let wallTime=NOW,advanced=false;
  Date.now=()=>wallTime;f.services.finalReview=async(...args)=>{if(!advanced){wallTime+=370000;advanced=true;}return baseFinal(...args);};
  try{
@@ -85,4 +86,11 @@ test('a long provider step advances completion, queue and heartbeat clocks inste
   const report=f.DB.conn.prepare('SELECT state,ready_at,next_at FROM desk_report_requests').get(),heartbeat=f.DB.conn.prepare('SELECT seen_at FROM desk_scenario_runner').get();
   assert.equal(report.state,'sent');assert.equal(report.ready_at,NOW+370000);assert.ok(report.next_at>NOW+370000);assert.equal(heartbeat.seen_at,NOW+370000);assert.equal((await reportCapability(f.env,NOW+370000)).ready,true);assert.equal(f.calls.emails.length,1);
  }finally{Date.now=realNow;f.DB.conn.close();}
+});
+test('background ticks load one Anchor at a time and fairly rotate independent analyses',async()=>{
+ const f=fixture();await f.start();const reviewed=[],baseReview=f.services.reviewBatch;let active=0,maxActive=0;
+ f.services.reviewBatch=async id=>{active++;maxActive=Math.max(active,maxActive);reviewed.push(id);await new Promise(resolve=>setImmediate(resolve));try{return await baseReview(id);}finally{active--;}};
+ await f.runner();assert.equal(f.calls.capture,1);
+ for(let i=0;i<5;i++){const before=f.calls.review;await f.runner();assert.equal(f.calls.review,before+1);}
+ assert.deepEqual(reviewed,['dot','grok','muse','claude','neon']);assert.equal(maxActive,1);await f.finish();assert.equal(f.calls.final,5);f.DB.conn.close();
 });
