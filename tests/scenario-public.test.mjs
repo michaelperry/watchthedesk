@@ -214,3 +214,11 @@ test('a market manifest wider than one storage cell starts without dropping any 
  await assert.rejects(readCaptureManifest(DB,row),/Missing capture manifest shard/);
  DB.conn.close();
 });
+
+test('the explicit managed Muse secret repairs only Muse and is never exposed to visitors',async()=>{
+ const DB=db(),e=env(DB);await provision(e);const key='verified-replacement-muse-key';e.MUSE_API_KEY=' '+key+'\n';e.DESK_SCENARIO_RUNNER_SECRET='runner-secret-for-managed-muse-'.repeat(2);
+ const bootstrap=request('/runner/compute','POST',{action:'bootstrap'});bootstrap.headers.set('authorization','Bearer '+e.DESK_SCENARIO_RUNNER_SECRET);
+ const response=await scenarioPublicRoute(bootstrap,e,()=>assert.fail('No generation during key lookup'),NOW);assert.equal(response.status,200);const runtime=await response.json();assert.equal(runtime.providers.MUSE_API_KEY,key);for(const [name,value] of Object.entries(values))if(name!=='MUSE_API_KEY')assert.equal(runtime.providers[name],value);
+ const browser=await(await scenarioPublicRoute(request(),e,fetch,NOW)).json();assert.equal(browser.connected,true);assert.ok(!JSON.stringify(browser).includes(key));assert.ok(!DB.conn.prepare('SELECT encrypted FROM desk_public_config').get().encrypted.includes(key));
+ e.MUSE_API_KEY='invalid';assert.equal((await scenarioPublicRoute(request(),e,fetch,NOW)).status,503);DB.conn.close();
+});

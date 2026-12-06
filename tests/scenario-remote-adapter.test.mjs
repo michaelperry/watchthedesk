@@ -37,18 +37,26 @@ test('optional connection checks wait for the first idle queue, run five native 
  assert.equal(counts,5);assert.equal(logs.length,5);assert.deepEqual(logs.map(v=>JSON.parse(v).anchor).sort(),ANCHORS.map(a=>a.id).sort());assert.ok(logs.every(v=>{const e=JSON.parse(v);return e.ok===true&&e.inputTokens===1&&e.event==='desk_provider_connection_check'}));
  let disabled=0;await runRemoteBackground({env,get:async(url,init)=>{assert.equal(url,BASE+'/api/desk-scenario/runner/compute');const p=JSON.parse(init.body);return Response.json(p.action==='db'?{result:null}:p.action==='bootstrap'?{providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}}:{ok:true})},maxSteps:1,invoke:async()=>{disabled++;return Response.json({ok:true,work:false})}});assert.equal(disabled,1);
 });
-test('Muse 404 checks only official model availability and logs no keys, alternate IDs, provider messages or raw catalog',async()=>{
+test('Muse 404 checks official model availability and logs only safe public IDs without keys, owners or raw catalog',async()=>{
  const secret='private-key-or-response-secret',logs=[],warn=console.warn;console.warn=()=>{};let catalogs=0,calls=0;
  try{
   await checkProviderConnections({DESK_SCENARIO_LOCAL_PROVIDERS:providers},async(url,init)=>{
-   calls++;if(url==='https://api.meta.ai/v1/models'){catalogs++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+providers.MUSE_API_KEY);assert.ok(init.signal);return Response.json({data:[{id:secret,owned_by:secret},{id:'muse-wonder-1.0',metadata:secret}]});}
+   calls++;if(url==='https://api.meta.ai/v1/models'){catalogs++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+providers.MUSE_API_KEY);assert.ok(init.signal);return Response.json({data:[{id:secret,owned_by:secret},{id:'muse-wonder-1.0',metadata:secret},{id:'muse-spark-1.2',owned_by:secret},{id:'meta-llama/Llama-4-public'},{id:'sam-public'}]});}
    if(url==='https://api.meta.ai/v1/responses/input_tokens')return Response.json({error:{code:'model_not_found',message:secret}},{status:404});
    return url.endsWith('/tokenize-text')?Response.json({token_ids:[{token_id:1}]}):url.endsWith(':countTokens')?Response.json({totalTokens:1}):Response.json({input_tokens:1});
   },value=>logs.push(JSON.parse(value)));
   assert.equal(calls,6);assert.equal(catalogs,1);assert.equal(JSON.stringify(logs).includes(secret),false);
   assert.deepEqual(logs.find(e=>e.anchor==='muse'&&e.event==='desk_provider_connection_check'),{event:'desk_provider_connection_check',anchor:'muse',model:'muse-wonder-1.0',ok:false,code:'token_count_http_404',httpStatus:404,providerCode:'model_not_found'});
-  assert.deepEqual(logs.find(e=>e.event==='desk_provider_model_availability'),{event:'desk_provider_model_availability',anchor:'muse',model:'muse-wonder-1.0',httpStatus:200,configuredModelAvailable:true});
+  assert.deepEqual(logs.find(e=>e.event==='desk_provider_model_availability'),{event:'desk_provider_model_availability',anchor:'muse',model:'muse-wonder-1.0',httpStatus:200,configuredModelAvailable:true,availableModelIds:['muse-wonder-1.0','muse-spark-1.2','meta-llama/Llama-4-public','sam-public']});
    assert.deepEqual(logs.find(e=>e.event==='desk_muse_spark_probe'),{event:'desk_muse_spark_probe',available:false});
+ }finally{console.warn=warn;}
+});
+test('catalog diagnostics deduplicate and bound public-family IDs while rejecting unknown namespaces and unsafe strings',async()=>{
+ const secret='private-key-and-owner-secret',logs=[],warn=console.warn;console.warn=()=>{};
+ const expected=Array.from({length:64},(_,i)=>'muse-public-'+i),data=[{id:'private/'+secret,owner:secret},{id:'muse-unsafe\n'+secret},{id:'muse-'+secret+'"'},{id:'sam'+'x'.repeat(111)},{id:42},...Array.from({length:70},(_,i)=>({id:'muse-public-'+i,metadata:secret})),{id:'muse-public-0'}];
+ try{
+  await checkProviderConnections({DESK_SCENARIO_LOCAL_PROVIDERS:providers},async url=>url==='https://api.meta.ai/v1/models'?Response.json({data}):url==='https://api.meta.ai/v1/responses/input_tokens'?Response.json({error:{code:'model_not_found',message:secret}},{status:404}):url.endsWith('/tokenize-text')?Response.json({token_ids:[{token_id:1}]}):url.endsWith(':countTokens')?Response.json({totalTokens:1}):Response.json({input_tokens:1}),value=>logs.push(JSON.parse(value)));
+  const catalog=logs.find(e=>e.event==='desk_provider_model_availability');assert.deepEqual(catalog.availableModelIds,expected);assert.equal(catalog.configuredModelAvailable,false);assert.equal(JSON.stringify(logs).includes(secret),false);assert.equal(logs.find(e=>e.event==='desk_muse_spark_probe').available,false);
  }finally{console.warn=warn;}
 });
 test('recent run tracing reports only coarse stage counts and timing',async()=>{
@@ -58,3 +66,4 @@ test('recent run tracing reports only coarse stage counts and timing',async()=>{
  assert.equal(queries.length,2);assert.equal(queries[1].bindings[0],key);assert.ok(queries.every(q=>q.sql.startsWith('SELECT')));
  assert.equal(logs[0].includes(key),false);const x=JSON.parse(logs[0]);assert.equal(x.accepted,1);assert.equal(x.timedOut,true);assert.equal(x.firstProviderSeconds,18);
 });
+
