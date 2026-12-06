@@ -40,3 +40,9 @@ This branch does not register a bundle ID, archive, sign, or upload a build. Ver
 - The cover Play button and Show shortcut both play inside the terminal's window. Game arrows and all four actions remain on screen; the player has Play/Pause and Close instead of a full-screen takeover.
 - Auto-lock is suspended only while the app is active. The system idle timer is restored when the app resigns active.
 - Analyze continues to open the public Simulator page for now. The planned native client must use the same server-side session, data gates, consent and budget controls without sending any model calls before Run.
+
+### Build 5 native Analyze
+- Analyze opens an in-app Simulator view. Initial connection uses read-only session/config requests. Only explicit Run or Resume drives the authorized capture/review steps.
+- The app stores an expiring native session in Keychain and never holds model or vendor credentials. The site retains the existing market checks, shared funded caps, duplicate suppression, and run receipts. If a request is interrupted, check the same run instead of silently recreating it.
+- Reports show available decisions and clearly separate paper stake, cash, total payout, net result and loss. Pending/failed statuses are not transformed into picks. All results remain paper-only.
+- Push notifications are not enabled in this build. Reliable background completion and the app’s signed APNs configuration are separate prerequisites.

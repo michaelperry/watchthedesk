@@ -2,7 +2,8 @@ import AVFoundation
 import AVKit
 import SwiftUI
 import UIKit
-import SafariServices
+import Security
+import Combine
 
 @main
 struct DeskTerminalApp: App {
@@ -173,7 +174,9 @@ struct TerminalView: View {
                 Spacer()
                 Text("TERMINAL / GAME OF THE DAY").font(.caption2.monospaced()).foregroundStyle(.secondary)
             }
-            if detail != nil {
+            if showSimulator {
+                NativeSimulatorView(close: { showSimulator = false })
+            } else if detail != nil {
                 detailView(game: games[gameIndex])
             } else {
                 TabView(selection: $gameIndex) {
@@ -252,9 +255,6 @@ struct TerminalView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Make sure Coinbase is installed on this iPhone.")
-        }
-        .fullScreenCover(isPresented: $showSimulator) {
-            DeskSimulatorView()
         }
     }
 
@@ -401,27 +401,6 @@ struct TerminalView: View {
     }
 }
 
-struct DeskSimulatorView: UIViewControllerRepresentable {
-    @Environment(\.dismiss) private var dismiss
-
-    final class Coordinator: NSObject, SFSafariViewControllerDelegate {
-        let close: () -> Void
-        init(close: @escaping () -> Void) { self.close = close }
-        func safariViewControllerDidFinish(_ controller: SFSafariViewController) { close() }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator { dismiss() } }
-
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let controller = SFSafariViewController(url: URL(string: "https://watchthedesk.com/#simulator")!)
-        controller.delegate = context.coordinator
-        controller.dismissButtonStyle = .close
-        return controller
-    }
-
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
-}
-
 struct DeskVideoSurface: UIViewRepresentable {
     let player: AVPlayer
     final class Surface: UIView {
@@ -536,5 +515,329 @@ struct EpisodeView: View {
         }
         if item === player.currentItem { player.pause() }
         return false
+    }
+}
+
+struct NativeConfig: Decodable, Sendable {
+    struct Limit: Decodable, Sendable { let retryAt: String? }
+    let connected: Bool
+    let availability: Limit?
+    let activeRun: String?
+}
+struct NativeRun: Decodable, Sendable {
+    struct Progress: Decodable, Sendable { let phase: String? }
+    struct Result: Decodable, Sendable, Identifiable {
+        struct Ballot: Decodable, Sendable {
+            struct Pick: Decodable, Sendable {
+                struct Quote: Decodable, Sendable { let outcome, question: String? }
+                struct Fill: Decodable, Sendable { let payout, winProfit, loss: Double? }
+                let quote: Quote?, fill: Fill?, stake: Double?, reason: String?
+            }
+            let decision, reason: String?
+            let staked, cash: Double?
+            let plays: [Pick]?
+            let bestPick: Pick?
+        }
+        let id, status: String
+        let message: String?
+        let ballot: Ballot?
+    }
+    let id, status: String
+    let results: [Result]
+    let pipeline: String?
+    let progress: Progress?
+    let ready: Bool?
+    var finished: Bool { ["completed", "dispatch_failed", "failed"].contains(status) }
+}
+struct NativeRunRequest: Encodable, Sendable {
+    let stake: Double
+    let league, kind: String
+    let hours: Int
+    let requestId: String
+}
+struct NativeStep: Encodable, Sendable {
+    let id: String
+    var anchor: String? = nil
+}
+struct NativeErrorBody: Decodable { let error: String? }
+struct NativeError: LocalizedError {
+    let status: Int
+    let message: String
+    var errorDescription: String? { message }
+}
+actor NativeSimulatorAPI {
+    static let shared = NativeSimulatorAPI()
+    static let anchorIDs = ["dot", "grok", "muse", "claude", "neon"]
+    private let base = URL(string: "https://watchthedesk.com/api/desk-scenario/native")!
+    private let http: URLSession
+    private let persist: Bool
+    private var bearer: String?
+    private let keychain: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.watchthedesk.terminal.simulator",
+        kSecAttrAccount as String: "session-v1"
+    ]
+
+    init(session: URLSession = .shared, persist: Bool = true) {
+        self.http = session
+        self.persist = persist
+    }
+
+    func config() async throws -> NativeConfig {
+        try await ensureToken()
+        do { return try await send() }
+        catch let failure as NativeError where failure.status == 401 {
+            bearer = nil
+            if persist { SecItemDelete(keychain as CFDictionary) }
+            try await ensureToken()
+            return try await send()
+        }
+    }
+    func start(_ payload: NativeRunRequest) async throws -> NativeRun {
+        try await send(body: JSONEncoder().encode(payload))
+    }
+    func status(_ id: String) async throws -> NativeRun {
+        try await send(query: [URLQueryItem(name: "id", value: id)])
+    }
+    func step(_ path: String, _ payload: NativeStep) async throws {
+        struct Reply: Decodable { let status: String? }
+        let _: Reply = try await send(path, body: JSONEncoder().encode(payload))
+    }
+
+    private func ensureToken() async throws {
+        if bearer != nil { return }
+        if persist {
+            var query = keychain
+            query[kSecReturnData as String] = true
+            var result: CFTypeRef?
+            if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+               let data = result as? Data, let token = String(data: data, encoding: .utf8), !token.isEmpty {
+                bearer = token
+                return
+            }
+        }
+        struct Session: Decodable { let token: String }
+        let issued: Session = try await send("session", authorize: false)
+        guard issued.token.range(of: #"^[a-f0-9]{64}\.[0-9]{13}\.[a-f0-9]{64}$"#,
+                                  options: .regularExpression) != nil else {
+            throw NativeError(status: 0, message: "The Desk did not return a valid native session.")
+        }
+        if persist {
+            var query = keychain
+            query[kSecValueData as String] = Data(issued.token.utf8)
+            query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            let saved = SecItemAdd(query as CFDictionary, nil)
+            if saved == errSecDuplicateItem {
+                let status = SecItemUpdate(keychain as CFDictionary,
+                    [kSecValueData as String: Data(issued.token.utf8)] as CFDictionary)
+                guard status == errSecSuccess else {
+                    throw NativeError(status: 0, message: "Couldn’t save this app’s Simulator session.")
+                }
+            } else if saved != errSecSuccess {
+                throw NativeError(status: 0, message: "Couldn’t save this app’s Simulator session.")
+            }
+        }
+        bearer = issued.token
+    }
+
+    private func send<T: Decodable>(_ path: String = "", query: [URLQueryItem] = [],
+                                     body: Data? = nil, authorize: Bool = true) async throws -> T {
+        let url = path.isEmpty ? base : base.appending(path: path)
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+        if !query.isEmpty { components.queryItems = query }
+        var request = URLRequest(url: components.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 110)
+        request.httpShouldHandleCookies = false
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if authorize {
+            guard let bearer else { throw NativeError(status: 401, message: "Open Analyze again to connect to The Desk.") }
+            request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await http.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.url?.host == base.host, data.count < 2_000_000 else {
+            throw NativeError(status: 0, message: "Unexpected response from The Desk.")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let info = try? JSONDecoder().decode(NativeErrorBody.self, from: data)
+            throw NativeError(status: http.statusCode, message: info?.error ?? "The Simulator is temporarily unavailable.")
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+}
+
+struct NativeSimulatorView: View {
+    let close: () -> Void
+    @State private var amount = "100"
+    @State private var league = "all"
+    @State private var kind = "All markets"
+    @State private var config: NativeConfig?
+    @State private var run: NativeRun?
+    @State private var phase = "Connecting to The Desk…"
+    @State private var operation: Task<Void, Never>?
+    @State private var working = false
+    @AppStorage("desk.native.lastRun") private var lastRunID = ""
+    @FocusState private var editing: Bool
+    private let api = NativeSimulatorAPI.shared
+    private var stake: Double? {
+        let number = Double(amount.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let number, number.isFinite, (1...10_000).contains(number),
+              abs(number*100 - (number*100).rounded()) < 0.00001 else { return nil }
+        return number
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Button("Back", systemImage: "chevron.left", action: close)
+                        .buttonStyle(.bordered).keyboardShortcut(.escape, modifiers: [])
+                    Spacer()
+                    Label("PAPER SIMULATOR", systemImage: "flask").font(.caption.monospaced())
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { controls }
+                    VStack(alignment: .leading, spacing: 8) { controls }
+                }
+                Text(phase).font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("desk.analyze.status")
+                if !working, let id = config?.activeRun ?? (lastRunID.isEmpty ? nil : lastRunID),
+                   run?.id != id || run?.finished == false {
+                    Button("Resume comparison") { launch(id: id, options: nil) }.buttonStyle(.bordered)
+                }
+                if let run {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 10) {
+                            ForEach(NativeSimulatorAPI.anchorIDs, id: \.self) { id in
+                                resultCard(id: id, result: run.results.first { $0.id == id })
+                            }
+                        }
+                    }
+                }
+            }.padding(8)
+        }
+        .task { await refresh() }
+        .onDisappear { operation?.cancel(); operation = nil }
+    }
+
+    @ViewBuilder private var controls: some View {
+        HStack(spacing: 4) {
+            Text("$")
+            TextField("Paper budget", text: $amount)
+                .keyboardType(.decimalPad).frame(width: 75)
+                .focused($editing).accessibilityLabel("Paper budget")
+        }.padding(8).background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        Picker("Sport", selection: $league) {
+            Text("NBA / NFL / NHL").tag("all")
+            ForEach(["nba","nfl","nhl"], id: \.self) { Text($0.uppercased()).tag($0) }
+        }.pickerStyle(.menu)
+        Picker("Market", selection: $kind) {
+            ForEach(["All markets","Teams","Spreads","Totals","Player props"], id: \.self) { Text($0).tag($0) }
+        }.pickerStyle(.menu)
+        Button(working ? "Running…" : "Run", systemImage: "play.fill") {
+            guard let stake else { return }
+            let id = UUID().uuidString.lowercased()
+            launch(id: id, options: NativeRunRequest(stake: stake, league: league, kind: kind, hours: 24, requestId: id))
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(working || stake == nil || config?.connected != true ||
+                  config?.activeRun != nil || config?.availability?.retryAt != nil)
+    }
+    private func resultCard(id: String, result: NativeRun.Result?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(id.capitalized).font(.headline)
+            if let ballot = result?.ballot, result?.status == "complete" {
+                Text(ballot.decision == "pass" ? "PASS · HOLDS CASH" : "PAPER ALLOCATION")
+                    .font(.caption2.monospaced()).foregroundStyle(.green)
+                if let staked = ballot.staked, let cash = ballot.cash {
+                    Text("Staked \(money(staked)) · Cash \(money(cash))").font(.caption)
+                }
+                if ballot.decision == "pass", let pick = ballot.bestPick {
+                    Text("Watchlist: \(pick.quote?.outcome ?? "Market")").font(.caption)
+                }
+                ForEach(Array((ballot.plays ?? []).enumerated()), id: \.offset) { _, pick in
+                    if let stake = pick.stake {
+                        Text("\(pick.quote?.outcome ?? "Market") · \(money(stake))").font(.caption.bold())
+                    }
+                    if let payout = pick.fill?.payout, let profit = pick.fill?.winProfit, let loss = pick.fill?.loss {
+                        Text("If win: \(money(payout)) back, \(money(profit)) net. If lose: \(money(loss)) net.")
+                            .font(.caption2)
+                    }
+                    if let reason = pick.reason { Text(reason).font(.caption2).foregroundStyle(.secondary) }
+                }
+                if let why = ballot.reason { Text(why).font(.caption2).foregroundStyle(.secondary) }
+            } else {
+                Text(result?.message ?? (run?.finished == true ? "No verified result" : "Waiting for response"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 190, alignment: .leading)
+        .padding(10).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    }
+    private func money(_ value: Double) -> String { value.formatted(.currency(code: "USD")) }
+    @MainActor private func refresh() async {
+        do {
+            config = try await api.config()
+            if let retry = config?.availability?.retryAt {
+                let time = ISO8601DateFormatter().date(from: retry)?.formatted(date: .abbreviated, time: .shortened)
+                phase = "Simulator at capacity. \(time.map { "Check again after \($0)." } ?? "Try again later.")"
+            } else {
+                phase = config?.connected == true ? "24-hour window · Paper money only." : "Simulator not connected."
+            }
+        } catch {
+            phase = error.localizedDescription
+        }
+    }
+    @MainActor private func launch(id: String, options: NativeRunRequest?) {
+        guard !working else { return }
+        editing = false
+        working = true
+        operation = Task { await execute(id: id, options: options) }
+    }
+    @MainActor private func execute(id: String, options: NativeRunRequest?) async {
+        defer { working = false; operation = nil }
+        lastRunID = id
+        phase = options == nil ? "Checking the existing run…" : "Opening a fresh market snapshot…"
+        do {
+            if let options { run = try await api.start(options) }
+            let deadline = Date.now.addingTimeInterval(540)
+            while !Task.isCancelled && Date.now < deadline {
+                let state = try await api.status(id)
+                run = state
+                phase = "\(state.results.filter { $0.status == "complete" }.count) / 5 verified decisions · Paper only"
+                if state.finished {
+                    if state.status != "completed" { phase = "This run did not finish. No new run was sent." }
+                    lastRunID = ""
+                    config = try? await api.config()
+                    return
+                }
+                if state.ready == true {
+                    if state.pipeline != nil && (state.progress?.phase == nil || state.progress?.phase == "capture") {
+                        try await api.step("capture", NativeStep(id: id))
+                    } else {
+                        let missing = NativeSimulatorAPI.anchorIDs.filter { a in !state.results.contains { $0.id == a } }
+                        try await withThrowingTaskGroup(of: Void.self) { group in
+                            for anchor in missing {
+                                group.addTask { try await api.step("analyze", NativeStep(id: id, anchor: anchor)) }
+                            }
+                            try await group.waitForAll()
+                        }
+                    }
+                }
+                try await Task.sleep(for: .seconds(2))
+            }
+            if !Task.isCancelled { phase = "Run paused on this screen. Resume the existing comparison to continue." }
+        } catch let e as NativeError {
+            if options != nil && [400, 409, 429].contains(e.status) {
+                lastRunID = ""
+                config = try? await api.config()
+            }
+            if options == nil && e.status == 404 { lastRunID = "" }
+            phase = e.message
+        } catch {
+            if !Task.isCancelled { phase = "Connection interrupted. Resume to check the same run; no duplicate was sent." }
+        }
     }
 }
