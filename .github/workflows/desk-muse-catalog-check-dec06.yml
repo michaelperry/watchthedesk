@@ -1,0 +1,36 @@
+name: Desk Muse catalog check (Dec 6 only)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desk-muse-catalog-check-dec06.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-muse-catalog-check-dec06
+  cancel-in-progress: false
+jobs:
+  catalog:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_number == '1' && github.run_attempt == '1' && (github.event_name == 'push' || github.actor == 'michaelperry')
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 2
+    steps:
+      - name: Check only documented catalog IDs without generation
+        shell: bash
+        env:
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const key=process.env.MUSE_API_KEY, now=new Date(), day=now.toISOString().slice(0,10);
+          if(day!=='2026-12-06'){console.log(JSON.stringify({status:'outside_window'}));process.exit(0)}
+          if(!key){console.log(JSON.stringify({status:'key_missing'}));process.exit(1)}
+          const allowed=['muse-wonder-1.0','muse-spark-1.3','muse-ember-1.0'];
+          try{
+            const r=await fetch('https://api.meta.ai/v1/models',{method:'GET',redirect:'manual',headers:{Authorization:'Bearer '+key,Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+            if(!r.ok){console.log(JSON.stringify({status:'catalog_error',http:r.status,at:now.toISOString()}));process.exit(1)}
+            const data=await r.json();
+            if(!Array.isArray(data?.data)){console.log(JSON.stringify({status:'invalid_catalog',at:now.toISOString()}));process.exit(1)}
+            const ids=new Set(data.data.map(x=>x.id));
+            console.log(JSON.stringify({status:'catalog_ok',http:r.status,at:now.toISOString(),documentedChecks:Object.fromEntries(allowed.map(id=>[id,ids.has(id)]))}));
+          }catch{console.log(JSON.stringify({status:'catalog_unavailable',at:now.toISOString()}));process.exit(1)}
+          JS
