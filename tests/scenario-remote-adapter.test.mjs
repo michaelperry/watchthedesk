@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createComputeRPC,RemoteD1,runRemoteBackground,checkProviderConnections} from '../scripts/desk-scenario-remote.mjs';
+import {createComputeRPC,RemoteD1,runRemoteBackground,checkProviderConnections,traceRecentStage} from '../scripts/desk-scenario-remote.mjs';
 import {ANCHORS} from '../lib/desk-scenario.mjs';
 const BASE='https://watchthedesk.com',SECRET='unit-remote-runner-secret-'.repeat(2),env={DESK_SCENARIO_BASE_URL:BASE,DESK_SCENARIO_RUNNER_SECRET:SECRET};
 const providers=Object.fromEntries(ANCHORS.flatMap(a=>[[a.key,'unit-key-'+a.id],[a.modelKey,a.model]]));
@@ -30,7 +30,7 @@ test('housekeeping continues during computation and SIGTERM stops new steps whil
 test('optional connection checks wait for the first idle queue, run five native counts once, and never generate a forecast',async()=>{
  let steps=0,counts=0;const logs=[];
  const get=async(url,init)=>{
-  if(url===BASE+'/api/desk-scenario/runner/compute'){const p=JSON.parse(init.body);if(p.action==='db')return Response.json({result:steps===0?{id:'active-job'}:null});if(p.action==='bootstrap')return Response.json({providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}});if(p.action==='housekeeping')return Response.json({ok:true});assert.fail('Unexpected control action');}
+  if(url===BASE+'/api/desk-scenario/runner/compute'){const p=JSON.parse(init.body);if(p.action==='db')return Response.json({result:p.sql.includes('length(packet)')?null:steps===0?{id:'active-job'}:null});if(p.action==='bootstrap')return Response.json({providers,config:{DESK_SCENARIO_PUBLIC_ENABLED:'1'}});if(p.action==='housekeeping')return Response.json({ok:true});assert.fail('Unexpected control action');}
   assert.equal(steps,1,'An active job never runs startup availability checks');assert.match(url,/\/responses\/input_tokens$|\/messages\/count_tokens$|:countTokens$|\/tokenize-text$/);assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.ok(init.signal);const b=JSON.parse(init.body);assert.equal(b.max_output_tokens,undefined);assert.equal(b.max_tokens,undefined);assert.ok(JSON.stringify(b).includes('Availability check.'));counts++;return url.endsWith('/tokenize-text')?Response.json({token_ids:[{token_id:1}]}):url.endsWith(':countTokens')?Response.json({totalTokens:1}):Response.json({input_tokens:1});
  };
  await runRemoteBackground({env:{...env,DESK_SCENARIO_CHECK_CONNECTIONS:'1'},get,maxSteps:3,log:value=>logs.push(value),sleep:async()=>{},invoke:async()=>{steps++;return Response.json({ok:true,work:false})}});
@@ -48,5 +48,13 @@ test('Muse 404 checks only official model availability and logs no keys, alterna
   assert.equal(calls,6);assert.equal(catalogs,1);assert.equal(JSON.stringify(logs).includes(secret),false);
   assert.deepEqual(logs.find(e=>e.anchor==='muse'&&e.event==='desk_provider_connection_check'),{event:'desk_provider_connection_check',anchor:'muse',model:'muse-wonder-1.0',ok:false,code:'token_count_http_404',httpStatus:404,providerCode:'model_not_found'});
   assert.deepEqual(logs.find(e=>e.event==='desk_provider_model_availability'),{event:'desk_provider_model_availability',anchor:'muse',model:'muse-wonder-1.0',httpStatus:200,configuredModelAvailable:true});
+   assert.deepEqual(logs.find(e=>e.event==='desk_muse_spark_probe'),{event:'desk_muse_spark_probe',available:false});
  }finally{console.warn=warn;}
+});
+test('recent run tracing reports only coarse stage counts and timing',async()=>{
+ const key='private-run-id',now=90000,logs=[],queries=[];
+ const DB=new RemoteD1(async p=>{queries.push(p);return {result:p.operation==='first'?{id:key,packet_bytes:200,created:10000,active:0,timeout:'present'}:{results:[{anchor:'capture:1',started:13000,state:'done'},{anchor:'global-plan',state:'done',started:23000},{anchor:'global-review:dot:0',state:'done',started:28000},{anchor:'dot',state:'done',outcome:'complete',started:43000}]} };});
+ await traceRecentStage(DB,now,raw=>logs.push(raw));
+ assert.equal(queries.length,2);assert.equal(queries[1].bindings[0],key);assert.ok(queries.every(q=>q.sql.startsWith('SELECT')));
+ assert.equal(logs[0].includes(key),false);const x=JSON.parse(logs[0]);assert.equal(x.accepted,1);assert.equal(x.timedOut,true);assert.equal(x.firstProviderSeconds,18);
 });

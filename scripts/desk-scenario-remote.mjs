@@ -22,11 +22,15 @@ export async function checkProviderConnections(runtime,get=fetch,log=console.log
    log(JSON.stringify({...base,ok:false,code,...(httpStatus?{httpStatus}:{}),...(CONNECTION_PROVIDER_CODES.has(error?.providerCode)?{providerCode:error.providerCode}:{})}));
    if(anchor.id==='muse'&&httpStatus===404&&!signal?.aborted){
     // Official catalog: https://dev.meta.ai/docs/models . Never log its model
-    // objects, alternate IDs, owners or credentials; retain only exact access.
-    let status=null,available;
-    try{const response=await get('https://api.meta.ai/v1/models',{method:'GET',redirect:'manual',headers:{Authorization:'Bearer '+configured[anchor.key]},signal:AbortSignal.timeout(20000)});status=response.status;if(response.ok){const catalog=await response.json();if(Array.isArray(catalog?.data))available=catalog.data.some(model=>model?.id===requested);}}
+    // objects, account-scoped IDs, owners or credentials. Check only public documented names.
+    let status=null,available,spark;
+    try{const response=await get('https://api.meta.ai/v1/models',{method:'GET',redirect:'manual',headers:{Authorization:'Bearer '+configured[anchor.key]},signal:AbortSignal.timeout(20000)});status=response.status;if(response.ok){const catalog=await response.json();if(Array.isArray(catalog?.data)){available=catalog.data.some(model=>model?.id===requested);spark=catalog.data.some(model=>model?.id==='muse-spark-1.3');}}}
     catch{}
     log(JSON.stringify({event:'desk_provider_model_availability',anchor:'muse',model:base.model,httpStatus:status,...(typeof available==='boolean'?{configuredModelAvailable:available}:{})}));
+    if(spark===true&&!signal?.aborted){
+     try{await countRequestTokens(anchor,{...configured,[anchor.modelKey]:'muse-spark-1.3'},CONNECTION_PROMPT,get);log(JSON.stringify({event:'desk_muse_spark_probe',available:true}));}
+     catch{log(JSON.stringify({event:'desk_muse_spark_probe',available:false}));}
+    }else if(spark===false)log(JSON.stringify({event:'desk_muse_spark_probe',available:false}));
    }
   }
  }));
@@ -57,8 +61,20 @@ function bootstrapRuntime(data,DB,rpc,secret){
  return {...config,DB,DESK_SCENARIO_LOCAL_PROVIDERS:Object.freeze(providers),DESK_SCENARIO_RUNNER_SECRET:secret,DESK_SCENARIO_TOKEN_KEY:'remote-placeholder-present',DESK_SCENARIO_PROTECT_RECEIPT:async(value,runId,stage)=>{const response=await rpc({action:'protect_receipt',runId,stage,value});if(typeof response.receipt!=='string'||!response.receipt)throw Error('compute_receipt_invalid');return response.receipt;}};
 }
 function logFailure(log,error){const code=/^(?:compute_(?:rpc_(?:http_\d{3}|transport_error|invalid_response)|bootstrap_(?:invalid|incomplete)|receipt_invalid)|remote_step_(?:http_\d{3}|invalid_response))$/.test(error?.message||'')?error.message:'remote_step_failed';log('Remote compute unavailable: '+code+'. Existing execution claims are preserved.');}
+// Never load prediction inputs, bankrolls, recipients, or any result body.
+// A recent run's coarse stage counts diagnose waits without identifying it.
+export async function traceRecentStage(DB,now,log){
+ const row=await DB.prepare("SELECT id,created,active,length(packet) AS packet_bytes,json_extract(options,'$.timedOutAt') AS timeout FROM desk_public_runs WHERE created>=? ORDER BY created DESC LIMIT 1").bind(now-90*60000).first();
+ if(!row?.id)return;
+ const rows=(await DB.prepare("SELECT anchor,state,started,coalesce(json_extract(result,'$.progress.status'),'') AS outcome FROM desk_public_ballots WHERE run_id=? AND (anchor LIKE 'capture:%' OR anchor LIKE 'global-review:%' OR anchor='global-plan' OR anchor IN ('dot','grok','muse','claude','neon'))").bind(row.id).all()).results||[];
+ const stats=key=>Object.fromEntries(['done','running'].map(state=>[state,rows.filter(r=>key(r.anchor)&&r.state===state).length]));
+ const oldest=key=>rows.filter(r=>key(r.anchor)&&Number.isFinite(r.started)).reduce((m,r)=>Math.min(m,r.started),Infinity);
+ const clock=at=>Number.isFinite(at)?Math.round(Math.max(0,at-row.created)/1000):null;
+ const capture=k=>k.startsWith('capture:'),plan=k=>k==='global-plan',review=k=>k.startsWith('global-review:'),final=k=>ANCHORS.some(a=>a.id===k);
+ log(JSON.stringify({event:'desk_run_stage_snapshot',ageSeconds:Math.round(Math.max(0,now-row.created)/1000),active:!!row.active,packetStored:Number(row.packet_bytes)>0,timedOut:!!row.timeout,capture:stats(capture),plan:stats(plan),reviews:stats(review),finals:stats(final),accepted:rows.filter(r=>final(r.anchor)&&r.state==='done'&&r.outcome==='complete').length,firstCaptureSeconds:clock(oldest(capture)),firstProviderSeconds:clock(oldest(review))}));
+}
 export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleepDefault,signal,log=console.log,maxSteps=Infinity,invoke=scenarioPublicRoute,services,now=Date.now,heartbeatMs=30000}={}){
- const config=runnerConfig(env),rpc=createComputeRPC({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false;
+ const config=runnerConfig(env),rpc=createComputeRPC({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false,initialTrace=false;
  const housekeeping=()=>{if(housekeepingTask)return housekeepingTask;housekeepingTask=rpc({action:'housekeeping'}).catch(error=>logFailure(log,error)).finally(()=>{housekeepingTask=null;});return housekeepingTask;};
  // This timer continues while native provider requests are awaiting completion.
  const timer=setInterval(()=>{void housekeeping();},heartbeatMs);timer.unref?.();
@@ -73,6 +89,7 @@ export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleep
     // Opt-in once per process, after bootstrap and only when the queue is idle.
     // If startup finds an active job, defer these non-generation checks.
     if(!runId&&!connectionsChecked&&env.DESK_SCENARIO_CHECK_CONNECTIONS==='1'){connectionsChecked=true;await checkProviderConnections(runtime,get,log,{signal});if(signal?.aborted)break;}
+    if(!initialTrace&&env.DESK_SCENARIO_CHECK_CONNECTIONS==='1'){initialTrace=true;try{await traceRecentStage(DB,now(),log);}catch{log(JSON.stringify({event:'desk_run_stage_snapshot_unavailable'}));}}
     const request=new Request(config.url,{method:'POST',headers:{Authorization:'Bearer '+config.secret,'Content-Type':'application/json'},body:JSON.stringify({action:'tick'})});
     const response=await invoke(request,runtime,get,now(),services);if(!response?.ok)throw Error('remote_step_http_'+(response?.status||503));
     const data=await response.json();if(data.ok!==true)throw Error('remote_step_invalid_response');
