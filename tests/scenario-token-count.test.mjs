@@ -54,3 +54,12 @@ test('a failed second Meta count remains a hard access failure and never starts 
 test('catalog recovery is restricted to Meta model_not_found counts and leaves other count failures single-attempt',async()=>{
  const warn=console.warn;console.warn=()=>{};try{for(const [id,status,code]of [['dot',404,'model_not_found'],['muse',401,'invalid_api_key'],['muse',404,'not_found'],['muse',429,'rate_limit_exceeded']]){const anchor=ANCHORS.find(a=>a.id===id);let calls=0;await assert.rejects(countRequestTokens(anchor,env(anchor),'board',async url=>{calls++;assert.ok(url.endsWith('/responses/input_tokens'));return Response.json({error:{code}},{status});}));assert.equal(calls,1);}}finally{console.warn=warn;}
 });
+
+test('only Grok requests larger than one MiB receive a45s read-only count deadline; shared remaining time bounds every request',async()=>{
+ const original=AbortSignal.timeout,timeouts=[];AbortSignal.timeout=ms=>{timeouts.push(ms);return original.call(AbortSignal,ms);};
+ try{
+  for(const [id,prompt,expected]of [['grok','small connection check',20000],['grok','x'.repeat(1100000),45000],['dot','x'.repeat(1100000),20000]]){const anchor=ANCHORS.find(a=>a.id===id);let calls=0;const r=await countRequestTokens(anchor,env(anchor),prompt,async(url,init)=>{calls++;assert.ok(url.endsWith(id==='grok'?'/tokenize-text':'/responses/input_tokens'));const body=JSON.parse(init.body);assert.equal(body.text??body.input[0].content,prompt);return id==='grok'?Response.json({token_ids:[{token_id:1},{token_id:2}]}):Response.json({input_tokens:2});});assert.equal(calls,1);assert.equal(timeouts.at(-1),expected);assert.equal(r.inputTokens,2);if(id==='grok'){assert.equal(r.isEstimate,true);assert.equal(r.safetyMarginTokens,4096);}}
+  const grok=ANCHORS.find(a=>a.id==='grok');await countRequestTokens(grok,env(grok),'x'.repeat(1100000),async()=>Response.json({token_ids:[{token_id:1}]}),{deadlineAt:Date.now()+250});assert.ok(timeouts.at(-1)>0&&timeouts.at(-1)<=250);
+  let calls=0;const warn=console.warn;console.warn=()=>{};try{await assert.rejects(countRequestTokens(grok,env(grok),'board',async()=>{calls++;assert.fail('An expired shared count deadline cannot issue HTTP');},{deadlineAt:Date.now()-1}),e=>e.code==='token_count_timeout');assert.equal(calls,0);}finally{console.warn=warn;}
+ }finally{AbortSignal.timeout=original;}
+});

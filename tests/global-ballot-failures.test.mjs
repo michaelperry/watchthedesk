@@ -56,3 +56,7 @@ test('stream deadline diagnostics distinguish connection, inactivity and hard wa
  }
  const unsafe=await failure('dot',()=>{throw Object.assign(new DOMException(PRIVATE,'TimeoutError'),{timeoutPhase:PRIVATE,timeoutMs:123});});assert.equal(unsafe.timeoutPhase,undefined);assert.equal(unsafe.timeoutMs,undefined);
 });
+
+test('a native count completing after the shared planning deadline cannot produce a generation plan',async()=>{
+ let clock=1000,calls=0;const result=await planGlobalShards('grok',board(),{},()=>assert.fail('No generation'),{clock:()=>clock,deadlineAt:5000,countInput:async(anchor,env,prompt,get,limits)=>{calls++;assert.equal(limits.deadlineAt,5000);clock=5001;return {inputTokens:1,providerNative:true,isEstimate:false};}});assert.equal(calls,1);assert.equal(result.code,'global_context_limit');assert.equal(result.planningDeadlineExceeded,true);assert.ok(!result.boards);assert.match(result.error,/No inference was sent/);
+});

@@ -52,3 +52,22 @@ test('the visible timer includes capture and preparation instead of restarting a
  assert.equal(ui.activityView(run,'dot',NOW+4000).elapsed,95000);
  run.results=[{id:'dot',status:'complete'}];assert.equal(ui.activityView(run,'dot',NOW+4000).elapsed,91000);
 });
+
+test('terminal prompt is decorative, starts with foreground work, and vanishes for idle or settled runs',()=>{
+ const ui=client(),prompt=ui.terminalPrompt();
+ assert.equal(prompt.attributes['aria-hidden'],'true');
+ assert.equal(prompt.hidden,true);
+ assert.equal(prompt.children.filter(n=>n.tagName==='i').length,3);
+ for(const status of ['starting','queued','analyzing']){
+  assert.equal(ui.showTerminalPrompt({status},true),true);
+  assert.equal(ui.showTerminalPrompt({status},false),false);
+  assert.equal(ui.showTerminalPrompt({status,readOnly:true},true),false);
+ }
+ for(const status of ['completed','dispatch_failed','cancelled','failed',null]){
+  assert.equal(ui.showTerminalPrompt({status},true),false);
+ }
+ assert.equal(ui.showTerminalPrompt(null,true),false);
+ assert.equal(ui.showTerminalPrompt({status:'analyzing',readOnly:true,_preview:true},false),true);
+ const css=readFileSync(new URL('../public/desk-scenario.css',import.meta.url),'utf8');
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.sl-thinking-prompt i\{animation:none;opacity:1\}\}/);
+});
