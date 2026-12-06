@@ -43,3 +43,5 @@ Focused verification:
 ```sh
 node --test tests/scenario-remote-execution.test.mjs tests/scenario-remote-adapter.test.mjs tests/scenario-runner-gateway.test.mjs tests/scenario-notifications.test.mjs
 ```
+
+For read-only provider startup diagnostics, set `DESK_SCENARIO_CHECK_CONNECTIONS=1` on the Node worker. Once the queue is idle, it checks the five native token-count endpoints without generating forecasts. Logs contain only fixed status fields; a Meta model-not-found response also checks whether the configured model appears in its official model catalog. It sends no automatic generation retry.
