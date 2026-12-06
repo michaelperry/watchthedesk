@@ -1,0 +1,22 @@
+# Independent report completion runner. The report queue and model keys stay in
+# the existing Site. This Blueprint does not change the evidence-refresh cron.
+services:
+  - type: worker
+    name: desk-scenario-background
+    runtime: node
+    repo: https://github.com/michaelperry/watchthedesk
+    branch: main
+    region: oregon
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: node --check scripts/desk-scenario-background.mjs
+    startCommand: node scripts/desk-scenario-background.mjs
+    maxShutdownDelaySeconds: 300
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DESK_SCENARIO_BASE_URL
+        value: https://watchthedesk.com
+      - key: DESK_SCENARIO_RUNNER_SECRET
+        sync: false

@@ -75,3 +75,13 @@ export const scenarioBallots = sqliteTable('desk_public_ballots', {
 export const scenarioDemand = sqliteTable('desk_sim_demand', {
  id:text().primaryKey(), day:text().notNull(), event:text().notNull(), browser:text().notNull(),
 });
+
+// One requested transactional report per run. Recipient and private access token
+// are encrypted with the Site key; only a token digest is used for link lookup.
+export const scenarioReportRequests = sqliteTable('desk_report_requests', {
+ id:text().primaryKey(),runId:text('run_id').notNull().unique().references(()=>scenarioRuns.id),owner:text().notNull(),recipient:text().notNull(),accessHash:text('access_hash').notNull().unique(),
+ created:integer().notNull(),expires:integer().notNull(),consentVersion:text('consent_version').notNull(),state:text().notNull(),attempts:integer().notNull().default(0),nextAt:integer('next_at').notNull(),readyAt:integer('ready_at'),lease:text(),providerId:text('provider_id'),lastError:text('last_error'),
+},t=>[index('desk_report_due').on(t.state,t.nextAt)]);
+export const scenarioRunner = sqliteTable('desk_scenario_runner', {
+ id:text().primaryKey(),seenAt:integer('seen_at').notNull(),
+});
