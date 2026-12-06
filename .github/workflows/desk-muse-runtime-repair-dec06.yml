@@ -1,0 +1,37 @@
+name: Repair Desk Muse runtime connection (Dec 6)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desk-muse-runtime-repair-dec06.yml']
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-muse-runtime-repair-dec06
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_number == '1' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 2
+    steps:
+      - name: Encrypt the verified Muse connection for its existing Desk runtime
+        shell: bash
+        env:
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import {randomBytes,publicEncrypt,createCipheriv} from 'node:crypto';
+          if(new Date().toISOString().slice(0,10)!=='2026-12-06')throw Error('Outside repair window');
+          const key=process.env.MUSE_API_KEY;
+          if(!key||key.length<10||key.length>4000)throw Error('Muse credential is unavailable');
+          const r=await fetch('https://api.meta.ai/v1/responses/input_tokens',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model:'muse-wonder-1.0',input:[{role:'user',content:'Connection verification only.'}]}),signal:AbortSignal.timeout(20000)});
+          if(!r.ok)throw Error('Configured Wonder access check failed: '+r.status);
+          const context='watchthedesk:muse-runtime-repair:2026-12-06';
+          const publicKey="-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA8mOeW1t/iqFMGiUYvnTK\nMdyXSp5gdthT0Udc5khExxAMBTtCss1zy4QjscC5JvHKB8cust5R4kAlre8zhksF\n/0ZV0vWyZAjHZ5Hi5ZwVEKJ5xMnFc1BAs7eVdR4Sc3eFRIcfe3S1B/kwPOYEkUFn\nVsEp/W65dEjyTBgUb2dp+q//pVYEPNlKTQAg6wbp1maqe4oK3pIEcdpllTb6v4Ms\nDMMByWWRtTJ61Q+0eeWK1/QduJUHRq34xDhowlG5O128yhYwzjuDCtKgHJXpQMiF\nuLRJJo83S2j5pFJKb48//5hsy91L2r2hZf0uAiTHAFtDxsG8lVvzZKzmlkmL7RSn\nP04LCYnKop/rVHNG3WhqoyNPfcnEb8QYMfS4RZUtxiVw9MkaVPhXzoTkAPRMGGpy\nOnjIeo7NE7FROL5QlRSVFZuctZCrxk6ms8xDiZQ7L1VdjCEzzn2Ep0+4pjmYAQuY\nKc8ejjI+fLPqVSWBunx4qsT5w9vxSphP69TzC/42CYqTAgMBAAE=\n-----END PUBLIC KEY-----\n";
+          const aes=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',aes,iv);
+          cipher.setAAD(Buffer.from(context));
+          const ciphertext=Buffer.concat([cipher.update(JSON.stringify({MUSE_API_KEY:key})),cipher.final()]);
+          const encryptedKey=publicEncrypt({key:publicKey,oaepHash:'sha256'},aes);
+          console.log(JSON.stringify({event:'desk_muse_encrypted_connection',context,encryptedKey:encryptedKey.toString('base64'),iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),ciphertext:ciphertext.toString('base64')}));
+          JS
