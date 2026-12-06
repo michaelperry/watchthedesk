@@ -6,9 +6,16 @@ import {collectVenueWeather} from '../lib/venue-weather.mjs';
 import {collectNewsEvidence} from '../lib/news-evidence.mjs';
 import {collectSportsbookEvidence} from '../lib/sportsbook-evidence.mjs';
 import {collectAvailabilityEvidence} from '../lib/availability-evidence.mjs';
+import {sportsbookFixtureIdentityMatches} from '../lib/sportsbook-fixture-identity.mjs';
 // Read-only sports evidence refresh. Never receives model keys or runs inference.
 const leagues={nba:'basketball/nba',nfl:'football/nfl',nhl:'hockey/nhl'};
 const dateKey=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms)).replaceAll('-','');
+export function attachSportsbookReferences(fixtures,markets,references){
+ const input=Array.isArray(fixtures)?fixtures:[],byMarket=new Map(),attached=new Map(input.map(f=>[f,[]]));
+ for(const market of Array.isArray(markets)?markets:[]){const id=String(market.marketId??'');if(!id)continue;if(!byMarket.has(id))byMarket.set(id,[]);byMarket.get(id).push(market);}
+ for(const reference of Array.isArray(references)?references:[]){const matches=byMarket.get(String(reference?.marketId??''));if(matches?.length!==1)continue;const candidates=input.filter(f=>sportsbookFixtureIdentityMatches(reference,f,matches[0]));if(candidates.length===1)attached.get(candidates[0]).push(reference);}
+ return input.map(f=>({...f,sportsbookReferences:attached.get(f)}));
+}
 export async function collectEvidence(get=fetch,now=Date.now()){
  const evidence=[],audit=[];
  const targets=Object.entries(leagues).flatMap(([league,path])=>Array.from({length:8},(_,day)=>({league,path,day:dateKey(now+day*86400000)})));
@@ -42,9 +49,7 @@ export async function collectResearch(get=fetch,now=Date.now(),config={}){
  const np=new Map(nflverse.players.map(p=>[playerKey(p),p])),newsp=new Map(news.players.map(p=>[playerKey(p),p]));
  const af=new Map(availability.fixtures.map(f=>[fixtureKey(f),f])),ap=new Map(availability.players.map(p=>[playerKey(p),p]));
  const references=Array.isArray(sportsbook.byMarket)?sportsbook.byMarket:[];
- const teamKey=names=>names.map(n=>String(n||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()).sort().join('|');
- const marketsById=new Map(discovery.markets.map(m=>[m.marketId,m]));
- const evidence=data.evidence.map(f=>({...f,...(nf.get(fixtureKey(f))?.nflverse?{nflverse:nf.get(fixtureKey(f)).nflverse}:{}),...(wf.get(fixtureKey(f))?.weather?{weather:wf.get(fixtureKey(f)).weather}:{}),...(newsf.get(fixtureKey(f))?.news?{news:newsf.get(fixtureKey(f)).news}:{}),sportsbookReferences:references.filter(r=>{const m=marketsById.get(r.marketId);return m&&m.league===f.league&&Date.parse(m.startsAt)===Date.parse(f.date)&&teamKey(m.teamNames)===teamKey(f.teams.map(t=>t.name))})}));
+ const evidence=attachSportsbookReferences(data.evidence,discovery.markets,references).map(f=>({...f,...(nf.get(fixtureKey(f))?.nflverse?{nflverse:nf.get(fixtureKey(f)).nflverse}:{}),...(wf.get(fixtureKey(f))?.weather?{weather:wf.get(fixtureKey(f)).weather}:{}),...(newsf.get(fixtureKey(f))?.news?{news:newsf.get(fixtureKey(f)).news}:{})}));
  for(const f of evidence)if(af.get(fixtureKey(f))?.availabilityEvidence)f.availabilityEvidence=af.get(fixtureKey(f)).availabilityEvidence;
  const players=basePlayers.map(p=>({...p,...(np.get(playerKey(p))?.nflverse?{nflverse:np.get(playerKey(p)).nflverse,games:np.get(playerKey(p)).games,sources:[...new Set([...(p.sources||[]),...(np.get(playerKey(p)).sources||[])])]}:{}),...(newsp.get(playerKey(p))?.news?{news:newsp.get(playerKey(p)).news}:{}),...(ap.get(playerKey(p))?.availabilityEvidence?{availabilityEvidence:ap.get(playerKey(p)).availabilityEvidence}:{})}));
  const sourcesStatus=[{id:'espn',name:'Fixture and player evidence',state:'ready',observedAt:new Date(sourceNow).toISOString(),fixtures:evidence.length,players:players.length},...[nflverse,weather,news,sportsbook,availability].map((x,i)=>({...x.status,id:['nflverse','weather','gdelt','the-odds-api','sportsdataio'][i],observedAt:x.status.observedAt||x.status.checkedAt||new Date(sourceNow).toISOString(),state:(x.status.state==='disabled'?(x.status.reason==='missing_api_key'?'missing_key':'not_configured'):x.status.state)||(x.status.available>0?(x.status.complete?'ready':'partial'):x.status.notApplicable===x.status.fixtures?'not_applicable':'unavailable')}))];

@@ -16,8 +16,11 @@ INPUT
 fixtures: existing verified evidence rows with league, date, and teams [{name, side}].
 requestedProps: full discovery markets with prop, or flattened prop requests with
 marketId, league, teamNames, startsAt, playerName, stat, line, operator and optional dnpOutcome.
-Match requires normalized full team names, exact start timestamp, league, exact player,
-stat, numeric threshold, and full-game period. No fuzzy alias or kickoff matching.
+Each market must resolve one-to-one to a unique verified fixture. Team nicknames may
+resolve only through that fixture; provider matching then requires exact canonical
+full team names and league. Market, fixture and provider start times must fit one
+30-minute window, remain pregame, and are retained separately with offsets. Ambiguous
+fixtures are rejected. Player, stat, numeric threshold and full-game period remain exact.
 NBA: points, rebounds, assists, threes, steals, blocks.
 NFL: passing/rushing/receiving yards, receptions, passing touchdowns, longest reception.
 Anytime TD requires an explicit same-player Yes/No pair. One-sided scorer markets are rejected.
@@ -32,8 +35,12 @@ THE_ODDS_API_MAX_REQUESTS: 16 default, hard ceiling 40.
 THE_ODDS_API_MAX_EVENTS: 12 default, hard ceiling 30.
 THE_ODDS_API_MAX_CREDITS: 120 default, hard ceiling 500; conservative request estimate.
 THE_ODDS_API_MAX_AGE_SECONDS: 180 default, hard ceiling 600.
-Status includes capped, exclusions, requests, estimatedCredits and observed quota headers.
-API plans still govern actual quota, entitlements and costs; no paid connection was tested.
+All requested markets are scanned before budgets select a league-balanced queue of
+verified events; there is no first-2,000-market cutoff. Request/event/credit caps still
+bound actual provider calls. Status includes authentication, matched counts by league
+and market type, exclusions, requests, estimated credits and observed quota headers.
+Configured credentials alone do not establish a working data connection. API plans
+still govern actual quota, entitlements and costs.
 
 REFERENCE INTERPRETATION
 Use byMarket only as source-labeled market context. Each bookmaker must supply a fresh,
