@@ -4,6 +4,7 @@ import {ANCHORS} from '../lib/desk-scenario.mjs';
 import {planCapture,captureBatch} from '../lib/market-capture.mjs';
 import {splitReviewBatches,reviewBatch,finalReview,selectCandidates} from '../lib/every-market-review.mjs';
 import {protectCredential,compactResult} from './scenario-production.mjs';
+import {packetActivity,buildAgentActivity} from '../lib/scenario-progress.mjs';
 const PIPE='full-universe-v1',q=(db,sql,...a)=>db.prepare(sql).bind(...a);
 export const fullServices={planCapture,captureBatch,splitReviewBatches,reviewBatch,finalReview};
 const digest=ids=>createHash('sha256').update(JSON.stringify([...ids].sort())).digest('hex');
@@ -50,38 +51,40 @@ export function assessmentSummary(accounting,reviewResults,ruleResults,expectedM
  return {eligibleMarkets:expectedMarkets,eligibleOutcomes:totalOutcomes,assessedMarkets,assessedOutcomes:assessed.size,modelReviewedMarkets:modelMarkets.size,modelReviewedOutcomes:model.size,ruleAssessedMarkets,ruleAssessedOutcomes:rules.size,unavailableMarkets:ruleAssessedMarkets,unavailableOutcomes:rules.size,estimatedMarkets:estimatedMarkets.size,estimatedOutcomes,mixedMarkets,unassessedMarkets:Math.max(0,expectedMarkets-assessedMarkets),unassessedOutcomes:Math.max(0,totalOutcomes-assessed.size),assessmentComplete,byType,errors};
 }
 async function storeRuleAssessment(db,id,captureKey,accounting,anchor,now){const result=ruleAssessment(accounting,anchor);await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?) ON CONFLICT(run_id,anchor) DO NOTHING",id,`assessment:${anchor}:${captureKey}`,now,pack(result)).run()}
-async function claim(db,id,key,now){try{return !!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started) VALUES(?,?,'running',?) RETURNING anchor",id,key,now).first()}catch{return false}}
-async function save(db,id,key,result,env,raw){const receipt=raw?await protectCredential(pack(raw),env.DESK_SCENARIO_TOKEN_KEY,`receipt:${id}:${key}`):null;await q(db,"UPDATE desk_public_ballots SET state='done',result=?,receipt=? WHERE run_id=? AND anchor=? AND state='running'",pack(result),receipt,id,key).run()}
+async function claim(db,id,key,now,activityInput=null){try{return !!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'running',?,?) RETURNING anchor",id,key,now,activityInput?pack({status:'analyzing',activityInput}):null).first()}catch{return false}}
+async function save(db,id,key,result,env,raw){const receipt=raw?await protectCredential(pack(raw),env.DESK_SCENARIO_TOKEN_KEY,`receipt:${id}:${key}`):null;await q(db,"UPDATE desk_public_ballots SET state='done',result=?,receipt=? WHERE run_id=? AND anchor=? AND state='running'",pack({...result,completedAt:new Date().toISOString()}),receipt,id,key).run()}
 const safeResult=r=>{const {packet,rawResponse,raw,originalText,...safe}=r;return safe};
 export async function makePlan(options,get,policy,services=fullServices){const plan=await services.planCapture(options,get,policy);return {...plan,pipeline:PIPE}}
 export async function fullCapture(row,env,get,now,services=fullServices){
  const db=env.DB,manifest=unpack(row.packet),all=await rows(db,row.id);
  const next=manifest.batches.find(b=>!all.some(r=>r.anchor==='capture:'+b.index));
  if(!next)return {status:'analyzing',captureReady:all.filter(r=>r.anchor.startsWith('capture:')&&r.state==='done').length===manifest.batches.length};
- const key='capture:'+next.index;if(!await claim(db,row.id,key,now))return {status:'analyzing'};
+ const key='capture:'+next.index,selected=manifest.markets.filter(m=>next.marketIds.includes(m.marketId)),inventory=packetActivity({...manifest,quotes:[]});
+ const activityInput={markets:selected.length,outcomes:selected.every(m=>Array.isArray(m.tokenIds))?selected.reduce((n,m)=>n+m.tokenIds.length,0):null,examples:selected.slice(0,3).map(m=>({question:m.question,event:m.event,kind:m.kind})),evidence:inventory.evidence,evidenceScope:'capture_inventory'};
+ if(!await claim(db,row.id,key,now,activityInput))return {status:'analyzing'};
  try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');validateCaptureOutcomes(manifest,next,packet);const parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
   for(let i=0;i<parts.length;i++)await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?) ON CONFLICT(run_id,anchor) DO NOTHING",row.id,`packet:${next.index}:${i}`,now,pack(parts[i])).run();
   const reviewMarkets=new Set(parts.flatMap(p=>p.quotes.map(x=>x.marketId))).size;if(reviewMarkets>0)await q(db,"UPDATE desk_public_runs SET packet=json_set(packet,'$.coverage.evidenceLinkedOutcomes',1) WHERE id=? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)=0",row.id).run();
   for(const a of ANCHORS)await storeRuleAssessment(db,row.id,key,packet.accounting,a.id,now);
   const matchedPlayerIds=[...new Set(parts.flatMap(p=>p.quotes.map(q=>q.playerEvidenceId)).filter(id=>typeof id==='string'&&id.length>0))];
-  await save(db,row.id,key,{status:packet.coverage.bookRequestsComplete===false?'partial':'complete',coverage:packet.coverage,accounting:packet.accounting,reviewMarkets,matchedPlayerIds,parts:parts.length,capturedAt:packet.createdAt},env);
+  await save(db,row.id,key,{status:packet.coverage.bookRequestsComplete===false?'partial':'complete',coverage:packet.coverage,accounting:packet.accounting,reviewMarkets,matchedPlayerIds,parts:parts.length,capturedAt:packet.capturedAt||packet.createdAt},env);
  }catch{await save(db,row.id,key,{status:'error',message:'This market batch could not be captured. It is explicitly excluded from complete coverage.',reviewMarkets:0,parts:0},env)}
  return {status:'analyzing'};
 }
 export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){
- const db=env.DB,all=await rows(db,row.id),manifest=manifestFor(row),done=all.find(r=>r.anchor===anchor);if(done)return read(done)||{status:'analyzing'};if(!row.active)return {id:anchor,status:'error',message:'This run is no longer active; no new provider request was sent.'};
+ const db=env.DB,all=await rows(db,row.id),manifest=manifestFor(row),done=all.find(r=>r.anchor===anchor);if(done)return done.state==='done'?(read(done)||{status:'analyzing'}):{status:'analyzing',phase:'final'};if(!row.active)return {id:anchor,status:'error',message:'This run is no longer active; no new provider request was sent.'};
  const captures=all.filter(r=>r.anchor.startsWith('capture:'));
  if(captures.length!==captureCount(manifest)||captures.some(r=>r.state!=='done'))return {status:'analyzing',phase:'capture'};
  const missingAssessments=captures.filter(c=>!all.some(r=>r.anchor===`assessment:${anchor}:${c.anchor}`));if(missingAssessments.length){for(const c of missingAssessments.slice(0,6))await storeRuleAssessment(db,row.id,c.anchor,read(c)?.accounting||[],anchor,now);return {status:'analyzing',phase:'assessment'}}
  const packets=all.filter(r=>r.anchor.startsWith('packet:')).sort((a,b)=>a.anchor.localeCompare(b.anchor));
  const running=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='running').length;
  const next=packets.filter(p=>!all.some(r=>r.anchor===`review:${anchor}:${p.anchor}`)).slice(0,Math.max(0,3-running));
- if(next.length){await Promise.all(next.map(async part=>{const key=`review:${anchor}:${part.anchor}`;if(!await claim(db,row.id,key,now))return;
-  let result;try{result=await services.reviewBatch(anchor,read(part),{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'Provider batch unavailable. No automatic paid retry was sent.',coverage:{complete:false,reviewedMarkets:0}}}
+ if(next.length){await Promise.all(next.map(async part=>{const key=`review:${anchor}:${part.anchor}`,packet=read(part);if(!await claim(db,row.id,key,now,packetActivity(packet)))return;
+  let result;try{result=await services.reviewBatch(anchor,packet,{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'Provider batch unavailable. No automatic paid retry was sent.',coverage:{complete:false,reviewedMarkets:0}}}
   await save(db,row.id,key,safeResult(result),env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);
  }));return {status:'analyzing',phase:'review'};}
  const reviews=all.filter(r=>r.anchor.startsWith(`review:${anchor}:`));if(reviews.some(r=>r.state!=='done'))return {status:'analyzing'};
- if(!await claim(db,row.id,anchor,now))return {status:'analyzing'};
+ if(!await claim(db,row.id,anchor,now,{markets:null,outcomes:null,examples:[],evidence:{},scope:'own_global_finalists'}))return {status:'analyzing'};
  let result;
  const accounted=captures.flatMap(r=>read(r)?.accounting||[]).map(x=>x.marketId);const completeAccounting=accountingComplete(manifest,accounted);
  const assessments=all.filter(r=>r.anchor.startsWith(`assessment:${anchor}:`)).map(read),summary=assessmentSummary(captures.flatMap(readCapture=>read(readCapture)?.accounting||[]),reviews.map(read),assessments,eligibleCount(manifest),manifest.outcomeCount??null);
@@ -89,18 +92,23 @@ export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){
  if(incomplete)result={id:anchor,status:'coverage_incomplete',message:'Some markets or analysis batches were unavailable. A best-across-all recommendation cannot be claimed. Completed batches are counted below.'};
  else if(!packets.length)result={id:anchor,status:'no_evidence',message:'Every eligible market was checked, but none had the matched evidence, executable depth and fresh prices required for a recommendation.'};
  else{const entries=[];for(const p of packets){const packet=read(p),review=read(reviews.find(r=>r.anchor===`review:${anchor}:${p.anchor}`));const picks=selectCandidates(review,packet,20),ids=new Set(picks.map(x=>x.tokenId));const quotes=packet.quotes.filter(x=>ids.has(x.tokenId));entries.push({packet:{...packet,quotes},result:review})}
+  const nomineeQuotes=entries.flatMap(e=>e.packet.quotes),nomineePlayers=[...new Map(entries.flatMap(e=>e.packet.players||[]).map(p=>[p.id,p])).values()],nomineeEvidence=[...new Map(entries.flatMap(e=>e.packet.evidence||[]).map(e=>[e.source,e])).values()];
+  const nominees={...entries[0].packet,quotes:nomineeQuotes,players:nomineePlayers,evidence:nomineeEvidence},finalists=selectCandidates({status:'complete',coverage:{complete:true},evaluations:entries.flatMap(e=>e.result.evaluations)},nominees,20).map(c=>c.quote),finalPlayerIds=new Set(finalists.map(q=>q.playerEvidenceId)),finalSources=new Set(finalists.flatMap(q=>q.matchedSources||[]));
+  await q(db,"UPDATE desk_public_ballots SET result=? WHERE run_id=? AND anchor=? AND state='running'",pack({status:'analyzing',activityInput:{...packetActivity({quotes:finalists,players:nomineePlayers.filter(p=>finalPlayerIds.has(p.id)),evidence:nomineeEvidence.filter(e=>finalSources.has(e.source))}),scope:'own_global_finalists'}}),row.id,anchor).run();
   try{result=await services.finalReview(anchor,entries,{...env,DESK_SCENARIO_INFERENCE_ENABLED:'1',DESK_SCENARIO_PILOT_MODE:'1'},get)}catch{result={id:anchor,status:'error',message:'The final comparison did not complete. No automatic paid retry was sent.'}}
  }
  result.reviewCoverage={...result.reviewCoverage,...summary,reviewedMarkets:summary.modelReviewedMarkets,reviewedOutcomes:summary.modelReviewedOutcomes,complete:!incomplete,availableUniverseReviewed:!incomplete};result.canFund=!incomplete&&result.status==='complete'&&result.ballot?.decision==='allocate'&&result.ballot.plays.every(p=>p.quote.fundable!==false);
  const safe=compactResult(result);delete safe.packet;await save(db,row.id,anchor,safe,env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);return safe;
 }
 export async function collectFull(db,row,now){
- let all=await rows(db,row.id);for(const r of all){if(r.state==='running'&&now-r.started>480000){await q(db,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",pack({id:r.anchor,status:'error',coverage:{complete:false,reviewedMarkets:0},message:'This step was interrupted. No automatic paid retry was sent.'}),row.id,r.anchor).run();r.state='done';r.result=pack({status:'error',coverage:{complete:false,reviewedMarkets:0}})}}
- const manifest=manifestFor(row),captures=all.filter(r=>r.anchor.startsWith('capture:')),packets=all.filter(r=>r.anchor.startsWith('packet:')),results=ANCHORS.map(a=>read(all.find(r=>r.anchor===a.id))).filter(Boolean);
+ const readCache=new Map(),read=r=>{if(!r?.result)return null;if(!readCache.has(r))readCache.set(r,unpack(r.result));return readCache.get(r)};
+ let all=await rows(db,row.id);for(const r of all){if(r.state==='running'&&now-r.started>480000){await q(db,"UPDATE desk_public_ballots SET state='done',result=? WHERE run_id=? AND anchor=? AND state='running'",pack({id:r.anchor,status:'error',completedAt:new Date(now).toISOString(),coverage:{complete:false,reviewedMarkets:0},message:'This step was interrupted. No automatic paid retry was sent.'}),row.id,r.anchor).run();r.state='done';r.result=pack({status:'error',completedAt:new Date(now).toISOString(),coverage:{complete:false,reviewedMarkets:0}})}}
+ const manifest=manifestFor(row),captures=all.filter(r=>r.anchor.startsWith('capture:')),packets=all.filter(r=>r.anchor.startsWith('packet:')),results=ANCHORS.map(a=>read(all.find(r=>r.anchor===a.id&&r.state==='done'))).filter(Boolean);
  const accounting=captures.flatMap(r=>read(r)?.accounting||[]),counts={},excluded={};for(const a of accounting){counts[a.state]=(counts[a.state]||0)+1;for(const reason of a.state==='excluded'?[a.primaryReason||a.reasons?.[0]||'unknown_exclusion']:[])excluded[reason]=(excluded[reason]||0)+1}
- const reviewMarkets=captures.reduce((n,r)=>n+(read(r)?.reviewMarkets||0),0),reviewProgress={};
+ const reviewMarkets=captures.reduce((n,r)=>n+(read(r)?.reviewMarkets||0),0),reviewableOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.reviewableOutcomes??read(r)?.coverage?.evidenceLinkedOutcomes??0),0),reviewProgress={};
  for(const a of ANCHORS){const batch=all.filter(r=>r.anchor.startsWith(`review:${a.id}:`)),finished=batch.filter(r=>r.state==='done'),ok=finished.map(read).filter(r=>r?.coverage?.complete);reviewProgress[a.id]={total:packets.length,done:finished.length,failed:finished.length-ok.length,issues:finished.filter(r=>!read(r)?.coverage?.complete).map(r=>({batch:r.anchor,message:read(r)?.message||'Incomplete analysis',code:read(r)?.code||null,issue:read(r)?.issue||null,usage:read(r)?.receipt?.usage||null})),markets:ok.reduce((n,r)=>n+(r.coverage.reviewedMarkets||0),0),outcomes:ok.reduce((n,r)=>n+(r.coverage.reviewedOutcomes||0),0)}}
  for(const a of ANCHORS){const summary=assessmentSummary(accounting,all.filter(r=>r.anchor.startsWith(`review:${a.id}:`)).map(read),all.filter(r=>r.anchor.startsWith(`assessment:${a.id}:`)).map(read),eligibleCount(manifest),manifest.outcomeCount??null);Object.assign(reviewProgress[a.id],summary,{markets:summary.modelReviewedMarkets,outcomes:summary.modelReviewedOutcomes});}
+ for(const a of ANCHORS)reviewProgress[a.id].activity=buildAgentActivity({anchor:a.id,provider:a.provider,row,manifest,all,captures,packets,progress:{...reviewProgress[a.id],reviewableMarkets:reviewMarkets,reviewableOutcomes},now,read});
  const captureReady=captures.length===captureCount(manifest)&&captures.every(r=>r.state==='done');
  const completeAccounting=accountingComplete(manifest,accounting.map(x=>x.marketId));
  const allReviewed=outcomeAccountingComplete(manifest,accounting)&&ANCHORS.every(a=>reviewProgress[a.id].assessmentComplete)&&completeAccounting&&captureReady&&ANCHORS.every(a=>reviewProgress[a.id].done===packets.length&&reviewProgress[a.id].failed===0)&&captures.every(r=>read(r)?.status==='complete')&&manifest.coverage.discoveryComplete;

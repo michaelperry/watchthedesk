@@ -4,6 +4,7 @@ import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
 import {ANCHORS,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
 import {protectCredential,unprotectCredential,compactResult} from './scenario-production.mjs';
 import {safeEvidenceURL,sourceStatus} from '../lib/evidence-sources.mjs';
+import {reportCapability,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
 const json=(d,status=200,headers={})=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...headers}});
@@ -40,6 +41,28 @@ async function collect(DB,row,now){
   await q(DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',row.id).run();row.active=0;
  }
  const run=publicRun(row,results);for(const r of run.results)delete r.packet;if(row.packet)run.packet=compactResult({packet:decodePacket(row.packet)}).packet;return run;
+}
+async function collectWithReport(env,row,now){const run=await collect(env.DB,row,now);await queueCompletedReport(env,run,now);return run;}
+async function backgroundStep(request,env,get,now,services){
+ const wallStart=Date.now(),clock=()=>now+Math.max(0,Date.now()-wallStart);
+ if(request.method!=='POST')return json({error:'Method not allowed'},405);
+ if(!await runnerAuthorized(request,env))return json({error:'Not authorized'},403);
+ let b;try{b=await body(request)}catch{return json({error:'Invalid runner step'},400)}
+ if(!b||!['tick','heartbeat'].includes(b.action)||Object.keys(b).length!==1)return json({error:'Invalid runner step'},400);
+ await runnerHeartbeat(env,now);if(b.action==='heartbeat')return json({ok:true});
+ const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
+ let run=null;
+ if(row&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
+  run=await collectWithReport(env,row,now);
+  if(run.status!=='completed'){
+   if(run.progress.capture.done<run.progress.capture.total)await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services});
+   else await Promise.all(ANCHORS.filter(a=>!run.results.some(r=>r.id===a.id)).map(a=>fullAnalyze(row,a.id,{...env,...keys},get,now,{...fullServices,...services})));
+   run=await collectWithReport(env,row,clock());
+  }
+ }
+ const finishedAt=clock();await runnerHeartbeat(env,finishedAt);
+ const delivery=await drainReportOutbox(env,async id=>{const item=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return item?collectWithReport(env,item,clock()):null},get,finishedAt);
+ return json({ok:true,work:!!run&&run.status!=='completed',runId:run?.id||null,status:run?.status||null,phase:run?.progress?.phase||null,delivery});
 }
 async function bootstrap(request,env,now){
  if(request.method!=='POST')return json({error:'Not found'},404);
@@ -97,7 +120,14 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(url.pathname===PATH+'/research')return refreshResearch(request,env,now);
   if(url.pathname===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(url.pathname===PATH+'/provision')return bootstrap(request,env,now);
-  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand'].includes(url.pathname))return json({error:'Not found'},404);
+  if(url.pathname===PATH+'/runner')return backgroundStep(request,env,get,now,services);
+  if(url.pathname===PATH+'/report'){
+   if(request.method!=='GET')return json({error:'Method not allowed'},405);
+   const id=await reportRunId(env,url.searchParams.get('token'),now),row=id?await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first():null;
+   if(!row)return json({error:'This private report link is invalid or has expired.'},404);
+   const run=await collectWithReport(env,row,now);run.readOnly=true;delete run.shareId;return json(run,200,{'Referrer-Policy':'no-referrer'});
+  }
+  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand',PATH+'/notify'].includes(url.pathname))return json({error:'Not found'},404);
   const rawCookie=cookie(request),session=rawCookie||Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),owner=await hash(session);
   const setCookie=rawCookie?{}:{'Set-Cookie':`${COOKIE}=${session}; Path=/api/desk-scenario; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`};
   if(request.method==='GET'&&url.pathname===PATH+'/share'){
@@ -109,17 +139,28 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
    const availability=connected&&!active&&!testingUntil?await capacity(env.DB,owner,now,dailyLimit(env)):null;
-   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>({id:a.id,connected:!!keys?.[a.key]}))},200,setCookie);
+   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>({id:a.id,connected:!!keys?.[a.key]}))},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
+  if(request.method==='GET'&&url.pathname===PATH+'/notify'){
+   const id=url.searchParams.get('id');if(!UUID.test(id||''))return json({error:'Invalid run ID'},400);
+   const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',id,owner).first();if(!row)return json({error:'Run not found'},404);
+   return json(await reportRequestStatus(env,row,now));
+  }
   if(request.method==='GET'&&url.pathname===PATH){
    const id=url.searchParams.get('id');if(!UUID.test(id||''))return json({error:'Invalid run ID'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',id,owner).first();if(!row)return json({error:'Run not found'},404);
-   return json(await collect(env.DB,row,now));
+   return json(await collectWithReport(env,row,now));
   }
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
   if(!sameOrigin(request))return json({error:'Use the Simulator form on this site'},403);
   let b;try{b=await body(request)}catch{return json({error:'Invalid request'},400)}
+  if(url.pathname===PATH+'/notify'){
+   if(!UUID.test(b.id||'')||Object.keys(b).some(k=>!['id','email','consent'].includes(k)))return json({error:'Invalid report request'},400);
+   const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
+   if(row.active&&!isFull(row))return json({error:'Email completion is unavailable for this older run. Keep this tab open.'},409);
+   const result=await requestReport(env,row,b.email,b.consent,now);return json(result.body,result.status);
+  }
   if(url.pathname===PATH+'/demand'){
    if(!demandOpen(now))return json({error:'This feedback test has ended.'},410);
    if(b.event==='view'&&Object.keys(b).length===1){
@@ -147,7 +188,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(url.pathname===PATH+'/analyze'){
    if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid analysis request'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
-   if(isFull(row))return json(await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services}));
+   if(isFull(row)){const result=await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services});await collectWithReport(env,row,now);return json(result);}
    const existing=await q(env.DB,'SELECT state,result FROM desk_public_ballots WHERE run_id=? AND anchor=?',b.id,b.anchor).first();
    if(existing)return existing.result?json(JSON.parse(existing.result)):json({status:'analyzing'},202);
    if(!row.active||!row.packet)return json({error:'This run cannot start another analysis'},409);
