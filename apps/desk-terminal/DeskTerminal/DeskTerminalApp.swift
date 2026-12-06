@@ -41,6 +41,8 @@ struct DeskGame: Identifiable, Equatable {
     let picks: [String]
     var catalog: EpisodeCatalog.Entry? = nil
     var pending = false
+    var featured = false
+    var league: String? = nil
     static let names = ["Dot", "Grok", "Muse", "Claude", "Neon"]
     static let archive = [
         DeskGame(id: "celtics-pistons-dec05", title: "Celtics at Pistons", date: "2026-12-05",
@@ -73,6 +75,33 @@ struct DeskGame: Identifiable, Equatable {
     }
 }
 
+struct DeskFixture: Decodable {
+    let id, league, startsAt, away, home: String
+    let order: String?
+    var date: Date? { ISO8601DateFormatter().date(from: startsAt) }
+    var title: String { "\(away) \(order == "vs" ? "vs." : "at") \(home)" }
+    var time: String {
+        guard let date else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "America/Los_Angeles")
+        f.dateFormat = "h:mm a 'PT'"
+        return f.string(from: date)
+    }
+
+    // The first-party public schedule embeds a JSON array. No script execution.
+    static func parse(_ data: Data) throws -> [DeskFixture] {
+        guard data.count < 1_000_000, let source = String(data: data, encoding: .utf8),
+              let start = source.range(of: "const publishedFixtures = Object.freeze(["),
+              let end = source.range(of: "\n]);", range: start.upperBound..<source.endIndex) else {
+            throw URLError(.cannotParseResponse)
+        }
+        let body = source[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        let array = "[" + (body.hasSuffix(",") ? String(body.dropLast()) : body) + "]"
+        return try JSONDecoder().decode([DeskFixture].self, from: Data(array.utf8))
+    }
+}
+
 struct EpisodeCatalog: Decodable {
     let schemaVersion: Int
     let episodes: [Entry]
@@ -88,28 +117,36 @@ struct EpisodeCatalog: Decodable {
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: now)
     }
-    static func games(_ entries: [Entry], day: String, online: Bool) -> [DeskGame] {
-        let loaded = entries.compactMap { entry -> DeskGame? in
-            guard entry.day <= day, entry.day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil,
-                  DeskGame.resource(entry.page, prefix: "/") != nil,
-                  DeskGame.resource(entry.poster, prefix: "/video/") != nil,
-                  DeskGame.resource(entry.mp4, prefix: "/video/") != nil else { return nil }
+    static func games(_ entries: [Entry], fixtures: [DeskFixture], day: String, online: Bool) -> [DeskGame] {
+        let loaded = entries.first { entry in
+            entry.day == day && DeskGame.resource(entry.page, prefix: "/") != nil &&
+            DeskGame.resource(entry.poster, prefix: "/video/") != nil &&
+            DeskGame.resource(entry.mp4, prefix: "/video/") != nil
+        }.map { entry in
             let id = String(entry.page.dropFirst())
-            return DeskGame(id: id, title: entry.title, date: entry.day, summary: entry.description,
-                            mp4Name: "", picks: DeskGame.archive.first(where: { $0.id == id })?.picks ?? [],
-                            catalog: entry)
+            return DeskGame(id: id, title: entry.title, date: day, summary: entry.description,
+                           mp4Name: "", picks: DeskGame.archive.first(where: { $0.id == id && $0.date == day })?.picks ?? [],
+                           catalog: entry, featured: true)
         }
+        let known = DeskGame.archive.first { $0.date == day }.map { item in
+            var item = item
+            item.featured = true
+            return item
+        }
+        let feature = loaded ?? known ?? DeskGame(id: "today", title: "Today’s featured game", date: day,
+            summary: online ? "No full episode has been published today." : "Checking for today’s episode…",
+            mp4Name: "", picks: [], pending: true, featured: true)
+        let sides = feature.title.lowercased().components(separatedBy: " at ")
         var seen = Set<String>()
-        var result = (loaded + DeskGame.archive.filter{ $0.date <= day })
-            .filter { seen.insert($0.id).inserted }
-            .sorted { $0.date > $1.date }
-        if result.first?.date != day {
-            result.insert(DeskGame(id: "today", title: "Today’s featured game", date: day,
-                summary: online ? "No full episode published yet. Swipe for past shows."
-                                : "Connecting to The Desk. Swipe for past shows.",
-                mp4Name: "", picks: [], pending: true), at: 0)
+        let slate = fixtures.filter { fixture in
+            guard let date = fixture.date, pacificDay(date) == day, seen.insert(fixture.id).inserted else { return false }
+            return !(sides.count == 2 && fixture.away.lowercased().hasSuffix(" " + sides[0]) &&
+                     fixture.home.lowercased().hasSuffix(" " + sides[1]))
+        }.sorted { $0.startsAt == $1.startsAt ? $0.id < $1.id : $0.startsAt < $1.startsAt }
+        return [feature] + slate.map {
+            DeskGame(id: $0.id, title: $0.title, date: day, summary: $0.time,
+                     mp4Name: "", picks: [], pending: true, league: $0.league)
         }
-        return result
     }
 }
 
@@ -119,13 +156,13 @@ struct TerminalView: View {
     @State private var inlineGameID: String?
     @State private var currentDay = EpisodeCatalog.pacificDay()
     @State private var entries: [EpisodeCatalog.Entry] = []
+    @State private var fixtures: [DeskFixture] = []
     @State private var online = false
     @State private var detail: DeskAction?
-    @State private var playingGame: DeskGame?
     @State private var showBuyMenu = false
     @State private var showSimulator = false
     @State private var coinbaseUnavailable = false
-    private var games: [DeskGame] { EpisodeCatalog.games(entries, day: currentDay, online: online) }
+    private var games: [DeskGame] { EpisodeCatalog.games(entries, fixtures: fixtures, day: currentDay, online: online) }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -148,7 +185,7 @@ struct TerminalView: View {
                 HStack {
                     pager("Previous game", "chevron.left", offset: -1)
                     Spacer()
-                    Text("\(gameIndex + 1) / \(games.count) · SWIPE FOR GAMES")
+                    Text("\(gameIndex + 1) / \(games.count) · TODAY")
                         .font(.caption2.monospaced()).foregroundStyle(.secondary)
                         .accessibilityLabel("Game \(gameIndex + 1) of \(games.count)")
                     Spacer()
@@ -175,12 +212,25 @@ struct TerminalView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
         .task(id: scenePhase) {
+            UIApplication.shared.isIdleTimerDisabled = scenePhase == .active
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
                 await refresh()
                 try? await Task.sleep(for: .seconds(60))
             }
         }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                updateDay()
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+                let now = Date.now
+                guard let midnight = calendar.dateInterval(of: .day, for: now)?.end else { return }
+                try? await Task.sleep(for: .seconds(max(0.1, midnight.timeIntervalSince(now) + 0.05)))
+            }
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: gameIndex) { _, _ in inlineGameID = nil }
         .confirmationDialog("Open a trading app", isPresented: $showBuyMenu, titleVisibility: .visible) {
             Button("Open Coinbase") {
@@ -206,38 +256,38 @@ struct TerminalView: View {
         .fullScreenCover(isPresented: $showSimulator) {
             DeskSimulatorView()
         }
-        .fullScreenCover(item: $playingGame) { game in
-            EpisodeView(game: game)
-        }
+    }
+
+    private static func get(_ path: String, limit: Int) async throws -> Data {
+        let request = URLRequest(url: DeskGame.base.appending(path: path),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              data.count < limit else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    @MainActor
+    private func updateDay() {
+        let day = EpisodeCatalog.pacificDay()
+        guard day != currentDay else { return }
+        inlineGameID = nil
+        gameIndex = 0
+        currentDay = day
     }
 
     @MainActor
     private func refresh() async {
-        let newDay = EpisodeCatalog.pacificDay()
-        if newDay != currentDay {
-            inlineGameID = nil
-            gameIndex = 0
-            currentDay = newDay
-        }
-        do {
-            var request = URLRequest(url: DeskGame.base.appending(path: "desk-terminal-editions-v1.json"),
-                                     cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard !Task.isCancelled, let http = response as? HTTPURLResponse,
-                  http.statusCode == 200, data.count < 128_000 else { return }
-            let result = try JSONDecoder().decode(EpisodeCatalog.self, from: data)
-            guard result.schemaVersion == 1 else { return }
-            let selected = games[gameIndex]
-            let newGames = EpisodeCatalog.games(result.episodes, day: currentDay, online: true)
-            let idx = gameIndex == 0 ? 0 : newGames.firstIndex(where: { $0.id == selected.id }) ?? 0
-            if idx != gameIndex && newGames.count < games.count { gameIndex = 0 }
-            entries = result.episodes
-            online = true
-            gameIndex = idx
-        } catch {
-            // Keep already-published pages available; never promote an old episode to today.
-        }
+        updateDay()
+        async let episodeData = try? Self.get("desk-terminal-editions-v1.json", limit: 128_000)
+        async let scheduleData = try? Self.get("desk-schedule.js", limit: 1_000_000)
+        let (ed, sd) = await (episodeData, scheduleData)
+        guard !Task.isCancelled else { return }
+        let selected = games[gameIndex].id, preserve = gameIndex > 0
+        if let ed, let catalog = try? JSONDecoder().decode(EpisodeCatalog.self, from: ed),
+           catalog.schemaVersion == 1 { entries = catalog.episodes; online = true }
+        if let sd, let rows = try? DeskFixture.parse(sd) { fixtures = rows }
+        if preserve { gameIndex = games.firstIndex(where: { $0.id == selected }) ?? 0 }
     }
 
     private func gameCard(_ game: DeskGame) -> some View {
@@ -247,8 +297,9 @@ struct TerminalView: View {
                     RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.07))
                         .overlay {
                             VStack(spacing: 10) {
-                                Image(systemName: "play.rectangle").font(.largeTitle)
-                                Text("Episode not available").font(.headline)
+                                Image(systemName: game.featured ? "play.rectangle" : "calendar").font(.largeTitle)
+                                Text(game.featured ? "Episode not available" : game.title).font(.headline).multilineTextAlignment(.center)
+                                if !game.featured { Text(game.summary).font(.subheadline) }
                             }.foregroundStyle(.secondary)
                         }
                 } else if inlineGameID == game.id {
@@ -283,7 +334,7 @@ struct TerminalView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(game.date == currentDay ? "TODAY'S FEATURE" : "ARCHIVE  /  \(game.date)")
+                    Text(game.featured ? "TODAY'S FEATURE" : (game.league ?? "TODAY"))
                         .font(.caption2.monospaced()).foregroundStyle(.secondary)
                     Text(game.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Text(game.summary).font(.caption).foregroundStyle(.secondary)
@@ -295,6 +346,8 @@ struct TerminalView: View {
                         }
                     } else if !game.pending {
                         Link("Open episode page", destination: game.page).font(.caption)
+                    } else if !game.featured {
+                        Link("View today’s Picks", destination: DeskGame.base).font(.caption)
                     }
                 }
                 .padding(12)
@@ -337,13 +390,10 @@ struct TerminalView: View {
     }
 
     private func activate(_ action: DeskAction) {
-        inlineGameID = nil
+        if action != .show { inlineGameID = nil }
         switch action {
         case .show:
-            if !games[gameIndex].pending {
-                inlineGameID = nil
-                playingGame = games[gameIndex]
-            }
+            if !games[gameIndex].pending { inlineGameID = games[gameIndex].id }
         case .buy: showBuyMenu = true
         case .analyze: showSimulator = true
         case .sell: detail = action
@@ -372,6 +422,22 @@ struct DeskSimulatorView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
 
+struct DeskVideoSurface: UIViewRepresentable {
+    let player: AVPlayer
+    final class Surface: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    }
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        view.backgroundColor = .black
+        view.videoLayer.videoGravity = .resizeAspect
+        view.videoLayer.player = player
+        return view
+    }
+    func updateUIView(_ view: Surface, context: Context) { view.videoLayer.player = player }
+}
+
 struct EpisodeView: View {
     let game: DeskGame
     var inlineClose: (() -> Void)? = nil
@@ -382,6 +448,7 @@ struct EpisodeView: View {
     @State private var ready = false
     @State private var error = false
     @State private var localFile: URL?
+    @State private var playing = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -392,12 +459,15 @@ struct EpisodeView: View {
                     .buttonStyle(.bordered)
                     .keyboardShortcut(.escape, modifiers: [])
                 if inlineClose == nil { Text(game.title).font(.headline).lineLimit(1) }
+                Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") {
+                    if playing { player.pause() } else { player.play() }
+                }.buttonStyle(.bordered).disabled(!ready)
                 Spacer()
-                Link("Open on The Desk", destination: game.page)
+                Link("Website", destination: game.page)
                     .buttonStyle(.bordered)
             }
             ZStack {
-                VideoPlayer(player: player).background(.black)
+                DeskVideoSurface(player: player).background(.black)
                 if error {
                     VStack(spacing: 10) {
                         Text("Episode couldn’t load here.").font(.headline)
@@ -412,6 +482,7 @@ struct EpisodeView: View {
         }
         .padding(inlineClose == nil ? 12 : 4)
         .background(Color.black)
+        .onReceive(player.publisher(for: \.timeControlStatus)) { playing = $0 == .playing }
         .task(id: attempt) { await playEpisode() }
         .onChange(of: scenePhase) { _, phase in if phase == .background { player.pause() } }
         .onDisappear {

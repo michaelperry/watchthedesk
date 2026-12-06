@@ -34,3 +34,9 @@ This branch does not register a bundle ID, archive, sign, or upload a build. Ver
 - Source: Desk’s versioned, public /desk-terminal-editions-v1.json, generated from the same released episode inventory used by the home page. No media is manufactured or bundled.
 - Today follows America/Los_Angeles and always occupies the first slot. Published shows have the official cover and a large Play target. Play stays on the card; Show opens the full-screen player. Before publication the first slot shows an unavailable state, and previous episodes remain separately labeled.
 - The catalog refreshes once a minute in the foreground. An older episode never takes today’s slot, including after midnight or a fetch error. Unrecognized schemas are ignored.
+
+### Build 4: today-only dock mode
+- The first card is today's featured episode. The rest are only games on the current Pacific day from the website's public schedule. The app parses the schedule's JSON without executing script. The independent midnight timer clears old cards even if a refresh is still in flight.
+- The cover Play button and Show shortcut both play inside the terminal's window. Game arrows and all four actions remain on screen; the player has Play/Pause and Close instead of a full-screen takeover.
+- Auto-lock is suspended only while the app is active. The system idle timer is restored when the app resigns active.
+- Analyze continues to open the public Simulator page for now. The planned native client must use the same server-side session, data gates, consent and budget controls without sending any model calls before Run.
