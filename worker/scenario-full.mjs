@@ -104,15 +104,34 @@ async function save(db,id,key,result,env,raw){const receipt=raw?await (typeof en
 const safeResult=r=>{const {packet,rawResponse,raw,originalText,...safe}=r;return safe};
 export async function makePlan(options,get,policy,services=fullServices){const plan=await services.planCapture(options,get,policy);return {...plan,pipeline:PIPE}}
 export async function fullCapture(row,env,get,now,services=fullServices){
- const db=env.DB,manifest=await readCaptureManifest(db,row),all=await rows(db,row.id);
+ const manifest=await readCaptureManifest(env.DB,row),all=await rows(env.DB,row.id);
  const next=manifest.batches.find(b=>!all.some(r=>r.anchor==='capture:'+b.index));
  if(!next)return {status:'analyzing',captureReady:all.filter(r=>r.anchor.startsWith('capture:')&&r.state==='done').length===manifest.batches.length};
- const key='capture:'+next.index,selected=manifest.markets.filter(m=>next.marketIds.includes(m.marketId)),inventory=packetActivity({...manifest,quotes:[]});
- // The persisted manifest remains complete; only this request's working copy
- // is narrowed before waiting on external books.
- manifest.markets=selected;
+ return captureOne(row,env,get,now,services,manifest,next,packetActivity({...manifest,quotes:[]}));
+}
+// The Node runner can overlap read-only book I/O without re-decoding the
+// large manifest for every batch. Keep edge/client capture at one batch.
+export async function fullCaptureParallel(row,env,get,now,services=fullServices){
+ const db=env.DB,manifest=await readCaptureManifest(db,row),stages=await rows(db,row.id),taken=new Set(stages.map(s=>s.anchor));
+ const pending=manifest.batches.filter(b=>!taken.has('capture:'+b.index));
+ if(!pending.length)return;
+ const activity=packetActivity({...manifest,quotes:[]});
+ let cursor=0;
+ await Promise.all(Array.from({length:Math.min(6,pending.length)},async()=>{
+  while(cursor<pending.length){
+   const next=pending[cursor++];
+   if(!(await q(db,'SELECT active FROM desk_public_runs WHERE id=?',row.id).first())?.active)return;
+   await captureOne(row,env,get,now,services,manifest,next,activity,true);
+  }
+ }));
+}
+async function captureOne(row,env,get,now,services,source,next,inventory,activeOnly=false){
+ const db=env.DB,key='capture:'+next.index,ids=new Set(next.marketIds),selected=source.markets.filter(m=>ids.has(m.marketId)),manifest={...source,markets:selected};
  const activityInput={markets:selected.length,outcomes:selected.every(m=>Array.isArray(m.tokenIds))?selected.reduce((n,m)=>n+m.tokenIds.length,0):null,examples:selected.slice(0,3).map(m=>({question:m.question,event:m.event,kind:m.kind})),evidence:inventory.evidence,evidenceScope:'capture_inventory'};
- if(!await claim(db,row.id,key,now,activityInput))return {status:'analyzing'};
+ let claimed;
+ if(activeOnly){try{claimed=!!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) SELECT ?,?,'running',?,? FROM desk_public_runs WHERE id=? AND active=1 RETURNING anchor",row.id,key,now,pack({status:'analyzing',activityInput}),row.id).first()}catch{claimed=false}}
+ else claimed=await claim(db,row.id,key,now,activityInput);
+ if(!claimed)return {status:'analyzing'};
  try{const packet=await services.captureBatch(manifest,next.index,get);const expectedIds=new Set(next.marketIds),accounted=new Set((packet.accounting||[]).map(x=>x.marketId));if(accounted.size!==expectedIds.size||packet.accounting.length!==expectedIds.size||[...accounted].some(id=>!expectedIds.has(id)))throw Error('Incomplete capture accounting');validateCaptureOutcomes(manifest,next,packet);let parts,packedParts;if(manifest.coverage?.modelReviewMode==='global-ballot-v1'){try{packedParts=[pack(packet)];parts=[packet]}catch{parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100})}}else parts=services.splitReviewBatches(packet,{targetBytes:170000,maxMarkets:100});
   for(let i=0;i<parts.length;i++)await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'done',?,?) ON CONFLICT(run_id,anchor) DO NOTHING",row.id,`packet:${next.index}:${i}`,now,packedParts?.[i]??pack(parts[i])).run();
   const reviewMarkets=new Set(parts.flatMap(p=>p.quotes.map(x=>x.marketId))).size;if(reviewMarkets>0&&!JSON.parse(row.packet).coverage?.evidenceLinkedOutcomes)await q(db,"UPDATE desk_public_runs SET packet=json_set(packet,'$.coverage.evidenceLinkedOutcomes',1) WHERE id=? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)=0",row.id).run();

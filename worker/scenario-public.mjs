@@ -1,5 +1,5 @@
 import {issueNativeSession,verifyNativeSession} from './scenario-native-session.mjs';
-import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,packCaptureManifest,saveCaptureManifestShards,unpack,fullLoadPacket} from './scenario-full.mjs';
+import {fullServices,makePlan,isFull,fullCapture,fullCaptureParallel,fullAnalyze,collectFull,retryFull,pack,packCaptureManifest,saveCaptureManifestShards,unpack,fullLoadPacket} from './scenario-full.mjs';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
 import {ANCHORS,qualityMetadata,countRequestTokens,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
@@ -111,7 +111,7 @@ async function backgroundStep(request,env,get,now,services){
  if(row&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
   const work=await nextBackgroundWork(env,row,now);
   if(row.active){
-   if(work.capture)await fullCapture(row,{...env,...keys},get,now,{...fullServices,...services});
+   if(work.capture)await (local?fullCaptureParallel:fullCapture)(row,{...env,...keys},get,now,{...fullServices,...services});
    else if((JSON.parse(row.packet).summary?.coverage||JSON.parse(row.packet).coverage)?.modelReviewMode==='global-ballot-v1'){
     const runtime={...env,...keys},globalServices={...fullServices,...services};
     await prepareGlobal(row,runtime,get,now,globalServices);
