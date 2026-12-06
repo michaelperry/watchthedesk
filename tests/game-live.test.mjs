@@ -23,3 +23,15 @@ test('ambiguous and missing fixtures return no data',async()=>{
   assert.equal((await lookup([event,event])).status,'unmatched');assert.equal((await lookup([])).status,'unmatched');
 });
 test('out of window makes no provider calls',async()=>assert.equal((await (await gameLiveRoute(req,()=>assert.fail(),0)).json()).status,'outside'));
+import {nbaQuote} from '../worker/game-live.mjs';
+test('quotes require matching teams, clock, score and fresh post-play odds',async()=>{
+  const now=Date.parse(start)+3600000, game=snapshot(summary,event);
+  game.playTime=new Date(now-10000).toISOString();
+  const fixture={id:21,datetime:start,visitor_team:{abbreviation:'DAL'},home_team:{abbreviation:'SA'},visitor_team_score:40,home_team_score:42,period:2,time:'4:12'};
+  const odds={game_id:21,vendor:'book',moneyline_home_odds:-120,moneyline_away_odds:105,total_value:'210.5',total_over_odds:-110,updated_at:new Date(now-5000).toISOString()};
+  const get=async path=>Response.json({data:[path.includes('v2/odds')?odds:fixture]});
+  const run=()=>nbaQuote(game,q,Date.parse(start),'test',get,now);
+  assert.deepEqual((await run()).odds,[105,-120]);assert.equal((await run()).total,210.5);
+  odds.updated_at=new Date(now-11000).toISOString();assert.equal(await run(),null);
+  odds.updated_at=new Date(now).toISOString();fixture.time='4:15';assert.equal(await run(),null);
+});
