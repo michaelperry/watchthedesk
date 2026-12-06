@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planCapture,captureBatch,CAPTURE_BATCH_MARKETS} from '../lib/market-capture.mjs';
+import {planCapture,captureBatch,CAPTURE_BATCH_MARKETS,CAPTURE_BATCH_TOKENS} from '../lib/market-capture.mjs';
 import {normalizeExecutableBook} from '../lib/executable-book.mjs';
 import {pack,unpack} from '../worker/scenario-full.mjs';
 const now=Date.now(),start=new Date(now+86400000).toISOString();
@@ -11,11 +11,11 @@ const book=id=>({asset_id:id,timestamp:String(Date.now()),asks:[{price:'.5',size
 function gamma(markets){return {id:'event',slug:'nba-away-home',title:'Away at Home',teams:[{name:'Away'},{name:'Home'}],markets}}
 
 test('more than 1,200 markets are preserved, priced once, and accounted for in bounded HTTP batches',async()=>{
- const total=1251,requested=[];let largest=0;
- const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma(Array.from({length:total},(_,i)=>market(i)))],pagination:{hasMore:false,totalResults:1}});assert.equal(url,'https://clob.polymarket.com/books');assert.equal(init.redirect,'manual');const ids=JSON.parse(init.body).map(x=>x.token_id);largest=Math.max(largest,ids.length);requested.push(...ids);return Response.json(ids.map(book))};
- const plan=await planCapture(options,get,{evidence});assert.equal(plan.markets.length,total);assert.equal(plan.batches.length,Math.ceil(total/CAPTURE_BATCH_MARKETS));let calls=0;const counts=[];
- for(let i=0;i<plan.batches.length;i++){const before=requested.length;const p=await captureBatch(plan,i,get);calls+=(requested.length-before)/100;assert.equal(p.accounting.length,plan.batches[i].marketIds.length);assert.ok(p.accounting.every(x=>x.state==='reviewable'));counts.push(...p.accounting.map(x=>x.marketId));}
- assert.equal(counts.length,total);assert.equal(new Set(counts).size,total);assert.equal(requested.length,total*2);assert.equal(new Set(requested).size,total*2);assert.ok(largest<=100);
+ const total=1251,requested=[];let largest=0,requests=0;
+ const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma(Array.from({length:total},(_,i)=>market(i)))],pagination:{hasMore:false,totalResults:1}});assert.equal(url,'https://clob.polymarket.com/books');requests++;assert.equal(init.redirect,'manual');const ids=JSON.parse(init.body).map(x=>x.token_id);largest=Math.max(largest,ids.length);requested.push(...ids);return Response.json(ids.map(book))};
+ const plan=await planCapture(options,get,{evidence});assert.equal(plan.markets.length,total);assert.equal(plan.batches.length,Math.ceil(total/CAPTURE_BATCH_MARKETS));const counts=[];
+ for(let i=0;i<plan.batches.length;i++){const p=await captureBatch(plan,i,get);assert.equal(p.accounting.length,plan.batches[i].marketIds.length);assert.ok(p.accounting.every(x=>x.state==='reviewable'));counts.push(...p.accounting.map(x=>x.marketId));}
+ assert.equal(counts.length,total);assert.equal(new Set(counts).size,total);assert.equal(requested.length,total*2);assert.equal(new Set(requested).size,total*2);assert.equal(largest,CAPTURE_BATCH_TOKENS);assert.equal(requests,plan.batches.length);
 });
 
 test('large full manifests preserve every contract while omitting ranking-only fields and unrelated fixtures',async()=>{
@@ -40,8 +40,9 @@ test('missing player data never silently removes the prop from discovery or book
 });
 
 test('source failure, malformed state times and exact minimum-depth failures stay explicit in the ledger',async()=>{
- let count=0;const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma(Array.from({length:51},(_,i)=>market(i)))],pagination:{hasMore:false}});count++;const ids=JSON.parse(init.body).map(x=>x.token_id);if(count===2)return new Response('',{status:503});return Response.json(ids.map((id,i)=>({...book(id),...(i===0?{timestamp:'not-a-time'}:{}),...(i===1?{asks:[{price:'.5',size:'1'}],bids:[{price:'.49',size:'1'}]}:{})})))};
- const plan=await planCapture(options,get,{evidence}),p=await captureBatch(plan,0,get);assert.equal(count,2);assert.equal(p.accounting.length,51);assert.equal(p.accounting[0].state,'excluded');assert.deepEqual(p.accounting[0].reasons,['invalid_or_future_book_state_time','insufficient_executable_depth']);assert.equal(p.accounting[50].reasons[0],'book_request_failed');assert.equal(p.coverage.outcomeExclusions.book_request_failed,2);assert.equal(p.coverage.requestedOutcomes,102);assert.equal(p.quotes.length,98);
+ let count=0;const get=async(url,init)=>{if(url.includes('gamma-api'))return Response.json({data:[gamma(Array.from({length:51},(_,i)=>market(i)))],pagination:{hasMore:false}});count++;const ids=JSON.parse(init.body).map(x=>x.token_id);return Response.json(ids.map((id,i)=>({...book(id),...(i===0?{timestamp:'not-a-time'}:{}),...(i===1?{asks:[{price:'.5',size:'1'}],bids:[{price:'.49',size:'1'}]}:{})})))};
+ const plan=await planCapture(options,get,{evidence}),p=await captureBatch(plan,0,get);assert.equal(count,1);assert.equal(p.accounting.length,51);assert.equal(p.accounting[0].state,'excluded');assert.deepEqual(p.accounting[0].reasons,['invalid_or_future_book_state_time','insufficient_executable_depth']);assert.equal(p.coverage.requestedOutcomes,102);assert.equal(p.quotes.length,100);
+ const failed=await captureBatch(plan,0,async()=>new Response('',{status:503}));assert.equal(failed.accounting.length,51);assert.ok(failed.accounting.every(m=>m.state==='excluded'&&m.primaryReason==='book_request_failed'));assert.equal(failed.coverage.outcomeExclusions.book_request_failed,102);assert.equal(failed.coverage.bookRequestsComplete,false);assert.equal(failed.quotes.length,0);
 });
 
 test('discovery failure is partial and cannot claim complete universe capture',async()=>{

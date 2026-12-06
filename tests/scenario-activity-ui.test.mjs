@@ -38,3 +38,10 @@ test('activity labels are text nodes, stable bars are accessible, and reduced-mo
  const ui=client(),run=activityFixture();run.progress.reviews.dot.activity.current[0].examples[0].question='<img src=x onerror=alert(1)>';const panel=ui.activityPanel(ui.activityView(run,'dot',NOW),{name:'Dot'}),bar=panel.children.find(n=>n.attributes.role==='progressbar');assert.equal(bar.attributes['aria-valuenow'],'3');assert.equal(bar.attributes['aria-valuemax'],'12');assert.ok(panel.textContent.includes('<img src=x onerror=alert(1)>'));assert.ok(!JSON.stringify(panel).includes('innerHTML'));
  const css=readFileSync(new URL('../public/desk-scenario.css',import.meta.url),'utf8');assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);assert.match(css,/pointer-events:none/);
 });
+
+test('preparing a complete board never claims that provider calls or per-option probability reviews have started',()=>{
+ const ui=client(),run=activityFixture();run.packet.coverage.modelReviewMode='global-ballot-v1';
+ Object.assign(run.progress.reviews.dot.activity,{stage:'prepare',markets:{eligible:8694,provided:0,reviewed:null},usage:{receipts:0,totalTokens:null,pending:false}});
+ const view=ui.activityView(run,'dot',NOW),panel=ui.activityPanel(view,{name:'Dot'});
+ assert.equal(view.stage,'prepare');assert.equal(view.bar,null);assert.match(panel.textContent,/Organizing executable contracts/);assert.doesNotMatch(panel.textContent,/calls are in flight|model-reviewed/);
+});
