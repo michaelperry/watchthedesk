@@ -91,6 +91,7 @@ function scenarioOptions(search){
 }
 function operatorURL(opts){const url=new URL('http://127.0.0.1:8789/');for(const k of ['stake','hours','kind','league'])url.searchParams.set(k,String(opts[k]));return url.href}
 const FOREGROUND_WAIT_MS=60000;
+const BACKGROUND_POLL_MS=10000;
 async function timedScenarioFetch(url,options={},ms=10000){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
  try{const response=await fetch(url,{...options,signal:controller.signal});return {response,data:await response.json()};}
@@ -239,20 +240,22 @@ function mount(root){
    const wrap=el('div',null,'sl-table-wrap'),table=el('table'),thead=el('thead'),tr=el('tr');['Market / outcome','Type','Best ask','All-in for bankroll','If it wins'].forEach(x=>tr.append(el('th',x)));thead.append(tr);table.append(thead);const tbody=el('tbody');
    for(const q of packet.quotes.slice(0,24)){const row=el('tr'),name=el('td'),url=safeURL(q.url);name.append(url?link(q.question,url):el('span',q.question),el('small',q.outcome));row.append(name,el('td',q.kind),el('td',(q.book.ask*100).toFixed(1)+'¢'),el('td',q.preview?(q.preview.breakEven*100).toFixed(1)+'¢ / share':'Insufficient depth'),el('td',q.preview?usd(q.preview.payout):'—'));tbody.append(row)}table.append(tbody);wrap.append(table);marketArea.append(wrap)}
  }
- function renderHistory(){historyList.replaceChildren();if(!history.length)historyList.append(el('p','Completed runs stay on this browser. Share predictions to keep a link.','sl-fine'));for(const r of history){historyList.append(button(`${usd(r.options.stake)} · ${time(r.createdAt)} · ${r.results.filter(x=>acceptedResult(x,r)).length}/5 decisions`,()=>{current=r;render();notice.textContent='Saved snapshot — quotes are historical. Run again for current markets.'},'sl-history-item'))}}
+ function renderHistory(){historyList.replaceChildren();if(!history.length)historyList.append(el('p','Completed runs stay on this browser. Share predictions to keep a link.','sl-fine'));for(const r of history){historyList.append(button(`${usd(r.options.stake)} · ${time(r.createdAt)} · ${r.results.filter(x=>acceptedResult(x,r)).length}/5 decisions`,()=>{clearTimeout(poll);viewGeneration++;foregroundUntil=0;current=r;render();notice.textContent='Saved snapshot — quotes are historical. Run again for current markets.'},'sl-history-item'))}}
  function remember(){if(!current||current.readOnly)return;history=[current,...history.filter(x=>x.id!==current.id)].slice(0,15);try{localStorage.setItem('desk-scenarios-v1',JSON.stringify(history))}catch{notice.textContent+=' Browser storage is unavailable; share predictions to keep a link.'}renderHistory()}
  function detachSharedSnapshot(){const url=new URL(window.location.href);if(url.searchParams.has('scenario')){url.searchParams.delete('scenario');window.history.replaceState(null,'',url.href)}}
  async function tick(){if(!current||['completed','dispatch_failed'].includes(current.status)||current._preview)return;const id=current.id,generation=viewGeneration;try{
-  const {response:r,data:d}=await timedScenarioFetch('/api/desk-scenario?id='+encodeURIComponent(id),{cache:'no-store'},Math.max(1,Math.min(8000,foregroundUntil-Date.now())));
+  const remaining=foregroundUntil-Date.now(),timeout=remaining>0?Math.max(1,Math.min(8000,remaining)):8000;
+  const {response:r,data:d}=await timedScenarioFetch('/api/desk-scenario?id='+encodeURIComponent(id),{cache:'no-store'},timeout);
   if(current?.id!==id||viewGeneration!==generation)return;if(!r.ok)throw Error(d.error||'Run status unavailable.');current={...d,_activityReceivedAt:Date.now()};if(d.ready&&d.status!=='completed')startAnalyses(d.id);render();notice.replaceChildren(el('span',`${usd(d.options.stake)} · requested ${time(d.createdAt)} · ${d.results.filter(r=>acceptedResult(r,d)).length}/5 accepted decisions · ${d.results.length}/5 responses · ${d.status==='completed'?'Run finished':d.pipeline?(d.progress?.phase==='capture'?`Checking every market for current prices (${d.progress.capture.done}/${d.progress.capture.total} batches).`:'Each Anchor is reviewing the captured market. Follow its batches and provider receipts below.'):d.status==='queued'?'Waiting for an analysis worker. Markets are captured when each job starts.':'Anchors are independently analyzing fresh markets.'}`));if(d.error)notice.append(el('p',d.error));
   if(d.status==='completed'&&d.progress?.globalPlan?.status==='error'&&d.progress?.capture?.failed>0){
    notice.replaceChildren(el('span','One or more live price checks did not finish. No Anchor analysis started for this comparison. No old quotes were used.'));
   }
-  if(['completed','dispatch_failed'].includes(d.status)){run.disabled=!connected;run.textContent='Simulate';remember();if(d.results.length<5)notice.append(el('p','Some Anchors did not return a result. Their cards show the available status; no decision was assumed.'));return}}catch(e){if(current?.id!==id||viewGeneration!==generation)return;notice.textContent=e.name==='AbortError'?'The status check timed out.':e.message+' Checking again; no duplicate run will be sent.'}
+  if(['completed','dispatch_failed'].includes(d.status)){clearTimeout(poll);poll=null;run.disabled=!connected;run.textContent='Simulate';remember();if(d.results.length<5)notice.append(el('p','Some Anchors did not return a result. Their cards show the available status; no decision was assumed.'));return}}catch(e){if(current?.id!==id||viewGeneration!==generation)return;notice.textContent=e.name==='AbortError'?'The status check timed out.':e.message+' Checking again; no duplicate run will be sent.'}
   if(Date.now()>=foregroundUntil){
    const n=current.results?.filter(r=>acceptedResult(r,current)).length||0;
    run.textContent='Waiting in background';thinking.hidden=true;
-   notice.replaceChildren(el('span',n?`Showing ${n} of 5 confirmed decisions. More may be ready later. `:'No confirmed decisions within a minute. The run may still be processing. '),button('Check status',()=>{foregroundUntil=Date.now()+FOREGROUND_WAIT_MS;thinking.hidden=!showTerminalPrompt(current,true);clearTimeout(poll);void tick();},'sl-secondary'));
+   notice.replaceChildren(el('span',n?`Showing ${n} of 5 confirmed decisions. Remaining reports will appear automatically. `:'The run is still processing. Reports will appear automatically. '),button('Check status',()=>{foregroundUntil=Date.now()+FOREGROUND_WAIT_MS;thinking.hidden=!showTerminalPrompt(current,true);clearTimeout(poll);void tick();},'sl-secondary'));
+   poll=setTimeout(tick,BACKGROUND_POLL_MS);
    return;
   }
   poll=setTimeout(tick,Math.min(foregroundUntil-Date.now(),(current?.packet?.coverage?.eligibleMarkets||0)>2000?5000:2500));
