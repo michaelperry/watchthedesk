@@ -13,7 +13,7 @@ import { scenarioPublicRoute } from "./scenario-public.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    const live = gameLiveRoute(request);
+    const live = gameLiveRoute(request, fetch, Date.now(), (env as Cloudflare.Env & { BALLDONTLIE_API_KEY?: string }).BALLDONTLIE_API_KEY);
     if (live) return live;
     const scenario = scenarioPublicRoute(request, env);
     if (scenario) return scenario;
