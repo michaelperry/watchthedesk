@@ -251,7 +251,7 @@ test('Daily Dog leads with Elena’s portrait and airtime, without the mascot', 
   const section = home.slice(home.indexOf('id="daily-dog"'),home.indexOf('id="scoreboard"'));
   const host = section.indexOf('Hosted by <strong>Elena Vega</strong>');
   assert.ok(host >= 0 && host < section.indexOf('id="dog-record-heading"'));
-  assert.match(section,/class="dog-presenter"[\s\S]+class="dog-host-photo"[\s\S]+New episodes · <time datetime="09:00">9 a.m.<\/time> PT/);
+  assert.match(section,/class="dog-presenter"[\s\S]+class="dog-host-photo"[\s\S]+On hiatus · Browse past episodes below/);
   assert.doesNotMatch(section,/barkley-v1.webp|Daily Dog mascot/i);
 });
 
@@ -882,7 +882,8 @@ test('Dec 5 and Dec 6 schedule rollover keeps both Pacific slates, exact fixture
   const day="releasedGames.filter(g=>pacificDay(new Date(g[7]))===";
   const sat=day+'"2026-12-05")',sun=day+'"2026-12-06")';
   assert.equal(evaluate(sat+'.length'),35);
-  assert.equal(evaluate(sun+'.length'),25);
+  assert.equal(evaluate(sun+'.length'),59);
+  assert.equal(evaluate(sun+'.filter(g=>windows[g[4]]==="NCAA men’s basketball").length'),34);
   assert.equal(evaluate(sat+'.filter(g=>windows[g[4]]==="UFC").length'),14);
   assert.match(get('#games').text(),/Prelims start 7:00 AM PT/);
   assert.match(get('#games').text(),/Main card starts 10:00 AM PT/);
@@ -893,6 +894,7 @@ test('Dec 5 and Dec 6 schedule rollover keeps both Pacific slates, exact fixture
   dateButtons[1].fire('click');
   assert.match(get('#daily-date').textContent,/December 6/);
   assert.match(get('#games').text(),/Houston Texans.*Pittsburgh Steelers/);
+  assert.match(get('#games').text(),/Vermont.*Florida/);
   assert.equal(get('#daily-feature-media').querySelector('video'),null);
 });
 
@@ -1607,7 +1609,13 @@ test("public Simulator routes show Coming Soon without loading the unreleased im
 
 test("The Lock accepts the original series hashes and keeps old Daily Dog episodes in the archive",()=>{
   const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
-  assert.match(home,/<a id="tab-daily-dog" href="#the-lock">The Lock<\/a>/);
+  const primary = home.match(/<nav class="desk-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+  assert.match(primary,/id="tab-games"[^>]*>Picks<\/a>/);
+  assert.match(primary,/id="tab-game-room"[^>]*>Simulator<\/a>/);
+  assert.match(primary,/id="tab-record"[^>]*>Track Record<\/a>/);
+  assert.doesNotMatch(primary,/the-lock|daily-dog/);
+  assert.match(home,/<a id="lock-archive-link" href="#the-lock">The Lock archive<\/a>/);
+  assert.match(home,/<section class="dog-section" aria-labelledby="dog-picks-heading" hidden>/);
   for(const hash of ["#the-lock","#locked-pick","#daily-dog"]){
     app.navigate(hash);
     assert.equal(app.get("#daily-dog").hidden,false);
@@ -1732,4 +1740,65 @@ test("Chicago–St. Louis Game Center shows new sourced matchup value rather tha
   assert.doesNotMatch(t,/Score-feed checks|Watch the pregame episode|Alex sets the table/);
   assert.equal(f.querySelectorAll("button").length,0);
   assert.ok(f.all().some(n=>n.href?.includes("chicago-blackhawks-st-louis-blues-game-preview-december-4-2026")));
+});
+
+test('Saturday recovery shows only verified pre-start picks and an honest winner-only Neon UFC call',()=>{
+  const raw=script.split('\n').find(l=>l.startsWith('const neonBenchmarks = ')).trim();
+  const benchmarks=JSON.parse(raw.slice('const neonBenchmarks = Object.freeze('.length,-2));
+  const {evaluate}=setup('2026-12-05T16:40:00Z',{}, {},false,true,{},undefined,benchmarks);
+  const result=JSON.parse(evaluate(`JSON.stringify(releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-12-05')
+    .reduce((out,g)=>{for(const [k,p] of Object.entries(predictionPicks(g)))out[k]=(out[k]??0)+1;
+       if(g[6]==='ufc-2026-12-05-adesanya-kopylov')out.mainHasNoScore=Boolean(predictionPicks(g).neon&&!predictionPicks(g).neon.scoreForecast);
+       if(g[6]==='ufc-2026-12-05-hussein-sosa')out.prelimKeys=Object.keys(predictionPicks(g));
+       return out;},{}))`));
+  assert.deepEqual(result,{openai:35,muse:26,grok:27,claude:27,neon:27,mainHasNoScore:true,prelimKeys:['openai']});
+  const row=JSON.parse(evaluate('JSON.stringify(predictionPicks(releasedGames.find(g=>g[6]===\"fbs-ncaa-6679619\")))'));
+  assert.equal(row.grok.winner,'IND');
+  assert.equal(row.grok.scoreForecast?.awayScore,20);
+  assert.equal(row.grok.scoreForecast?.homeScore,24);
+  assert.equal(row.muse,undefined);
+});
+
+test("approved Dec 5 Celtics–Pistons episode is featured with sound options and never appears in The Lock",()=>{
+  const path="./video/celtics-pistons-dec05-full-24e88c34.mp4";
+  const pre=setup("2026-12-05T17:56:00Z",{},{},false,true);
+  assert.ok(!pre.get("#daily-feature-media").all().some(el=>el.src===path));
+  const app=setup("2026-12-05T18:00:00Z",{},{},false,true);
+  assert.match(app.get("#daily-feature-copy").text(),/Celtics at Pistons.*4:30 PM PT/s);
+  const video=app.get("#daily-feature-media").all().find(el=>el.tagName==="video");
+  assert.equal(video?.src,path);
+  assert.equal(video.controls,true);
+  assert.equal(video.playsInline,true);
+  assert.ok(app.get("#daily-feature-copy").all().some(el=>el.href==="./video/celtics-pistons-dec05-audio.mp3"));
+  assert.ok(app.get("#daily-feature-copy").all().some(el=>el.href==="./celtics-pistons-dec05"));
+  app.dateButtons[1].fire("click");
+  assert.ok(!app.get("#daily-feature-media").all().some(el=>el.src===path));
+  app.navigate("#the-lock");
+  assert.ok(!app.get("#dog-inline-episode").all().some(el=>el.src===path));
+  const direct=read("celtics-pistons-dec05.html");
+  assert.match(direct,/data-desk-hls="\/video\/celtics-pistons-dec05-hls\/index\.m3u8"/);
+  assert.match(direct,/<video[^>]* controls playsinline[^>]*celtics-pistons-dec05-full-24e88c34\.mp4/);
+  assert.match(direct,/Dot 109–104, Grok 112–106, Muse 115–108, Claude 112–108, and guest benchmark Neon 116–110/);
+});
+
+test("the eight official UFC prelim results settle only filed winners, without invented scores",()=>{
+  const before=setup("2026-12-05T20:24:59Z",{},{},false,true);
+  const app=setup("2026-12-05T20:40:00Z",{},{},false,true);
+  const id="ufc-2026-12-05-satybaldiev-gnizditskiy";
+  assert.equal(before.evaluate(`finalFor(releasedGames.find(g=>g[6]==="${id}"))`),null);
+  const stats=app.evaluate(`(()=>{
+    const g=releasedGames.filter(g=>g[7]==="2026-12-05T15:00:00Z"&&windows[g[4]]==="UFC");
+    const rs=g.map(finalFor);
+    return [g.length,rs.filter(x=>x?.format==="ufc-result"&&x.awayScore===null&&x.homeScore===null).length,
+      agentStats("openai",g,false).wl,agentStats("grok",g,false).wl,agentStats("neon",g,false).wl,
+      closestScoreForecasts(g[0],predictionPicks(g[0]),rs[0]),
+      dogOutcome(g[0],{kind:"total",side:"over",points:0.5},rs[0]),
+      finalFor(releasedGames.find(x=>x[6]==="ufc-2026-12-05-adesanya-kopylov"))];
+  })()`);
+  assert.deepEqual(Array.from(stats),[8,8,"8–0","—","—",null,"pending",null]);
+  app.navigate("#game/"+id);
+  const panel=app.get("#game-center-panel");
+  assert.match(panel.text(),/Satybaldiev wins · TKO · Round 2, 4:03/);
+  assert.doesNotMatch(panel.text(),/null|null–null/);
+  assert.ok(panel.all().some(e=>e.href==="https://www.ufc.com/news/ufc-saudi-arabia-prelim-results-adesanya-vs-kopylov"));
 });

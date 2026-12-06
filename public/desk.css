@@ -309,7 +309,7 @@
 .dog-pick .dog-selection{font-weight:700;color:#eee;font-size:.91rem}
 .dog-pick h3{margin:0;color:var(--dog-accent);font-size:.95rem}
 .dog-pick p{margin:.4rem 0 0;color:var(--dim);font-size:.78rem;line-height:1.35}
-.shell.masthead:has(#tab-daily-dog){gap:min(12px,1.5vw)}
+.shell.masthead:has(#tab-record){gap:min(12px,1.5vw)}
 .desk-masthead-brand{display:contents}
 .desk-mobile-tagline{display:none}
 @media(max-width:520px){
@@ -317,10 +317,10 @@
   .desk-mobile-tagline{display:block;min-width:0;margin:0;color:var(--accent);font-size:.8125rem;font-weight:600;line-height:1.14;text-wrap:balance}
 }
 @media(max-width:520px){
-  .shell.masthead:has(#tab-daily-dog){display:block}
-  .shell.masthead:has(#tab-daily-dog) .mark{width:44px}
-  .shell.masthead:has(#tab-daily-dog) .desk-nav a:not(.desk-follow,.desk-email-link){flex:1;justify-content:center;font-size:.8rem;padding-inline:.22rem;white-space:nowrap}
-  .shell.masthead:has(#tab-daily-dog) .desk-nav .desk-follow{position:absolute;top:0;right:0;padding:0}
+  .shell.masthead:has(#tab-record){display:block}
+  .shell.masthead:has(#tab-record) .mark{width:44px}
+  .shell.masthead:has(#tab-record) .desk-nav a:not(.desk-follow,.desk-email-link){flex:1;justify-content:center;font-size:.8rem;padding-inline:.22rem;white-space:nowrap}
+  .shell.masthead:has(#tab-record) .desk-nav .desk-follow{position:absolute;top:0;right:0;padding:0}
   .dog-picks{grid-template-columns:repeat(2,minmax(0,1fr))}
   :is(#daily-dog,#desk-live,#games-panel,#games-view,#scoreboard,#track-record){scroll-margin-top:6.1rem}
 }

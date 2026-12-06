@@ -40,11 +40,27 @@ function validateCaptureOutcomes(manifest,next,packet){
  for(const quote of packet.quotes||[]){if(quoteIds.has(quote.tokenId)||actual.get(quote.tokenId)?.marketId!==quote.marketId||actual.get(quote.tokenId)?.state!=='reviewable'||quote.fundable===false)throw Error('Quote does not match executable accounting');quoteIds.add(quote.tokenId)}
  if([...actual].some(([id,o])=>o.state==='reviewable'&&!quoteIds.has(id)))throw Error('Reviewable outcome was omitted');
 }
-export function assessmentSummary(accounting,reviewResults,ruleResults,expectedMarkets=accounting.length,expectedOutcomes=null){
- const expected=new Map(),markets=new Map(),model=new Map(),rules=new Map(),errors=[];
- for(const m of accounting){if(markets.has(m.marketId))errors.push('duplicate_market');markets.set(m.marketId,m);for(const o of m.outcomes||[]){if(expected.has(o.tokenId))errors.push('duplicate_outcome');expected.set(o.tokenId,{...o,market:m})}}
- for(const r of reviewResults){if(!r?.coverage?.complete)continue;for(const e of r.evaluations||[]){const o=expected.get(e.tokenId);if(!o||o.market.marketId!==e.marketId||o.state!=='reviewable'||model.has(e.tokenId)){errors.push('invalid_model_disposition');continue}model.set(e.tokenId,e)}}
- for(const r of ruleResults){if(r?.assessmentType!=='rules'||!r?.coverage?.complete){errors.push('invalid_rule_batch');continue}for(const e of r.evaluations||[]){const o=expected.get(e.tokenId);if(!o||o.market.marketId!==e.marketId||o.state!=='excluded'||rules.has(e.tokenId)||e.probability!==null||e.fundable!==false||e.assessmentType!=='rules'||!['unfillable','insufficient_evidence'].includes(e.reasonCode)){errors.push('invalid_rule_disposition');continue}rules.set(e.tokenId,e)}}
+// Build the immutable capture identity index once per status poll. Point to
+// existing market/outcome rows rather than cloning every outcome for each Anchor.
+function assessmentIndex(accounting){
+ const expected=new Map(),marketIds=new Set(),errors=[];
+ for(const market of accounting){
+  if(marketIds.has(market.marketId))errors.push('duplicate_market');
+  marketIds.add(market.marketId);
+  // Index outcomes in the original order, retaining the last duplicate just
+  // as before. A duplicate always prevents complete accounting.
+  for(let i=0;i<(market.outcomes?.length||0);i++){const tokenId=market.outcomes[i].tokenId;if(expected.has(tokenId))errors.push('duplicate_outcome');expected.set(tokenId,market)}
+ }
+ return {expected,errors};
+}
+function indexedOutcomeState(expected,e){
+ const market=expected.get(e.tokenId);if(!market||market.marketId!==e.marketId)return undefined;
+ for(let i=market.outcomes.length-1;i>=0;i--)if(market.outcomes[i].tokenId===e.tokenId)return market.outcomes[i].state;
+}
+export function assessmentSummary(accounting,reviewResults,ruleResults,expectedMarkets=accounting.length,expectedOutcomes=null,index=assessmentIndex(accounting)){
+ const {expected}=index,model=new Map(),rules=new Map(),errors=[...index.errors];
+ for(const r of reviewResults){if(!r?.coverage?.complete)continue;for(const e of r.evaluations||[]){if(indexedOutcomeState(expected,e)!=='reviewable'||model.has(e.tokenId)){errors.push('invalid_model_disposition');continue}model.set(e.tokenId,e)}}
+ for(const r of ruleResults){if(r?.assessmentType!=='rules'||!r?.coverage?.complete){errors.push('invalid_rule_batch');continue}for(const e of r.evaluations||[]){if(indexedOutcomeState(expected,e)!=='excluded'||rules.has(e.tokenId)||e.probability!==null||e.fundable!==false||e.assessmentType!=='rules'||!['unfillable','insufficient_evidence'].includes(e.reasonCode)){errors.push('invalid_rule_disposition');continue}rules.set(e.tokenId,e)}}
  const totalOutcomes=expectedOutcomes??expected.size,assessed=new Set([...model.keys(),...rules.keys()]);
  const byType={};for(const kind of ['Teams','Spreads','Totals','Player props'])byType[kind]={eligible:0,assessed:0,modelReviewed:0,ruleAssessed:0,estimated:0,mixed:0,eligibleOutcomes:0,assessedOutcomes:0,modelReviewedOutcomes:0,ruleAssessedOutcomes:0,estimatedOutcomes:0};
  let assessedMarkets=0,ruleAssessedMarkets=0,mixedMarkets=0;const modelMarkets=new Set(),estimatedMarkets=new Set();let estimatedOutcomes=0;
@@ -125,10 +141,11 @@ export async function collectFullLegacy(db,row,now){
  const manifest=manifestFor(row),captures=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith('capture:'))),packets=all.filter(r=>r.anchor.startsWith('packet:')),finals=await loadStages(db,row.id,all.filter(r=>ANCHORS.some(a=>a.id===r.anchor))),results=finals.filter(r=>r.state==='done').map(read).filter(Boolean);
  for(const r of [...captures,...finals]){const original=all.find(x=>x.anchor===r.anchor);if(original)original.value=read(r)}
  const accounting=captures.flatMap(r=>read(r)?.accounting||[]),excluded={};for(const a of accounting)if(a.state==='excluded'){const reason=a.primaryReason||a.reasons?.[0]||'unknown_exclusion';excluded[reason]=(excluded[reason]||0)+1}
+ const index=assessmentIndex(accounting);
  const reviewMarkets=captures.reduce((n,r)=>n+(read(r)?.reviewMarkets||0),0),reviewableOutcomes=captures.reduce((n,r)=>n+(read(r)?.coverage?.reviewableOutcomes??read(r)?.coverage?.evidenceLinkedOutcomes??0),0),reviewProgress={};
  for(const a of ANCHORS){
   const batch=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`review:${a.id}:`))),finished=batch.filter(r=>r.state==='done'),ok=finished.map(read).filter(r=>r?.coverage?.complete),rules=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`assessment:${a.id}:`)));
-  const summary=assessmentSummary(accounting,batch.map(read),rules.map(read),eligibleCount(manifest),manifest.outcomeCount??null);
+  const summary=assessmentSummary(accounting,batch.map(read),rules.map(read),eligibleCount(manifest),manifest.outcomeCount??null,index);
   reviewProgress[a.id]={total:packets.length,done:finished.length,failed:finished.length-ok.length,issues:finished.filter(r=>!read(r)?.coverage?.complete).map(r=>({batch:r.anchor,message:read(r)?.message||'Incomplete analysis',code:read(r)?.code||null,issue:read(r)?.issue||null,usage:read(r)?.receipt?.usage||null})),...summary,markets:summary.modelReviewedMarkets,outcomes:summary.modelReviewedOutcomes};
   // Keep only small receipts/activity for progress; the large evaluation matrices
   // are released before loading the next Anchor's independent results.

@@ -229,7 +229,9 @@
     const scorebar=tag("div",null,"gc-scorebar");
     const status=tag("p",null,"gc-status");status.setAttribute("role","status");status.append(state,fresh);
     const scores=tag("div",null,"gc-teams");scores.append(teamRow(view.away,"VISITOR",score[0]),teamRow(view.home,"HOME",score[1]));
-    scorebar.append(scores,status);panel.append(tag("p","THE DESK  /  GAME CENTER","gc-eyebrow"),title,timed(view.when,view.startsAt),scorebar);
+    if(view.outcome)scorebar.append(tag("p",view.outcome,"gc-status"),status);
+    else scorebar.append(scores,status);
+    panel.append(tag("p","THE DESK  /  GAME CENTER","gc-eyebrow"),title,timed(view.when,view.startsAt),scorebar);
     const switcher=tag("div",null,"gc-switcher");switcher.setAttribute("role","group");switcher.setAttribute("aria-label","Game Center sections");
     const sections=["Overview","Plays","Desk Picks"].map((label,i)=>{
       const section=tag("section",null,"gc-card");section.id="gc-section-"+i;section.hidden=i!==0;
