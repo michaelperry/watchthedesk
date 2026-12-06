@@ -1,8 +1,9 @@
 import {issueNativeSession,verifyNativeSession} from './scenario-native-session.mjs';
-import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,unpack} from './scenario-full.mjs';
+import {fullServices,makePlan,isFull,fullCapture,fullAnalyze,collectFull,retryFull,pack,unpack,fullLoadPacket} from './scenario-full.mjs';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {DEMAND_START,demandOpen,demandEvent} from './scenario-demand.mjs';
-import {ANCHORS,qualityMetadata,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
+import {ANCHORS,qualityMetadata,countRequestTokens,analyze,snapshot,validOptions} from '../lib/desk-scenario.mjs';
+import {globalRequestSpec,restoreGlobalBoard} from '../lib/global-ballot.mjs';
 import {protectCredential,unprotectCredential,compactResult} from './scenario-production.mjs';
 import {safeEvidenceURL,sourceStatus} from '../lib/evidence-sources.mjs';
 import {prepareGlobal} from './scenario-global.mjs';
@@ -71,6 +72,17 @@ async function backgroundStep(request,env,get,now,services){
  if(request.method!=='POST')return json({error:'Method not allowed'},405);
  if(!await runnerAuthorized(request,env))return json({error:'Not authorized'},403);
  let b;try{b=await body(request)}catch{return json({error:'Invalid runner step'},400)}
+ // Authenticated operations diagnostics contain captured sports inputs only.
+ // They never expose provider credentials, browser sessions or report recipients.
+ if(b?.action==='input_profile'){
+  if(Object.keys(b).some(k=>!['action','anchor','part','includeInput','countFor'].includes(k))||b.anchor!==undefined&&!ANCHORS.some(a=>a.id===b.anchor)||b.countFor!==undefined&&!ANCHORS.some(a=>a.id===b.countFor)||b.part!==undefined&&(!Number.isInteger(b.part)||b.part<0||b.part>15)||b.includeInput!==undefined&&typeof b.includeInput!=='boolean')return json({error:'Invalid input profile'},400);
+  const row=await q(env.DB,'SELECT * FROM desk_public_runs ORDER BY created DESC LIMIT 1').first();
+  if(!row||!isFull(row)||(JSON.parse(row.packet).summary?.coverage||JSON.parse(row.packet).coverage)?.modelReviewMode!=='global-ballot-v1')return json({error:'No current global input'},404);
+  const plan=await fullLoadPacket(env.DB,row.id,'global-plan'),anchor=b.anchor||'muse',part=plan?.byAnchor?.[anchor]?.parts?.[b.part||0],board=part?await fullLoadPacket(env.DB,row.id,part.key):null,size=value=>Buffer.byteLength(JSON.stringify(value??null)),results=[];
+  for(const a of ANCHORS){const result=await fullLoadPacket(env.DB,row.id,a.id);if(result)results.push({id:a.id,status:result.status,message:result.message,nominees:result.nominees,bestPick:result.ballot?.bestPick?{tokenId:result.ballot.bestPick.tokenId,question:result.ballot.bestPick.quote?.question,outcome:result.ballot.bestPick.quote?.outcome,probability:result.ballot.bestPick.probability,reason:result.ballot.bestPick.reason}:null});}
+  let tokenCount=null;if(b.countFor&&board){const target=ANCHORS.find(a=>a.id===b.countFor),keys=await storedKeys(env),model=(JSON.parse(row.packet).summary?.coverage||JSON.parse(row.packet).coverage)?.agentModels?.[target.id],runtime={...keys,DESK_SCENARIO_QUALITY_PROFILE:'interactive-high-v1',...(model?{[target.modelKey]:model}:{})};try{const spec=globalRequestSpec(target.id,restoreGlobalBoard(board),runtime);tokenCount=await countRequestTokens(target,runtime,spec.prompt,get,spec.requestLimits);}catch(error){tokenCount={error:/^token_count_[a-z0-9_]+$/.test(error.code||error.message)?error.code||error.message:'token_count_failed',...(Number.isInteger(error.httpStatus)?{httpStatus:error.httpStatus}:{})};}}
+  return json({id:row.id,createdAt:new Date(row.created).toISOString(),active:!!row.active,planning:plan?Object.fromEntries(ANCHORS.map(a=>[a.id,{error:plan.byAnchor?.[a.id]?.error,parts:plan.byAnchor?.[a.id]?.parts?.map(p=>({markets:p.providedMarkets,outcomes:p.providedOutcomes,inputTokenInfo:p.inputTokenInfo}))}])):null,results,tokenCount,profile:board?{anchor,part:b.part||0,inputBytes:size(board.input),sections:Object.fromEntries(Object.entries(board.input).map(([key,value])=>[key,size(value)])),execution:Object.fromEntries(Object.entries(board.input.execution||{}).map(([key,value])=>[key,size(value)]))}:null,...(b.includeInput&&board?{board}:{})});
+ }
  if(!b||!['tick','heartbeat'].includes(b.action)||Object.keys(b).length!==1)return json({error:'Invalid runner step'},400);
  await runnerHeartbeat(env,now);if(b.action==='heartbeat')return json({ok:true});
  const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
@@ -158,7 +170,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    if(!nativeOwner)return json({error:'This native session is missing or expired.'},401);
   }
   // Never extend website-only unmetered pilots to a new client.
-  const testingUntil=native?null:unlimitedTestingUntil(env,now);
+  const testingUntil=native?null:unlimitedTestingUntil(env,now),uncappedTesting=!native&&env.DESK_SCENARIO_TESTING_UNCAPPED==='1',testingOpen=uncappedTesting||!!testingUntil;
   if(path===PATH+'/research')return refreshResearch(request,env,now);
   if(path===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(path===PATH+'/provision')return bootstrap(request,env,now);
@@ -180,8 +192,8 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(request.method==='GET'&&path===PATH&&!url.searchParams.has('id')){
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1',owner).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
-   const availability=connected&&!active&&!testingUntil?await capacity(env.DB,owner,now,dailyLimit(env)):null;
-   return json({mode:'public',connected,availability,testing:testingUntil?{unlimited:true,until:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-high-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
+   const availability=connected&&!active&&!testingOpen?await capacity(env.DB,owner,now,dailyLimit(env)):null;
+   return json({mode:'public',connected,availability,testing:testingOpen?{unlimited:true,until:uncappedTesting?null:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-high-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000,...(env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?{promptVersion:'global-ballot-v2'}:{})});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
   if(request.method==='GET'&&path===PATH+'/notify'){
@@ -237,7 +249,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(path===PATH+'/analyze'){
    if(!UUID.test(b.id||'')||!ANCHORS.some(a=>a.id===b.anchor))return json({error:'Invalid analysis request'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=? AND owner=?',b.id,owner).first();if(!row)return json({error:'Run not found'},404);
-   if(isFull(row)){const result=await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services});await collectWithReport(env,row,now);return json(result);}
+   if(isFull(row)){const result=await fullAnalyze(row,b.anchor,{...env,...keys},get,now,{...fullServices,...services});const global=JSON.parse(row.packet).summary?.coverage?.modelReviewMode==='global-ballot-v1';if(!global||result.status!=='analyzing')await collectWithReport(env,row,now);return json(result);}
    const existing=await q(env.DB,'SELECT state,result FROM desk_public_ballots WHERE run_id=? AND anchor=?',b.id,b.anchor).first();
    if(existing)return existing.result?json(JSON.parse(existing.result)):json({status:'analyzing'},202);
    if(!row.active||!row.packet)return json({error:'This run cannot start another analysis'},409);
@@ -262,7 +274,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   }
   const limit=dailyLimit(env),since=now-DAY_MS;
   const options={stake:b.stake,hours:b.hours,league:b.league,kind:b.kind};
-  const inserted=testingUntil?await q(env.DB,'INSERT INTO desk_public_runs(id,owner,created,active,options) VALUES(?,?,?,1,?) RETURNING id',b.requestId,owner,now,JSON.stringify(options)).first():await q(env.DB,`INSERT INTO desk_public_runs(id,owner,created,active,options) SELECT ?,?,?,1,? WHERE (SELECT COUNT(*) FROM desk_public_runs WHERE created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<? AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<6 AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>?)<30 RETURNING id`,b.requestId,owner,now,JSON.stringify(options),since,limit,owner,now-3600000,owner,now-3600000).first();
+  const inserted=testingOpen?await q(env.DB,'INSERT INTO desk_public_runs(id,owner,created,active,options) VALUES(?,?,?,1,?) RETURNING id',b.requestId,owner,now,JSON.stringify(options)).first():await q(env.DB,`INSERT INTO desk_public_runs(id,owner,created,active,options) SELECT ?,?,?,1,? WHERE (SELECT COUNT(*) FROM desk_public_runs WHERE created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<? AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>? AND COALESCE(json_extract(packet,'$.coverage.evidenceLinkedOutcomes'),0)>0)<6 AND (SELECT COUNT(*) FROM desk_public_runs WHERE owner=? AND created>?)<30 RETURNING id`,b.requestId,owner,now,JSON.stringify(options),since,limit,owner,now-3600000,owner,now-3600000).first();
   if(!inserted){
    if(!native)await demandEvent(env.DB,'capacity',owner,now);
    const availability=await capacity(env.DB,owner,now,limit);
@@ -270,7 +282,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    return json({code:'pilot_capacity',error:'The public pilot is at capacity. No model requests were sent.',retryAt},429,{'Retry-After':String(Math.max(1,Math.ceil((Date.parse(retryAt)-now)/1000)))});
   }
   let packet;try{const policy={pilot:true,evidence:await currentEvidence(env,now),players:await currentResearch(env,now),sourcesStatus:await currentSources(env,now)};packet=await (services.planCapture?makePlan(options,get,policy,services):services.snapshot(options,get,policy))}catch(e){const code=/^Data source returned HTTP \d{3}$/.test(e?.message)?e.message:['TimeoutError','AbortError'].includes(e?.name)?'source_timeout':e?.name||'source_unavailable';const host=['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com'].includes(e?.sourceHost)?e.sourceHost:'market_source';console.error(JSON.stringify({event:'desk_scenario_market_failure',host,code}));await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=?',b.requestId).run();return json({error:`Current market data is unavailable (${host}: ${code}). No model request was sent.`},502)}
-  if(packet.pipeline&&env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1')packet.coverage={...packet.coverage,modelReviewMode:'global-ballot-v1',qualityProfile:'interactive-high-v1',agentModels:Object.fromEntries(ANCHORS.map(a=>[a.id,keys?.[a.modelKey]||a.model]))};
+  if(packet.pipeline&&env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1')packet.coverage={...packet.coverage,modelReviewMode:'global-ballot-v1',qualityProfile:'interactive-high-v1',promptVersion:'global-ballot-v2',agentModels:Object.fromEntries(ANCHORS.map(a=>[a.id,keys?.[a.modelKey]||a.model]))};
   await q(env.DB,'UPDATE desk_public_runs SET packet=? WHERE id=?',packet.pipeline?pack(packet):encodePacket(packet),b.requestId).run();
   return json({id:b.requestId,createdAt:new Date(now).toISOString(),options,status:'analyzing',results:[],pilot:true,source:'live-api',ready:true,...(packet.pipeline?{pipeline:packet.pipeline}: {})},202);
  })().catch(()=>json({mode:'public',connected:false,error:'The analysis service is temporarily unavailable. No success was assumed.'},503));

@@ -45,3 +45,10 @@ test('preparing a complete board never claims that provider calls or per-option 
  const view=ui.activityView(run,'dot',NOW),panel=ui.activityPanel(view,{name:'Dot'});
  assert.equal(view.stage,'prepare');assert.equal(view.bar,null);assert.match(panel.textContent,/Organizing executable contracts/);assert.doesNotMatch(panel.textContent,/calls are in flight|model-reviewed/);
 });
+
+test('the visible timer includes capture and preparation instead of restarting at each status poll',()=>{
+ const ui=client(),run=activityFixture();run._activityReceivedAt=NOW;
+ Object.assign(run.progress.reviews.dot.activity,{stage:'prepare',elapsedMs:0,requestElapsedMs:91000});
+ assert.equal(ui.activityView(run,'dot',NOW+4000).elapsed,95000);
+ run.results=[{id:'dot',status:'complete'}];assert.equal(ui.activityView(run,'dot',NOW+4000).elapsed,91000);
+});

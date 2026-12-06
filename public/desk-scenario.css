@@ -52,4 +52,4 @@
 @media(prefers-reduced-motion:reduce){.sl-card-live::before,.sl-activity-signal::before,.sl-activity-live-label::before,.sl-activity-progress>span{animation:none!important;transition:none!important}}
 @media(max-width:600px){.sl-live-activity{padding:20px 16px 17px}.sl-activity-top h4{font-size:20px}.sl-activity-copy{min-height:0}.sl-activity-working strong{font-size:15px}.sl-activity-elapsed{font-size:19px}.sl-usage-heading>span{font-size:11px}.sl-usage-split{font-size:13px}}
 
-.sl-model-label{display:block;margin-top:4px;color:var(--muted,#aab09f);font-size:10px;line-height:1.4;overflow-wrap:anywhere;max-width:210px}
+.sl-model-label{display:block;margin-top:4px;color:var(--muted,#aab09f);font-size:12px;line-height:1.4;overflow-wrap:anywhere;max-width:210px}

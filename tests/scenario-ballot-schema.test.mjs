@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {ANCHORS,providerRequestSpec,tokenCountRequestSpec,GLOBAL_BALLOT_SCHEMA,GLOBAL_BALLOT_SCHEMA_NAME} from '../lib/desk-scenario.mjs';
+import {ANCHORS,providerRequestSpec,tokenCountRequestSpec,GLOBAL_BALLOT_SCHEMA,GLOBAL_BALLOT_SCHEMA_NAME,GLOBAL_BALLOT_SELECTION_SCHEMA,GLOBAL_BALLOT_SELECTION_SCHEMA_NAME} from '../lib/desk-scenario.mjs';
 const env={DESK_SCENARIO_QUALITY_PROFILE:'interactive-high-v1'},limits={jsonSchema:GLOBAL_BALLOT_SCHEMA,promptVersion:'global-ballot-v1'};
 function assertClosedObjects(schema){if(!schema||typeof schema!=='object')return;if(schema.type==='object'){assert.equal(schema.additionalProperties,false);assert.deepEqual(schema.required,Object.keys(schema.properties));}for(const item of Object.values(schema))if(Array.isArray(item))item.forEach(assertClosedObjects);else assertClosedObjects(item);}
 test('the compact ballot schema has one best pick, at most three plays, exact codec source indexes and no per-outcome matrix',()=>{
@@ -24,4 +24,17 @@ test('counter preflight includes native schema overhead where supported and labe
 test('legacy requests keep their existing response fields and malformed optional schemas fail before inference',()=>{
  for(const anchor of ANCHORS){const spec=providerRequestSpec(anchor,{},'legacy');assert.equal(spec.body.text,undefined);assert.equal(spec.body.output_config?.format,undefined);assert.equal(spec.body.generationConfig?.responseJsonSchema,undefined);assert.equal(spec.structuredOutput,null);assert.equal(spec.qualityPolicy.structuredOutput,undefined);}
  assert.throws(()=>providerRequestSpec(ANCHORS[0],env,'board',{jsonSchema:{type:'array'}}),/plain object/);assert.throws(()=>providerRequestSpec(ANCHORS[0],env,'board',{...limits,jsonSchemaName:'invalid schema name'}),/Invalid response schema name/);
+});
+test('v3 selection grammar requires exact question and outcome echoes in generation and native preflight without changing v2',()=>{
+ assertClosedObjects(GLOBAL_BALLOT_SELECTION_SCHEMA);
+ for(const selected of [GLOBAL_BALLOT_SELECTION_SCHEMA.properties.bestPick,GLOBAL_BALLOT_SELECTION_SCHEMA.properties.plays.items]){assert.equal(selected.properties.question.type,'string');assert.equal(selected.properties.outcome.type,'string');assert.ok(selected.required.includes('question'));assert.ok(selected.required.includes('outcome'));assert.equal(Object.isFrozen(selected),true);}
+ assert.equal(GLOBAL_BALLOT_SCHEMA.properties.bestPick.properties.question,undefined);assert.equal(GLOBAL_BALLOT_SCHEMA.properties.plays.items.properties.outcome,undefined);
+ const v3={jsonSchema:GLOBAL_BALLOT_SELECTION_SCHEMA,jsonSchemaName:GLOBAL_BALLOT_SELECTION_SCHEMA_NAME,promptVersion:'global-ballot-v3'};
+ for(const anchor of ANCHORS){
+  const spec=providerRequestSpec(anchor,env,'explicit complete question and outcome labels',v3),count=tokenCountRequestSpec(anchor,env,'explicit complete question and outcome labels',v3);
+  const generated=spec.body.text?.format.schema||spec.body.output_config?.format.schema||spec.body.generationConfig?.responseJsonSchema;
+  assert.equal(generated.properties.bestPick.properties.question.type,'string');assert.equal(generated.properties.plays.items.properties.outcome.type,'string');assert.equal(spec.structuredOutput.name,GLOBAL_BALLOT_SELECTION_SCHEMA_NAME);
+  const counted=count.body.text?.format?.schema||count.body.output_config?.format.schema||count.body.generateContentRequest?.generationConfig?.responseJsonSchema;
+  if(anchor.id==='grok')assert.ok(count.body.text.includes('Copy the complete exact outcome label'));else assert.deepEqual(counted,generated);
+ }
 });

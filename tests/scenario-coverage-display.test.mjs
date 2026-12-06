@@ -5,6 +5,14 @@ import {runInNewContext} from 'node:vm';
 const window={};
 runInNewContext(fs.readFileSync(new URL('../public/desk-scenario.js',import.meta.url),'utf8'),{window,document:{getElementById:()=>null}});
 const summary=window.deskScenario.coverageSummary;
+test('global answers need exact selection confirmation before being counted as accepted',()=>{
+ const accept=window.deskScenario.acceptedResult,run={packet:{coverage:{modelReviewMode:'global-ballot-v1'}}};
+ assert.equal(accept({status:'complete',globalReview:true},run),false);
+ assert.equal(accept({status:'complete',selectionConfirmed:false},run),false);
+ assert.equal(accept({status:'complete',selectionConfirmed:true},run),true);
+ assert.equal(accept({status:'rejected',selectionConfirmed:true},run),false);
+ assert.equal(accept({status:'complete'},{packet:{coverage:{}}}),true);
+});
 test('completed coverage separates model reviews from unavailable dispositions',()=>{
  const text=summary({marketsScreened:5343,eligibleMarkets:1853,quoteAttemptedMarkets:1853,modelReviewedMarkets:1730,assessedMarkets:1853,ruleAssessedMarkets:123,unassessedMarkets:0,assessmentComplete:true});
  assert.match(text,/1730 model-reviewed by every Anchor/);

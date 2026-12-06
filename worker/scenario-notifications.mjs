@@ -50,12 +50,14 @@ export async function queueCompletedReport(env,run,now){
  await q(env.DB,"UPDATE desk_report_requests SET state='pending',ready_at=?,next_at=? WHERE run_id=? AND state='waiting'",now,now,run.id).run();
 }
 export function reportMessage(env,run,recipient,token){
- const complete=run.results?.length===5&&run.results.every(r=>['complete','no_evidence'].includes(r.status));
+ const accepted=r=>r?.status==='complete'&&(!(r.globalReview||run.packet?.coverage?.modelReviewMode==='global-ballot-v1')||r.selectionConfirmed===true);
+ const complete=run.results?.length===5&&run.results.every(r=>accepted(r)||r.status==='no_evidence');
  const lines=['THE DESK · PAPER SIMULATION',complete?'Your report is ready.':'Your report finished with incomplete or unavailable analyses.',`Captured: ${run.packet?.createdAt||run.createdAt}`,`Hypothetical bankroll: ${money(run.options?.stake)} · next ${run.options?.hours||72} hours`, 'Expected ROI is a model estimate, not a realized return or a guarantee. No real bets were placed.',''];
  for(const id of Object.keys(names)){
   const result=run.results?.find(r=>r.id===id),b=result?.ballot;
   lines.push(names[id]);
-  if(result?.status==='complete'&&b){
+  if(result?.status==='complete'&&!accepted(result))lines.push('LABELS UNCONFIRMED · This earlier answer did not confirm its exact market and outcome. Probability and ROI are withheld; start a new simulation.');
+  else if(accepted(result)&&b){
    const spent=(b.plays||[]).reduce((n,p)=>n+(p.fill?.spent??p.stake??0),0),known=(b.plays||[]).every(p=>typeof p.expectedProfit==='number'&&Number.isFinite(p.expectedProfit)),profit=known?(b.plays||[]).reduce((n,p)=>n+p.expectedProfit,0):null;
    lines.push(`${b.decision==='allocate'?'BET':'PASS'} · paper stake ${money(spent)} · cash held ${money(Number.isFinite(run.options?.stake)?Math.max(0,run.options.stake-spent):b.cash)}`);
    lines.push('Expected bet ROI: '+(spent>0?percent(profit===null?null:profit/spent):'not applicable (no bet)'));

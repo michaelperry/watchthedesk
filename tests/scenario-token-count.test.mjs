@@ -20,3 +20,16 @@ test('count failures, redirects and malformed responses never reach generation o
  await assert.rejects(countRequestTokens(anchor,{},'board',async()=>assert.fail('No request without a connection')),/missing_connection/);
  assert.equal(tokenCountRequestSpec(ANCHORS[2],env(ANCHORS[2]),'board').endpoint,'https://api.meta.ai/v1/responses/input_tokens');
 });
+test('native-count failures emit only fixed safe diagnostics even when provider and transport errors contain secrets',async()=>{
+ const secret='private-key-and-board-secret',anchor=ANCHORS[3],logs=[],warn=console.warn;console.warn=value=>logs.push(value);
+ try{
+  await assert.rejects(countRequestTokens(anchor,env(anchor),secret,async()=>Response.json({error:{type:'invalid_request_error',message:secret,param:secret}},{status:400})),error=>error.message==='token_count_http_400'&&error.httpStatus===400&&error.providerCode==='invalid_request_error'&&!JSON.stringify(error).includes(secret));
+  await assert.rejects(countRequestTokens(anchor,env(anchor),secret,async()=>Response.json({error:{type:secret,message:secret}},{status:403})),error=>error.code==='token_count_http_403'&&error.providerCode===undefined);
+  await assert.rejects(countRequestTokens(anchor,env(anchor),secret,async()=>{throw new DOMException(secret,'TimeoutError');}),error=>error.code==='token_count_timeout'&&!error.message.includes(secret));
+  await assert.rejects(countRequestTokens(anchor,env(anchor),secret,async()=>{throw Error(secret);}),error=>error.code==='token_count_transport_error'&&!error.message.includes(secret));
+  await assert.rejects(countRequestTokens(anchor,env(anchor),secret,async()=>new Response(secret)),error=>error.code==='token_count_invalid_response'&&error.httpStatus===200);
+  assert.equal(logs.length,5);assert.equal(logs.join('\n').includes(secret),false);
+  assert.deepEqual(logs.map(v=>JSON.parse(v).code),['token_count_http_400','token_count_http_403','token_count_timeout','token_count_transport_error','token_count_invalid_response']);
+  for(const raw of logs){const log=JSON.parse(raw);assert.equal(log.event,'desk_provider_token_count_failed');assert.equal(log.provider,'claude');assert.deepEqual(Object.keys(log).filter(k=>!['event','provider','code','httpStatus','providerCode'].includes(k)),[]);}
+ }finally{console.warn=warn;}
+});
