@@ -830,6 +830,42 @@ actor NativeSimulatorAPI {
     }
 }
 
+private struct TerminalThinkingIndicator: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var started = Date.now
+
+    var body: some View {
+        Group {
+            if reduceMotion || scenePhase != .active {
+                prompt(visibleDots: 3)
+            } else {
+                TimelineView(.periodic(from: started, by: 0.3)) { context in
+                    let step = Int(max(0, context.date.timeIntervalSince(started)) / 0.3) % 5
+                    prompt(visibleDots: min(step, 3))
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func prompt(visibleDots: Int) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 8, weight: .bold))
+            ForEach(0..<3) { index in
+                Circle()
+                    .frame(width: 2.5, height: 2.5)
+                    .opacity(index < visibleDots ? 1 : 0.26)
+            }
+        }
+        .frame(width: 31, height: 20)
+        .foregroundStyle(.primary)
+        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+        .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.primary.opacity(0.25)) }
+    }
+}
+
 struct NativeSimulatorView: View {
     let close: () -> Void
     @State private var amount = "100"
@@ -863,7 +899,7 @@ struct NativeSimulatorView: View {
                     VStack(alignment: .leading, spacing: 8) { controls }
                 }
                 HStack {
-                    if working { ProgressView().controlSize(.small) }
+                    if working { TerminalThinkingIndicator() }
                     Text(phase).font(.footnote).foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("desk.analyze.status")
