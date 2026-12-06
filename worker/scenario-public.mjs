@@ -33,6 +33,7 @@ function sameOrigin(request){return request.headers.get('origin')===new URL(requ
 async function body(request,max=1500){const bytes=await request.arrayBuffer();if(bytes.byteLength>max)throw Error('size');return JSON.parse(new TextDecoder().decode(bytes))}
 export function publicRun(row,results=[]){return {id:row.id,createdAt:new Date(row.created).toISOString(),options:JSON.parse(row.options),status:row.active?'analyzing':'completed',results,shareId:row.share_id||null,source:'live-api',ready:!!row.packet,pilot:true}}
 const localCompute=env=>!!env.DESK_SCENARIO_LOCAL_PROVIDERS&&typeof env.DESK_SCENARIO_LOCAL_PROVIDERS==='object';
+function canContinue(env){try{return typeof env.DESK_SCENARIO_CAN_CONTINUE!=='function'||env.DESK_SCENARIO_CAN_CONTINUE()!==false;}catch{return false;}}
 const remoteCompute=env=>env.DESK_SCENARIO_COMPUTE_MODE==='remote';
 async function storedKeys(env){
  if(localCompute(env))return env.DESK_SCENARIO_LOCAL_PROVIDERS;
@@ -105,9 +106,10 @@ async function drainLocalAnchor(row,anchor,env,get,clock,services){
  // At most twelve input parts plus planning/finalization. A bound yields to the
  // next tick; it never retries a recorded provider call or omits an input part.
  for(let step=0;step<16;step++){
+  if(!canContinue(env))return;
   const current=await q(env.DB,'SELECT active FROM desk_public_runs WHERE id=?',row.id).first();if(!current?.active)return;
   const before=await stages();if(before.some(r=>r.anchor===anchor))return;
-  const result=await fullAnalyze({...row,active:current.active},anchor,env,get,clock(),services);if(result.status!=='analyzing')return;
+  if(!canContinue(env))return;const result=await fullAnalyze({...row,active:current.active},anchor,env,get,clock(),services);if(result.status!=='analyzing')return;
   const after=await stages();if(after.some(r=>r.anchor===anchor)||JSON.stringify(before)===JSON.stringify(after))return;
  }
 }
@@ -136,13 +138,13 @@ async function backgroundStep(request,env,get,now,services){
  await expireOverlongRun(env.DB,row,now);
  if(row?.active&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
   const work=await nextBackgroundWork(env,row,now);
-  if(row.active){
+  if(row.active&&canContinue(env)){
    if(work.capture)await (local?fullCaptureParallel:fullCapture)(row,{...env,...keys},get,now,{...fullServices,...services});
    else if((JSON.parse(row.packet).summary?.coverage||JSON.parse(row.packet).coverage)?.modelReviewMode==='global-ballot-v1'){
     const runtime={...env,...keys},globalServices={...fullServices,...services};
     await prepareGlobal(row,runtime,get,now,globalServices);
     const current=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',row.id).first();
-    if(current?.active)await Promise.all(ANCHORS.map(a=>local?drainLocalAnchor(current,a.id,runtime,get,clock,globalServices):fullAnalyze(current,a.id,runtime,get,clock(),globalServices)));
+    if(current?.active&&canContinue(runtime))await Promise.all(ANCHORS.map(a=>local?drainLocalAnchor(current,a.id,runtime,get,clock,globalServices):fullAnalyze(current,a.id,runtime,get,clock(),globalServices)));
    }else if(work.anchor)await fullAnalyze(row,work.anchor,{...env,...keys},get,now,{...fullServices,...services});
   }
   run=local?await collect(env.DB,row,clock()):await collectWithReport(env,row,clock());
