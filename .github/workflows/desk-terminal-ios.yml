@@ -1,0 +1,28 @@
+name: Desk Terminal iOS
+on:
+  pull_request:
+    paths:
+      - 'apps/desk-terminal/**'
+      - '.github/workflows/desk-terminal-ios.yml'
+permissions:
+  contents: read
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/desk-terminal
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate project and orientation
+        run: |
+          plutil -lint DeskTerminal/Info.plist DeskTerminal.xcodeproj/project.pbxproj
+          python3 -c 'import plistlib; p=plistlib.load(open("DeskTerminal/Info.plist","rb")); assert p["UISupportedInterfaceOrientations"] == ["UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"]'
+      - name: Compile unsigned iPhone Simulator build
+        run: |
+          xcodebuild -project DeskTerminal.xcodeproj -scheme DeskTerminal \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DeskTerminal" CODE_SIGNING_ALLOWED=NO build
