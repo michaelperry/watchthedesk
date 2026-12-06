@@ -24,3 +24,8 @@ In the foreground, test with a paired hardware keyboard: B = Buy, S = Sell, A = 
 ## Internal TestFlight gate
 
 This branch does not register a bundle ID, archive, sign, or upload a build. Verify the bundle ID (`com.watchthedesk.terminal`) is available to the selected team, run the physical checklist, then select the proper signing team in Xcode, create the matching App Store Connect app record, archive, and distribute to the internal group. Keep the historical label and paper-only boundaries in the beta notes. Before replacing the archived edition, wire a versioned first-party read endpoint; expose no provider keys or unlicensed quotes to the app.
+
+### Build 2 verification
+- Swipe the archive card in either direction or use the previous/next arrows. The two archived episodes and pregame picks should change together. This is not a complete live slate.
+- On each game, tap Watch full episode and then Show; confirm moving video and audible playback, use Back or Escape, then reopen. HLS is primary, with a local-download MP4 fallback and a visible Desk link.
+- Analyze opens the live first-party Simulator in an in-app Safari view; close it to return to the same game. Verify the site opens to Simulator without automatically running a simulation. Check the Sell paper preview from both games. Buy opens a separate app chooser. On a phone with Coinbase installed, choose Open Coinbase and verify it opens the app home screen, with no order or market prefilled. If app opening fails, the user can explicitly visit the App Store instead. No provider accounts or credentials are connected.
