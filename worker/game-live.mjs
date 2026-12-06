@@ -40,7 +40,7 @@ export function snapshot(summary,event){
     homeProbability:aligned && Number.isFinite(p.homeWinPercentage) && p.homeWinPercentage>0 &&
       p.homeWinPercentage<1?p.homeWinPercentage:null};
 }
-export function gameLiveRoute(req,get=fetch,now=Date.now()){
+export function gameLiveRoute(req,get=fetch,now=Date.now(),key=null){
   const u=new URL(req.url);
   if(u.pathname!=='/api/desk-game-live')return;
   const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -60,7 +60,38 @@ export function gameLiveRoute(req,get=fetch,now=Date.now()){
       if(events.length!==1 || !/^\d+$/.test(events[0].id))return reply({status:'unmatched'});
       const e=events[0], detail=await json(root+league+'/summary?event='+e.id,get);
       const game=snapshot(detail,e);
+      if(game && league==='basketball/nba')game.quote=await nbaQuote(game,q,start,key,get,now);
       return reply(game?{status:'ok',game,checkedAt:new Date(now).toISOString()}:{status:'unavailable'});
     }catch{return reply({status:'unavailable'},503);}
   })();
+}
+
+export async function nbaQuote(game,fixture,start,key,get,now){
+  if(!key || game.state!=='in')return null;
+  const read=async path=>{
+    const r=await get('https://api.balldontlie.io/'+path,{headers:{Authorization:key},signal:AbortSignal.timeout(2200),cf:{cacheEverything:true,cacheTtl:12}});
+    if(!r.ok)throw Error('Market feed unavailable');
+    return (await r.json()).data;
+  };
+  try{
+    const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(start);
+    const rows=await read('v1/games?dates[]='+day);
+    const team=(v,side)=>v && (norm(v.abbreviation)===norm(fixture.get(side))||norm(v.full_name)===norm(fixture.get(side+'Name')));
+    const matched=rows.filter(r=>team(r.visitor_team,'away') && team(r.home_team,'home') &&
+      Math.abs(Date.parse(r.datetime)-start)<3600000 && r.home_team_score===game.scores[1] &&
+      r.visitor_team_score===game.scores[0] && r.period===game.period && r.time?.trim()===game.clock);
+    if(matched.length!==1 || !Number.isSafeInteger(matched[0].id))return null;
+    const id=matched[0].id, odds=await read('v2/odds?game_ids[]='+id+'&per_page=100');
+    const validOdd=n=>Number.isSafeInteger(n)&&Math.abs(n)>=100;
+    const lastPlay=Date.parse(game.playTime);
+    const fresh=odds.filter(row=>{
+      const t=Date.parse(row.updated_at);
+      return row.game_id===id && typeof row.vendor==='string' && t>=start && t<=now &&
+        now-t<=45000 && (!Number.isFinite(lastPlay)||t>=lastPlay) &&
+        validOdd(row.moneyline_away_odds) && validOdd(row.moneyline_home_odds);
+    }).sort((a,b)=>Date.parse(b.updated_at)-Date.parse(a.updated_at))[0];
+    if(!fresh)return null;
+    return {book:fresh.vendor,asOf:fresh.updated_at,odds:[fresh.moneyline_away_odds,fresh.moneyline_home_odds],
+      total:Number(fresh.total_value)>0 && validOdd(fresh.total_over_odds)?Number(fresh.total_value):null};
+  }catch{return null;}
 }
