@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {LEAN_DAILY_SCOPE} from '../lib/lean-daily-scope.mjs';
+import {LEAN_BUDGET_SCHEMA,reserveDeskBudget} from '../lib/lean-daily-budget.mjs';
+import {LEAN_EDITION_SCHEMA,buildLeanEdition,saveLeanEdition,readCurrentLeanEdition} from '../lib/lean-daily-edition.mjs';
+
+const at=Date.parse('2026-12-08T14:00:00Z'),now=at+25000,iso=x=>new Date(x).toISOString(),h=3600000;
+const models={dot:'gpt-6.2-sol',grok:'grok-4.7',muse:'muse-wonder-1.0',claude:'claude-fable-5-2',neon:'gemini-4-neon'};
+const source='https://example.test/official';
+function make(){
+ const quotes=['Over','Under'].map((outcome,i)=>({marketId:'m',tokenId:'t'+i,eventId:'e',league:'nfl',kind:'Player props',sportsMarketType:'passing_yards',question:'Player 250.5 passing yards',outcome,startsAt:iso(at+h),fundable:true,fee:{rate:.02,exponent:1},matchedSources:[source],book:{observedAt:iso(at-1000),asks:[{price:i?.1:.9,size:300}],minSize:1}}));
+ const packet={options:{stake:250,hours:72,universe:LEAN_DAILY_SCOPE},coverage:{universe:LEAN_DAILY_SCOPE,windowStartsAt:iso(at),windowEndsAt:iso(at+72*h),shortlistMarkets:1,shortlistOutcomes:2},quotes};
+ const results=Object.entries(models).map(([id,model])=>{
+  const pass=id==='grok',pick={tokenId:'t0',probability:pass?.88:.92,sources:[source],quote:quotes[0]};
+  return {id,status:'complete',selectionConfirmed:true,receipt:{requestedModel:model,servedModel:model,responseId:'private-receipt',usage:{input_tokens:10}},ballot:{decision:pass?'pass':'allocate',reason:'Test rationale.',bestPick:pick,plays:pass?[]:[{...pick,stake:10,expectedProfit:99}]}};
+ });
+ return {status:'complete',requestId:'first',packet,results};
+}
+test('publishes five modeled paper entries and recomputes return net of fees',()=>{
+ const ed=buildLeanEdition(make(),{id:'first',now});
+ assert.equal(ed.anchors.length,5);assert.equal(ed.markets.length,2);
+ assert.equal(ed.anchors[0].plays[0].winProbability,.92);
+ assert.ok(ed.anchors[0].plays[0].expectedRoi>0&&ed.anchors[0].plays[0].expectedRoi<.03);
+ assert.ok(ed.anchors[1].plays[0].expectedRoi<0);
+ assert.equal(ed.anchors[1].decision,'pass');assert.equal(ed.anchors[1].plays[0].recommendation,false);
+ assert.doesNotMatch(JSON.stringify(ed),/private-receipt|input_tokens|"book"/);
+});
+test('rejects partial, wrongly served, stale, out-of-window and legacy runs',()=>{
+ for(const mutate of [
+  a=>a.results.pop(),a=>a.results[1].receipt.servedModel='substitute',a=>a.packet.options.operatorQA=true,
+  a=>a.packet.quotes[0].book.observedAt=iso(at-90000),a=>a.packet.quotes[0].startsAt=iso(at+73*h),
+  a=>a.results[1].ballot.bestPick.sources=[],a=>a.results[0].ballot.plays[0].probability=.89,
+  a=>a.requestId='other',
+ ]){
+  const a=make();mutate(a);assert.throws(()=>buildLeanEdition(a,{id:'first',now}));
+ }
+ assert.throws(()=>buildLeanEdition(make(),{id:'first',now:at+10*h}));
+});
+test('storage demands same-day reservation, allows one write, and refuses tampering and yesterday',async()=>{
+ const sql=new DatabaseSync(':memory:');sql.exec(LEAN_BUDGET_SCHEMA+LEAN_EDITION_SCHEMA);
+ const db={prepare:s=>({bind:(...a)=>({first:async()=>sql.prepare(s).get(...a)})})};
+ const run=make();
+ assert.equal(await saveLeanEdition(db,run,{id:'first',now}),null);
+ assert.ok(await reserveDeskBudget(db,{id:'first',kind:'lean-daily',now:at,maxCents:100}));
+ const saved=await saveLeanEdition(db,run,{id:'first',now});assert.ok(saved);
+ assert.equal(await saveLeanEdition(db,run,{id:'first',now}),null);
+ assert.deepEqual(await readCurrentLeanEdition(db,now+1000),saved);
+ assert.equal(await readCurrentLeanEdition(db,now+24*h),null);
+ sql.exec("UPDATE desk_lean_daily_editions SET snapshot='{}'");
+ assert.equal(await readCurrentLeanEdition(db,now+1000),null);
+});

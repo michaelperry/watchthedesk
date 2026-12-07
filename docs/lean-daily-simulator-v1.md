@@ -58,3 +58,10 @@ missing or different served model. No live test is wired by this change.
 
 ## Daily testing
 The free edition uses one board per Pacific day, with the next 72 hours locked at capture. Each Anchor can identify its best evidence-backed candidate or decline to endorse an edge. A declined edge gets a minimum paper entry when the exact evidence-linked candidate can be priced. Preserve the original ballot, receipt, and caution, but omit the contest-mechanics badge on the pick card. Show win probability separately from expected ROI: a favorite can have a high win probability and still offer a small positive projected return after fees. Expected ROI may also be negative or unavailable. Do not invent missing probabilities or paper fills. Serving or re-opening the saved result, including resizing the paper bankroll, must not dispatch inference. A previous edition is explicitly dated and is not today’s fresh analysis. The first edition requires complete exact-model receipts from all five Anchors and verified live wiring before release.
+
+The dedicated edition writer is now an isolated, testable storage seam. It
+rebuilds public paper math from captured books, strips raw model receipts,
+requires the matching same-day ledger reservation, and never overwrites the
+day. It is not yet installed or routed in production. The old verification
+read path and customer notifications must not consume this until explicitly
+wired and proven.
