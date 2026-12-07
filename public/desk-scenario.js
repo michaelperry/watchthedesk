@@ -153,6 +153,8 @@ function mount(root){
   leanScope.append(el('summary',summary),el('p','A shortlist of eligible pregame markets, not the whole board. Unverified lines and unavailable quotes are skipped. Nothing is wagered.','sl-fine'),list);
   if(!cover.byLeagueAndKind['nfl:Player props']?.selected)leanScope.append(el('p','NFL player props are supported when matched to a pregame fixture, player evidence and an available quote. None made this snapshot.','sl-fine'));
   if(typeof packet.createdAt==='string'&&Number.isFinite(Date.parse(packet.createdAt)))leanScope.append(el('p','Snapshot: '+time(packet.createdAt)+'.','sl-fine'));
+  if(cover.windowHours===72&&Number.isFinite(Date.parse(cover.windowEndsAt)))leanScope.append(el('p','Next 72 hours at capture · games starting by '+time(cover.windowEndsAt)+'.','sl-fine'));
+
   const markets=new Map();
   for(const q of packet.quotes||[]){
    if(!q?.marketId||typeof q.question!=='string'||!q.question||markets.has(q.marketId))continue;

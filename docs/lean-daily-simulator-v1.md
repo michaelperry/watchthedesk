@@ -5,7 +5,7 @@ custom simulations are a separate paid product, not enabled in this change.
 
 This implementation is a server-only candidate, not a public route.
 It scopes the captured slate to NFL, college football and basketball, and
-NBA. Only match winners, verified main spreads, and NFL player props qualify.
+NBA over a rolling 72-hour window from capture, not a calendar-date filter. Only match winners, verified main spreads, and NFL player props qualify.
 Both outcomes, recent executable asks, exact fixture evidence and, for
 props, verified player evidence are required. At most 32 markets, including
 at most 8 props. Selection rotates winners, spreads and NFL props, and
@@ -55,3 +55,6 @@ structured response and output limit as Astra. Require an exact, current
 rate card and an atomic reservation before allowing any dispatch. Never use
 a fallback, a retry, or the existing all-sports operator. Reject and log a
 missing or different served model. No live test is wired by this change.
+
+## Daily testing
+The free edition uses one board per Pacific day, with the next 72 hours locked at capture. Each Anchor can identify its best evidence-backed candidate or hold cash. Serving or re-opening the saved result, including resizing the paper bankroll, must not dispatch inference. A previous edition is explicitly dated and is not today’s fresh analysis. The first edition requires complete exact-model receipts from all five Anchors and verified live wiring before release.

@@ -158,3 +158,18 @@ test('Sol canary changes only lean Dot, forces Standard, and rejects missing exa
  await selected.dispatch(s,new AbortController().signal,packet,'dry-run');
  assert.deepEqual(requests,[{model:solId,...solWire}]);
 });
+
+test('daily edition locks a rolling 72-hour horizon at capture, regardless of caller options',()=>{
+ const end=72*3600000;
+ const packet=games();
+ packet.options.hours=168;
+ packet.quotes.push(...mk('nfl','Player props','passing_yards','inside','inside',{startsAt:stamp(end-1)}),
+  ...mk('ncaaf','Teams','moneyline','edge','edge',{startsAt:stamp(end)}),
+  ...mk('nba','Teams','moneyline','outside','outside',{startsAt:stamp(end+1)}),
+  ...mk('nba','Teams','moneyline','invalid','invalid',{startsAt:'unknown'}));
+ const result=leanPacket(packet,now);
+ assert.deepEqual([...new Set(result.quotes.map(q=>q.marketId))].sort(),['edge','inside','m']);
+ assert.equal(result.options.hours,72);
+ assert.equal(result.coverage.windowEndsAt,stamp(end));
+ assert.equal(result.coverage.outsideHorizonMarkets,1);
+});
