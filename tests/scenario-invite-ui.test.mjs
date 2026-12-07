@@ -41,6 +41,8 @@ test('one saved public run reveals all five and game picks, then only the invite
  assert.match(root.textContent,/Planned paid option: choose a different sport/);
  assert.match(root.textContent,/including NFL player props/);
  assert.match(root.textContent,/Custom runs aren’t open yet/);
+ assert.match(root.textContent,/planned daily edition at 6 a.m. Pacific/);
+ assert.match(root.textContent,/New-edition alerts aren’t live yet/);
  assert.equal(run.textContent,'Run free preview');assert.equal(run.disabled,false);assert.equal(invite.hidden,true);
  await main.handlers.submit({preventDefault(){}});await flush();
  assert.equal(root.deskScenarioState.readOnly,true);assert.equal(root.deskScenarioState.source,'saved-preview');

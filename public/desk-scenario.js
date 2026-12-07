@@ -135,8 +135,9 @@ function mount(root){
  const previewPicks=el('section',null,'sl-method');previewPicks.hidden=true;
  const completionSlot=el('div',null,'sl-completion-slot');completionSlot.dataset.deskCompletionSlot='';
  const leanScope=el('details',null,'sl-method sl-lean-scope');leanScope.hidden=true;
+ const betaSchedule=el('p','Beta preview · planned daily edition at 6 a.m. Pacific. New-edition alerts aren’t live yet.','sl-fine');betaSchedule.hidden=true;
  const customInfo=el('p','Planned paid option: choose a different sport, market type or time window for a fresh paper simulation, including NFL player props. You’ll see the price before you run it. Custom runs aren’t open yet.','sl-help');customInfo.hidden=true;
- form.append(customInfo);
+ form.append(customInfo,betaSchedule);
  function renderLeanScope(packet){
   leanScope.replaceChildren();
   const cover=packet?.coverage;
@@ -392,7 +393,7 @@ function mount(root){
   intro.textContent='See how five Anchors used the same $100 paper bankroll. One saved preview is open to everyone; more simulations are invite-only.';
   label.hidden=true;command.hidden=true;command.disabled=true;presets.hidden=true;filters.hidden=true;
   help.textContent='Saved NFL analysis, not live odds. Nothing is wagered and no new model calls are made.';
-  timing.hidden=true;sourcePanel.hidden=true;method.hidden=true;example.hidden=true;customInfo.hidden=false;
+  timing.hidden=true;sourcePanel.hidden=true;method.hidden=true;example.hidden=true;customInfo.hidden=false;betaSchedule.hidden=false;
   try{
    const {response,data}=await timedScenarioFetch('/api/desk-scenario/invite-preview',{cache:'no-store'});
    if(!response.ok)throw Error(data.error||'Preview status unavailable.');
