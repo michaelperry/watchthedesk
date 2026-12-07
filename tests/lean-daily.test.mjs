@@ -133,3 +133,28 @@ test('leagues rotate within a family and CFB aliases cannot duplicate a fixture'
  assert.equal(got.coverage.byLeagueAndKind['nba:Teams'].selected,1);
  assert.deepEqual(got.coverage.byLeagueAndKind['ncaaf:Teams'],{available:2,qualified:2,selected:1});
 });
+
+test('Sol canary changes only lean Dot, forces Standard, and rejects missing exact rate card',async()=>{
+ const {leanProviderAdapter}=await import('../lib/lean-daily-provider.mjs');
+ const {ANCHORS,providerRequestSpec}=await import('../lib/desk-scenario.mjs');
+ const {args}=f();
+ const env={OPENAI_API_KEY:'mock',XAI_API_KEY:'mock',DESK_DOT_MODEL:'gpt-6.2-astra'};
+ const rates=(model,inputDollarsPerMillion,outputDollarsPerMillion)=>({model,inputDollarsPerMillion,outputDollarsPerMillion,verifiedUntil:now+10000});
+ const astra=rates('gpt-6.2-astra',20,40),sol=rates('gpt-6.2-sol',5,10),grok=rates('grok-4.7',20,40);
+ const requests=[];
+ const params={env,now:()=>now,recordAttempt:async()=>{},get:async(_url,{body})=>{requests.push(JSON.parse(body));return new Response('{}',{status:503});}};
+ const packet=leanPacket(args.captured,now);
+ const selected=leanProviderAdapter({...params,rateCeilings:{dot:sol,grok},dotModel:'gpt-6.2-sol'});
+ const control=leanProviderAdapter({...params,rateCeilings:{dot:astra,grok},dotModel:'gpt-6.2-astra'});
+ const a=control.prepare('dot',packet),s=selected.prepare('dot',packet);
+ const {model:solId,...solWire}=JSON.parse(s.body),{model:astraId,...astraWire}=JSON.parse(a.body);
+ assert.equal(solId,'gpt-6.2-sol');assert.equal(astraId,'gpt-6.2-astra');
+ assert.equal(solWire.service_tier,'default');assert.deepEqual(solWire,astraWire);
+ assert.equal(env.DESK_DOT_MODEL,'gpt-6.2-astra');
+ assert.equal(providerRequestSpec(ANCHORS.find(x=>x.id==='dot'),env,'control').body.service_tier,undefined);
+ assert.deepEqual(selected.prepare('grok',packet),control.prepare('grok',packet));
+ assert.throws(()=>leanProviderAdapter({...params,rateCeilings:{dot:astra},dotModel:'gpt-6.2-sol'}).prepare('dot',packet),/rate ceiling/);
+ assert.ok(s.maxCents<a.maxCents);
+ await selected.dispatch(s,new AbortController().signal,packet,'dry-run');
+ assert.deepEqual(requests,[{model:solId,...solWire}]);
+});

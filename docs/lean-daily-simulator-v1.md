@@ -46,3 +46,12 @@ depth and fees. An expired edition, a moved line, an unavailable book, or a
 lost edge never becomes a fill. It finishes without a model call even when
 the quote read times out. This is paper sizing of existing selections, not
 a new model opinion or selection from the broader board.
+
+## Private Dot Sol canary
+Pass the exact `dotModel: 'gpt-6.2-sol'` to the lean-only provider adapter.
+No other call path should use that override. The lean Dot request explicitly
+uses Standard pricing (`service_tier: 'default'`), with the same frozen board,
+structured response and output limit as Astra. Require an exact, current
+rate card and an atomic reservation before allowing any dispatch. Never use
+a fallback, a retry, or the existing all-sports operator. Reject and log a
+missing or different served model. No live test is wired by this change.
