@@ -16,7 +16,7 @@ test('native browserless session is signed, expiring and not an ambient cookie',
  assert.equal(await verifyNativeSession(new Request(path,{headers:{cookie:'desk_scenario_browser='+token}}),secret,now),null);
 });
 test('native issuance needs no provider or database query; unauthenticated writes and control routes are blocked',async()=>{
- const env={DB:{prepare(){throw Error('should not touch DB')}},DESK_SCENARIO_TOKEN_KEY:secret};
+ const env={DB:{prepare(){throw Error('should not touch DB')}},DESK_SCENARIO_INTERNAL_TEST_CUSTOM:'1',DESK_SCENARIO_TOKEN_KEY:secret};
  const session=await scenarioPublicRoute(new Request(path+'/session'),env,undefined,now);
  assert.equal(session.status,200);
  assert.equal(session.headers.get('set-cookie'),null);

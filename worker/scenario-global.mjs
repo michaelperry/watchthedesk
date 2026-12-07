@@ -4,7 +4,7 @@ import {createGlobalBoardBuilder} from '../lib/global-board-codec.mjs';
 import {MAX_GLOBAL_CONTEXT_SHARDS,planGlobalShards,analyzeGlobalShard,compareGlobalNominations,serializeGlobalBoard,restoreGlobalBoard} from '../lib/global-ballot.mjs';
 import {aggregateProviderUsage,reviewTimeEstimate} from '../lib/scenario-progress.mjs';
 import {compactResult} from './scenario-production.mjs';
-import {pack,collectFullLegacy,fullStageRows,fullLoadStages,fullLoadPacket,fullManifest,claimFullStage,saveFullStage,safeFullResult,readFullStage as read} from './scenario-full.mjs';
+import {pack,collectFullLegacy,fullStageRows,fullLoadStages,fullLoadPacket,fullManifest,claimFullStage,saveFullStage,safeFullResult,pagedCaptureAccounting,readFullStage as read} from './scenario-full.mjs';
 // Concurrent Anchors may share an identical immutable input. Keep one decoded
 // copy only while requests are in flight; no cross-run or idle data cache.
 const boardLeases=new Map();
@@ -14,7 +14,7 @@ let inputPreparing=false;const inputWaiters=[];
 function acquireInputPreparation(){return new Promise(resolve=>{const release=()=>{const next=inputWaiters.shift();if(next)next();else inputPreparing=false};const enter=()=>{inputPreparing=true;resolve(release)};if(inputPreparing)inputWaiters.push(enter);else enter()})}
 async function leaseBoard(id,part,load){const key=id+':'+(part.inputHash||part.key)+':'+(part.canonicalMapHash||'');let entry=boardLeases.get(key);if(!entry){entry={refs:0,promise:Promise.resolve().then(load).then(restoreGlobalBoard)};boardLeases.set(key,entry)}entry.refs++;try{return {board:await entry.promise,release(){if(--entry.refs===0&&boardLeases.get(key)===entry)boardLeases.delete(key)}}}catch(error){if(--entry.refs===0&&boardLeases.get(key)===entry)boardLeases.delete(key);throw error}}
 const PLANNING_VERSION='adaptive-context-v2';
-const MODE='global-ballot-v1',TYPES=['Teams','Spreads','Totals','Player props'];
+const MODE='global-ballot-v1',TYPES=['Teams','Spreads','Totals','Player props','Other sports'];
 const q=(db,sql,...args)=>db.prepare(sql).bind(...args),hash=ids=>createHash('sha256').update(JSON.stringify([...ids].sort())).digest('hex');
 // Claim and cancellation share the durable active flag. A stale runner or tab
 // cannot schedule another paid stage after Stop; already claimed work may finish.
@@ -37,7 +37,7 @@ export async function prepareGlobal(row,env,get,now,services={}){
  if(captures.length!==(manifest.batchCount??manifest.batches?.length??0)||captures.some(r=>r.state!=='done'))return null;
  if(!canContinue(env)||!await claimFullStage(db,row.id,'global-plan',now,{scope:'all_captured_options',markets:manifest.marketCount??null,outcomes:manifest.outcomeCount??null,examples:[],evidence:{}}))return null;
  const planningDeadlineAt=Date.now()+240000;try{
-  if(!captureComplete(manifest,captures))throw Error('Some current market books or discovery pages were unavailable. A complete all-option input cannot be claimed.');
+  if(!captureComplete(manifest,captures)||manifest.marketPages&&!(await pagedCaptureAccounting(db,row.id,manifest,captures)).complete)throw Error('Some current market books or discovery pages were unavailable. A complete all-option input cannot be claimed.');
   const packets=all.filter(r=>r.anchor.startsWith('packet:')).sort((a,b)=>a.anchor.localeCompare(b.anchor)),builder=(services.createGlobalBoardBuilder||createGlobalBoardBuilder)({options:JSON.parse(row.options),createdAt:manifest.createdAt});
   for(const part of packets){const packet=await fullLoadPacket(db,row.id,part.anchor);builder.addPacket(packet,{packetKey:part.anchor})}
   const board=builder.finalize(),summary=boardSummary(board),expectedOutcomes=captures.reduce((n,c)=>n+(read(c)?.coverage?.reviewableOutcomes??read(c)?.coverage?.evidenceLinkedOutcomes??0),0),expectedMarkets=captures.reduce((n,c)=>n+(read(c)?.reviewMarkets||0),0);
@@ -121,7 +121,7 @@ async function mergeReplans(db,id,base,inventory){
  const plan={...base,byAnchor:{...base.byAnchor},replanStates:{}};for(const row of updates){const anchor=row.anchor.slice('global-replan:'.length);plan.replanStates[anchor]=row.state;if(row.state!=='done')continue;const value=await fullLoadPacket(db,id,row.anchor);plan.byAnchor[anchor]=value?.status==='complete'?value.anchorPlan:{parts:[],error:value?.message||'The isolated context replan did not finish.',code:value?.code||'global_context_limit'}}return plan;
 }
 async function rebuildCapturedBoard(row,env,inventory,services){
- const manifest=fullManifest(row),captures=await fullLoadStages(env.DB,row.id,inventory.filter(r=>r.anchor.startsWith('capture:')));if(!captureComplete(manifest,captures))throw Error('The original captured input is incomplete; it cannot be silently refreshed during a replan.');
+ const manifest=fullManifest(row),captures=await fullLoadStages(env.DB,row.id,inventory.filter(r=>r.anchor.startsWith('capture:')));if(!captureComplete(manifest,captures)||manifest.marketPages&&!(await pagedCaptureAccounting(env.DB,row.id,manifest,captures)).complete)throw Error('The original captured input is incomplete; it cannot be silently refreshed during a replan.');
  const builder=(services.createGlobalBoardBuilder||createGlobalBoardBuilder)({options:JSON.parse(row.options),createdAt:manifest.createdAt});for(const part of inventory.filter(r=>r.anchor.startsWith('packet:')).sort((a,b)=>a.anchor.localeCompare(b.anchor)))builder.addPacket(await fullLoadPacket(env.DB,row.id,part.anchor),{packetKey:part.anchor});return builder.finalize();
 }
 async function performUnpaidReplan(row,anchor,env,get,now,services){

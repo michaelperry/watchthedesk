@@ -7,7 +7,7 @@ const PATH='/api/desk-scenario/runner/compute',MAX_JSON=8*1024*1024;
 const TABLES=new Set(['desk_public_runs','desk_public_ballots','desk_scenario_runner']);
 const FUNCTIONS=new Set(['length','coalesce','ifnull','json_extract','json_set','json_valid','count','max','min','substr','instr','lower','upper','abs','round','typeof']);
 const PARENS=new Set(['in','values','exists','conflict','where','and','or','not','on','when','having']);
-const CONFIG=['PUBLIC_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k);
+const CONFIG=['PUBLIC_ENABLED','DAILY_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k);
 const RECEIPT_STAGE=/^global-review:(dot|grok|muse|claude|neon):(0|[1-9]|1[01])$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -78,7 +78,7 @@ function receiptProfile(payload,anchor){
  return {model:safeId(anchor==='neon'?raw.modelVersion:raw.model),responseId:safeId(anchor==='neon'?raw.responseId:raw.id),decision:['allocate','pass'].includes(ballot.decision)?ballot.decision:null,bestPick:choiceProfile(ballot.bestPick),plays:Array.isArray(ballot.plays)?ballot.plays.slice(0,3).map(value=>choiceProfile(value,true)):null};
 }
 
-export function computeGatewayRoute(request,env,{getProviders,housekeeping}={},now=Date.now()){
+export function computeGatewayRoute(request,env,{getProviders,housekeeping,dailySetup}={},now=Date.now()){
  if(new URL(request.url).pathname!==PATH)return;
  return (async()=>{
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
@@ -87,6 +87,9 @@ export function computeGatewayRoute(request,env,{getProviders,housekeeping}={},n
   if(body?.action==='bootstrap'&&exact(body,['action'])){
    const providers=allowedProviders(await getProviders?.());if(!ANCHORS.every(a=>providers[a.key]))return json({error:'Provider configuration unavailable'},503);
    return json({providers,config:publicConfig(env)});
+  }
+  if(body?.action==='daily_setup'&&exact(body,['action','runId'])&&typeof body.runId==='string'&&UUID.test(body.runId)&&dailySetup){
+   const policy=await dailySetup(body.runId);return json({policy});
   }
   if(body?.action==='db'&&exact(body,['action','operation','sql','bindings'])){
    if(!['run','first','all'].includes(body.operation)||!validComputeSQL(body.sql)||!Array.isArray(body.bindings)||body.bindings.length>100||body.bindings.some(v=>v!==null&&typeof v!=='string'&&(typeof v!=='number'||!Number.isFinite(v))))return json({error:'Invalid database operation'},400);

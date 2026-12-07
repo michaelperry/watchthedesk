@@ -20,7 +20,7 @@ function database(t){
  });
  t.after(()=>conn.close());
  const db={prepare:sql=>stmt(sql),batch:async steps=>Promise.all(steps.map(s=>s.run()))};
- return {conn, env:{DB:db,DESK_SCENARIO_TOKEN_KEY:key,DESK_SCENARIO_PUBLIC_ENABLED:'0',DESK_SCENARIO_TESTING_UNCAPPED:'1',DESK_SCENARIO_LOCAL_PROVIDERS:{OPENAI_API_KEY:'fake-only'}}};
+ return {conn, env:{DB:db,DESK_SCENARIO_INTERNAL_TEST_CUSTOM:'1',DESK_SCENARIO_TOKEN_KEY:key,DESK_SCENARIO_PUBLIC_ENABLED:'0',DESK_SCENARIO_TESTING_UNCAPPED:'1',DESK_SCENARIO_LOCAL_PROVIDERS:{OPENAI_API_KEY:'fake-only'}}};
 }
 function request(suffix,method='GET',session=cookie,data,origin=BASE){
  return new Request(BASE+'/api/desk-scenario'+suffix,{method,headers:{Origin:origin,'Content-Type':'application/json',...(session?{Cookie:session}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});

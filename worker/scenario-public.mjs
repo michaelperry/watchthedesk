@@ -11,6 +11,7 @@ import {prepareGlobal} from './scenario-global.mjs';
 import {computeGatewayRoute} from './scenario-runner-gateway.mjs';
 import {scenarioProviderRelayRoute as museProviderRelayRoute} from './scenario-provider-relay.mjs';
 import {reportCapability,reportMailConfigured,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
+import {dailyEditionTick,isEditionReady,loadEdition,DAILY_SCOPE} from './daily-edition.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
 const json=(d,status=200,headers={})=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...headers}});
@@ -47,7 +48,8 @@ async function storedKeys(env){
 }
 const MAX_PUBLIC_RUN_MS=12*60000;
 async function expireOverlongRun(DB,row,now){
- if(!row?.active||!Number.isFinite(row.created)||now-row.created<MAX_PUBLIC_RUN_MS)return;
+ const limit=row&&JSON.parse(row.options).universe===DAILY_SCOPE?26*60000:MAX_PUBLIC_RUN_MS;
+ if(!row?.active||!Number.isFinite(row.created)||now-row.created<limit)return;
  // A read, a background tick, or a subsequent admission can close a stale run.
  // None sends a new provider request. Late saved receipts remain readable.
  const updated=await q(DB,"UPDATE desk_public_runs SET active=0,options=json_set(options,'$.timedOutAt',?) WHERE id=? AND active=1 RETURNING options",new Date(now).toISOString(),row.id).first();
@@ -78,8 +80,11 @@ async function collect(DB,row,now){
 async function collectWithReport(env,row,now){const run=await collect(env.DB,row,now);await queueCompletedReport(env,run,now);return run;}
 async function remoteHousekeeping(env,get,now){
  await runnerHeartbeat(env,now);
+ const {enqueueDailyDelivery,drainDailyDelivery}=await import('./daily-delivery.mjs');
+ const dailyEnv={...env,DESK_DAILY_IS_EDITION_READY:isEditionReady};
+ const daily=await dailyEditionTick(dailyEnv,{createRun:(id,options,time)=>reserveDailyRun(env,id,options,time),loadRun:async(id,time)=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collect(env.DB,row,time):null;},stopRun:async(id,code,time)=>{await q(env.DB,"UPDATE desk_public_runs SET active=0,options=json_set(options,'$.dailyStoppedAt',?,'$.dailyStopReason',?) WHERE id=? AND active=1",new Date(time).toISOString(),code,id).run();},enqueueDelivery:(edition,time)=>enqueueDailyDelivery(dailyEnv,edition,time),drainDelivery:time=>drainDailyDelivery(dailyEnv,id=>loadEdition(env,id),time,get)},now);
  if(reportMailConfigured(env)){const waiting=(await q(env.DB,"SELECT DISTINCT run_id FROM desk_report_requests WHERE state='waiting' LIMIT 10").all()).results||[];for(const item of waiting){const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',item.run_id).first();if(row)await collectWithReport(env,row,now);}}
- return drainReportOutbox(env,async id=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collectWithReport(env,row,Date.now()):null},get,now);
+ return {...await drainReportOutbox(env,async id=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collectWithReport(env,row,Date.now()):null},get,now),daily};
 }
 async function nextBackgroundWork(env,row,now){
  // Read only scheduling facts. Keeping collectFull's response alive over a
@@ -137,7 +142,12 @@ async function backgroundStep(request,env,get,now,services){
  const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
  let run=null;
  await expireOverlongRun(env.DB,row,now);
- if(row?.active&&isFull(row)&&keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1'){
+ const dailyRun=row&&JSON.parse(row.options).universe===DAILY_SCOPE;
+ if(local&&dailyRun&&row.active&&!row.packet&&env.DESK_SCENARIO_DAILY_ENABLED==='1'&&canContinue(env)){
+  await createDailyRun(env,row.id,JSON.parse(row.options),get,now,services);
+  return json({ok:true,work:true,runId:row.id,phase:'discovery'});
+ }
+ if(row?.active&&isFull(row)&&keys&&(dailyRun?env.DESK_SCENARIO_DAILY_ENABLED==='1':env.DESK_SCENARIO_PUBLIC_ENABLED==='1')){
   const work=await nextBackgroundWork(env,row,now);
   if(row.active&&canContinue(env)){
    if(work.capture)await (local?fullCaptureParallel:fullCapture)(row,{...env,...keys},get,now,{...fullServices,...services});
@@ -203,12 +213,48 @@ async function currentSources(env,now){
  const data=JSON.parse(await unprotectCredential(row.encrypted,env.DESK_SCENARIO_TOKEN_KEY,'desk-evidence-feed'));
  return sourceStatus(data.sourcesStatus,data.capturedAt,now);
 }
+// Site reserves the run; only the authenticated Node worker discovers/captures.
+// A durable setup claim prevents overlapping workers from replacing a manifest.
+export async function createDailyRun(env,id,options,get=fetch,now=Date.now(),services=fullServices){
+ if(!canContinue(env))return;
+ const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();
+ if(!row?.active||row.packet)return;
+ const owner=crypto.randomUUID(),value=JSON.stringify({owner}),stage='manifest:setup';
+ let claim=await q(env.DB,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) VALUES(?,?,'running',?,?) ON CONFLICT(run_id,anchor) DO NOTHING RETURNING anchor",id,stage,now,value).first();
+ if(!claim)claim=await q(env.DB,"UPDATE desk_public_ballots SET started=?,result=? WHERE run_id=? AND anchor=? AND state='running' AND started<? RETURNING anchor",now,value,id,stage,now-10*60000).first();
+ if(!claim)return;
+ const owned=async()=>{const saved=await q(env.DB,"SELECT result FROM desk_public_ballots WHERE run_id=? AND anchor=? AND state='running'",id,stage).first(),active=await q(env.DB,'SELECT active,packet FROM desk_public_runs WHERE id=?',id).first();return saved?.result===value&&active?.active===1&&!active.packet;};
+ try{
+  const keys=await storedKeys(env);if(!ANCHORS.every(a=>keys?.[a.key]))throw Error('Daily provider configuration unavailable');
+  const policy=localCompute(env)?await env.DESK_DAILY_SETUP_POLICY(id):await dailySetupPolicy(env,id,now),{saveDailyMarketPage}=await import('./scenario-full.mjs');
+  policy.marketPagePrefix='manifest:page:'+owner;
+  policy.persistMarketPage=async page=>{if(!await owned())throw Error('Daily setup claim expired');return saveDailyMarketPage(env.DB,id,page,now,owner);};
+  const packet=await makePlan(options,get,policy,services);
+  packet.coverage={...packet.coverage,universe:DAILY_SCOPE,modelReviewMode:'global-ballot-v1',qualityProfile:'interactive-balanced-v1',promptVersion:'global-ballot-v2',agentModels:Object.fromEntries(ANCHORS.map(a=>[a.id,keys[a.modelKey]||a.model]))};
+  const plan=packCaptureManifest(packet);if(plan.shards.length)throw Error('Daily paged summary exceeded its bound');
+  await q(env.DB,"UPDATE desk_public_runs SET packet=? WHERE id=? AND active=1 AND packet IS NULL AND EXISTS(SELECT anchor FROM desk_public_ballots WHERE run_id=? AND anchor=? AND state='running' AND result=?)",plan.stored,id,id,stage,value).run();
+  await q(env.DB,"UPDATE desk_public_ballots SET state='done' WHERE run_id=? AND anchor=? AND result=?",id,stage,value).run();
+ }catch(error){
+  if(await owned()){await q(env.DB,'UPDATE desk_public_runs SET active=0 WHERE id=? AND packet IS NULL',id).run();await q(env.DB,"UPDATE desk_public_ballots SET state='done' WHERE run_id=? AND anchor=? AND result=?",id,stage,value).run();}
+  throw error;
+ }
+}
+
+async function reserveDailyRun(env,id,options,now){
+ const existing=await q(env.DB,'SELECT id FROM desk_public_runs WHERE id=?',id).first();if(existing)return;
+ await q(env.DB,'INSERT INTO desk_public_runs(id,owner,created,active,options) VALUES(?,?,?,1,?)',id,'daily:'+id,now,JSON.stringify(options)).run();
+}
+async function dailySetupPolicy(env,id,now){
+ const record=await q(env.DB,"SELECT id FROM desk_daily_editions WHERE run_id=? AND state='preparing'",id).first();if(!record)throw Error('Unknown daily run');
+ return {pilot:true,evidence:await currentEvidence(env,now),players:await currentResearch(env,now),sourcesStatus:await currentSources(env,now)};
+}
 export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),services={analyze,snapshot,...fullServices}){
  const url=new URL(request.url);if(!url.pathname.startsWith(PATH))return;
  const nativePath=PATH+'/native';
  const native=url.pathname===nativePath||url.pathname.startsWith(nativePath+'/');
  const path=native?PATH+url.pathname.slice(nativePath.length):url.pathname;
  return (async()=>{
+  if(request.method==='POST'&&[PATH,PATH+'/capture',PATH+'/analyze',PATH+'/retry'].includes(path)&&env.DESK_SCENARIO_INTERNAL_TEST_CUSTOM!=='1')return json({code:'custom_simulations_coming_later',error:'Custom simulations are coming later for paid Desk members. The daily $250 edition is available on the Simulator page.'},410);
   if(!env.DB||!env.DESK_SCENARIO_TOKEN_KEY)return json({mode:'public',connected:false,error:'The analysis service is being connected.'},503);
   let nativeOwner=null;
   if(native){
@@ -226,7 +272,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(path===PATH+'/evidence')return refreshEvidence(request,env,now);
   if(path===PATH+'/provision')return bootstrap(request,env,now);
   if(path.startsWith(PATH+'/runner/muse/'))return museProviderRelayRoute(request,env,{getProviders:()=>storedKeys(env),get});
-  if(path===PATH+'/runner/compute')return computeGatewayRoute(request,env,{getProviders:()=>storedKeys(env),housekeeping:()=>remoteHousekeeping(env,get,Date.now())},now);
+  if(path===PATH+'/runner/compute')return computeGatewayRoute(request,env,{getProviders:()=>storedKeys(env),dailySetup:id=>dailySetupPolicy(env,id,now),housekeeping:()=>remoteHousekeeping(env,get,Date.now())},now);
   if(path===PATH+'/runner')return backgroundStep(request,env,get,now,services);
   if(path===PATH+'/report'){
    if(request.method!=='GET')return json({error:'Method not allowed'},405);

@@ -10,11 +10,17 @@ import { marketPilotRoute } from "./market-pilot.mjs";
 import { subscriptionRoute } from "./subscriptions.mjs";
 
 import { scenarioPublicRoute } from "./scenario-public.mjs";
+import { dailyEditionRoute,loadEdition,isEditionReady } from "./daily-edition.mjs";
+import { dailyDeliveryRoute } from "./daily-delivery.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const live = gameLiveRoute(request, fetch, Date.now(), (env as Cloudflare.Env & { BALLDONTLIE_API_KEY?: string }).BALLDONTLIE_API_KEY);
     if (live) return live;
+    const daily = dailyEditionRoute(request, env);
+    if (daily) return daily;
+    const delivery = dailyDeliveryRoute(request, env, Date.now(), fetch, {loadEdition: id=>loadEdition(env,id),isEditionReady});
+    if (delivery) return delivery;
     const scenario = scenarioPublicRoute(request, env);
     if (scenario) return scenario;
     const score = gameCenterScoreRoute(request, env);

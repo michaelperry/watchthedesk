@@ -4,7 +4,7 @@ import {scenarioPublicRoute} from '../worker/scenario-public.mjs';
 import {ANCHORS,countRequestTokens} from '../lib/desk-scenario.mjs';
 import {runnerConfig} from './desk-scenario-background.mjs';
 
-const CONFIG_KEYS=new Set(['PUBLIC_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k));
+const CONFIG_KEYS=new Set(['PUBLIC_ENABLED','DAILY_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k));
 const sleepDefault=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const CONNECTION_MODELS=new Set([...ANCHORS.map(a=>a.model),'gemini-4-carbon']);
 const CONNECTION_CODES=new Set(['token_count_missing_connection','token_count_invalid_response','token_count_response_too_large','token_count_timeout','token_count_transport_error']);
@@ -76,7 +76,7 @@ function bootstrapRuntime(data,DB,rpc,secret){
  if(!data.providers||typeof data.providers!=='object'||!data.config||typeof data.config!=='object')throw Error('compute_bootstrap_invalid');
  const providers={};for(const anchor of ANCHORS){const key=data.providers[anchor.key];if(typeof key!=='string'||key.length<10||key.length>4000)throw Error('compute_bootstrap_incomplete');providers[anchor.key]=key;const model=data.providers[anchor.modelKey];if(model!==undefined){if(typeof model!=='string'||model.length>100)throw Error('compute_bootstrap_invalid');providers[anchor.modelKey]=model;}}
  const config=Object.fromEntries(Object.entries(data.config).filter(([key,value])=>CONFIG_KEYS.has(key)&&(typeof value==='string'||typeof value==='number'||typeof value==='boolean')).map(([key,value])=>[key,String(value)]));
- return {...config,DB,DESK_SCENARIO_LOCAL_PROVIDERS:Object.freeze(providers),DESK_SCENARIO_RUNNER_SECRET:secret,DESK_SCENARIO_TOKEN_KEY:'remote-placeholder-present',DESK_SCENARIO_PROTECT_RECEIPT:async(value,runId,stage)=>{const response=await rpc({action:'protect_receipt',runId,stage,value});if(typeof response.receipt!=='string'||!response.receipt)throw Error('compute_receipt_invalid');return response.receipt;}};
+ return {...config,DB,DESK_DAILY_SETUP_POLICY:async runId=>{const response=await rpc({action:'daily_setup',runId});if(!response.policy||typeof response.policy!=='object')throw Error('daily_setup_invalid');return response.policy;},DESK_SCENARIO_LOCAL_PROVIDERS:Object.freeze(providers),DESK_SCENARIO_RUNNER_SECRET:secret,DESK_SCENARIO_TOKEN_KEY:'remote-placeholder-present',DESK_SCENARIO_PROTECT_RECEIPT:async(value,runId,stage)=>{const response=await rpc({action:'protect_receipt',runId,stage,value});if(typeof response.receipt!=='string'||!response.receipt)throw Error('compute_receipt_invalid');return response.receipt;}};
 }
 function logFailure(log,error){const code=/^(?:compute_(?:rpc_(?:http_\d{3}|transport_error|invalid_response)|bootstrap_(?:invalid|incomplete)|receipt_invalid)|remote_step_(?:http_\d{3}|invalid_response))$/.test(error?.message||'')?error.message:'remote_step_failed';log('Remote compute unavailable: '+code+'. Existing execution claims are preserved.');}
 // Never load prediction inputs, bankrolls, recipients, or any result body.
