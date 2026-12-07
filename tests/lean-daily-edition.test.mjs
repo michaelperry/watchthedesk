@@ -50,3 +50,31 @@ test('storage demands same-day reservation, allows one write, and refuses tamper
  sql.exec("UPDATE desk_lean_daily_editions SET snapshot='{}'");
  assert.equal(await readCurrentLeanEdition(db,now+1000),null);
 });
+
+test('one-off rehearsal runs five stubs once, publishes to isolated storage and reads it back',async()=>{
+ const {runLeanEditionJob}=await import('../lib/lean-daily-job.mjs');
+ const sql=new DatabaseSync(':memory:');sql.exec(LEAN_BUDGET_SCHEMA+LEAN_EDITION_SCHEMA);
+ const db={prepare:s=>({bind:(...a)=>({first:async()=>sql.prepare(s).get(...a)})})};
+ let captured=0;const calls=[];
+ const frame=make();
+ const options={db,enabled:true,authorizeInvocation:async()=>true,checkDeploymentReadiness:async()=>true,clock:()=>at,mode:'one-off',
+  capture:async()=>{captured++;return {...frame.packet,createdAt:iso(at),evidence:[{source}],
+   players:[{id:'verified-player'}],quotes:frame.packet.quotes.map(q=>({...q,playerEvidenceId:'verified-player',playerSources:[source],propSample:{games:12}}))}},
+  prepare:id=>({id,model:models[id],body:'{}',outputTokens:100,maxCents:1}),
+  dispatch:async plan=>{calls.push(plan.id);return frame.results.find(r=>r.id===plan.id);}
+ };
+ for(const [override,code] of [
+  [{authorizeInvocation:async()=>false},'unauthorized'],
+  [{checkDeploymentReadiness:async()=>false},'production_not_ready'],
+  [{mode:'scheduled',clock:()=>at+5*60000},'outside_schedule'],
+  [{capture:async()=>({...frame.packet,createdAt:iso(at-1000)})},'capture_unavailable'],
+ ]) assert.deepEqual(await runLeanEditionJob({...options,...override}),{state:'unavailable',code});
+ assert.equal(captured,0);assert.equal(calls.length,0);
+ const first=await runLeanEditionJob(options);
+ assert.equal(first.state,'published');assert.equal(first.anchors,5);
+ const again=await runLeanEditionJob(options);
+ assert.deepEqual(again,{state:'already_published',editionId:first.editionId});
+ assert.equal(captured,1);assert.equal(calls.length,5);
+ const published=await readCurrentLeanEdition(db,at);
+ assert.equal(published.anchors[1].plays[0].recommendation,false);
+});

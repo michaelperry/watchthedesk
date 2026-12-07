@@ -65,3 +65,30 @@ requires the matching same-day ledger reservation, and never overwrites the
 day. It is not yet installed or routed in production. The old verification
 read path and customer notifications must not consume this until explicitly
 wired and proven.
+
+## Production connection and one-off procedure
+
+Target the existing authenticated Render background runner and the Site
+Worker, not the ChatGPT verification schedule. The current runner path invokes
+the legacy all-open-sports publisher. Add a distinctly scoped invocation to
+the same authenticated coordinator for `runLeanEditionJob`; never point a
+manual force flag at the legacy publisher. Use the existing Site D1 for the
+reservation, append-only attempt events and edition tables. The production
+readiness proof must cover all active paid call paths (or verify isolation or
+disablement), applicable rates, and deployed migrations before dispatch.
+Keep exact provider credentials server-side.
+
+Bind the daily job to live capture and the bounded server-side provider
+adapter. The job accepts only authenticated run intent and a verified current
+deployment; production storage remains single-write per Pacific day. Wire the
+public view to the new read-only edition lookup (and separate zero-inference
+sizing route), never to the runner. Do not classify the legacy verification
+result as a daily edition or fall back to it as today's result. Leave alerts
+and custom runs off for the canary.
+
+First run the isolated one-off rehearsal: it verifies blocked paths, five
+stubbed responses, durable save/readback, and deduplication. Then, with the
+deployment gates proven, invoke one authenticated one-off using fresh market
+inputs and the shared hard budget. Only after production readback proves the
+exact five paper entries enable the 6 a.m. America/Los_Angeles timer. The
+connectors and migrations above are not installed by this draft.
