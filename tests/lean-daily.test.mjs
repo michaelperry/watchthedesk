@@ -16,7 +16,7 @@ const f=()=>{
  const sql=new DatabaseSync(':memory:');sql.exec(LEAN_BUDGET_SCHEMA);
  const db={prepare(q){return {bind(...a){return {first:async()=>sql.prepare(q).get(...a)}}}}};
  const prepare=id=>({id,model:'expected-'+id,body:'{}',outputTokens:500,maxCents:100});
- const args={captured:games(),now,clock:()=>now,db,requestId:'r',prepare,deadlineMs:40,dispatch:async p=>({id:p.id,status:'complete',selectionConfirmed:true,receipt:{servedModel:p.model,requestedModel:p.model,responseId:p.id,usage:{input_tokens:20}},ballot:{bestPick:{tokenId:'ma'},plays:[]}})};
+ const args={captured:games(),now,clock:()=>now,db,requestId:'r',prepare,deadlineMs:40,dispatch:async p=>({id:p.id,status:'complete',selectionConfirmed:true,receipt:{servedModel:p.model,requestedModel:p.model,responseId:p.id,usage:{input_tokens:20}},ballot:{decision:'pass',bestPick:{tokenId:'ma',quote:games().quotes[0],sources:[source],probability:.449},plays:[]}})};
  return {sql,db,args};
 };
 test('league/product allowlist rejects totals, futures and non-NFL props',()=>{
@@ -56,6 +56,11 @@ test('only one set of five independent dispatches starts, all see the same short
  args.dispatch=async(p,s,packet)=>{called.push([p.id,packet.quotes.map(q=>q.tokenId)]);return run(p)};
  const [a,b]=await Promise.all([runLeanDaily(args),runLeanDaily({...args,requestId:'second'})]);
  assert.equal(a.status,'complete');assert.equal(b.code,'budget_or_duplicate');
+ assert.equal(a.results[0].ballot.decision,'pass');
+ assert.equal(a.results[0].ballot.plays.length,0);
+ assert.equal(a.results[0].paperEntry.kind,'required_paper_bet');
+ assert.equal(a.results[0].paperEntry.stake,.45);
+ assert.ok(a.results[0].paperEntry.expectedRoi<0);
  assert.equal(called.length,5);assert.equal(new Set(called.map(x=>JSON.stringify(x[1]))).size,1);
 });
 test('timeout retains the reservation and cannot double charge on retry',async()=>{
@@ -172,4 +177,18 @@ test('daily edition locks a rolling 72-hour horizon at capture, regardless of ca
  assert.equal(result.options.hours,72);
  assert.equal(result.coverage.windowEndsAt,stamp(end));
  assert.equal(result.coverage.outsideHorizonMarkets,1);
+});
+
+test('required paper entries use exact matched sides and never invent a probability or quote',async()=>{
+ const {requiredPaperEntry}=await import('../lib/lean-daily-paper-entry.mjs');
+ const packet=leanPacket(games(),now),q=packet.quotes[0];
+ const pick={tokenId:q.tokenId,quote:q,probability:null,sources:[source]};
+ const ballot={decision:'pass',bestPick:pick,plays:[]};
+ assert.equal(requiredPaperEntry(ballot,packet,now).expectedProfit,null);
+ assert.equal(requiredPaperEntry({...ballot,bestPick:{...pick,quote:{...q,outcome:'Wrong'}}},packet,now),null);
+ assert.equal(requiredPaperEntry(ballot,packet,now+61000),null);
+ assert.equal(requiredPaperEntry(ballot,{...packet,quotes:[]},now),null);
+ assert.equal(requiredPaperEntry({...ballot,bestPick:{...pick,sources:['https://invalid.test']}},packet,now),null);
+ const small=requiredPaperEntry({...ballot,bestPick:{...pick,probability:.45001}},packet,now);
+ assert.ok(small.expectedRoi>0&&small.expectedRoi<.001);
 });
