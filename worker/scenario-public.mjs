@@ -12,6 +12,7 @@ import {computeGatewayRoute} from './scenario-runner-gateway.mjs';
 import {scenarioProviderRelayRoute as museProviderRelayRoute} from './scenario-provider-relay.mjs';
 import {reportCapability,reportMailConfigured,reportRequestStatus,requestReport,reportRunId,queueCompletedReport,runnerAuthorized,runnerHeartbeat,drainReportOutbox} from './scenario-notifications.mjs';
 import {dailyEditionTick,isEditionReady,loadEdition,DAILY_SCOPE} from './daily-edition.mjs';
+import {scenarioOperatorRoute,isOperatorRun} from './scenario-operator.mjs';
 const PATH='/api/desk-scenario',UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const q=(DB,sql,...args)=>DB.prepare(sql).bind(...args);
 const json=(d,status=200,headers={})=>Response.json(d,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...headers}});
@@ -142,12 +143,12 @@ async function backgroundStep(request,env,get,now,services){
  const keys=await storedKeys(env),row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE active=1 ORDER BY created LIMIT 1').first();
  let run=null;
  await expireOverlongRun(env.DB,row,now);
- const dailyRun=row&&JSON.parse(row.options).universe===DAILY_SCOPE;
- if(local&&dailyRun&&row.active&&!row.packet&&env.DESK_SCENARIO_DAILY_ENABLED==='1'&&canContinue(env)){
+ const dailyRun=row&&JSON.parse(row.options).universe===DAILY_SCOPE,operatorRun=isOperatorRun(row);
+ if(local&&dailyRun&&row.active&&!row.packet&&(operatorRun||env.DESK_SCENARIO_DAILY_ENABLED==='1')&&canContinue(env)){
   await createDailyRun(env,row.id,JSON.parse(row.options),get,now,services);
   return json({ok:true,work:true,runId:row.id,phase:'discovery'});
  }
- if(row?.active&&isFull(row)&&keys&&(dailyRun?env.DESK_SCENARIO_DAILY_ENABLED==='1':env.DESK_SCENARIO_PUBLIC_ENABLED==='1')){
+ if(row?.active&&isFull(row)&&keys&&(operatorRun||(dailyRun?env.DESK_SCENARIO_DAILY_ENABLED==='1':env.DESK_SCENARIO_PUBLIC_ENABLED==='1'))){
   const work=await nextBackgroundWork(env,row,now);
   if(row.active&&canContinue(env)){
    if(work.capture)await (local?fullCaptureParallel:fullCapture)(row,{...env,...keys},get,now,{...fullServices,...services});
@@ -245,7 +246,9 @@ async function reserveDailyRun(env,id,options,now){
  await q(env.DB,'INSERT INTO desk_public_runs(id,owner,created,active,options) VALUES(?,?,?,1,?)',id,'daily:'+id,now,JSON.stringify(options)).run();
 }
 async function dailySetupPolicy(env,id,now){
- const record=await q(env.DB,"SELECT id FROM desk_daily_editions WHERE run_id=? AND state='preparing'",id).first();if(!record)throw Error('Unknown daily run');
+ const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();
+ if(!row?.active)throw Error('Daily run is not active');
+ if(!isOperatorRun(row)){const record=await q(env.DB,"SELECT id FROM desk_daily_editions WHERE run_id=? AND state='preparing'",id).first();if(!record)throw Error('Unknown daily run');}
  return {pilot:true,evidence:await currentEvidence(env,now),players:await currentResearch(env,now),sourcesStatus:await currentSources(env,now)};
 }
 export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),services={analyze,snapshot,...fullServices}){
@@ -274,6 +277,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(path.startsWith(PATH+'/runner/muse/'))return museProviderRelayRoute(request,env,{getProviders:()=>storedKeys(env),get});
   if(path===PATH+'/runner/compute')return computeGatewayRoute(request,env,{getProviders:()=>storedKeys(env),dailySetup:id=>dailySetupPolicy(env,id,now),housekeeping:()=>remoteHousekeeping(env,get,Date.now())},now);
   if(path===PATH+'/runner')return backgroundStep(request,env,get,now,services);
+  if(path===PATH+'/operator')return scenarioOperatorRoute(request,env,{collectRun:(row,time)=>collect(env.DB,row,time)},now);
   if(path===PATH+'/report'){
    if(request.method!=='GET')return json({error:'Method not allowed'},405);
    const id=await reportRunId(env,url.searchParams.get('token'),now),row=id?await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first():null;
