@@ -1,0 +1,434 @@
+{
+  "datePT": "2026-12-07",
+  "observedAt": "2026-12-07T03:00:00Z",
+  "expectedFixtures": 23,
+  "fixtures": [
+    {
+      "fixtureId": "nhl-2026020482",
+      "league": "NHL",
+      "startsAt": "2026-12-07T18:00:00Z",
+      "away": "COL",
+      "home": "NYI",
+      "awayName": "Colorado Avalanche",
+      "homeName": "New York Islanders",
+      "facts": [
+        "COL official baseline record: 19–7–3",
+        "NYI official baseline record: 14–10–5",
+        "NYI is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/col-vs-nyi/2026/12/07/2026020482",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "0022601212",
+      "league": "NBA",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "MIA",
+      "home": "IND",
+      "awayName": "Miami Heat",
+      "homeName": "Indiana Pacers",
+      "facts": [
+        "MIA official baseline record: 14–7",
+        "IND official baseline record: 8–14",
+        "IND is the listed home side; verify venue separately before claiming home-court advantage.",
+        "Miami lists Giannis Antetokounmpo and Pelle Larsson questionable; Indiana lists Johnny Furphy, Quenton Jackson and Ben Sheppard out."
+      ],
+      "sources": [
+        "https://www.nba.com/game/0022601212",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_09_45PM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649065",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "MERCYH",
+      "home": "COPPIN",
+      "awayName": "Mercyhurst",
+      "homeName": "Coppin St.",
+      "facts": [
+        "MERCYH official baseline record: 5–6",
+        "COPPIN official baseline record: 2–8",
+        "COPPIN is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649065",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649230",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "AL A&M",
+      "home": "MISSST",
+      "awayName": "Alabama A&M",
+      "homeName": "Mississippi St.",
+      "facts": [
+        "AL A&M official baseline record: 5–3",
+        "MISSST official baseline record: 6–3",
+        "MISSST is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649230",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6650404",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "HOUCHR",
+      "home": "SE LA",
+      "awayName": "Houston Christian",
+      "homeName": "Southeastern La.",
+      "facts": [
+        "HOUCHR official baseline record: 7–2",
+        "SE LA official baseline record: 4–5",
+        "SE LA is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6650404",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6652739",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "IND",
+      "home": "IOWA",
+      "awayName": "Indiana",
+      "homeName": "Iowa",
+      "facts": [
+        "IND official baseline record: 10–0",
+        "IOWA official baseline record: 6–2",
+        "IOWA is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6652739",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654485",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "NC CEN",
+      "home": "VCU",
+      "awayName": "N.C. Central",
+      "homeName": "VCU",
+      "facts": [
+        "NC CEN official baseline record: 3–7",
+        "VCU official baseline record: 6–2",
+        "VCU is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654485",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654742",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "TAMUCO",
+      "home": "LAMAR",
+      "awayName": "East Texas A&M",
+      "homeName": "Lamar University",
+      "facts": [
+        "TAMUCO official baseline record: 4–5",
+        "LAMAR official baseline record: 5–3",
+        "LAMAR is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654742",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6655402",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "FDU",
+      "home": "FORDHM",
+      "awayName": "FDU",
+      "homeName": "Fordham",
+      "facts": [
+        "FDU official baseline record: 7–3",
+        "FORDHM official baseline record: 9–2",
+        "FORDHM is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655402",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6655494",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "NJIT",
+      "home": "SETON",
+      "awayName": "NJIT",
+      "homeName": "Seton Hall",
+      "facts": [
+        "NJIT official baseline record: 2–9",
+        "SETON official baseline record: 8–1",
+        "SETON is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655494",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6655607",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "PENN",
+      "home": "LAFAYE",
+      "awayName": "Penn",
+      "homeName": "Lafayette",
+      "facts": [
+        "PENN official baseline record: 7–4",
+        "LAFAYE official baseline record: 5–6",
+        "LAFAYE is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655607",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020483",
+      "league": "NHL",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "CBJ",
+      "home": "TBL",
+      "awayName": "Columbus Blue Jackets",
+      "homeName": "Tampa Bay Lightning",
+      "facts": [
+        "CBJ official baseline record: 12–14–1",
+        "TBL official baseline record: 17–9–2",
+        "TBL is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/cbj-vs-tbl/2026/12/07/2026020483",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020484",
+      "league": "NHL",
+      "startsAt": "2026-12-08T00:00:00Z",
+      "away": "NJD",
+      "home": "NYR",
+      "awayName": "New Jersey Devils",
+      "homeName": "New York Rangers",
+      "facts": [
+        "NJD official baseline record: 22–8–0",
+        "NYR official baseline record: 15–12–2",
+        "NYR is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/njd-vs-nyr/2026/12/07/2026020484",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "0022601213",
+      "league": "NBA",
+      "startsAt": "2026-12-08T00:30:00Z",
+      "away": "CHA",
+      "home": "TOR",
+      "awayName": "Charlotte Hornets",
+      "homeName": "Toronto Raptors",
+      "facts": [
+        "CHA official baseline record: 5–15",
+        "TOR official baseline record: 8–13",
+        "TOR is the listed home side; verify venue separately before claiming home-court advantage.",
+        "Charlotte lists Kon Knueppel out and Coby White questionable; Toronto lists Kawhi Leonard out and RJ Barrett questionable."
+      ],
+      "sources": [
+        "https://www.nba.com/game/0022601213",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_09_45PM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6652941",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:30:00Z",
+      "away": "TAMUCC",
+      "home": "UNO",
+      "awayName": "A&M-Corpus Christi",
+      "homeName": "LSU New Orleans ",
+      "facts": [
+        "TAMUCC official baseline record: 4–5",
+        "UNO official baseline record: 3–6",
+        "UNO is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6652941",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653756",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:30:00Z",
+      "away": "FGCU",
+      "home": "LMU",
+      "awayName": "FGCU",
+      "homeName": "LMU (CA)",
+      "facts": [
+        "FGCU official baseline record: 4–6",
+        "LMU official baseline record: 5–5",
+        "LMU is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653756",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654109",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T00:30:00Z",
+      "away": "INCWRD",
+      "home": "MCNEES",
+      "awayName": "UIW",
+      "homeName": "McNeese",
+      "facts": [
+        "INCWRD official baseline record: 1–8",
+        "MCNEES official baseline record: 5–2",
+        "MCNEES is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654109",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "0022601214",
+      "league": "NBA",
+      "startsAt": "2026-12-08T01:00:00Z",
+      "away": "BKN",
+      "home": "CHI",
+      "awayName": "Brooklyn Nets",
+      "homeName": "Chicago Bulls",
+      "facts": [
+        "BKN official baseline record: 6–15",
+        "CHI official baseline record: 8–13",
+        "CHI is the listed home side; verify venue separately before claiming home-court advantage.",
+        "Brooklyn lists Egor Demin probable. Chicago lists Norman Powell doubtful and Caleb Wilson out."
+      ],
+      "sources": [
+        "https://www.nba.com/game/0022601214",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_09_45PM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "0022601215",
+      "league": "NBA",
+      "startsAt": "2026-12-08T01:00:00Z",
+      "away": "GSW",
+      "home": "NOP",
+      "awayName": "Golden State Warriors",
+      "homeName": "New Orleans Pelicans",
+      "facts": [
+        "GSW official baseline record: 11–10",
+        "NOP official baseline record: 7–16",
+        "NOP is the listed home side; verify venue separately before claiming home-court advantage.",
+        "Golden State lists Stephen Curry questionable and Jimmy Butler III, Moses Moody, Gary Payton II and Kristaps Porzingis out. New Orleans lists Bennedict Mathurin questionable."
+      ],
+      "sources": [
+        "https://www.nba.com/game/0022601215",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_09_45PM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653397",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T01:00:00Z",
+      "away": "WM&MRY",
+      "home": "MISS",
+      "awayName": "William & Mary",
+      "homeName": "Ole Miss",
+      "facts": [
+        "WM&MRY official baseline record: 7–3",
+        "MISS official baseline record: 7–1",
+        "MISS is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653397",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-dal-sea",
+      "league": "NFL",
+      "startsAt": "2026-12-08T01:15:00Z",
+      "away": "DAL",
+      "home": "SEA",
+      "awayName": "Dallas Cowboys",
+      "homeName": "Seattle Seahawks",
+      "facts": [
+        "DAL official baseline record: 5–7",
+        "SEA official baseline record: 6–5",
+        "SEA is the listed home side; verify venue separately before claiming home-court advantage.",
+        "Dallas lists Jake Ferguson and KaVontae Turpin out; Seattle lists Anthony Bradford, Abraham Lucas, Jadarian Price and Jarran Reed out."
+      ],
+      "sources": [
+        "https://www.nfl.com/schedules/2026/by-week/week-13",
+        "https://www.nfl.com/news/nfl-week-13-injury-report-2026-season",
+        "https://www.seahawks.com/news/week-13-injury-report-seahawks-vs-cowboys"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653043",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-08T02:00:00Z",
+      "away": "ALA ST",
+      "home": "OKLA",
+      "awayName": "Alabama St.",
+      "homeName": "Oklahoma",
+      "facts": [
+        "ALA ST official baseline record: 3–5",
+        "OKLA official baseline record: 5–4",
+        "OKLA is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653043",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020485",
+      "league": "NHL",
+      "startsAt": "2026-12-08T02:00:00Z",
+      "away": "WSH",
+      "home": "VAN",
+      "awayName": "Washington Capitals",
+      "homeName": "Vancouver Canucks",
+      "facts": [
+        "WSH official baseline record: 14–13–0",
+        "VAN official baseline record: 6–24–2",
+        "VAN is the listed home side; verify venue separately before claiming home-court advantage."
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/wsh-vs-van/2026/12/07/2026020485",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    }
+  ],
+  "fixtureCounts": {
+    "NHL": 4,
+    "NBA": 4,
+    "NCAA men’s basketball": 14,
+    "NFL": 1
+  },
+  "sourceSnapshotSha256": "53e73daa1a4d0ce5b139e2f693499f7db771c1a83fce1b0a4085cc90849546b2"
+}
