@@ -68,11 +68,13 @@ test('one saved public run reveals all five and game picks, then only the invite
  assert.match(scope.textContent,/NFL player props are supported/);
  assert.match(scope.textContent,/None made this snapshot/);
  const example=fixture.results[0].ballot.plays[0],q=example.quote;
- const demo={id:'dot',status:'complete',ballot:{decision:'pass',plays:[],risk:'Small sample',reason:'Too uncertain to recommend.',bestPick:{tokenId:q.tokenId,quote:q,probability:.5,reason:'Best of the reviewed sample',sources:[]}},
- paperEntry:{kind:'required_paper_bet',recommendation:false,tokenId:q.tokenId,quote:q,stake:2,fill:{...example.fill,spent:2},probability:.5,expectedRoi:.00002}};
+ const demo={id:'dot',status:'complete',ballot:{decision:'pass',plays:[],risk:'Small sample',reason:'Too uncertain to recommend.',bestPick:{tokenId:q.tokenId,quote:q,probability:.96,reason:'Best of the reviewed sample',sources:[]}},
+ paperEntry:{kind:'required_paper_bet',recommendation:false,tokenId:q.tokenId,quote:q,stake:2,fill:{...example.fill,spent:2},probability:.96,expectedRoi:.00002}};
  window.deskScenario.previewActivity(root,{status:'completed',options:{stake:250},results:[demo],packet:{quotes:[],createdAt:new Date(START).toISOString(),coverage:{universe:'desk-lean-daily-v1',shortlistMarkets:2,byLeagueAndKind:{'nba:Teams':{selected:2}}}}});
- assert.match(root.textContent,/REQUIRED PAPER BET/);
- assert.match(root.textContent,/did not endorse the edge/);
+ assert.match(root.textContent,/PAPER BET/);
+ assert.doesNotMatch(root.textContent,/REQUIRED PAPER BET/);
+ assert.match(root.textContent,/96\.0% model probability/);
+ assert.match(root.textContent,/Too uncertain to recommend/);
  assert.match(root.textContent,/<0.1% gain/);
  assert.doesNotMatch(root.textContent,/PASS · \$0 bet/);
 
