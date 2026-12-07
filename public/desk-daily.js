@@ -46,8 +46,13 @@ function mount(root){
  hero.append(intro,bankroll);
  const editionBar=el('section',null,'dd-edition-bar'),editionHead=el('div'),editionEyebrow=el('p','DAILY EDITION','dd-eyebrow'),editionTitle=el('h2','Loading today’s edition…'),editionMeta=el('p','','dd-muted');editionHead.append(editionEyebrow,editionTitle,editionMeta);
  const controls=el('div',null,'dd-edition-controls'),archiveLabel=el('label','Edition','dd-sr'),archive=el('select');archive.id='dd-edition-date';archiveLabel.htmlFor=archive.id;archive.setAttribute('aria-label','Choose a published daily edition');archive.disabled=true;
- const share=button('Share edition',async()=>{if(!edition||historical)return;const url=new URL(location.href);url.searchParams.delete('report');url.searchParams.delete('scenario');url.searchParams.set('edition',edition.date);url.hash='simulator';try{if(navigator.share)await navigator.share({title:'The Desk · '+(edition.kind==='verification'?'Manual verification edition · ':'')+dateLabel(edition.date),url:url.href});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}else{shareStatus.textContent=url.href;}}catch(error){if(error.name!=='AbortError')shareStatus.textContent='Could not share this link. Try again.';}},'dd-button dd-button-quiet');share.disabled=true;
- const shareStatus=el('p','','dd-share-status');shareStatus.setAttribute('role','status');controls.append(archiveLabel,archive,share);editionBar.append(editionHead,controls);
+ const shareStatus=el('p','','dd-share-status');shareStatus.setAttribute('role','status');
+ const share=button('Share edition',async()=>{
+  if(!edition||historical)return;const url=new URL('/',location.href);url.searchParams.set('edition',edition.date);url.hash='simulator';
+  const label=el('label','Copy this edition link'),link=el('input');link.type='url';link.readOnly=true;link.value=url.href;link.setAttribute('aria-label','Edition link');label.append(link);shareStatus.replaceChildren(label);
+  try{if(navigator.share)await navigator.share({title:'The Desk · '+(edition.kind==='verification'?'Manual verification edition · ':'')+dateLabel(edition.date),url:url.href});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}}catch{}finally{link.focus?.();link.select?.();}
+ },'dd-button dd-button-quiet');share.disabled=true;
+ controls.append(archiveLabel,archive,share);editionBar.append(editionHead,controls);
  const notice=el('p','Reading the published report…','dd-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
  const coverage=el('section',null,'dd-coverage');coverage.setAttribute('aria-label','Edition coverage');
  const cardsHeading=el('div',null,'dd-section-heading');cardsHeading.append(el('h2','Five seats. Five decisions.'),el('p','Each plan is an alternative use of the same bankroll.','dd-muted'));

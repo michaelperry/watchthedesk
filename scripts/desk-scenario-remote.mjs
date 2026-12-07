@@ -3,6 +3,8 @@
 import {scenarioPublicRoute} from '../worker/scenario-public.mjs';
 import {ANCHORS,countRequestTokens} from '../lib/desk-scenario.mjs';
 import {runnerConfig} from './desk-scenario-background.mjs';
+import {createGoogleProviderGet} from '../lib/scenario-node-google-transport.mjs';
+export {createGoogleProviderGet} from '../lib/scenario-node-google-transport.mjs';
 
 const CONFIG_KEYS=new Set(['PUBLIC_ENABLED','DAILY_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k));
 const sleepDefault=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -93,8 +95,8 @@ export async function traceRecentStage(DB,now,log){
  const planningIssue=!reason?null:/discovery pages were unavailable/.test(reason)?'incomplete_market_books':/compressed capture storage bound/i.test(reason)?'packed_stage_overflow':/storage bound|too big|too large|SQLITE_TOOBIG/i.test(reason)?'stage_storage_limit':/did not preserve|duplicated|did not reconcile|market was split/i.test(reason)?'board_integrity':/D1_|SQLITE|compute_rpc_http/.test(reason)?'persistence':/deadline|timed out/i.test(reason)?'planning_deadline':'other_planning_failure';
  log(JSON.stringify({event:'desk_run_stage_snapshot',ageSeconds:Math.round(Math.max(0,now-row.created)/1000),active:!!row.active,packetStored:Number(row.packet_bytes)>0,timedOut:!!row.timeout,capture:{...stats(capture),failed:rows.filter(r=>capture(r.anchor)&&r.state==='done'&&r.outcome!=='complete').length},plan:{...stats(plan),outcome:['error','complete'].includes(rows.find(r=>plan(r.anchor))?.outcome)?rows.find(r=>plan(r.anchor))?.outcome:null,issue:planningIssue},reviews:stats(review),finals:stats(final),accepted:rows.filter(r=>final(r.anchor)&&r.state==='done'&&r.outcome==='complete').length,firstCaptureSeconds:clock(oldest(capture)),firstProviderSeconds:clock(oldest(review))}));
 }
-export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleepDefault,signal,log=console.log,maxSteps=Infinity,invoke=scenarioPublicRoute,services,now=Date.now,heartbeatMs=30000}={}){
- const config=runnerConfig(env),rpc=createComputeRPC({env,get}),providerGet=createMuseRelayGet({env,get}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false,initialTrace=false;
+export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleepDefault,signal,log=console.log,maxSteps=Infinity,invoke=scenarioPublicRoute,services,now=Date.now,heartbeatMs=30000,googleTransport=createGoogleProviderGet}={}){
+ const config=runnerConfig(env),rpc=createComputeRPC({env,get}),googleGet=googleTransport({get,log}),providerGet=createMuseRelayGet({env,get:googleGet}),DB=new RemoteD1(rpc);let steps=0,runtime,lastBootstrap=0,knownRun=null,housekeepingTask=null,connectionsChecked=false,initialTrace=false;
  const housekeeping=()=>{if(housekeepingTask)return housekeepingTask;housekeepingTask=rpc({action:'housekeeping'}).catch(error=>logFailure(log,error)).finally(()=>{housekeepingTask=null;});return housekeepingTask;};
  // This timer continues while native provider requests are awaiting completion.
  const timer=setInterval(()=>{void housekeeping();},heartbeatMs);timer.unref?.();
@@ -120,7 +122,7 @@ export async function runRemoteBackground({env=process.env,get=fetch,sleep=sleep
    }catch(error){logFailure(log,error);wait=30000;}
    steps++;if(!signal?.aborted&&steps<maxSteps)await sleep(wait);
   }
- }finally{clearInterval(timer);if(housekeepingTask)await housekeepingTask;}
+ }finally{clearInterval(timer);if(housekeepingTask)await housekeepingTask;await googleGet.close();}
  return {steps};
 }
 

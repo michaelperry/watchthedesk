@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
-import {ANCHORS} from '../lib/desk-scenario.mjs';
+import {ANCHORS,countRequestTokens} from '../lib/desk-scenario.mjs';
 import {createGlobalBoardBuilder} from '../lib/global-board-codec.mjs';
-import {MAX_GLOBAL_CONTEXT_SHARDS,planGlobalShards,analyzeGlobalShard,compareGlobalNominations,serializeGlobalBoard,restoreGlobalBoard} from '../lib/global-ballot.mjs';
+import {MAX_GLOBAL_CONTEXT_SHARDS,planGlobalShards,analyzeGlobalShard,compareGlobalNominations,serializeGlobalBoard,restoreGlobalBoard,globalRequestSpec} from '../lib/global-ballot.mjs';
 import {aggregateProviderUsage,reviewTimeEstimate} from '../lib/scenario-progress.mjs';
 import {compactResult} from './scenario-production.mjs';
 import {pack,collectFullLegacy,fullStageRows,fullLoadStages,fullLoadPacket,fullManifest,claimFullStage,saveFullStage,safeFullResult,pagedCaptureAccounting,readFullStage as read} from './scenario-full.mjs';
@@ -20,6 +20,7 @@ const q=(db,sql,...args)=>db.prepare(sql).bind(...args),hash=ids=>createHash('sh
 // cannot schedule another paid stage after Stop; already claimed work may finish.
 function canContinue(env){try{return typeof env.DESK_SCENARIO_CAN_CONTINUE!=='function'||env.DESK_SCENARIO_CAN_CONTINUE()!==false;}catch{return false;}}
 async function claimActive(db,id,key,now,activityInput=null,env={}){if(!canContinue(env))return false;try{return !!await q(db,"INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) SELECT ?,?,'running',?,? FROM desk_public_runs WHERE id=? AND active=1 RETURNING anchor",id,key,now,activityInput?pack({status:'analyzing',activityInput}):null,id).first()}catch{return false}}
+async function claimGlobalFinal(db,id,anchor,parts,now,activityInput,env){if(!canContinue(env)||!parts.length)return false;const keys=parts.map(p=>reviewKey(anchor,p.index));try{return !!await q(db,`INSERT INTO desk_public_ballots(run_id,anchor,state,started,result) SELECT ?,?,'running',?,? FROM desk_public_runs WHERE id=? AND active=1 AND (SELECT COUNT(*) FROM desk_public_ballots WHERE run_id=? AND anchor IN (${keys.map(()=>'?').join(',')}) AND state='done')=? RETURNING anchor`,id,anchor,now,pack({status:'analyzing',activityInput}),id,id,...keys,keys.length).first()}catch{return false}}
 function frozenEnv(manifest,env){const models=manifest.coverage?.agentModels||{},next={...env,DESK_SCENARIO_QUALITY_PROFILE:manifest.coverage?.qualityProfile||'interactive-high-v1'};for(const a of ANCHORS){const value=Array.isArray(models)?models.find(x=>x.id===a.id):models[a.id],model=typeof value==='string'?value:value?.model||value?.requestedModel;if(model)next[a.modelKey]=model}return next}
 async function mapLimit(items,limit,fn){let index=0;await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{while(index<items.length){const i=index++;await fn(items[i],i)}}))}
 const reviewKey=(anchor,index)=>`global-review:${anchor}:${index}`;
@@ -31,6 +32,33 @@ function boardSummary(board){const ids=[...board.optionMap.values()],byType=Obje
  return {...board.audit,providedMarkets:new Set(ids.map(x=>x.marketId)).size,providedOutcomes:ids.length,outcomeIdDigest:hash(ids.map(x=>x.tokenId)),byType};}
 function sameProvided(result,expected){if(!expected)return false;const c=result?.providedCoverage;return hasReceipt(result)&&c&&auditCount(c,'providedOutcomes')===expected.providedOutcomes&&auditCount(c,'providedMarkets')===expected.providedMarkets&&(!expected.canonicalMapHash||c.canonicalMapHash===expected.canonicalMapHash)&&(!expected.inputHash||c.inputHash===expected.inputHash)}
 function captureComplete(manifest,captures){return captures.length===(manifest.batchCount??manifest.batches?.length??0)&&captures.every(r=>r.state==='done'&&read(r)?.status==='complete')&&manifest.coverage.discoveryComplete!==false;}
+const CITATION_FEEDBACK='player_gamelog_citation_required',CITATION_FAILURE='Best player prop requires matched player evidence.';
+const citationArchive=(inventory,key)=>inventory.find(r=>r.anchor.startsWith('archived:')&&r.anchor.endsWith(':citation-repair:'+key));
+function runLimit(row){try{return JSON.parse(row.options).universe==='all-open-sports-v1'?26*60000:12*60000;}catch{return 0;}}
+async function citationPermission(db,row,env,now){
+ if(!canContinue(env))return false;
+ if(typeof env.DESK_SCENARIO_BEFORE_PROVIDER==='function'&&await env.DESK_SCENARIO_BEFORE_PROVIDER()!==true)return false;
+ const current=await q(db,'SELECT id,created,active,options FROM desk_public_runs WHERE id=?',row.id).first();if(!current?.active||!Number.isFinite(current.created)||now-current.created>=runLimit(current)||now<current.created)return false;
+ try{const o=JSON.parse(current.options);return !o.timedOutAt&&!o.stoppedAt&&canContinue(env);}catch{return false;}
+}
+async function archiveCitationFailures(row,anchor,parts,env,clock){
+ const db=env.DB;let inventory=await fullStageRows(db,row.id);
+ for(const part of parts){
+  const key=reviewKey(anchor,part.index),stage=inventory.find(r=>r.anchor===key);if(stage?.state!=='done'||citationArchive(inventory,key))continue;
+  const stored=await q(db,'SELECT state,result,length(receipt) AS receipt_bytes FROM desk_public_ballots WHERE run_id=? AND anchor=?',row.id,key).first(),value=read(stored),receipt=value?.receipt,model=env[ANCHORS.find(a=>a.id===anchor).modelKey]||ANCHORS.find(a=>a.id===anchor).model;
+  if(stored?.state!=='done'||!stored.receipt_bytes||value?.status!=='rejected'||value.message!==CITATION_FAILURE||value.issue||receipt?.stream?.complete!==true||!receipt.responseId||!receipt.usage||receipt.requestedModel!==model||receipt.servedModel!==model||!sameProvided(value,part)||!await citationPermission(db,row,env,clock()))continue;
+  const suffix=':citation-repair:'+key,archiveKey='archived:'+Math.floor(clock())+suffix;
+  // Rename only: the original response, start time and encrypted receipt remain
+  // byte-for-byte unchanged. The suffix is the durable once-only marker.
+  await q(db,"UPDATE desk_public_ballots SET anchor=? WHERE run_id=? AND anchor=? AND state='done' AND result=? AND length(receipt)>0 AND EXISTS(SELECT 1 FROM desk_public_runs WHERE id=? AND active=1 AND created>?) AND NOT EXISTS(SELECT 1 FROM desk_public_ballots WHERE run_id=? AND anchor LIKE 'archived:%' AND substr(anchor,?)=?) AND NOT EXISTS(SELECT 1 FROM desk_public_ballots WHERE run_id=? AND anchor=?) RETURNING anchor",archiveKey,row.id,key,stored.result,row.id,clock()-runLimit(row),row.id,-suffix.length,suffix,row.id,anchor).first();
+  inventory=await fullStageRows(db,row.id);
+ }
+ return fullStageRows(db,row.id);
+}
+function repairInputBound(spec,count){
+ const budget=spec.inputBudgetTokens??Math.min(spec.maxInputTokens??Infinity,(spec.contextWindowTokens??Infinity)-(spec.totalGenerationBudget??32768)-4096);
+ return count?.providerNative===true&&Number.isSafeInteger(count.inputTokens)&&count.inputTokens>=0&&count.inputTokens+4096<=budget&&(!Number.isFinite(spec.maxRequestBytes)||spec.requestBytes<=spec.maxRequestBytes);
+}
 export async function prepareGlobal(row,env,get,now,services={}){
  const db=env.DB,all=await fullStageRows(db,row.id),existing=all.find(r=>r.anchor==='global-plan');if(existing)return existing.state==='done'?await mergeReplans(db,row.id,await fullLoadPacket(db,row.id,'global-plan'),all):null;
  const manifest=fullManifest(row);env=frozenEnv(manifest,env);const captures=await fullLoadStages(db,row.id,all.filter(r=>r.anchor.startsWith('capture:')));
@@ -58,6 +86,7 @@ export async function prepareGlobal(row,env,get,now,services={}){
  }catch(error){const plan={status:'error',mode:MODE,message:error.message,byAnchor:{}};await saveFullStage(db,row.id,'global-plan',plan,env);return plan;}
 }
 export async function globalAnalyze(row,anchor,env,get,now,services={}){
+ const wallStart=Date.now(),clock=()=>now+Math.max(0,Date.now()-wallStart);
  env=frozenEnv(fullManifest(row),env);const db=env.DB,previousBeforeProvider=env.DESK_SCENARIO_BEFORE_PROVIDER;env={...env,DESK_SCENARIO_BEFORE_PROVIDER:async()=>{if(!canContinue(env))return false;if(typeof previousBeforeProvider==='function'&&await previousBeforeProvider()!==true)return false;const current=await q(db,'SELECT active FROM desk_public_runs WHERE id=?',row.id).first();return !!current?.active&&canContinue(env);}};
  let all=await fullStageRows(db,row.id);const replan=all.find(r=>r.anchor==='global-replan:'+anchor);if(replan&&replan.state!=='done'){if(!canContinue(env)||replan.state!=='queued'||!await performUnpaidReplan(row,anchor,env,get,now,services))return {status:'analyzing',phase:'prepare'};all=await fullStageRows(db,row.id)}const existing=all.find(r=>r.anchor===anchor);if(existing)return existing.state==='done'?await fullLoadPacket(db,row.id,anchor):{status:'analyzing',phase:'final'};
  if(!canContinue(env))return {status:'analyzing',phase:'draining'};
@@ -65,13 +94,25 @@ export async function globalAnalyze(row,anchor,env,get,now,services={}){
  const plan=await prepareGlobal(row,env,get,now,services);if(!plan){const manifest=fullManifest(row),captures=all.filter(r=>r.anchor.startsWith('capture:')),ready=captures.length===(manifest.batchCount??manifest.batches?.length??0)&&captures.every(r=>r.state==='done');return {status:'analyzing',phase:ready?'prepare':'capture'}};
  const own=plan.byAnchor?.[anchor],parts=own?.parts||[];
  if(plan.status!=='complete'||own?.error||!parts.length){if(!await claimActive(db,row.id,anchor,now,null,env))return {status:'analyzing'};const result={id:anchor,status:plan.status==='complete'&&!own?.error?'no_evidence':'coverage_incomplete',globalReview:true,code:own?.error?'global_context_limit':null,canRetryPlanning:!!own?.error&&!(all.some(r=>r.anchor.startsWith(`global-review:${anchor}:`))),message:own?.error||plan.message||'Every discovered supported market was checked, but no contract had the matched evidence and executable prices required for a supported paper bet.',canFund:false,providedCoverage:{providedMarkets:0,providedOutcomes:0,complete:false,allInputProvided:false,noAvailableOptions:plan.status==='complete'&&!own?.error}};await saveFullStage(db,row.id,anchor,result,env);return result}
- const current=await fullStageRows(db,row.id),reviews=current.filter(r=>r.anchor.startsWith(`global-review:${anchor}:`)),running=reviews.filter(r=>r.state==='running').length,next=parts.filter(p=>!reviews.some(r=>r.anchor===reviewKey(anchor,p.index))).slice(0,Math.max(0,3-running));
- if(next.length){await Promise.all(next.map(async part=>{const key=reviewKey(anchor,part.index);if(!await claimActive(db,row.id,key,now,{scope:'all_available_input',markets:part.providedMarkets,outcomes:part.providedOutcomes,examples:part.examples||[],evidence:part.evidence||{}},env))return;
-  let result,lease,releasePreparation;const releaseInput=()=>{if(lease){const held=lease;lease=null;held.release();held.release=null;held.board=null}if(releasePreparation){const release=releasePreparation;releasePreparation=null;release()}};try{releasePreparation=await acquireInputPreparation();lease=await leaseBoard(row.id,part,()=>fullLoadPacket(db,row.id,part.key));result=await (services.analyzeGlobalShard||analyzeGlobalShard)(anchor,lease.board,JSON.parse(row.options),env,get,key=>fullLoadPacket(db,row.id,key),{inputTokenInfo:part.inputTokenInfo,onInputPrepared:releaseInput,withValidationBoard:async validate=>{const unlock=await acquireInputPreparation();let validationLease;try{validationLease=await leaseBoard(row.id,part,()=>fullLoadPacket(db,row.id,part.key));return await validate(validationLease.board)}finally{validationLease?.release();unlock()}}});result.inputTokenInfo=part.inputTokenInfo}catch{result={id:anchor,status:'error',message:'This global analysis did not return a validated ballot. No automatic paid retry was sent.'}}finally{releaseInput()}
+ const current=await archiveCitationFailures(row,anchor,parts,env,clock),reviews=current.filter(r=>r.anchor.startsWith(`global-review:${anchor}:`)),running=reviews.filter(r=>r.state==='running').length,next=parts.filter(p=>!reviews.some(r=>r.anchor===reviewKey(anchor,p.index))).slice(0,Math.max(0,3-running));
+ if(next.length){await Promise.all(next.map(async part=>{const key=reviewKey(anchor,part.index),marker=citationArchive(current,key);if(marker&&!await citationPermission(db,row,env,clock()))return;if(!await claimActive(db,row.id,key,clock(),{scope:'all_available_input',markets:part.providedMarkets,outcomes:part.providedOutcomes,examples:part.examples||[],evidence:part.evidence||{}},env))return;
+  let result,lease,releasePreparation,recovery,inputTokenInfo=part.inputTokenInfo,preflight=false;const releaseInput=()=>{if(lease){const held=lease;lease=null;held.release();held.release=null;held.board=null}if(releasePreparation){const release=releasePreparation;releasePreparation=null;release()}};try{releasePreparation=await acquireInputPreparation();lease=await leaseBoard(row.id,part,()=>fullLoadPacket(db,row.id,part.key));
+   if(marker){
+    preflight=true;const original=await fullLoadPacket(db,row.id,marker.anchor);if(original?.status!=='rejected'||original.message!==CITATION_FAILURE||!original.receipt?.responseId||!sameProvided(original,part))throw Error('citation_repair_archive_invalid');recovery={type:CITATION_FEEDBACK,attempt:1,archiveKey:marker.anchor,originalResponseId:original.receipt.responseId};
+    const spec=globalRequestSpec(anchor,lease.board,env,{validationFeedback:CITATION_FEEDBACK}),expectedHash=spec.promptHash;spec.body=null;releaseInput();
+    if(!await citationPermission(db,row,env,clock()))throw Error('citation_repair_stopped');
+    inputTokenInfo=await (services.globalCountInput||countRequestTokens)(ANCHORS.find(a=>a.id===anchor),env,spec.prompt,get,{...spec.requestLimits,deadlineAt:Date.now()+Math.max(0,runLimit(row)-(clock()-row.created))});spec.prompt=null;
+    if(!repairInputBound(spec,inputTokenInfo))throw Error('citation_repair_input_bound');
+    if(!await citationPermission(db,row,env,clock()))throw Error('citation_repair_stopped');
+    releasePreparation=await acquireInputPreparation();lease=await leaseBoard(row.id,part,()=>fullLoadPacket(db,row.id,part.key));const checked=globalRequestSpec(anchor,lease.board,env,{validationFeedback:CITATION_FEEDBACK});
+    if(checked.promptHash!==expectedHash||!repairInputBound(checked,inputTokenInfo))throw Error('citation_repair_input_changed');recovery.promptVersion=checked.qualityPolicy.promptVersion;recovery.promptHash=checked.promptHash;checked.body=null;checked.prompt=null;preflight=false;
+   }
+   const callEnv=marker?{...env,DESK_SCENARIO_BEFORE_PROVIDER:()=>citationPermission(db,row,env,clock())}:env;
+   result=await (services.analyzeGlobalShard||analyzeGlobalShard)(anchor,lease.board,JSON.parse(row.options),callEnv,get,key=>fullLoadPacket(db,row.id,key),{inputTokenInfo,...(marker?{validationFeedback:CITATION_FEEDBACK}:{}),onInputPrepared:releaseInput,withValidationBoard:async validate=>{const unlock=await acquireInputPreparation();let validationLease;try{validationLease=await leaseBoard(row.id,part,()=>fullLoadPacket(db,row.id,part.key));return await validate(validationLease.board)}finally{validationLease?.release();unlock()}}});result.inputTokenInfo=inputTokenInfo}catch{result=preflight?{id:anchor,status:'error',code:'citation_repair_preflight_failed',providerCalled:false,canFund:false,message:'The one player-citation repair could not verify its corrected native input or run permission. No generation request was sent.'}:{id:anchor,status:'error',message:'This global analysis did not return a validated ballot. No automatic paid retry was sent.'}}finally{releaseInput()}if(recovery)result.recovery=recovery;
   await saveFullStage(db,row.id,key,compactResult(safeFullResult(result)),env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);
  }));return {status:'analyzing',phase:'review'}}
  if(reviews.some(r=>r.state!=='done'))return {status:'analyzing',phase:'review'};
- if(!await claimActive(db,row.id,anchor,now,{scope:'own_global_nominations',markets:null,outcomes:null,examples:[],evidence:{}},env))return {status:'analyzing',phase:'final'};
+ if(!await claimGlobalFinal(db,row.id,anchor,parts,clock(),{scope:'own_global_nominations',markets:null,outcomes:null,examples:[],evidence:{}},env))return {status:'analyzing',phase:'final'};
  const values=await fullLoadStages(db,row.id,reviews),results=values.map(read),complete=results.length===parts.length&&results.every((r,i)=>r.status==='complete'&&sameProvided(r,parts.find(p=>reviewKey(anchor,p.index)===values[i].anchor)));
  let result;
  if(!complete)result={id:anchor,status:'coverage_incomplete',message:'One or more all-option context chunks did not return a valid result. A global recommendation cannot be claimed.'};
