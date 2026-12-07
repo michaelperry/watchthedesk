@@ -1,3 +1,4 @@
+import {globalAnalyze,collectGlobal,retryGlobal} from './scenario-global.mjs';
 import {createHash} from 'node:crypto';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {ANCHORS} from '../lib/desk-scenario.mjs';
@@ -184,7 +185,7 @@ async function captureOne(row,env,get,now,services,source,next,inventory,activeO
  }catch{await save(db,row.id,key,{status:'error',message:'This market batch could not be captured. It is explicitly excluded from complete coverage.',reviewMarkets:0,parts:0},env)}
  return {status:'analyzing'};
 }
-export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return (await import('./scenario-global.mjs')).globalAnalyze(row,anchor,env,get,now,services);return fullAnalyzeLegacy(row,anchor,env,get,now,services)}
+export async function fullAnalyze(row,anchor,env,get,now,services=fullServices){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return globalAnalyze(row,anchor,env,get,now,services);return fullAnalyzeLegacy(row,anchor,env,get,now,services)}
 export async function fullAnalyzeLegacy(row,anchor,env,get,now,services=fullServices){
  const db=env.DB,all=await rows(db,row.id),manifest=manifestFor(row),done=all.find(r=>r.anchor===anchor);if(done)return done.state==='done'?((await loadPacket(db,row.id,anchor))||{status:'analyzing'}):{status:'analyzing',phase:'final'};if(!row.active)return {id:anchor,status:'error',message:'This run is no longer active; no new provider request was sent.'};
  const captures=all.filter(r=>r.anchor.startsWith('capture:'));
@@ -224,7 +225,7 @@ export async function fullAnalyzeLegacy(row,anchor,env,get,now,services=fullServ
  result.reviewCoverage={...result.reviewCoverage,...summary,reviewedMarkets:summary.modelReviewedMarkets,reviewedOutcomes:summary.modelReviewedOutcomes,complete:!incomplete,availableUniverseReviewed:!incomplete};result.canFund=!incomplete&&result.status==='complete'&&result.ballot?.decision==='allocate'&&result.ballot.plays.every(p=>p.quote.fundable!==false);
  const safe=compactResult(result);delete safe.packet;await save(db,row.id,anchor,safe,env,result.rawResponse?{rawResponse:result.rawResponse,receipt:result.receipt}:null);return safe;
 }
-export async function collectFull(db,row,now){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return (await import('./scenario-global.mjs')).collectGlobal(db,row,now);return collectFullLegacy(db,row,now)}
+export async function collectFull(db,row,now){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return collectGlobal(db,row,now);return collectFullLegacy(db,row,now)}
 async function collectPagedDaily(db,row,now,manifest,all){
  // Status/publication reads only bounded, verified per-page summaries. The
  // original contract pages and one shared rules ledger remain private rows.
@@ -279,7 +280,7 @@ export async function collectFullLegacy(db,row,now){
  return {id:row.id,createdAt:new Date(row.created).toISOString(),options:JSON.parse(row.options),status:row.active?'analyzing':'completed',ready:true,pipeline:PIPE,source:'live-api',pilot:true,shareId:row.share_id||null,results,progress:{phase,capture:{total:captureCount(manifest),done:captures.filter(r=>r.state==='done').length,failed:captures.filter(r=>r.state==='done'&&read(r)?.status!=='complete').length},reviews:reviewProgress},packet:{id:manifest.id,createdAt:manifest.createdAt,venue:'Polymarket international',options:manifest.options,coverage,marketsScanned:coverage.marketsScreened,quotes:[...quoteMap.values()],evidence:[],players:[],audit:[]}};
 }
 
-export async function retryFull(row,anchor,env,now){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return (await import('./scenario-global.mjs')).retryGlobal(row,anchor,env,now);return retryFullLegacy(row,anchor,env,now)}
+export async function retryFull(row,anchor,env,now){if(manifestFor(row).coverage?.modelReviewMode==='global-ballot-v1')return retryGlobal(row,anchor,env,now);return retryFullLegacy(row,anchor,env,now)}
 export async function retryFullLegacy(row,anchor,env,now){
  if(!isFull(row)||!ANCHORS.some(a=>a.id===anchor))return {error:'Invalid full review'};
  const db=env.DB,all=await rows(db,row.id),own=await loadStages(db,row.id,all.filter(r=>r.anchor.startsWith(`review:${anchor}:`)||r.anchor===anchor),{evaluations:false}),failed=own.filter(r=>r.anchor.startsWith(`review:${anchor}:`)&&r.state==='done'&&!read(r)?.coverage?.complete),final=own.find(r=>r.anchor===anchor);

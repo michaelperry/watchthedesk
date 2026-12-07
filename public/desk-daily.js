@@ -44,9 +44,9 @@ function mount(root){
  intro.append(el('p','THE DESK / DAILY SIMULATION','dd-eyebrow'),title,el('p','Five independent Anchors. One paper bankroll each. A new view of the sports market every morning.','dd-lede'));
  const bankroll=el('div',null,'dd-bankroll'),bankrollAmount=el('span','$250','dd-bankroll-value'),bankrollCaption=el('span','paper bankroll per Anchor');bankroll.append(bankrollAmount,bankrollCaption,el('small','No real bets are placed'));
  hero.append(intro,bankroll);
- const editionBar=el('section',null,'dd-edition-bar'),editionHead=el('div'),editionTitle=el('h2','Loading today’s edition…'),editionMeta=el('p','','dd-muted');editionHead.append(el('p','DAILY EDITION','dd-eyebrow'),editionTitle,editionMeta);
+ const editionBar=el('section',null,'dd-edition-bar'),editionHead=el('div'),editionEyebrow=el('p','DAILY EDITION','dd-eyebrow'),editionTitle=el('h2','Loading today’s edition…'),editionMeta=el('p','','dd-muted');editionHead.append(editionEyebrow,editionTitle,editionMeta);
  const controls=el('div',null,'dd-edition-controls'),archiveLabel=el('label','Edition','dd-sr'),archive=el('select');archive.id='dd-edition-date';archiveLabel.htmlFor=archive.id;archive.setAttribute('aria-label','Choose a published daily edition');archive.disabled=true;
- const share=button('Share edition',async()=>{if(!edition||historical)return;const url=new URL(location.href);url.searchParams.delete('report');url.searchParams.delete('scenario');url.searchParams.set('edition',edition.date);url.hash='simulator';try{if(navigator.share)await navigator.share({title:'The Desk · '+dateLabel(edition.date),url:url.href});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}else{shareStatus.textContent=url.href;}}catch(error){if(error.name!=='AbortError')shareStatus.textContent='Could not share this link. Try again.';}},'dd-button dd-button-quiet');share.disabled=true;
+ const share=button('Share edition',async()=>{if(!edition||historical)return;const url=new URL(location.href);url.searchParams.delete('report');url.searchParams.delete('scenario');url.searchParams.set('edition',edition.date);url.hash='simulator';try{if(navigator.share)await navigator.share({title:'The Desk · '+(edition.kind==='verification'?'Manual verification edition · ':'')+dateLabel(edition.date),url:url.href});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);share.textContent='Link copied';}else{shareStatus.textContent=url.href;}}catch(error){if(error.name!=='AbortError')shareStatus.textContent='Could not share this link. Try again.';}},'dd-button dd-button-quiet');share.disabled=true;
  const shareStatus=el('p','','dd-share-status');shareStatus.setAttribute('role','status');controls.append(archiveLabel,archive,share);editionBar.append(editionHead,controls);
  const notice=el('p','Reading the published report…','dd-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
  const coverage=el('section',null,'dd-coverage');coverage.setAttribute('aria-label','Edition coverage');
@@ -59,7 +59,7 @@ function mount(root){
   const selected=historical?'historical':payload?.selectedDate||payload?.today||edition?.date,dates=new Map();
   if(payload?.today)dates.set(payload.today,{date:payload.today,today:true});for(const row of archiveDates)if(DAY.test(row.date||''))dates.set(row.date,row);if(edition?.date)dates.set(edition.date,edition);
   archive.replaceChildren();if(historical){const option=el('option','Historical report');option.value='historical';archive.append(option);}
-  for(const date of [...dates.keys()].sort().reverse()){const option=el('option',(date===payload?.today?'Today · ':'')+dateLabel(date));option.value=date;archive.append(option);}archive.value=selected||'';archive.disabled=dates.size===0;
+  for(const date of [...dates.keys()].sort().reverse()){const option=el('option',(date===payload?.today?'Today · ':'')+dateLabel(date)+(dates.get(date)?.kind==='verification'?' · Manual verification':''));option.value=date;archive.append(option);}archive.value=selected||'';archive.disabled=dates.size===0;
  }
  function renderCoverage(run){
   coverage.replaceChildren();const c=run?.packet?.coverage;if(!c){coverage.append(el('p','Coverage will appear with the published report.','dd-muted'));return;}
@@ -99,15 +99,15 @@ function mount(root){
  function render(){
   edition=payload?.edition||payload?.latestPublished||null;
   if(historical)edition=payload.edition;
-  const run=edition?.snapshot,invalid=!!run&&!historical&&run.options?.stake!==250;
+  const run=edition?.snapshot,invalid=!!run&&!historical&&run.options?.stake!==250,verification=!historical&&edition?.kind==='verification';
   bankrollAmount.textContent=historical?money(run?.options?.stake):'$250';bankrollCaption.textContent=historical?'original paper bankroll per Anchor':'paper bankroll per Anchor';
-  editionTitle.textContent=historical?'Historical report':edition?dateLabel(edition.date):dateLabel(payload?.selectedDate||payload?.today);
+  editionEyebrow.textContent=verification?'MANUAL VERIFICATION':'DAILY EDITION';editionTitle.textContent=historical?'Historical report':edition?(verification?'Manual verification edition · ':'')+dateLabel(edition.date):dateLabel(payload?.selectedDate||payload?.today);
   editionMeta.textContent=edition?'Capture started '+stamp(edition.capturedAt||run?.createdAt)+(edition.publishedAt?' · published '+stamp(edition.publishedAt):''):'Capture scheduled 6:00 a.m. Pacific · delivery 6:30 a.m. Pacific';
   const prior=!!edition&&!historical&&edition.date!==(payload?.selectedDate||payload?.today);
   if(historical)notice.textContent=(privateReport?'Private historical report. ':'Historical shared report. ')+'This read-only snapshot uses its original prices and '+money(run?.options?.stake)+' bankroll.';
   else if(invalid)notice.textContent='This edition could not be validated for the $250 bankroll. No prediction or return is assumed.';
-  else if(prior)notice.textContent='The selected daily edition has not been published. Showing the latest published edition from '+dateLabel(edition.date)+'; its prices are historical.';
-  else if(payload?.state==='published'&&edition)notice.textContent='Published edition · '+(run?.results||[]).filter(row=>acceptedResult(row,run)).length+' of 5 validated decisions. Read freely; no account needed.';
+  else if(prior)notice.textContent='The selected daily edition has not been published. Showing the latest published '+(verification?'manual verification ':'')+'edition from '+dateLabel(edition.date)+'; its prices are historical.'+(verification?' This verification report is not the scheduled 6:00 a.m. edition and will not be emailed.':'');
+  else if(payload?.state==='published'&&edition)notice.textContent=(verification?'Manual verification edition':'Published edition')+' · '+(run?.results||[]).filter(row=>acceptedResult(row,run)).length+' of 5 validated decisions. Read freely; no account needed.'+(verification?' Captured at the actual time shown above, not the scheduled 6:00 a.m. edition. This verification report will not be emailed.':'');
   else if(payload?.state==='preparing')notice.textContent='This edition has not been published yet. The daily snapshot is scheduled for 6:00 a.m. Pacific. This page will check for the report automatically.';
   else if(payload)notice.textContent='The daily edition is not available yet. No new analysis is started by opening this page.';
   share.disabled=!edition||historical;renderArchive();renderCoverage(run);renderCards(run,invalid);

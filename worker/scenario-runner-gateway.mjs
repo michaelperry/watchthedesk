@@ -70,12 +70,29 @@ function choiceProfile(value,play=false){
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
  return {option:safeId(value.option),question:safeLabel(value.question,1000),outcome:safeLabel(value.outcome,300),probability:typeof value.probability==='number'&&Number.isFinite(value.probability)?value.probability:null,...(play?{stake:typeof value.stake==='number'&&Number.isFinite(value.stake)?value.stake:null}:{}),reasonPresent:typeof value.reason==='string'&&!!value.reason.trim(),riskPresent:typeof value.risk==='string'&&!!value.risk.trim(),sources:Array.isArray(value.sources)?value.sources.slice(0,16).map(sourceProfile):null};
 }
+// Native enums and numeric counters only. A rejected, token-limited response
+// may not contain complete ballot JSON; diagnosing it must never expose text.
+// https://aistudio.google.com/api-reference/generate-content#Resource:Candidate
+const FINISH_REASONS=new Set(['FINISH_REASON_UNSPECIFIED','STOP','MAX_TOKENS','SAFETY','RECITATION','LANGUAGE','OTHER','BLOCKLIST','PROHIBITED_CONTENT','SPII','MALFORMED_FUNCTION_CALL','IMAGE_SAFETY','IMAGE_PROHIBITED_CONTENT','IMAGE_OTHER','NO_IMAGE','IMAGE_RECITATION','UNEXPECTED_TOOL_CALL','TOO_MANY_TOOL_CALLS','MISSING_THOUGHT_SIGNATURE','MALFORMED_RESPONSE','ESCALATION','PUP_LIMITED_DISABLED','CONTINUATION','end_turn','max_tokens','stop_sequence','tool_use','pause_turn','refusal','max_output_tokens','content_filter']);
+const PROMPT_BLOCK_REASONS=new Set(['BLOCK_REASON_UNSPECIFIED','SAFETY','OTHER','BLOCKLIST','PROHIBITED_CONTENT','IMAGE_SAFETY']);
+const USAGE_FIELDS=['promptTokenCount','candidatesTokenCount','totalTokenCount','thoughtsTokenCount','cachedContentTokenCount','toolUsePromptTokenCount','input_tokens','output_tokens','total_tokens','cache_read_input_tokens','cache_creation_input_tokens','reasoning_tokens'];
+function receiptDiagnostics(payload,anchor){
+ const raw=payload.rawResponse,finish=anchor==='neon'?raw.candidates?.[0]?.finishReason:anchor==='claude'?raw.stop_reason:raw.incomplete_details?.reason,block=anchor==='neon'?raw.promptFeedback?.blockReason:null,reported=payload.receipt?.usage??(anchor==='neon'?raw.usageMetadata:raw.usage),usage={};
+ for(const field of USAGE_FIELDS)if(Number.isSafeInteger(reported?.[field])&&reported[field]>=0)usage[field]=reported[field];
+ return {finishReason:FINISH_REASONS.has(finish)?finish:null,promptBlockReason:PROMPT_BLOCK_REASONS.has(block)?block:null,usage:Object.keys(usage).length?usage:null,ballotJSONValid:false};
+}
 function receiptProfile(payload,anchor){
  const raw=payload?.rawResponse;if(!raw||typeof raw!=='object')throw profileError('receipt_profile_invalid');
+ const diagnostics=receiptDiagnostics(payload,anchor);
  const fragments=anchor==='claude'?(raw.content||[]).filter(c=>c?.type==='text').map(c=>c.text):anchor==='neon'?(raw.candidates?.[0]?.content?.parts||[]).filter(p=>!p?.thought).map(p=>p.text):(raw.output||[]).filter(c=>c?.type==='message').flatMap(c=>c.content||[]).filter(c=>c?.type==='output_text').map(c=>c.text);
  const text=fragments.filter(v=>typeof v==='string').join('');if(Buffer.byteLength(text)>MAX_JSON)throw profileError('receipt_profile_too_large');
- const ballot=JSON.parse(text.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''));if(!ballot||typeof ballot!=='object'||Array.isArray(ballot))throw profileError('receipt_profile_invalid');
- return {model:safeId(anchor==='neon'?raw.modelVersion:raw.model),responseId:safeId(anchor==='neon'?raw.responseId:raw.id),decision:['allocate','pass'].includes(ballot.decision)?ballot.decision:null,bestPick:choiceProfile(ballot.bestPick),plays:Array.isArray(ballot.plays)?ballot.plays.slice(0,3).map(value=>choiceProfile(value,true)):null};
+ let ballot;try{ballot=JSON.parse(text.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''));}catch{
+  const incomplete=diagnostics.finishReason&&!['STOP','end_turn','FINISH_REASON_UNSPECIFIED'].includes(diagnostics.finishReason)||diagnostics.promptBlockReason&&diagnostics.promptBlockReason!=='BLOCK_REASON_UNSPECIFIED';
+  if(incomplete)return {profile:null,diagnostics};throw profileError('receipt_profile_invalid');
+ }
+ if(!ballot||typeof ballot!=='object'||Array.isArray(ballot))throw profileError('receipt_profile_invalid');
+ diagnostics.ballotJSONValid=true;
+ return {profile:{model:safeId(anchor==='neon'?raw.modelVersion:raw.model),responseId:safeId(anchor==='neon'?raw.responseId:raw.id),decision:['allocate','pass'].includes(ballot.decision)?ballot.decision:null,bestPick:choiceProfile(ballot.bestPick),plays:Array.isArray(ballot.plays)?ballot.plays.slice(0,3).map(value=>choiceProfile(value,true)):null},diagnostics};
 }
 
 export function computeGatewayRoute(request,env,{getProviders,housekeeping,dailySetup}={},now=Date.now()){
@@ -109,7 +126,7 @@ export function computeGatewayRoute(request,env,{getProviders,housekeeping,daily
     if(boundedReceiptJSON(row.result)?.status!=='rejected')return json({error:'A completed rejected receipt is required'},409);
     if(row.receipt.length>Math.ceil((MAX_JSON+28)*4/3))throw profileError('receipt_profile_too_large');
     const plaintext=await unprotectCredential(row.receipt,env.DESK_SCENARIO_TOKEN_KEY,`receipt:${body.runId}:${body.stage}`),payload=boundedReceiptJSON(plaintext);
-    return json({profile:receiptProfile(payload,stage[1])});
+    return json(receiptProfile(payload,stage[1]));
    }catch(error){return json({error:error.code==='receipt_profile_too_large'?'Receipt profile exceeds the bounded diagnostic size':'Receipt profile is unavailable'},error.code==='receipt_profile_too_large'?413:422)}
   }
   if(body?.action==='housekeeping'&&exact(body,['action']))return json({result:await housekeeping?.(now)??null});
