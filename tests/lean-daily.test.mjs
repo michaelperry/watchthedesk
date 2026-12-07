@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {inScope,leanPacket,shortlist} from '../lib/lean-daily-scope.mjs';
+import {LEAN_BUDGET_SCHEMA,reserveDeskBudget} from '../lib/lean-daily-budget.mjs';
+import {runLeanDaily} from '../lib/lean-daily-run.mjs';
+const now=Date.parse('2026-12-07T14:00:00Z'), source='https://example.com/fixture';
+const stamp=ms=>new Date(now+ms).toISOString();
+const mk=(league,kind,sportsMarketType,marketId,eventId=marketId,over={})=>['a','b'].map(x=>({
+ league,kind,sportsMarketType,marketId,eventId,question:'Away at Home',outcome:x==='a'?'Away':'Home',rules:'Official winner at final',fee:{rate:0,exponent:1},tokenId:marketId+x,startsAt:stamp(3600000),
+ fundable:true,mainLine:true,book:{minSize:1,observedAt:stamp(-500),ask:.45,asks:[{price:.45,size:100}]},matchedSources:[source],
+ playerEvidenceId:'player',propSample:{games:8},playerSources:['https://example.com/player/gamelog'],...over
+}));
+const games=()=>({options:{stake:250},quotes:mk('nba','Teams','moneyline','m'),evidence:[{source}],players:[{id:'player'}]});
+const f=()=>{
+ const sql=new DatabaseSync(':memory:');sql.exec(LEAN_BUDGET_SCHEMA);
+ const db={prepare(q){return {bind(...a){return {first:async()=>sql.prepare(q).get(...a)}}}}};
+ const prepare=id=>({id,model:'expected-'+id,body:'{}',outputTokens:500,maxCents:100});
+ const args={captured:games(),now,clock:()=>now,db,requestId:'r',prepare,deadlineMs:40,dispatch:async p=>({id:p.id,status:'complete',selectionConfirmed:true,receipt:{servedModel:p.model,requestedModel:p.model,responseId:p.id,usage:{input_tokens:20}},ballot:{bestPick:{tokenId:'ma'},plays:[]}})};
+ return {sql,db,args};
+};
+test('league/product allowlist rejects totals, futures and non-NFL props',()=>{
+ for(const l of ['nfl','nba','ncaab','ncaaf','cfb']){
+  assert.ok(inScope(mk(l,'Teams','moneyline','x')[0]));assert.ok(inScope(mk(l,'Spreads','spreads','x')[0]));
+  assert.equal(inScope(mk(l,'Player props','rushing_yards','x')[0]),l==='nfl');
+  assert.equal(inScope(mk(l,'Totals','totals','x')[0]),false);
+ }
+ assert.equal(inScope(mk('nhl','Teams','moneyline','x')[0]),false);
+ assert.equal(inScope(mk('nfl','Teams','championship','x')[0]),false);
+});
+test('bounded shortlist groups both exact sides, no duplicate lines or outcomes and no more than 8 props',()=>{
+ const input=Array.from({length:50},(_,i)=>({quotes:mk('nba','Teams','moneyline','id'+i)}));
+ const props=Array.from({length:20},(_,i)=>({quotes:mk('nfl','Player props','rushing_yards','p'+i)}));
+ const selected=shortlist([...props,...input]);assert.equal(selected.length,32);assert.equal(selected.filter(m=>m.quotes[0].kind==='Player props').length,8);
+ assert.equal(shortlist([{quotes:[input[0].quotes[0],input[1].quotes[1]]}]).length,0);
+ assert.equal(shortlist([{quotes:mk('nba','Spreads','spreads','one','g')},{quotes:mk('nba','Spreads','spreads','two','g')}]).length,1);
+});
+test('only current evidence-backed pregame markets with both quotes and verified main spreads',()=>{
+ const packet=games();
+ packet.quotes.push(...mk('nba','Spreads','spreads','alternate','alt',{mainLine:false}),...mk('nba','Teams','moneyline','late','late',{startsAt:stamp(-1)}),
+ ...mk('nfl','Player props','passing_yards','missing','missing',{playerEvidenceId:'unknown'}),...mk('nba','Teams','moneyline','news','news',{matchedSources:['unknown']}),
+ ...mk('ncaaf','Spreads','spreads','main'),...mk('nfl','Player props','passing_yards','valid'),...mk('nba','Teams','moneyline','stale','stale',{book:{observedAt:stamp(-61000),ask:.45,asks:[{price:.45,size:100}]}}));
+ assert.deepEqual([...new Set(leanPacket(packet,now).quotes.map(q=>q.marketId))].sort(),['m','main','valid']);
+});
+test('shared ledger reserves atomically under concurrent callers and fails closed on duplicate daily attempts',async()=>{
+ const {db}=f();
+ const out=await Promise.all(Array.from({length:9},(_,i)=>reserveDeskBudget(db,{id:'p'+i,kind:'picks',now,maxCents:175})));
+ assert.equal(out.filter(Boolean).length,5);
+ assert.equal(await reserveDeskBudget(db,{id:'first',kind:'lean-daily',now,maxCents:125}),true);
+ assert.equal(await reserveDeskBudget(db,{id:'last',kind:'custom',now,maxCents:1}),false);
+ assert.equal(await reserveDeskBudget(db,{id:'other',kind:'lean-daily',now:now+3600000,maxCents:1}),false);
+ assert.equal(await reserveDeskBudget(db,{id:'tomorrow',kind:'lean-daily',now:now+86400000,maxCents:1}),true);
+});
+test('only one set of five independent dispatches starts, all see the same shortlist',async()=>{
+ const {args}=f(),called=[];const run=args.dispatch;
+ args.dispatch=async(p,s,packet)=>{called.push([p.id,packet.quotes.map(q=>q.tokenId)]);return run(p)};
+ const [a,b]=await Promise.all([runLeanDaily(args),runLeanDaily({...args,requestId:'second'})]);
+ assert.equal(a.status,'complete');assert.equal(b.code,'budget_or_duplicate');
+ assert.equal(called.length,5);assert.equal(new Set(called.map(x=>JSON.stringify(x[1]))).size,1);
+});
+test('timeout retains the reservation and cannot double charge on retry',async()=>{
+ const {sql,args}=f();let calls=0,aborts=0;
+ args.dispatch=(p,signal)=>{calls++;signal.addEventListener('abort',()=>aborts++);return new Promise(()=>{});};
+ assert.equal((await runLeanDaily({...args,deadlineMs:8})).code,'deadline');
+ assert.equal(sql.prepare('SELECT max_cents FROM desk_model_budget_reservations').get().max_cents,500);
+ assert.equal((await runLeanDaily({...args,requestId:'second'})).code,'budget_or_duplicate');
+ assert.equal(calls,5);assert.equal(aborts,5);
+});
+test('unverified or oversized requests, missing market or absent ledger make zero provider calls',async()=>{
+ const {args}=f();let called=0;args.dispatch=()=>{called++};
+ assert.equal((await runLeanDaily({...args,prepare:id=>({...args.prepare(id),body:'x'.repeat(64001)})})).code,'unverified_bounds');
+ assert.equal((await runLeanDaily({...args,captured:{...games(),quotes:[]}})).code,'no_valid_markets');
+ assert.equal((await runLeanDaily({...args,db:{prepare(){throw Error('offline')}}})).code,'budget_unavailable');
+ assert.equal(called,0);
+});
+test('failed, invalid or substitute agent is not reported as a complete edition',async()=>{
+ const {args}=f();const run=args.dispatch;
+ args.dispatch=async p=>p.id==='neon'?{...await run(p),receipt:{servedModel:'fallback'}}:run(p);
+ assert.equal((await runLeanDaily(args)).code,'incomplete_ballots');
+});
+
+test('real adapter checks pricing and exact prepared body before invoking the mocked provider',async()=>{
+ const {leanProviderAdapter}=await import('../lib/lean-daily-provider.mjs');
+ const {args}=f(),events=[],requests=[];
+ const adapter=leanProviderAdapter({now:()=>now,env:{OPENAI_API_KEY:'unit-mock'},rateCeilings:{dot:{model:'gpt-6.2-astra',inputDollarsPerMillion:40,outputDollarsPerMillion:80,verifiedUntil:now+10000}},recordAttempt:async e=>events.push(e),get:async(url,init)=>{requests.push({url,method:init.method});return new Response('{}',{status:503,headers:{'x-request-id':'mock-id'}});}});
+ const packet=leanPacket(args.captured,now);
+ assert.throws(()=>adapter.prepare('neon',packet));
+ const plan=adapter.prepare('dot',packet);
+ assert.equal(JSON.parse(plan.body).max_output_tokens,8000);
+ assert.equal(plan.model,'gpt-6.2-astra');
+ const signal=new AbortController().signal;
+ assert.notEqual((await adapter.dispatch({...plan,body:'{}'},signal,packet,'r')).status,'complete');
+ assert.equal(requests.length,0);
+ assert.notEqual((await adapter.dispatch(plan,signal,packet,'r')).status,'complete');
+ assert.equal(requests.length,1);assert.deepEqual(events.map(x=>x.stage),['dispatching','response_headers','unaccepted']);
+ assert.equal(events[1].providerRequestId,'mock-id');assert.equal(events[1].status,503);
+});
+
+test('attempt recorder requires a prior reservation and stores only safe fields',async()=>{
+ const {LEAN_ATTEMPT_SCHEMA,attemptRecorder}=await import('../lib/lean-daily-budget.mjs');
+ const {db,sql}=f();sql.exec(LEAN_ATTEMPT_SCHEMA);
+ const write=attemptRecorder(db),event={runId:'daily',anchor:'dot',model:'gpt-6.2-astra',at:now,stage:'dispatching'};
+ await assert.rejects(write(event));
+ assert.ok(await reserveDeskBudget(db,{id:'daily',kind:'lean-daily',now,maxCents:500}));
+ await write(event);
+ await assert.rejects(write(event));
+ await write({...event,stage:'unaccepted',usage:{input_tokens:30,secret:'omit',input_tokens_details:{cache_write_tokens_details:{ttl_30m_tokens:25,ttl_12h_tokens:2}}}});
+ const row=sql.prepare("SELECT usage_json FROM desk_model_attempt_events WHERE stage='unaccepted'").get();
+ assert.deepEqual(JSON.parse(row.usage_json),{input_tokens:30,ttl_30m_tokens:25,ttl_12h_tokens:2});
+});
