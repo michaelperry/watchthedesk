@@ -67,3 +67,10 @@
 @keyframes sl-terminal-two{40%,99%{opacity:1}}
 @keyframes sl-terminal-three{60%,99%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.sl-thinking-prompt i{animation:none;opacity:1}}
+
+/* An invite request is distinct from starting another paid simulation. */
+.sl [hidden]{display:none!important}
+.sl .sl-invite{margin-block:1rem}
+.sl .sl-invite h2{margin:0 0 .4rem}
+.sl .sl-invite .sl-command{gap:.65rem}
+.sl .sl-invite .sl-command input{min-width:0}

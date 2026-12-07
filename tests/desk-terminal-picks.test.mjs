@@ -32,3 +32,14 @@ test('midnight Pacific rolls forward to verified Sunday and Monday schedules',()
  assert.ok(mon.games.some(g=>g.id==='0022601213'));
  assert.equal(new Set(mon.games.map(g=>g.id)).size,23);
 });
+
+test('Monday Pacific midnight shows Monday and Tuesday schedules without inventing picks',()=>{
+ const {days}=nativePicks(Date.parse('2026-12-07T08:00:00Z'));
+ assert.deepEqual(Array.from(days,d=>[d.day,d.games.length]),[['2026-12-07',23],['2026-12-08',55]]);
+ const [mon,tue]=days;
+ assert.ok(mon.games.some(g=>g.id==='nfl-2026-13-dal-sea'));
+ assert.ok(tue.games.some(g=>g.id==='0022601229'));
+ assert.ok(tue.games.some(g=>g.id==='0022601230'));
+ assert.equal(new Set(tue.games.map(g=>g.id)).size,55);
+ assert.ok([...mon.games,...tue.games].every(g=>g.picks.length===0));
+});

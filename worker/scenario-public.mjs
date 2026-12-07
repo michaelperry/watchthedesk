@@ -1,3 +1,4 @@
+import {INVITE_PREVIEW,INVITE_LIST,inviteRoute} from './scenario-invite.mjs';
 import {issueNativeSession,verifyNativeSession} from './scenario-native-session.mjs';
 import {fullServices,makePlan,isFull,fullCapture,fullCaptureParallel,fullAnalyze,collectFull,retryFull,pack,packCaptureManifest,saveCaptureManifestShards,unpack,fullLoadPacket} from './scenario-full.mjs';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
@@ -233,9 +234,11 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    if(!row)return json({error:'This private report link is invalid or has expired.'},404);
    const run=await collectWithReport(env,row,now);run.readOnly=true;delete run.shareId;return json(run,200,{'Referrer-Policy':'no-referrer'});
   }
-  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand',PATH+'/notify',PATH+'/cancel'].includes(path))return json({error:'Not found'},404);
   const rawCookie=nativeOwner||cookie(request),session=rawCookie||Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'),owner=(native?'native:':'')+await hash(session);
   const setCookie=rawCookie?{}:{'Set-Cookie':`${COOKIE}=${session}; Path=/api/desk-scenario; HttpOnly; Secure; SameSite=Strict; Max-Age=604800`};
+  const invitePreview=!native&&env.DESK_SCENARIO_PUBLIC_ENABLED!=='1';
+  if(invitePreview&&(path===INVITE_PREVIEW||path===INVITE_LIST))return inviteRoute(request,env,{path,owner,rawCookie,setCookie,now});
+  if(![PATH,PATH+'/analyze',PATH+'/capture',PATH+'/retry',PATH+'/share',PATH+'/demand',PATH+'/notify',PATH+'/cancel'].includes(path))return json({error:'Not found'},404);
   if(request.method==='GET'&&path===PATH+'/share'){
    const id=url.searchParams.get('id');if(!UUID.test(id||''))return json({error:'Invalid comparison'},400);
    const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE share_id=? AND active=0',id).first();if(!row)return json({error:'Comparison not found'},404);
@@ -245,7 +248,7 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
    const keys=await storedKeys(env),active=await q(env.DB,'SELECT id FROM desk_public_runs WHERE owner=? AND active=1 AND created>?',owner,now-MAX_PUBLIC_RUN_MS).first();
    const connected=!!keys&&env.DESK_SCENARIO_PUBLIC_ENABLED==='1';
    const availability=connected&&!active&&!testingOpen?await capacity(env.DB,owner,now,dailyLimit(env)):null;
-   return json({mode:'public',connected,availability,testing:testingOpen?{unlimited:true,until:uncappedTesting?null:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,execution:remoteCompute(env)?'background-worker':'website',activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-balanced-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000,...(env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?{promptVersion:'global-ballot-v2'}:{})});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
+   return json({mode:'public',connected,invitePreview,availability,testing:testingOpen?{unlimited:true,until:uncappedTesting?null:testingUntil}:null,demandPilot:demandOpen(now),demandSince:new Date(DEMAND_START).toISOString(),requiresSignIn:false,pilot:true,execution:remoteCompute(env)?'background-worker':'website',activeRun:active?.id||null,notifications:await reportCapability(env,now),scope:'Pregame NBA/NFL/NHL team markets and evidence-linked NBA/NFL player props',research:await researchStatus(env,now),sources:await currentSources(env,now),anchors:ANCHORS.map(a=>{const quality=qualityMetadata(a,{...keys,DESK_SCENARIO_QUALITY_PROFILE:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?'interactive-balanced-v1':'legacy-low-v1'},{maxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:10000,...(env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?{promptVersion:'global-ballot-v2'}:{})});return {id:a.id,provider:a.provider,...quality,reasoningEffort:quality.requestedEffort,reviewMaxOutputTokens:quality.generationBudget,finalMaxOutputTokens:env.DESK_SCENARIO_MODEL_REVIEW_MODE==='global-ballot-v1'?32768:8000,connected:!!keys?.[a.key]}})},200,setCookie);
   }
   if(!rawCookie)return json({error:'Open the Simulator first to establish this browser’s run session. No account is needed.'},400,setCookie);
   if(request.method==='GET'&&path===PATH+'/notify'){
