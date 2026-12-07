@@ -103,3 +103,17 @@ test('public reader serves the migrated isolated DB without starting generation 
  assert.equal(sql.prepare('SELECT COUNT(*) c FROM desk_model_budget_reservations').get().c,1);
  assert.equal(fetches,5);
 });
+
+test('complete publisher preserves eight funded markets and validates total cash',()=>{
+ const run=make(),template=run.packet.quotes;
+ run.packet.quotes=Array.from({length:8},(_,i)=>template.map(q=>({...q,marketId:'m'+i,tokenId:q.tokenId+'-'+i,question:q.question+' '+i,eventId:'e'+i}))).flat();
+ Object.assign(run.packet.coverage,{shortlistMarkets:8,shortlistOutcomes:16});
+ for(const r of run.results){
+  const plays=run.packet.quotes.filter(q=>q.outcome==='Over').map(q=>({tokenId:q.tokenId,quote:q,probability:.93,stake:10,sources:[source]}));
+  r.ballot={...r.ballot,decision:'allocate',bestPick:plays[0],plays};
+ }
+ const ed=buildLeanEdition(run,{id:'first',now});
+ assert.equal(ed.anchors.every(a=>a.plays.length===8&&a.staked===80&&a.cash===170),true);
+ run.results[0].ballot.plays[0].stake=181;
+ assert.throws(()=>buildLeanEdition(run,{id:'first',now}),/bankroll/);
+});

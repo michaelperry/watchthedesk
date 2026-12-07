@@ -80,22 +80,36 @@ function mount(root){
   cards.replaceChildren();for(const anchor of ANCHORS){
    const result=run?.results?.find(row=>row.id===anchor.id),accepted=!invalidSnapshot&&acceptedResult(result,run),card=el('article',null,'dd-card');card.style.setProperty('--anchor',anchor.color);card.dataset.anchor=anchor.id;
    const header=el('header'),avatar=el('span',anchor.name[0],'dd-avatar'),identity=el('div');identity.append(el('h3',anchor.name),el('p',anchor.provider,'dd-muted'));header.append(avatar,identity);
-   const record=window.deskTrackRecord?.forAnchor?.(anchor.id);if(record?.count){const rate=el('a',record.displayRate+' wins','dd-record');rate.href='#track-record';rate.append(el('small',record.wl+' · recorded game picks'));header.append(rate);}card.append(header);
-   const state=el('div',null,'dd-card-state'),status=accepted?result.ballot.decision==='pass'?'PASS · HOLD CASH':'BET · PAPER ALLOCATION':result?'UNAVAILABLE':'AWAITING EDITION';state.append(el('strong',status),el('span',accepted?'Validated response':result?'No decision assumed':'Published report pending'));card.append(state);
+   const record=window.deskTrackRecord?.forAnchor?.(anchor.id);if(record?.count){const rate=el('a',record.displayRate+' wins','dd-record');rate.href='#track-record';rate.append(el('small',record.wl+' · game picks'));header.append(rate);}card.append(header);
+   const state=el('div',null,'dd-card-state'),status=accepted?result.ballot.decision==='pass'?'PASS · HOLD CASH':'BET · PAPER ALLOCATION':result?'UNAVAILABLE':'AWAITING EDITION';state.append(el('strong',status),el('span',accepted?(result.ballot.plays.length?result.ballot.plays.length+' paper '+(result.ballot.plays.length===1?'position':'positions'):'No paper positions'):result?'No decision assumed':'Published report pending'));card.append(state);
    if(!accepted){card.append(el('p',invalidSnapshot?'The snapshot does not match this edition’s $250 bankroll. Its predictions and ROI are withheld.':result?.status==='complete'?'This response has not passed the report’s receipt and exact-selection checks. Its probability and ROI are withheld.':result?.message||'This Anchor’s decision will appear when an edition is published.','dd-unavailable'));cards.append(card);continue;}
    const ballot=result.ballot,returns=planReturns(ballot,run.options?.stake),pick=ballot.bestPick,quality=result.receipt.qualityPolicy;
-   if(quality?.model)card.append(el('p',quality.model+(quality.requestedEffort?' · '+quality.requestedEffort+' reasoning':''),'dd-model'));
-   if(pick?.quote){const feature=el('section',null,'dd-pick');feature.append(el('p','BEST AVAILABLE PICK','dd-eyebrow'),el('h4',pick.quote.outcome||pick.quote.question),el('p',pick.quote.question,'dd-market-title'));
-    const price=number(pick.quote.book?.ask)?(pick.quote.book.ask*100).toFixed(1)+'¢ ask':'Ask not recorded',probability=number(pick.probability)&&pick.probability>0&&pick.probability<1?(pick.probability*100).toFixed(1)+'% model probability':'Probability not estimated',observed=pick.quote.book?.observedAt??pick.quote.book?.at;feature.append(el('p',price+' · '+probability,'dd-pick-meta'),el('p',Number.isFinite(Date.parse(observed))?'Price observed '+stamp(observed):'Price observation time not recorded.','dd-muted'),el('p',pick.reason||'The recorded ballot did not include a candidate explanation.'));
-    if(ballot.decision==='pass')feature.append(el('p','Watchlist only · no paper stake','dd-watchlist'));const market=externalLink('Market and settlement rules',pick.quote.url);if(market)feature.append(market);card.append(feature);
-   }
    const stats=el('dl',null,'dd-plan-stats');stats.append(metric('Paper stake',money(returns?.spent)),metric('Cash held',money(returns?.cash)),metric('Expected bet ROI',percent(returns?.betRoi)));card.append(stats);
-   if(ballot.decision==='pass')card.append(el('p','Holding cash leaves the paper bankroll unchanged. Expected bet ROI does not apply.','dd-return-note'));
+   if(ballot.plays.length){
+    const allocations=el('div',null,'dd-allocations');allocations.append(el('h4','Paper positions','dd-eyebrow'));
+    for(const play of ballot.plays){
+     const block=el('section',null,'dd-allocation'),payoff=payoffFor(play.fill,play.probability),line=el('div',null,'dd-position-line');
+     line.append(el('strong',play.quote?.outcome||'Recorded allocation'),el('span',money(payoff?.spent),'dd-position-amount'));
+     block.append(line,el('p',play.quote?.question||'','dd-muted'));
+     if(payoff)block.append(el('p',(number(play.probability)?(play.probability*100).toFixed(1)+'% win estimate · ':'')+percent(payoff.expectedProfit===null?null:payoff.expectedProfit/payoff.spent)+' expected ROI','dd-position-metrics'));
+     const extra=el('details',null,'dd-position-details'),observed=play.quote?.book?.observedAt??play.quote?.book?.at;extra.append(el('summary','Position details'),el('p',Number.isFinite(Date.parse(observed))?'Price observed '+stamp(observed):'Price observation time not recorded.','dd-muted'),el('p',play.reason||''));
+     if(payoff)extra.append(el('p',money(payoff.spent)+' spent including fees · '+money(payoff.payout)+' returned if it wins · '+money(payoff.winProfit)+' net profit if it wins · '+money(payoff.loss)+' if it loses.','dd-muted'));
+     block.append(extra);allocations.append(block);
+    }
+    card.append(allocations);
+   }
+   if(ballot.decision==='pass')card.append(el('p','No paper positions. Expected bet ROI does not apply.','dd-return-note'));
    else card.append(el('p',returns?.expectedProfit==null?'Complete fill data is unavailable; no expected return is calculated.':'Model expected bankroll change: '+money(returns.expectedProfit)+' ('+percent(returns.bankrollRoi)+'), including cash held.','dd-return-note'));
-   card.append(el('p',ballot.reason||'No portfolio explanation was recorded.','dd-reason'));
-   if(ballot.risk)card.append(el('p','Risk: '+ballot.risk,'dd-risk'));
-   const details=el('details',null,'dd-analysis');details.append(el('summary','Allocations, evidence & receipt'));
-   for(const play of ballot.plays){const block=el('section',null,'dd-allocation'),payoff=payoffFor(play.fill,play.probability),observed=play.quote?.book?.observedAt??play.quote?.book?.at;block.append(el('h4',play.quote?.outcome||'Recorded allocation'),el('p',play.quote?.question||''),el('p',Number.isFinite(Date.parse(observed))?'Price observed '+stamp(observed):'Price observation time not recorded.','dd-muted'),el('p',play.reason||''));if(payoff)block.append(el('p',money(payoff.spent)+' spent including fees · '+money(payoff.payout)+' returned if it wins · '+money(payoff.winProfit)+' net profit if it wins · '+money(payoff.loss)+' if it loses.','dd-muted'));details.append(block);}
+   if(pick?.quote&&ballot.decision==='pass'){
+    const feature=el('details',null,'dd-analysis dd-watchlist-detail');feature.append(el('summary','Watchlist: '+(pick.quote.question||pick.quote.outcome||'Unfunded candidate')),el('p',pick.quote.outcome||'','dd-watchlist'));
+    const price=number(pick.quote.book?.ask)?(pick.quote.book.ask*100).toFixed(1)+'¢ ask':'Ask not recorded',probability=number(pick.probability)&&pick.probability>0&&pick.probability<1?(pick.probability*100).toFixed(1)+'% model probability':'Probability not estimated',observed=pick.quote.book?.observedAt??pick.quote.book?.at;
+    feature.append(el('p',price+' · '+probability,'dd-pick-meta'),el('p',Number.isFinite(Date.parse(observed))?'Price observed '+stamp(observed):'Price observation time not recorded.','dd-muted'),el('p',pick.reason||'The recorded ballot did not include a candidate explanation.'));
+    const market=externalLink('Market and settlement rules',pick.quote.url);if(market)feature.append(market);card.append(feature);
+   }
+   const details=el('details',null,'dd-analysis');details.append(el('summary','Analysis & sources'));
+   if(quality?.model)details.append(el('p',quality.model+(quality.requestedEffort?' · '+quality.requestedEffort+' reasoning':''),'dd-model'));
+   details.append(el('p',ballot.reason||'No portfolio explanation was recorded.','dd-reason'));
+   if(ballot.risk)details.append(el('p','Risk: '+ballot.risk,'dd-risk'));
    const sources=[...new Set([...(pick?.sources||[]),...ballot.plays.flatMap(play=>play.sources||[])])];if(sources.length){const evidence=el('div',null,'dd-evidence');evidence.append(el('p','Recorded evidence','dd-eyebrow'));sources.forEach((url,i)=>{const link=externalLink('Source '+(i+1),url);if(link)evidence.append(link);});details.append(evidence);}
    const receipt=result.receipt;details.append(el('p','Requested model: '+(receipt.requestedModel||quality?.model||'Not recorded'),'dd-muted'),el('p','Served model: '+(receipt.servedModel||'Not recorded'),'dd-muted'),el('p','Sent '+stamp(receipt.sentAt)+' · received '+stamp(receipt.receivedAt),'dd-muted'),el('p','Response: '+(receipt.responseId||receipt.requestId),'dd-receipt-id'));
    card.append(details);cards.append(card);
@@ -114,15 +128,16 @@ function mount(root){
   cards.replaceChildren();
   for(const a of ANCHORS){
    const row=edition.anchors.find(r=>r.id===a.id);
-   const card=el('article',null,'dd-card');card.append(el('h3',a.name),el('p',row.model,'dd-muted'),el('p',row.reason));
-   const totals=el('dl');totals.append(metric('Paper allocation',money(row.staked)),metric('Cash left',money(row.cash)));card.append(totals);
+   const card=el('article',null,'dd-card dd-lean-card');card.style.setProperty('--anchor',a.color);card.append(el('h3',a.name));
+   const totals=el('dl',null,'dd-plan-stats');totals.append(metric('Paper positions',count(row.plays.length)),metric('Paper allocation',money(row.staked)),metric('Cash left',money(row.cash)));card.append(totals);
    for(const p of row.plays){
-    const pick=el('section',null,'dd-play');pick.append(el('p','PAPER BET','dd-eyebrow'),el('h4',p.question+' · '+p.outcome));
+    const pick=el('section',null,'dd-allocation');pick.append(el('h4',p.question+' · '+p.outcome));
     const roi=number(p.expectedRoi)&&p.expectedRoi!==0&&Math.abs(p.expectedRoi)<.001?(p.expectedRoi>0?'<0.1% gain':'<0.1% loss'):percent(p.expectedRoi);
-    const stats=el('dl');stats.append(metric('Paper spend',money(p.spent)),metric('Estimated win chance',number(p.winProbability)?(100*p.winProbability).toFixed(1)+'%':'Not estimated'),metric('Break-even',number(p.breakEven)?(100*p.breakEven).toFixed(1)+'%':'—'),metric('Expected ROI',roi));pick.append(stats);
+    const stats=el('dl',null,'dd-plan-stats');stats.append(metric('Paper spend',money(p.spent)),metric('Estimated win chance',number(p.winProbability)?(100*p.winProbability).toFixed(1)+'%':'Not estimated'),metric('Break-even',number(p.breakEven)?(100*p.breakEven).toFixed(1)+'%':'—'),metric('Expected ROI',roi));pick.append(stats);
     if(p.recommendation===false)pick.append(el('p','The Anchor did not endorse a positive edge. This is its minimum paper contest entry.','dd-muted'));
     card.append(pick);
    }
+   const why=el('details',null,'dd-analysis');why.append(el('summary','Analysis & model'),el('p',row.reason),el('p',row.model,'dd-muted'));card.append(why);
    cards.append(card);
   }
   share.disabled=false;renderArchive();

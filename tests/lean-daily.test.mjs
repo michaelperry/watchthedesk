@@ -192,3 +192,21 @@ test('required paper entries use exact matched sides and never invent a probabil
  const small=requiredPaperEntry({...ballot,bestPick:{...pick,probability:.45001}},packet,now);
  assert.ok(small.expectedRoi>0&&small.expectedRoi<.001);
 });
+
+test('lean portfolio expands all eight independent paper positions while legacy remains capped at three',async()=>{
+ const {validateBallot}=await import('../lib/desk-scenario.mjs');
+ const {buildGlobalBoard}=await import('../lib/global-board-codec.mjs');
+ const {globalRequestSpec}=await import('../lib/global-ballot.mjs');
+ const packet=leanPacket({...games(),quotes:Array.from({length:9},(_,i)=>mk('nba','Teams','moneyline','event'+i)).flat()},now);
+ const spec=globalRequestSpec('dot',buildGlobalBoard(packet),{OPENAI_API_KEY:'test',DESK_DOT_MODEL:'gpt-6.2-sol',DESK_SCENARIO_QUALITY_PROFILE:'legacy-low-v1'});
+ assert.equal(spec.maxPlays,8);
+ assert.equal(spec.requestLimits.jsonSchema.properties.plays.maxItems,8);
+ assert.match(spec.prompt,/Split the paper bankroll across multiple independent opportunities/);
+ const selections=packet.quotes.filter(q=>q.outcome==='Away').map(q=>({tokenId:q.tokenId,probability:.6,reason:'Matched evidence',risk:'Forecast uncertainty',sources:[source],stake:10}));
+ const raw={decision:'allocate',reason:'Split the paper bankroll',risk:'Forecast uncertainty',bestPick:selections[0],plays:selections.slice(0,8)};
+ const r=validateBallot(raw,packet,{maxPlays:8});assert.equal(r.plays.length,8);assert.equal(r.cash,170);
+ assert.throws(()=>validateBallot({...raw,plays:selections},packet,{maxPlays:8}));
+ assert.throws(()=>validateBallot({...raw,plays:[...raw.plays.slice(1),raw.plays[1]]},packet,{maxPlays:8}));
+ assert.throws(()=>validateBallot({...raw,plays:raw.plays.map(p=>({...p,stake:40}))},packet,{maxPlays:8}));
+ assert.throws(()=>validateBallot(raw,{...packet,options:{stake:250}},{maxPlays:8}));
+});

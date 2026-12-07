@@ -88,3 +88,15 @@ test('bounded daily edition shows five actual paper bets without invoking genera
  assert.doesNotMatch(text,/Manual verification|REQUIRED/);
  assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));
 });
+
+test('public legacy cards show every funded pick inline and distinguish watchlist candidates',async()=>{
+ const run=snapshot(), r=run.results[0],pick=r.ballot.bestPick;
+ r.ballot={...r.ballot,decision:'allocate',plays:[1,2,3].map(i=>({quote:{...pick.quote,outcome:'Visible allocation '+i},probability:.65,fill:{spent:10,shares:20}}))};
+ const ui=await mounted({daily:wrapper({edition:edition(run)})});
+ const card=byClass(ui.root,'dd-card')[0], positions=byClass(card,'dd-allocations')[0];
+ assert.equal(positions.tagName,'div');assert.equal(byClass(positions,'dd-allocation').length,3);
+ assert.match(card.textContent,/3 paper positions/);
+ const held=byClass(ui.root,'dd-card')[1];
+ assert.equal(byClass(held,'dd-allocations').length,0);
+ assert.equal(byClass(held,'dd-watchlist-detail')[0].tagName,'details');
+});
