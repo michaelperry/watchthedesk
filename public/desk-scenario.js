@@ -135,7 +135,7 @@ function mount(root){
  const previewPicks=el('section',null,'sl-method');previewPicks.hidden=true;
  const completionSlot=el('div',null,'sl-completion-slot');completionSlot.dataset.deskCompletionSlot='';
  const leanScope=el('details',null,'sl-method sl-lean-scope');leanScope.hidden=true;
- const customInfo=el('p','Planned paid option: choose a different sport, market type or time window for a fresh paper simulation. You’ll see the price before you run it. Custom runs aren’t open yet.','sl-help');customInfo.hidden=true;
+ const customInfo=el('p','Planned paid option: choose a different sport, market type or time window for a fresh paper simulation, including NFL player props. You’ll see the price before you run it. Custom runs aren’t open yet.','sl-help');customInfo.hidden=true;
  form.append(customInfo);
  function renderLeanScope(packet){
   leanScope.replaceChildren();
@@ -151,6 +151,7 @@ function mount(root){
   }
   const summary=Number.isSafeInteger(cover.shortlistMarkets)?'What this simulation used · '+cover.shortlistMarkets+' markets':'What this simulation used';
   leanScope.append(el('summary',summary),el('p','A shortlist of eligible pregame markets, not the whole board. Unverified lines and unavailable quotes are skipped. Nothing is wagered.','sl-fine'),list);
+  if(!cover.byLeagueAndKind['nfl:Player props']?.selected)leanScope.append(el('p','NFL player props are supported when matched to a pregame fixture, player evidence and an available quote. None made this snapshot.','sl-fine'));
   if(typeof packet.createdAt==='string'&&Number.isFinite(Date.parse(packet.createdAt)))leanScope.append(el('p','Snapshot: '+time(packet.createdAt)+'.','sl-fine'));
   const markets=new Map();
   for(const q of packet.quotes||[]){

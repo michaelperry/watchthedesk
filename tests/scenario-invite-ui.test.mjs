@@ -39,6 +39,7 @@ test('one saved public run reveals all five and game picks, then only the invite
  window.deskScenario.mount(root);await flush();
  const main=descendants(root).find(x=>x.tagName==='form'),run=byClass(root,'sl-run'),invite=byClass(root,'sl-invite');
  assert.match(root.textContent,/Planned paid option: choose a different sport/);
+ assert.match(root.textContent,/including NFL player props/);
  assert.match(root.textContent,/Custom runs aren’t open yet/);
  assert.equal(run.textContent,'Run free preview');assert.equal(run.disabled,false);assert.equal(invite.hidden,true);
  await main.handlers.submit({preventDefault(){}});await flush();
@@ -60,5 +61,9 @@ test('one saved public run reveals all five and game picks, then only the invite
  assert.match(scope.textContent,/NBA: 2 straight-up markets/);
  assert.match(scope.textContent,/NFL: 1 player prop market/);
  assert.doesNotMatch(scope.textContent,/College basketball/);
+ assert.doesNotMatch(scope.textContent,/None made this snapshot/);
+ window.deskScenario.previewActivity(root,{status:'completed',options:{stake:250},results:[],packet:{quotes:[],createdAt:new Date(START).toISOString(),coverage:{universe:'desk-lean-daily-v1',shortlistMarkets:2,byLeagueAndKind:{'nba:Teams':{selected:2}}}}});
+ assert.match(scope.textContent,/NFL player props are supported/);
+ assert.match(scope.textContent,/None made this snapshot/);
  assert.deepEqual(calls.filter(([,method])=>method==='POST').map(([path])=>path),['/api/desk-scenario/invite-preview','/api/desk-scenario/invite-list']);
 });
