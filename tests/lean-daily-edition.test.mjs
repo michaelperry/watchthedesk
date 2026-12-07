@@ -78,3 +78,28 @@ test('one-off rehearsal runs five stubs once, publishes to isolated storage and 
  const published=await readCurrentLeanEdition(db,at);
  assert.equal(published.anchors[1].plays[0].recommendation,false);
 });
+
+test('public reader serves the migrated isolated DB without starting generation or exposing private fields',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {leanDailyReadRoute}=await import('../worker/lean-daily-read.mjs');
+ const migration=readFileSync(new URL('../drizzle/0009_lean_daily_simulator.sql',import.meta.url),'utf8');
+ const sql=new DatabaseSync(':memory:');sql.exec(migration);sql.exec(migration);
+ const db={prepare:s=>({bind:(...a)=>({first:async()=>sql.prepare(s).get(...a)})})};
+ let fetches=0;const get=(method='GET',time=now,url='/api/desk-daily/v1/latest')=>{
+  fetches++;
+  return leanDailyReadRoute(new Request('https://watchthedesk.com'+url,{method}),{DB:db},time);
+ };
+ assert.equal(get('GET',now,'/api/desk-daily/latest'),undefined);
+ assert.equal((await get('POST')).status,405);
+ assert.equal((await (await get()).json()).edition,null);
+ assert.ok(await reserveDeskBudget(db,{id:'first',kind:'lean-daily',now:at,maxCents:100}));
+ await saveLeanEdition(db,make(),{id:'first',now});
+ const ready=await get(),body=await ready.json();
+ assert.equal(ready.headers.get('Cache-Control'),'private, no-store');
+ assert.equal(body.state,'published');assert.equal(body.edition.scopeVersion,LEAN_DAILY_SCOPE);
+ assert.equal(body.edition.anchors.length,5);
+ assert.doesNotMatch(JSON.stringify(body),/receipt|input_tokens|"book"/);
+ assert.equal((await (await get('GET',now+24*h)).json()).edition,null);
+ assert.equal(sql.prepare('SELECT COUNT(*) c FROM desk_model_budget_reservations').get().c,1);
+ assert.equal(fetches,5);
+});

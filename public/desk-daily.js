@@ -101,7 +101,37 @@ function mount(root){
    card.append(details);cards.append(card);
   }
  }
+ function renderLean(result){
+  edition=result.edition;const starts=stamp(edition.capturedAt),until=stamp(edition.windowEndsAt);
+  editionEyebrow.textContent='DAILY EDITION · BETA';
+  editionTitle.textContent=dateLabel(edition.date);editionMeta.textContent='Captured '+starts+' · slate through '+until;
+  bankrollAmount.textContent=money(edition.bankroll);bankrollCaption.textContent='paper bankroll per Anchor';
+  notice.textContent='Five validated paper plans at snapshot prices. The Beta edition is scheduled for 6 a.m. Pacific.';
+  const markets=new Set(edition.markets.map(q=>q.marketId));
+  coverage.replaceChildren(el('p',count(markets.size)+' markets in this 72-hour snapshot','dd-scope'),el('p','Match winners, verified main spreads and eligible NFL player props. This is the selected slate, not every listing.','dd-muted'));
+  const details=el('details'),list=el('ul');details.append(el('summary','See the markets analyzed'),list);
+  const shown=new Set();for(const m of edition.markets){if(shown.has(m.marketId))continue; shown.add(m.marketId);list.append(el('li',m.question+' · '+stamp(m.startsAt)));}coverage.append(details);
+  cards.replaceChildren();
+  for(const a of ANCHORS){
+   const row=edition.anchors.find(r=>r.id===a.id);
+   const card=el('article',null,'dd-card');card.append(el('h3',a.name),el('p',row.model,'dd-muted'),el('p',row.reason));
+   const totals=el('dl');totals.append(metric('Paper allocation',money(row.staked)),metric('Cash left',money(row.cash)));card.append(totals);
+   for(const p of row.plays){
+    const pick=el('section',null,'dd-play');pick.append(el('p','PAPER BET','dd-eyebrow'),el('h4',p.question+' · '+p.outcome));
+    const roi=number(p.expectedRoi)&&p.expectedRoi!==0&&Math.abs(p.expectedRoi)<.001?(p.expectedRoi>0?'<0.1% gain':'<0.1% loss'):percent(p.expectedRoi);
+    const stats=el('dl');stats.append(metric('Paper spend',money(p.spent)),metric('Estimated win chance',number(p.winProbability)?(100*p.winProbability).toFixed(1)+'%':'Not estimated'),metric('Break-even',number(p.breakEven)?(100*p.breakEven).toFixed(1)+'%':'—'),metric('Expected ROI',roi));pick.append(stats);
+    if(p.recommendation===false)pick.append(el('p','The Anchor did not endorse a positive edge. This is its minimum paper contest entry.','dd-muted'));
+    card.append(pick);
+   }
+   cards.append(card);
+  }
+  share.disabled=false;renderArchive();
+ }
+ function isLean(data){
+  const e=data?.edition;return data?.state==='published'&&e?.kind==='daily'&&e?.scopeVersion==='desk-lean-daily-v1'&&e.date===data.today&&e.bankroll===250&&Array.isArray(e.markets)&&e.markets.length>0&&e.markets.length<=64&&Array.isArray(e.anchors)&&e.anchors.length===5&&ANCHORS.every(a=>e.anchors.some(row=>row?.id===a.id&&Array.isArray(row.plays)&&row.plays.length>0));
+ }
  function render(){
+  if(isLean(payload)){renderLean(payload);return;}
   edition=payload?.edition||payload?.latestPublished||null;
   if(historical)edition=payload.edition;
   const run=edition?.snapshot,invalid=!!run&&!historical&&run.options?.stake!==250,verification=!historical&&edition?.kind==='verification';

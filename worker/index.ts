@@ -11,13 +11,16 @@ import { subscriptionRoute } from "./subscriptions.mjs";
 
 import { scenarioPublicRoute } from "./scenario-public.mjs";
 import { dailyEditionRoute,loadEdition,isEditionReady } from "./daily-edition.mjs";
+import { leanDailyReadRoute,readDailyWithLean } from "./lean-daily-read.mjs";
 import { dailyDeliveryRoute } from "./daily-delivery.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     const live = gameLiveRoute(request, fetch, Date.now(), (env as Cloudflare.Env & { BALLDONTLIE_API_KEY?: string }).BALLDONTLIE_API_KEY);
     if (live) return live;
-    const daily = dailyEditionRoute(request, env);
+    const leanDaily = leanDailyReadRoute(request, env);
+    if (leanDaily) return leanDaily;
+    const daily = readDailyWithLean(request, env, dailyEditionRoute);
     if (daily) return daily;
     const delivery = dailyDeliveryRoute(request, env, Date.now(), fetch, {loadEdition: id=>loadEdition(env,id),isEditionReady});
     if (delivery) return delivery;
