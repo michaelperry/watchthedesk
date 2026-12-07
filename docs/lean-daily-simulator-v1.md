@@ -30,3 +30,12 @@ only timestamps, internal IDs, model, status, request ID and usage.
    show unavailable; never relabel a legacy all-sports verification result.
 5. Leave paid custom runs and checkout off until scoped pricing and verified
    completion (including fail-without-charge) pass end-to-end tests.
+
+## Read-only visitor sizing
+The candidate repricer accepts only a verified edition of this scope. It
+scales each saved paper position to the requested bankroll, looks up current
+quotes in one deduplicated batch, and checks exact contract identity, time,
+depth and fees. An expired edition, a moved line, an unavailable book, or a
+lost edge never becomes a fill. It finishes without a model call even when
+the quote read times out. This is paper sizing of existing selections, not
+a new model opinion or selection from the broader board.
