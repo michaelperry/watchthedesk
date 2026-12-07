@@ -8,7 +8,10 @@ It scopes the captured slate to NFL, college football and basketball, and
 NBA. Only match winners, verified main spreads, and NFL player props qualify.
 Both outcomes, recent executable asks, exact fixture evidence and, for
 props, verified player evidence are required. At most 32 markets, including
-at most 8 props. Review cannot start without five bounded, rate-checked
+at most 8 props. Selection rotates winners, spreads and NFL props, and
+rotates leagues within each kind; empty lanes do not reserve slots. Capture
+reports available (seen in input), qualified (passes checks), and selected
+counts by league and kind. Review cannot start without five bounded, rate-checked
 requests and a single atomic reservation. A time-out retains the reservation,
 and there is no automatic retry or partial publication. Attempt logs carry
 only timestamps, internal IDs, model, status, request ID and usage.
@@ -17,6 +20,10 @@ only timestamps, internal IDs, model, status, request ID and usage.
 1. Connect the authorized pregame feed to the scoped capture, including
    college evidence and authoritative main-line markers. Validate exact
    market identities and evidence on a real busy slate with inference off.
+   Polymarket's documented market type and numeric line are not a verified
+   main-line marker. Don't derive that marker from volume, ask balance, or
+   list order. A staged sports schedule alone does not prove market linkage
+   or eligibility.
 2. Provision the single shared budget ledger for all billable entry points
    including picks and operator paths, install a durable attempt writer,
    and verify rate ceilings for every exact model and processing tier.

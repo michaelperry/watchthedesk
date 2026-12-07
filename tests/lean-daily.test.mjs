@@ -108,3 +108,28 @@ test('attempt recorder requires a prior reservation and stores only safe fields'
  const row=sql.prepare("SELECT usage_json FROM desk_model_attempt_events WHERE stage='unaccepted'").get();
  assert.deepEqual(JSON.parse(row.usage_json),{input_tokens:30,ttl_30m_tokens:25,ttl_12h_tokens:2});
 });
+
+test('a full spread lane cannot crowd out NCAA winners or eligible NFL props',()=>{
+ const packet=games();
+ packet.quotes=[
+  ...Array.from({length:32},(_,i)=>mk('nba','Spreads','spreads','s'+i)).flat(),
+  ...Array.from({length:4},(_,i)=>mk('ncaab','Teams','moneyline','w'+i,'w'+i,{mainLine:false})).flat(),
+  ...Array.from({length:4},(_,i)=>mk('nfl','Player props','passing_yards','p'+i,'p'+i,{mainLine:false})).flat(),
+  ...mk('nba','Spreads','spreads','unmarked','unmarked',{mainLine:false})
+ ];
+ const chosen=leanPacket(packet,now);
+ assert.deepEqual(chosen.coverage.byLeagueAndKind,{
+  'nba:Spreads':{available:33,qualified:32,selected:24},
+  'ncaab:Teams':{available:4,qualified:4,selected:4},
+  'nfl:Player props':{available:4,qualified:4,selected:4}
+ });
+ assert.equal(chosen.quotes.length,64);
+ assert.deepEqual(leanPacket({...packet,quotes:[...packet.quotes].reverse()},now).quotes.map(q=>q.marketId),chosen.quotes.map(q=>q.marketId));
+});
+test('leagues rotate within a family and CFB aliases cannot duplicate a fixture',()=>{
+ const pools=[...Array.from({length:50},(_,i)=>mk('ncaab','Teams','moneyline','cold'+i)).flat(),
+ ...mk('nba','Teams','moneyline','late-nba'),...mk('ncaaf','Teams','moneyline','a-fbs','same'),...mk('cfb','Teams','moneyline','b-fbs','same')];
+ const got=leanPacket({...games(),quotes:pools},now);
+ assert.equal(got.coverage.byLeagueAndKind['nba:Teams'].selected,1);
+ assert.deepEqual(got.coverage.byLeagueAndKind['ncaaf:Teams'],{available:2,qualified:2,selected:1});
+});
