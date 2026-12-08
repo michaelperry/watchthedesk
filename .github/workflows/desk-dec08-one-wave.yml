@@ -1,0 +1,61 @@
+name: Desk Dec. 8 guarded picks recovery
+on:
+  workflow_dispatch:
+    inputs:
+      budget_attestation:
+        description: Verified shared daily budget attestation JSON (no secrets)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: desk-dec08-one-wave
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          DESK_RECOVERY_BUDGET_JSON: ${{ inputs.budget_attestation }}
+        run: |
+          set -euo pipefail
+          node desk-recovery/dec08/recover.mjs --test
+          curl --fail --silent --show-error --max-time 12 https://watchthedesk.com/desk-terminal-picks-v1.json -o live.json
+          node -e 'const a=require("node:assert/strict"), d=require("./live.json").days.find(d=>d.day==="2026-12-08"), m=require("./desk-recovery/dec08/tuesday-manifest.json");a.deepEqual(d.games.map(x=>x.id).sort(),m.fixtures.map(x=>x.fixtureId).sort());a.ok(d.games.every(g=>Array.isArray(g.picks)&&!g.picks.length));'
+          node desk-recovery/dec08/recover.mjs --check-budget > plan.json
+          node -e 'const p=require("./plan.json"),a=require("node:assert/strict");a.equal(p.jobs.length,40);a.equal(p.jobs.reduce((sum,j)=>sum+j.ids.length,0),275);require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT,"plan="+JSON.stringify(p)+"\nmatrix="+JSON.stringify({include:p.jobs.map(({provider,slot})=>({provider,slot}))})+"\n")'
+  collect:
+    needs: plan
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: File independent pregame forecasts
+        env:
+          DESK_RECOVERY_BUDGET_JSON: ${{ inputs.budget_attestation }}
+          PROVIDER: ${{ matrix.provider }}
+          SLOT: ${{ matrix.slot }}
+          DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          OPENAI_API_KEY: ${{ matrix.provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ matrix.provider == 'grok' && secrets.XAI_API_KEY || '' }}
+          MUSE_API_KEY: ${{ matrix.provider == 'muse' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.provider == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ matrix.provider == 'neon' && secrets.GEMINI_API_KEY || '' }}
+        run: node desk-recovery/dec08/recover.mjs --collect
+
