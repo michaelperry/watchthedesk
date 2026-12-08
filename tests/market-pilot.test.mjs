@@ -120,7 +120,7 @@ test('market snapshot separates a 74.1% market view from a 74.1¢ example payout
   assert.match(q['.market-pilot-payout'].textContent,/50¢ profit/);
 });
 
-test('market status distinguishes open, unmatched and started games and ignores unsupported days',async()=>{
+test('market status distinguishes open, unmatched and started games and labels unmatched dates',async()=>{
   const {readFileSync}=await import('node:fs');
   const {runInNewContext}=await import('node:vm');
   const src=readFileSync(new URL('../public/desk-market-pilot.js',import.meta.url),'utf8');
@@ -133,7 +133,7 @@ test('market status distinguishes open, unmatched and started games and ignores 
   assert.equal(choose(null,fixture,start),'No verified winner market');
   assert.equal(choose({...quote,home:'TEN'},fixture,start),'No verified winner market');
   assert.equal(choose(quote,fixture,Date.parse(fixture[7])),'Pregame pricing ended');
-  assert.equal(choose(null,fixture.map((x,i)=>i===7?'2026-12-02T00:00:00Z':x),start),null);
+  assert.equal(choose(null,fixture.map((x,i)=>i===7?'2026-12-02T00:00:00Z':x),start),'No verified winner market');
 });
 
 test('a cached price is not served after its fixture starts',async()=>{
@@ -265,4 +265,32 @@ test(day+' exact matches are separately tracked, partitioned, and freeze at kick
   const end=await quotes(0,Date.parse(marketDays[day].end));
   assert.deepEqual(end.quotes,{});
   assert.equal(end.history[id].observedAt,new Date(t).toISOString());
+});
+
+test('every game card shows a Polymarket state beyond the pilot calendar, without relying on Anchor picks', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const {runInNewContext}=await import('node:vm');
+  const src=readFileSync(new URL('../public/desk-market-pilot.js',import.meta.url),'utf8');
+  const now=Date.parse('2026-12-09T20:00:00Z');
+  class Clock extends Date {static now(){return now;}}
+  const make=(tag)=>({tag,children:[],dataset:{},classList:{add(){}},append(...items){this.children.push(...items);},
+    querySelector(){return null;},setAttribute(){},addEventListener(){}});
+  const window={deskMarketDays:{'2026-12-05':{parts:1,end:'2026-12-06T08:00:00Z'}},deskMarketQuotes:{},addEventListener(){}};
+  const document={createElement:make,addEventListener(){},querySelectorAll(){return [];}};
+  runInNewContext(src,{window,document,Date:Clock,location:{search:''},URLSearchParams,setInterval(){},fetch:async()=>({ok:false})});
+  const game=['AWAY','Away','HOME','Home',null,null,'some-future-game','2026-12-10T00:00:00Z'];
+  assert.match(window.deskMarketPilot.card(game).textContent,/Polymarket US · No verified winner market/);
+  const market={away:'AWAY',home:'HOME',startsAt:game[7],path:'/sports/nba/test-match-2026-12-09',
+    team:'Home',cents:63,observedAt:'2026-12-09T19:55:00Z'};
+  window.deskMarketQuotes[game[6]]={...market,home:'OTHER'};
+  assert.match(window.deskMarketPilot.card(game).textContent,/No verified winner market/);
+  window.deskMarketQuotes[game[6]]={...market,observedAt:'2026-12-09T21:00:00Z'};
+  assert.match(window.deskMarketPilot.card(game).textContent,/No verified winner market/);
+  window.deskMarketQuotes[game[6]]=market;
+  assert.equal(window.deskMarketPilot.card(game).children.find(x=>x.tag==='a').href,'https://polymarket.us'+market.path);
+  const played=[...game.slice(0,7),'2026-12-08T00:00:00Z'];
+  assert.match(window.deskMarketPilot.card(played).textContent,/No verified pregame snapshot/);
+  window.deskMarketQuotes[game[6]]={...market,startsAt:played[7],observedAt:'2026-12-07T23:59:00Z'};
+  assert.match(window.deskMarketPilot.card(played).textContent,/Pregame snapshot: Home · 63%/);
+  assert.equal(window.deskMarketPilot.card(played).children.length,0);
 });

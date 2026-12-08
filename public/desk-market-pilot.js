@@ -58,10 +58,10 @@
   }
   function marketState(quote, game, now) {
     const starts=Date.parse(game[7]);
-    if(!(starts>=start&&starts<end)||!Number.isFinite(starts)) return null;
+    if(!Number.isFinite(starts)) return "No verified winner market";
     if(now>=starts) return "Pregame pricing ended";
     if(!quote||quote.away!==game[0]||quote.home!==game[2]||quote.startsAt!==game[7]||
-       !(Date.parse(quote.observedAt)<starts)||!/^\/sports\/(nfl|nba|nhl|cbb)\/[a-z0-9-]+$/.test(quote.path))
+       !(Date.parse(quote.observedAt)<=now && Date.parse(quote.observedAt)<starts)||!/^\/sports\/(nfl|nba|nhl|cbb)\/[a-z0-9-]+$/.test(quote.path))
       return "No verified winner market";
     return "open";
   }
@@ -93,7 +93,6 @@
     const quote=window.deskMarketQuotes?.[game[6]];
     const isPilot=game[6]==="nfl-espn-401873091";
     const state=marketState(quote,game,now);
-    if(!state) return null;
     if(historyOnly||state==="Pregame pricing ended"){
       return historyFor(game);
     }
@@ -216,7 +215,7 @@
       else node.replaceWith(status("No verified pregame snapshot"));
     }
   }
-  if(Date.now()<end) setInterval(expire,15000);
+  if(Object.values(window.deskMarketQuotes??{}).some(row=>Date.parse(row.startsAt)>Date.now())) setInterval(expire,15000);
   document.addEventListener("visibilitychange",()=>{expire();void checkQuotes();});
   window.addEventListener("pageshow",()=>void checkQuotes());
   if(window.deskMarketQuotes&&Date.now()<end) setInterval(()=>void checkQuotes(),5*60*1000);
