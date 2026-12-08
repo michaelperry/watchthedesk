@@ -13,7 +13,7 @@ function make(){
  const packet={options:{stake:250,hours:72,universe:LEAN_DAILY_SCOPE},coverage:{universe:LEAN_DAILY_SCOPE,windowStartsAt:iso(at),windowEndsAt:iso(at+72*h),shortlistMarkets:1,shortlistOutcomes:2},quotes};
  const results=Object.entries(models).map(([id,model])=>{
   const pass=id==='grok',pick={tokenId:'t0',probability:pass?.88:.92,sources:[source],quote:quotes[0]};
-  return {id,status:'complete',selectionConfirmed:true,receipt:{requestedModel:model,servedModel:model,responseId:'private-receipt',usage:{input_tokens:10}},ballot:{decision:pass?'pass':'allocate',reason:'Test rationale.',bestPick:pick,plays:pass?[]:[{...pick,stake:10,expectedProfit:99}]}};
+  return {id,status:'complete',selectionConfirmed:true,receipt:{requestedModel:model,servedModel:model,responseId:'private-receipt',usage:{input_tokens:10}},ballot:{decision:pass?'pass':'allocate',reason:'Test rationale.',underMinimumReason:'No more supported positions at acceptable prices.',bestPick:pick,plays:pass?[]:[{...pick,stake:10,expectedProfit:99}]}};
  });
  return {status:'complete',requestId:'first',packet,results};
 }
@@ -110,10 +110,24 @@ test('complete publisher preserves eight funded markets and validates total cash
  Object.assign(run.packet.coverage,{shortlistMarkets:8,shortlistOutcomes:16});
  for(const r of run.results){
   const plays=run.packet.quotes.filter(q=>q.outcome==='Over').map(q=>({tokenId:q.tokenId,quote:q,probability:.93,stake:10,sources:[source]}));
-  r.ballot={...r.ballot,decision:'allocate',bestPick:plays[0],plays};
+  r.ballot={...r.ballot,decision:'allocate',underMinimumReason:null,bestPick:plays[0],plays};
  }
  const ed=buildLeanEdition(run,{id:'first',now});
  assert.equal(ed.anchors.every(a=>a.plays.length===8&&a.staked===80&&a.cash===170),true);
  run.results[0].ballot.plays[0].stake=181;
  assert.throws(()=>buildLeanEdition(run,{id:'first',now}),/bankroll/);
+});
+
+test('conditional twenty-five target keeps justified small allocations intact and cannot silently underfund',()=>{
+ const run=make(), opts={id:'first',now};
+ const ed=buildLeanEdition(run,opts);
+ assert.equal(ed.paperAllocationTarget,25);
+ assert.equal(ed.anchors[0].staked,10);
+ assert.match(ed.anchors[0].underMinimumReason,/supported positions/);
+ assert.equal(ed.anchors[1].decision,'pass');assert.ok(ed.anchors[1].staked<25);
+ delete run.results[0].ballot.underMinimumReason;
+ assert.throws(()=>buildLeanEdition(run,opts),/spending explanation/);
+ run.results[0].ballot.plays[0].stake=25;
+ run.results[0].ballot.underMinimumReason=null;
+ assert.equal(buildLeanEdition(run,opts).anchors[0].staked,25);
 });

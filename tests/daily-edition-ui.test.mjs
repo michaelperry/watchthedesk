@@ -77,14 +77,14 @@ test('sharing remains usable when clipboard access is denied and never carries m
 
 test('bounded daily edition shows five actual paper bets without invoking generation or labeling a bet required',async()=>{
  const q={marketId:'m',question:'Houston to cover -10.5',outcome:'Houston -10.5',startsAt:'2026-12-08T23:30:00Z'};
- const lean={kind:'daily',scopeVersion:'desk-lean-daily-v1',date:DATE,bankroll:250,capturedAt:CAPTURE,windowEndsAt:'2026-12-10T14:00:00Z',
-  markets:[q],anchors:IDS.map((id,i)=>({id,model:id+'-model',reason:'Independent take',staked:10,cash:240,
+ const lean={kind:'daily',scopeVersion:'desk-lean-daily-v1',date:DATE,bankroll:250,paperAllocationTarget:25,capturedAt:CAPTURE,windowEndsAt:'2026-12-10T14:00:00Z',
+  markets:[q],anchors:IDS.map((id,i)=>({id,model:id+'-model',reason:'Independent take',underMinimumReason:'Only ten dollars fit at the observed price.',staked:10,cash:240,
    plays:[{...q,spent:10,winProbability:.9,breakEven:.88,expectedRoi:i===0?.0001:.023,...(i===1?{recommendation:false}:{})}]}))};
  const ui=await mounted({daily:wrapper({edition:lean})});
  assert.equal(byClass(ui.root,'dd-card').length,5);
  const text=ui.root.textContent;
  assert.match(text,/1 markets in this 72-hour snapshot/);
- assert.match(text,/90\.0%.*88\.0%/);assert.match(text,/<0\.1% gain/);assert.match(text,/minimum paper contest entry/);
+ assert.match(text,/90\.0%.*88\.0%/);assert.match(text,/<0\.1% gain/);assert.match(text,/minimum paper contest entry/);assert.match(text,/Target: \$25\.00 per Anchor/);assert.match(text,/Why less than \$25\.00: Only ten dollars fit/);
  assert.doesNotMatch(text,/Manual verification|REQUIRED/);
  assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));
 });

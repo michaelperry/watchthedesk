@@ -16,7 +16,7 @@ const f=()=>{
  const sql=new DatabaseSync(':memory:');sql.exec(LEAN_BUDGET_SCHEMA);
  const db={prepare(q){return {bind(...a){return {first:async()=>sql.prepare(q).get(...a)}}}}};
  const prepare=id=>({id,model:'expected-'+id,body:'{}',outputTokens:500,maxCents:100});
- const args={captured:games(),now,clock:()=>now,db,requestId:'r',prepare,deadlineMs:40,dispatch:async p=>({id:p.id,status:'complete',selectionConfirmed:true,receipt:{servedModel:p.model,requestedModel:p.model,responseId:p.id,usage:{input_tokens:20}},ballot:{decision:'pass',bestPick:{tokenId:'ma',quote:games().quotes[0],sources:[source],probability:.449},plays:[]}})};
+ const args={captured:games(),now,clock:()=>now,db,requestId:'r',prepare,deadlineMs:40,dispatch:async p=>({id:p.id,status:'complete',selectionConfirmed:true,receipt:{servedModel:p.model,requestedModel:p.model,responseId:p.id,usage:{input_tokens:20}},ballot:{decision:'pass',underMinimumReason:'No positive edge at these prices.',bestPick:{tokenId:'ma',quote:games().quotes[0],sources:[source],probability:.449},plays:[]}})};
  return {sql,db,args};
 };
 test('league/product allowlist rejects totals, futures and non-NFL props',()=>{
@@ -203,7 +203,7 @@ test('lean portfolio expands all eight independent paper positions while legacy 
  assert.equal(spec.requestLimits.jsonSchema.properties.plays.maxItems,8);
  assert.match(spec.prompt,/Split the paper bankroll across multiple independent opportunities/);
  const selections=packet.quotes.filter(q=>q.outcome==='Away').map(q=>({tokenId:q.tokenId,probability:.6,reason:'Matched evidence',risk:'Forecast uncertainty',sources:[source],stake:10}));
- const raw={decision:'allocate',reason:'Split the paper bankroll',risk:'Forecast uncertainty',bestPick:selections[0],plays:selections.slice(0,8)};
+ const raw={decision:'allocate',reason:'Split the paper bankroll',underMinimumReason:null,risk:'Forecast uncertainty',bestPick:selections[0],plays:selections.slice(0,8)};
  const r=validateBallot(raw,packet,{maxPlays:8});assert.equal(r.plays.length,8);assert.equal(r.cash,170);
  assert.throws(()=>validateBallot({...raw,plays:selections},packet,{maxPlays:8}));
  assert.throws(()=>validateBallot({...raw,plays:[...raw.plays.slice(1),raw.plays[1]]},packet,{maxPlays:8}));

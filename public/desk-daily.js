@@ -121,6 +121,7 @@ function mount(root){
   editionTitle.textContent=dateLabel(edition.date);editionMeta.textContent='Captured '+starts+' · slate through '+until;
   bankrollAmount.textContent=money(edition.bankroll);bankrollCaption.textContent='paper bankroll per Anchor';
   notice.textContent='Five validated paper plans at snapshot prices. The Beta edition is scheduled for 6 a.m. Pacific.';
+  if(number(edition.paperAllocationTarget))notice.textContent+=' Target: '+money(edition.paperAllocationTarget)+' per Anchor when the prices and depth justify it.';
   const markets=new Set(edition.markets.map(q=>q.marketId));
   coverage.replaceChildren(el('p',count(markets.size)+' markets in this 72-hour snapshot','dd-scope'),el('p','Match winners, verified main spreads and eligible NFL player props. This is the selected slate, not every listing.','dd-muted'));
   const details=el('details'),list=el('ul');details.append(el('summary','See the markets analyzed'),list);
@@ -130,6 +131,7 @@ function mount(root){
    const row=edition.anchors.find(r=>r.id===a.id);
    const card=el('article',null,'dd-card dd-lean-card');card.style.setProperty('--anchor',a.color);card.append(el('h3',a.name));
    const totals=el('dl',null,'dd-plan-stats');totals.append(metric('Paper positions',count(row.plays.length)),metric('Paper allocation',money(row.staked)),metric('Cash left',money(row.cash)));card.append(totals);
+   if(number(edition.paperAllocationTarget)&&row.staked<edition.paperAllocationTarget&&row.underMinimumReason)card.append(el('p','Why less than '+money(edition.paperAllocationTarget)+': '+row.underMinimumReason,'dd-muted'));
    for(const p of row.plays){
     const pick=el('section',null,'dd-allocation');pick.append(el('h4',p.question+' · '+p.outcome));
     const roi=number(p.expectedRoi)&&p.expectedRoi!==0&&Math.abs(p.expectedRoi)<.001?(p.expectedRoi>0?'<0.1% gain':'<0.1% loss'):percent(p.expectedRoi);
