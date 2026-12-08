@@ -17,13 +17,13 @@ function make(){
  });
  return {status:'complete',requestId:'first',packet,results};
 }
-test('publishes five modeled paper entries and recomputes return net of fees',()=>{
+test('publishes five modeled decisions and recomputes funded returns net of fees',()=>{
  const ed=buildLeanEdition(make(),{id:'first',now});
  assert.equal(ed.anchors.length,5);assert.equal(ed.markets.length,2);
  assert.equal(ed.anchors[0].plays[0].winProbability,.92);
  assert.ok(ed.anchors[0].plays[0].expectedRoi>0&&ed.anchors[0].plays[0].expectedRoi<.03);
- assert.ok(ed.anchors[1].plays[0].expectedRoi<0);
- assert.equal(ed.anchors[1].decision,'pass');assert.equal(ed.anchors[1].plays[0].recommendation,false);
+ assert.equal(ed.anchors[1].decision,'pass');assert.deepEqual(ed.anchors[1].plays,[]);
+ assert.equal(ed.anchors[1].watchlistCandidate.winProbability,.88);assert.equal(ed.anchors[1].cash,250);
  assert.doesNotMatch(JSON.stringify(ed),/private-receipt|input_tokens|"book"/);
 });
 test('rejects partial, wrongly served, stale, out-of-window and legacy runs',()=>{
@@ -76,7 +76,7 @@ test('one-off rehearsal runs five stubs once, publishes to isolated storage and 
  assert.deepEqual(again,{state:'already_published',editionId:first.editionId});
  assert.equal(captured,1);assert.equal(calls.length,5);
  const published=await readCurrentLeanEdition(db,at);
- assert.equal(published.anchors[1].plays[0].recommendation,false);
+ assert.equal(published.anchors[1].staked,0);assert.equal(published.anchors[1].cash,250);
 });
 
 test('public reader serves the migrated isolated DB without starting generation or exposing private fields',async()=>{
@@ -124,10 +124,23 @@ test('conditional twenty-five target keeps justified small allocations intact an
  assert.equal(ed.paperAllocationTarget,25);
  assert.equal(ed.anchors[0].staked,10);
  assert.match(ed.anchors[0].underMinimumReason,/supported positions/);
- assert.equal(ed.anchors[1].decision,'pass');assert.ok(ed.anchors[1].staked<25);
+ assert.equal(ed.anchors[1].decision,'pass');assert.equal(ed.anchors[1].staked,0);
  delete run.results[0].ballot.underMinimumReason;
  assert.throws(()=>buildLeanEdition(run,opts),/spending explanation/);
  run.results[0].ballot.plays[0].stake=25;
  run.results[0].ballot.underMinimumReason=null;
  assert.equal(buildLeanEdition(run,opts).anchors[0].staked,25);
+});
+
+test('95¢ executable ask with 68% forecast, or no probability, cannot deploy cash',()=>{
+ for(const probability of [.68,null]){
+  const run=make(),r=run.results[2],quote=run.packet.quotes[0];
+  quote.book.asks[0].price=.95;
+  for(const other of run.results)if(other.ballot.decision==='allocate')other.ballot.plays[0].probability=.97;
+  Object.assign(r.ballot,{decision:'pass',plays:[],bestPick:{...r.ballot.bestPick,probability}});
+  const a=buildLeanEdition(run,{id:'first',now}).anchors[2];
+  assert.equal(a.watchlistCandidate.winProbability,probability);
+  assert.equal(a.staked,0);assert.equal(a.cash,250);assert.deepEqual(a.plays,[]);
+  assert.equal('expectedRoi' in a.watchlistCandidate,false);
+ }
 });

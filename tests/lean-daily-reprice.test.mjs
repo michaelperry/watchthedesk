@@ -36,21 +36,13 @@ test('quote timeout completes without guessing a fill, expired edition never rea
  assert.equal(reads,1);
 });
 
-test('required paper picks survive negative or unknown projection but not a stale price or a different selection',async()=>{
- const args=fixtures(),r=args.edition.snapshot.results[1];
- r.ballot.bestPick={tokenId:'11',quote:q,probability:.4};
- r.paperEntry={kind:'required_paper_bet',recommendation:false,tokenId:'11',quote:q,probability:.4,stake:2};
- const run=await repriceLeanEdition({...args,getQuotes:async()=>[live(book(.56))]});
- assert.equal(run.plans[0].plays.length,0);
- assert.equal(run.plans[1].plays[0].kind,'required_paper_bet');
- assert.ok(run.plans[1].plays[0].expectedRoi<0);
- assert.ok(run.plans[1].cash<100);
- const held=await repriceLeanEdition({...args,getQuotes:async()=>[{...live(),observedAt:stamp(-31000)}]});
- assert.equal(held.plans[1].state,'quotes_unavailable');
- r.ballot.bestPick.probability=r.paperEntry.probability=null;
- const unknown=await repriceLeanEdition({...args,getQuotes:async()=>[live()]});
- assert.equal(unknown.plans[1].plays[0].expectedRoi,null);
- assert.equal(unknown.plans[1].expectedProfit,null);
- r.paperEntry.quote={...q,question:'Wrong match'};
- assert.equal((await repriceLeanEdition({...args,getQuotes:async()=>assert.fail('invalid edition fetched quotes')})).code,'invalid_edition');
+test('repricing never promotes a watchlist candidate or a prior synthetic entry into a spend',async()=>{
+ for(const probability of [.68,null]){
+  const args=fixtures(),r=args.edition.snapshot.results[1];
+  r.ballot.bestPick={tokenId:'99',quote:{...q,tokenId:'99'},probability};
+  r.paperEntry={kind:'required_paper_bet',recommendation:false,tokenId:'99',stake:2,probability};
+  const repriced=await repriceLeanEdition({...args,getQuotes:async ids=>{assert.deepEqual(ids,['11']);return [live(book(.95))];}});
+  assert.equal(repriced.plans[1].state,'hold_cash');assert.equal(repriced.plans[1].cash,100);
+  assert.equal(repriced.plans[1].spent,0);assert.deepEqual(repriced.plans[1].plays,[]);
+ }
 });

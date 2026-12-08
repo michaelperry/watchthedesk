@@ -58,9 +58,7 @@ test('only one set of five independent dispatches starts, all see the same short
  assert.equal(a.status,'complete');assert.equal(b.code,'budget_or_duplicate');
  assert.equal(a.results[0].ballot.decision,'pass');
  assert.equal(a.results[0].ballot.plays.length,0);
- assert.equal(a.results[0].paperEntry.kind,'required_paper_bet');
- assert.equal(a.results[0].paperEntry.stake,.45);
- assert.ok(a.results[0].paperEntry.expectedRoi<0);
+ assert.equal(a.results[0].paperEntry,undefined);
  assert.equal(called.length,5);assert.equal(new Set(called.map(x=>JSON.stringify(x[1]))).size,1);
 });
 test('timeout retains the reservation and cannot double charge on retry',async()=>{
@@ -179,18 +177,15 @@ test('daily edition locks a rolling 72-hour horizon at capture, regardless of ca
  assert.equal(result.coverage.outsideHorizonMarkets,1);
 });
 
-test('required paper entries use exact matched sides and never invent a probability or quote',async()=>{
- const {requiredPaperEntry}=await import('../lib/lean-daily-paper-entry.mjs');
+test('an exact watchlist candidate may omit a probability but cannot switch side or sources',async()=>{
+ const {matchedLeanCandidate}=await import('../lib/lean-daily-paper-entry.mjs');
  const packet=leanPacket(games(),now),q=packet.quotes[0];
  const pick={tokenId:q.tokenId,quote:q,probability:null,sources:[source]};
  const ballot={decision:'pass',bestPick:pick,plays:[]};
- assert.equal(requiredPaperEntry(ballot,packet,now).expectedProfit,null);
- assert.equal(requiredPaperEntry({...ballot,bestPick:{...pick,quote:{...q,outcome:'Wrong'}}},packet,now),null);
- assert.equal(requiredPaperEntry(ballot,packet,now+61000),null);
- assert.equal(requiredPaperEntry(ballot,{...packet,quotes:[]},now),null);
- assert.equal(requiredPaperEntry({...ballot,bestPick:{...pick,sources:['https://invalid.test']}},packet,now),null);
- const small=requiredPaperEntry({...ballot,bestPick:{...pick,probability:.45001}},packet,now);
- assert.ok(small.expectedRoi>0&&small.expectedRoi<.001);
+ assert.deepEqual(matchedLeanCandidate(ballot,packet),{quote:q,probability:null});
+ assert.equal(matchedLeanCandidate({...ballot,bestPick:{...pick,quote:{...q,outcome:'Wrong'}}},packet),null);
+ assert.equal(matchedLeanCandidate(ballot,{...packet,quotes:[]}),null);
+ assert.equal(matchedLeanCandidate({...ballot,bestPick:{...pick,sources:['https://invalid.test']}},packet),null);
 });
 
 test('lean portfolio expands all eight independent paper positions while legacy remains capped at three',async()=>{
