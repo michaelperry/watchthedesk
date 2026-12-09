@@ -1,8 +1,8 @@
-name: Desk lean Sol one-off private analysis check
+name: Desk lean Sol one-off on main
 on:
   push:
-    branches: ['desk/lean-daily-simulator-v1']
-    paths: ['.github/workflows/desk-lean-sol-canary-dec07.yml']
+    branches: ['main']
+    paths: ['.github/workflows/desk-lean-sol-main-canary-dec07.yml']
 permissions:
   contents: read
 concurrency:
@@ -18,6 +18,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Stage test-only modules in this runner
+        run: |
+          cp desk-recovery/sol-canary-dec07/lean-*.mjs lib/
+          cp desk-recovery/sol-canary-dec07/scenario-quality.mjs lib/
+          cp desk-recovery/sol-canary-dec07/desk-lean-sol-canary.mjs scripts/
       - name: Validate a single Sol paper ballot
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

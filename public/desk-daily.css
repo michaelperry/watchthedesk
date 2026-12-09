@@ -27,3 +27,39 @@
  .dd-card .dd-plan-stats{gap:.5rem}
  .dd-card .dd-plan-stats dd{font-size:1rem}
 }
+
+/* The edition leads with decisions; coverage and delivery are optional detail. */
+.dd{padding-top:1.4rem}
+.dd .dd-hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.7rem;padding-bottom:1rem}
+.dd .dd-title{font-size:clamp(2rem,4.5vw,3.4rem)}
+.dd .dd-bankroll{padding:.45rem .75rem}
+.dd .dd-bankroll .dd-bankroll-value{font-size:1.25rem}
+.dd .dd-edition-bar{gap:.75rem;padding:.75rem 0}
+.dd .dd-edition-bar h2{font-size:1.18rem}
+.dd .dd-edition-bar .dd-eyebrow{display:none}
+.dd .dd-notice{margin-block:.65rem 1rem}
+.dd .dd-section-heading{margin-bottom:.55rem}
+.dd .dd-section-heading h2{font-size:1.3rem}
+.dd .dd-cards{grid-template-columns:repeat(6,minmax(0,1fr));gap:.75rem}
+.dd .dd-card{grid-column:span 2}
+.dd .dd-card>header{padding:.65rem .8rem;gap:.5rem}
+.dd .dd-card .dd-avatar{width:2rem;height:2rem}
+.dd .dd-card .dd-record small{display:none}
+.dd .dd-card .dd-card-state{padding:.5rem .8rem;font-size:.9rem}
+.dd .dd-card .dd-allocations{padding:.55rem .8rem;gap:.4rem}
+.dd .dd-card .dd-allocation{padding:.5rem .6rem}
+.dd .dd-card .dd-unavailable:empty,.dd .dd-share-status:empty{display:none}
+.dd .dd-disclosure{margin-top:.8rem;border-bottom:1px solid var(--dd-line);padding-bottom:.55rem}
+.dd .dd-disclosure>summary{cursor:pointer;padding:.38rem 0;font-size:.95rem;color:var(--dd-ink);font-weight:650}
+.dd .dd-disclosure .dd-coverage,.dd .dd-disclosure .dd-delivery{margin:.5rem 0 .3rem}
+.dd .dd-foot{margin-top:.85rem}
+@media(max-width:960px){.dd .dd-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:620px){.dd .dd-cards{grid-template-columns:minmax(0,1fr)}.dd .dd-card{grid-column:auto}.dd .dd-edition-bar{align-items:stretch}.dd .dd-disclosure .dd-coverage>dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Model projections are legible without expanding the card's reasoning. */
+.dd .dd-projected-return{padding:.64rem .8rem .7rem;border-bottom:1px solid var(--dd-line);min-width:0}
+.dd .dd-projected-return .dd-return-label{color:var(--dd-muted);font-size:.875rem}
+.dd .dd-projected-return strong{display:block;font-size:1.38rem;line-height:1.28;font-variant-numeric:tabular-nums}
+.dd .dd-projected-return .dd-muted{font-size:.875rem;line-height:1.38;margin-top:.24rem;overflow-wrap:anywhere}
+.dd .dd-projected-return .dd-return-positive{color:var(--dd-lime)}
+.dd .dd-projected-return .dd-return-negative{color:#ffaaa1}

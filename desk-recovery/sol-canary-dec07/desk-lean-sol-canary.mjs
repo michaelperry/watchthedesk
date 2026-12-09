@@ -12,7 +12,7 @@ async function read(url){
  requireOk(r.ok,'source_http_'+r.status);return r.json();
 }
 try{
- requireOk(dry||process.env.GITHUB_REPOSITORY==='michaelperry/watchthedesk'&&process.env.GITHUB_REF==='refs/heads/desk/lean-daily-simulator-v1'&&process.env.GITHUB_RUN_NUMBER==='1'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&started<deadline,'wrong_run');
+ requireOk(dry||process.env.GITHUB_REPOSITORY==='michaelperry/watchthedesk'&&process.env.GITHUB_REF==='refs/heads/main'&&process.env.GITHUB_RUN_NUMBER==='1'&&process.env.GITHUB_RUN_ATTEMPT==='1'&&process.env.GITHUB_EVENT_NAME==='push'&&started<deadline,'wrong_run');
  requireOk(dry||!!process.env.OPENAI_API_KEY,'openai_key_unavailable');
  const [feed,...events]=await Promise.all([read('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261208'),...[...slate.keys()].map(s=>read('https://gamma-api.polymarket.com/events?slug='+s))]);
  const evidence=[],pending=[];

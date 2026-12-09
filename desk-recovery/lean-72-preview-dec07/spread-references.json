@@ -1,0 +1,33 @@
+{
+  "source": "DraftKings pregame spreads carried by ESPN",
+  "refs": [
+    {
+      "id": "401873108",
+      "slug": "nfl-dal-sea-2026-12-08",
+      "startsAt": "2026-12-08T01:15:00.000Z",
+      "spreadReference": "SEA -6",
+      "refObservedAt": "2026-12-07T22:40:13.086Z"
+    },
+    {
+      "id": "401906764",
+      "slug": "cbb-hou-ala-2026-12-08",
+      "startsAt": "2026-12-08T23:30:00.000Z",
+      "spreadReference": "HOU -10.5",
+      "refObservedAt": "2026-12-07T22:40:13.172Z"
+    },
+    {
+      "id": "401937079",
+      "slug": "nba-bos-atl-2026-12-08",
+      "startsAt": "2026-12-09T00:00:00.000Z",
+      "spreadReference": "BOS -3.5",
+      "refObservedAt": "2026-12-07T22:40:13.073Z"
+    },
+    {
+      "id": "401937080",
+      "slug": "nba-sas-mem-2026-12-08",
+      "startsAt": "2026-12-09T02:30:00.000Z",
+      "spreadReference": "SA -7.5",
+      "refObservedAt": "2026-12-07T22:40:13.156Z"
+    }
+  ]
+}
