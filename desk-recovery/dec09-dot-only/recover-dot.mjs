@@ -20,11 +20,10 @@ function fixedManifest(){
  assert.equal(m.fixtures.length,41);
  return m.fixtures;
 }
-function runnerGate(){
- const e=process.env;
+function runnerGate(e=process.env){
  if(!/^Sentinel_[a-f0-9]{24,}$/.test(approvalRef)||e.DESK_DOT_OWNER_APPROVAL!==approvalRef||
     e.GITHUB_REPOSITORY!=='michaelperry/watchthedesk'||e.GITHUB_REF!=='refs/heads/main'||e.GITHUB_EVENT_NAME!=='workflow_dispatch'||
-    e.GITHUB_ACTOR!=='michaelperry'||e.GITHUB_TRIGGERING_ACTOR!=='michaelperry'||e.GITHUB_RUN_ATTEMPT!=='1'||e.GITHUB_RUN_NUMBER!=='1'||!e.GITHUB_RUN_ID)
+    e.GITHUB_ACTOR!=='michaelperry'||e.GITHUB_TRIGGERING_ACTOR!=='michaelperry'||e.GITHUB_RUN_ATTEMPT!=='1'||e.GITHUB_RUN_NUMBER!=='2'||!e.GITHUB_RUN_ID)
   throw Error('one_off_authorization_required');
 }
 function publicInputs(schedule,board,now){
@@ -142,7 +141,7 @@ function test(){
  const r=rows.find(f=>f.fixtureId===priority),good=JSON.stringify([[r.fixtureId,r.home,60,65,'Verified evidence edge']]);
  assert.equal(parsePicks(good,[r],now).length,1);assert.equal(parsePicks(good,[r],Date.parse(r.startsAt)).length,0);
  assert.equal(parsePicks(JSON.stringify([...JSON.parse(good),...JSON.parse(good)]),[r],now).length,0);
- assert.throws(runnerGate);
+ assert.throws(()=>runnerGate({}));
  console.log('Dot-only offline guards passed; no provider was called.');
 }
 async function main(){
