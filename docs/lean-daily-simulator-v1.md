@@ -92,3 +92,30 @@ deployment gates proven, invoke one authenticated one-off using fresh market
 inputs and the shared hard budget. Only after production readback proves the
 exact five paper entries enable the 6 a.m. America/Los_Angeles timer. The
 connectors and migrations above are not installed by this draft.
+
+### Guarded cutover candidate
+The runner-only `/api/desk-scenario/runner/lean-daily` route is off by default.
+In lean mode the old scheduler will not create an edition, the legacy
+compute tick will not run it, and public/native/custom/operator execution
+entry points stay closed. The read-only current edition does not fall back
+to legacy output; historical endpoints are unchanged.
+
+The new route requires the existing runner credential, a fresh compact
+pregame capture from the trusted collector, an attested readiness date,
+verified per-model rate ceilings, deployed ledger and edition tables, no
+active legacy runs, and one-off permission for that Pacific day. It reserves
+at most **100 cents** for the entire edition before any dispatch. If the
+worst-case calculation exceeds that limit, it returns unavailable and makes
+no inference call. The unique daily reservation also prevents the timed-out
+or concurrent attempts from running again. The trigger posts once and
+performs an anonymous readback for the exact edition and all five Anchors.
+
+Use `node scripts/desk-lean-daily-trigger.mjs one-off` inside the existing
+authorized worker with the fresh vetted packet on stdin. Do not call from an
+end user's browser. This is a draft, not live config. Required next: rebase
+onto the exact live worker, verify the authorized live capture path and
+current provider rates/transports, prove all other billable entry points
+are metered or paused, check migrations and existing legacy activity, and
+run one paid canary within the authorized budget. Only then wire the real
+scheduled collector and the production switch. Leave custom and paid
+delivery closed during that validation.

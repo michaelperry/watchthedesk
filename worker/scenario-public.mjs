@@ -1,3 +1,4 @@
+import {leanDailyOperationsRoute,leanDailyOnly} from './lean-daily-operations.mjs';
 import {INVITE_PREVIEW,INVITE_LIST,inviteRoute} from './scenario-invite.mjs';
 import {issueNativeSession,verifyNativeSession} from './scenario-native-session.mjs';
 import {fullServices,makePlan,isFull,fullCapture,fullCaptureParallel,fullAnalyze,collectFull,retryFull,pack,packCaptureManifest,saveCaptureManifestShards,unpack,fullLoadPacket} from './scenario-full.mjs';
@@ -83,7 +84,7 @@ async function remoteHousekeeping(env,get,now){
  await runnerHeartbeat(env,now);
  const {enqueueDailyDelivery,drainDailyDelivery}=await import('./daily-delivery.mjs');
  const dailyEnv={...env,DESK_DAILY_IS_EDITION_READY:isEditionReady};
- const daily=await dailyEditionTick(dailyEnv,{createRun:(id,options,time)=>reserveDailyRun(env,id,options,time),loadRun:async(id,time)=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collect(env.DB,row,time):null;},stopRun:async(id,code,time)=>{await q(env.DB,"UPDATE desk_public_runs SET active=0,options=json_set(options,'$.dailyStoppedAt',?,'$.dailyStopReason',?) WHERE id=? AND active=1",new Date(time).toISOString(),code,id).run();},enqueueDelivery:(edition,time)=>enqueueDailyDelivery(dailyEnv,edition,time),drainDelivery:time=>drainDailyDelivery(dailyEnv,id=>loadEdition(env,id),time,get)},now);
+ const daily=leanDailyOnly(env)?{state:'disabled'}:await dailyEditionTick(dailyEnv,{createRun:(id,options,time)=>reserveDailyRun(env,id,options,time),loadRun:async(id,time)=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collect(env.DB,row,time):null;},stopRun:async(id,code,time)=>{await q(env.DB,"UPDATE desk_public_runs SET active=0,options=json_set(options,'$.dailyStoppedAt',?,'$.dailyStopReason',?) WHERE id=? AND active=1",new Date(time).toISOString(),code,id).run();},enqueueDelivery:(edition,time)=>enqueueDailyDelivery(dailyEnv,edition,time),drainDelivery:time=>drainDailyDelivery(dailyEnv,id=>loadEdition(env,id),time,get)},now);
  if(reportMailConfigured(env)){const waiting=(await q(env.DB,"SELECT DISTINCT run_id FROM desk_report_requests WHERE state='waiting' LIMIT 10").all()).results||[];for(const item of waiting){const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',item.run_id).first();if(row)await collectWithReport(env,row,now);}}
  return {...await drainReportOutbox(env,async id=>{const row=await q(env.DB,'SELECT * FROM desk_public_runs WHERE id=?',id).first();return row?collectWithReport(env,row,Date.now()):null},get,now),daily};
 }
@@ -253,10 +254,13 @@ async function dailySetupPolicy(env,id,now){
 }
 export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),services={analyze,snapshot,...fullServices}){
  const url=new URL(request.url);if(!url.pathname.startsWith(PATH))return;
+ const lean=leanDailyOperationsRoute(request,env,{getProviders:()=>storedKeys(env),get});
+ if(lean)return lean;
  const nativePath=PATH+'/native';
  const native=url.pathname===nativePath||url.pathname.startsWith(nativePath+'/');
  const path=native?PATH+url.pathname.slice(nativePath.length):url.pathname;
  return (async()=>{
+  if(leanDailyOnly(env)&&request.method==='POST'&&[PATH,PATH+'/capture',PATH+'/analyze',PATH+'/retry',PATH+'/operator'].includes(path))return json({code:'lean_daily_only',error:'The daily Simulator reads one published edition. New custom runs are closed.'},410);
   if(request.method==='POST'&&[PATH,PATH+'/capture',PATH+'/analyze',PATH+'/retry'].includes(path)&&env.DESK_SCENARIO_INTERNAL_TEST_CUSTOM!=='1')return json({code:'custom_simulations_coming_later',error:'Custom simulations are coming later for paid Desk members. The daily $250 edition is available on the Simulator page.'},410);
   if(!env.DB||!env.DESK_SCENARIO_TOKEN_KEY)return json({mode:'public',connected:false,error:'The analysis service is being connected.'},503);
   let nativeOwner=null;
@@ -276,6 +280,11 @@ export function scenarioPublicRoute(request,env,get=fetch,now=Date.now(),service
   if(path===PATH+'/provision')return bootstrap(request,env,now);
   if(path.startsWith(PATH+'/runner/muse/'))return museProviderRelayRoute(request,env,{getProviders:()=>storedKeys(env),get});
   if(path===PATH+'/runner/compute')return computeGatewayRoute(request,env,{getProviders:()=>storedKeys(env),dailySetup:id=>dailySetupPolicy(env,id,now),housekeeping:()=>remoteHousekeeping(env,get,Date.now())},now);
+  if(path===PATH+'/runner'&&leanDailyOnly(env)){
+   if(request.method!=='POST')return json({error:'Method not allowed'},405);
+   if(!await runnerAuthorized(request,env))return json({error:'Not authorized'},403);
+   return json({ok:true,work:false,mode:'lean-v1'});
+  }
   if(path===PATH+'/runner')return backgroundStep(request,env,get,now,services);
   if(path===PATH+'/operator')return scenarioOperatorRoute(request,env,{collectRun:(row,time)=>collect(env.DB,row,time)},now);
   if(path===PATH+'/report'){

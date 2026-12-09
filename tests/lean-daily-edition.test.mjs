@@ -144,3 +144,48 @@ test('95¢ executable ask with 68% forecast, or no probability, cannot deploy ca
   assert.equal('expectedRoi' in a.watchlistCandidate,false);
  }
 });
+
+test('authenticated lean route refuses spend, then completes once and agrees with the public reader',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {leanDailyOperationsRoute}=await import('../worker/lean-daily-operations.mjs');
+ const {leanDailyReadRoute,readDailyWithLean}=await import('../worker/lean-daily-read.mjs');
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(readFileSync(new URL('../drizzle/0009_lean_daily_simulator.sql',import.meta.url),'utf8'));
+ sql.exec('CREATE TABLE desk_public_runs(id TEXT, active INTEGER)');
+ const db={prepare:s=>({bind:(...a)=>({first:async()=>sql.prepare(s).get(...a)}),first:async()=>sql.prepare(s).get()})};
+ const secret='unit-tests-only-0123456789abcdef';
+ const rate=Object.fromEntries(Object.entries(models).map(([a,model])=>[a,{model,verifiedUntil:at+3600000,inputDollarsPerMillion:5,outputDollarsPerMillion:15}]));
+ const cfg={DB:db,DESK_SCENARIO_RUNNER_SECRET:secret,DESK_DAILY_MODE:'lean-v1',DESK_LEAN_DAILY_INFERENCE_ENABLED:'1',
+  DESK_LEAN_DAILY_READY_DAY:'2026-12-08',DESK_LEAN_DAILY_ONE_OFF_DAY:'2026-12-08',DESK_LEAN_DAILY_RATE_CEILINGS:JSON.stringify(rate)};
+ const frame=make(),captured={...frame.packet,createdAt:iso(at-1000),evidence:[{source}],players:[{id:'verified-player'}],
+  quotes:frame.packet.quotes.map(q=>({...q,playerEvidenceId:'verified-player',playerSources:[source],propSample:{games:12}}))};
+ const calls=[];let perCall=15;
+ const route=async({env=cfg,auth=secret,body={mode:'one-off',captured},method='POST'}={})=>{
+  const request=new Request('https://watchthedesk.com/api/desk-scenario/runner/lean-daily',{
+   method,headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify(body)}:{})});
+  const res=await leanDailyOperationsRoute(request,env,{clock:()=>at,getProviders:async()=>({}),makeAdapter:()=>({
+   prepare:id=>({id,model:models[id],body:'{}',outputTokens:100,maxCents:perCall}),
+   dispatch:async p=>{calls.push(p.id);return frame.results.find(x=>x.id===p.id);}
+  })});return res.json();
+ };
+ assert.equal((await route({auth:'wrong'})).code,'unauthorized');
+ assert.equal((await route({method:'GET'})).code,'method_not_allowed');
+ assert.equal((await route({env:{...cfg,DESK_LEAN_DAILY_INFERENCE_ENABLED:'0'}})).code,'disabled');
+ assert.equal((await route({env:{...cfg,DESK_SCENARIO_DAILY_ENABLED:'1'}})).code,'production_not_ready');
+ assert.equal((await route({env:{...cfg,DESK_LEAN_DAILY_RATE_CEILINGS:'null'}})).code,'unverified_rate_ceilings');
+ assert.equal((await route({body:{mode:'scheduled',captured}})).code,'invocation_not_enabled');
+ assert.equal((await route({body:{mode:'one-off',captured:{...captured,createdAt:iso(at-15000)}}})).code,'capture_unavailable');
+ const req=new Request('https://watchthedesk.com/api/desk-daily/latest');
+ assert.equal((await (await readDailyWithLean(req,cfg,()=>assert.fail('legacy fallback'),at)).json()).state,'unavailable');
+ perCall=21;assert.equal((await route()).code,'edition_budget_limit');
+ assert.equal(calls.length,0);assert.equal(sql.prepare('SELECT count(*) count FROM desk_model_budget_reservations').get().count,0);
+ perCall=15;
+ const results=await Promise.all([route(),route()]);
+ assert.equal(results.filter(r=>r.state==='published').length,1);
+ assert.equal(calls.length,5);assert.equal((await route()).state,'already_published');
+ assert.equal(calls.length,5);
+ const read=await leanDailyReadRoute(new Request('https://watchthedesk.com/api/desk-daily/v1/latest'),cfg,at);
+ const publicData=await read.json();assert.equal(publicData.state,'published');assert.equal(publicData.edition.anchors.length,5);
+ assert.equal(publicData.edition.id,results.find(r=>r.state==='published').editionId);
+ assert.doesNotMatch(JSON.stringify(publicData),/private-receipt|input_tokens|verified-player/);
+});
