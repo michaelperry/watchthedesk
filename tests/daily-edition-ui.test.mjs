@@ -20,15 +20,15 @@ async function mounted({daily=wrapper(),delivery=deliveryStatus(),search='',resp
  await flush();await flush();return {root,window,location,calls,navigations,copied,timers,timerDelays};
 }
 test('the real simulator root mounts the daily view once, shows five validated cards, and never starts visitor analysis',async()=>{
- const ui=await mounted();assert.equal(ui.root.dataset.dailyMounted,'1');assert.equal(byClass(ui.root,'dd-card').length,5);assert.equal(byClass(ui.root,'dd-card-state').filter(node=>node.textContent.includes('PASS')).length,5);assert.match(ui.root.textContent,/\$250.*paper bankroll per Anchor/);assert.match(ui.root.textContent,/6,142/);assert.match(ui.root.textContent,/Monday, December 7/);assert.match(ui.root.textContent,/Expected bet ROI does not apply/);assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));assert.ok(!descendants(ui.root).some(node=>node.tagName==='button'&&/Simulate|Run free|Retry|invite/i.test(node.textContent)));
+ const ui=await mounted();assert.equal(ui.root.dataset.dailyMounted,'1');assert.equal(byClass(ui.root,'dd-card').length,5);assert.equal(byClass(ui.root,'dd-card-state').filter(node=>node.textContent.includes('Held cash')).length,5);assert.match(ui.root.textContent,/\$250.*paper bankroll per Anchor/);assert.match(ui.root.textContent,/6,142/);assert.match(ui.root.textContent,/Monday, December 7/);assert.equal(byClass(ui.root,'dd-disclosure').length,2);assert.match(ui.root.textContent,/Why Claude held cash/);assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));assert.ok(!descendants(ui.root).some(node=>node.tagName==='button'&&/Simulate|Run free|Retry|invite/i.test(node.textContent)));
  const before=ui.calls.length;ui.window.deskScenario.mount(ui.root);await flush();assert.equal(ui.calls.length,before);assert.ok(index.includes('desk-daily.js'));assert.ok(index.includes('desk-daily.css'));assert.ok(!/src="\.\/desk-scenario(?:-notifications)?\.js/.test(index));
 });
 test('portfolio ROI uses fee-inclusive captured spend and does not turn historical win rates or PASS into bet ROI',async()=>{
  const ui=await mounted(),ballot={plays:[{stake:99,probability:.8,fill:{shares:50,spent:25.5}}]};const returns=ui.window.deskDaily.planReturns(ballot,250);assert.equal(returns.spent,25.5);assert.equal(returns.cash,224.5);assert.equal(returns.expectedProfit,14.5);assert.equal(returns.betRoi,14.5/25.5);assert.equal(returns.bankrollRoi,14.5/250);assert.equal(ui.window.deskDaily.planReturns({plays:[]},250).betRoi,null);assert.equal(ui.window.deskDaily.planReturns({plays:[{fill:{shares:50,spent:300},probability:.8}]},250),null);
- const run=snapshot(),pick=run.results[0].ballot.bestPick;pick.probability=.8;run.results[0].ballot={...run.results[0].ballot,decision:'allocate',plays:[{...ballot.plays[0],quote:pick.quote,reason:'Estimated edge.',sources:pick.sources}]};const view=await mounted({daily:wrapper({edition:edition(run)})});const card=byClass(view.root,'dd-card')[0];assert.match(card.textContent,/\$25\.50/);assert.match(card.textContent,/\$224\.50/);assert.match(card.textContent,/\+56\.9%/);assert.match(card.textContent,/\$14\.50 \(\+5\.8%\)/);
+ const run=snapshot(),pick=run.results[0].ballot.bestPick;pick.probability=.8;run.results[0].ballot={...run.results[0].ballot,decision:'allocate',plays:[{...ballot.plays[0],quote:pick.quote,reason:'Estimated edge.',sources:pick.sources}]};const view=await mounted({daily:wrapper({edition:edition(run)})});const card=byClass(view.root,'dd-card')[0];assert.match(card.textContent,/\$25\.50/);assert.match(card.textContent,/\$224\.50/);assert.match(card.textContent,/\+56\.9%/);assert.match(card.textContent,/\+\$14\.50/);assert.match(card.textContent,/\+5\.8% of \$250\.00 bankroll/);assert.match(card.textContent,/\+56\.9% on \$25\.50 staked/);
 });
 test('unconfirmed selections and missing receipts withhold predictions while source text stays inert',async()=>{
- const run=snapshot();run.results[0].selectionConfirmed=false;run.results[0].ballot.bestPick.quote.outcome='Hidden probability';run.results[1].receipt.servedModel='wrong-model';run.results[2].receipt=null;run.results[3].ballot.reason='<img src=x onerror=alert(1)>';run.results[3].ballot.bestPick.quote.url='javascript:alert(1)';run.results[3].ballot.bestPick.sources=['javascript:alert(1)'];const ui=await mounted({daily:wrapper({edition:edition(run)})});assert.match(ui.root.textContent,/2 of 5 validated/);assert.ok(!byClass(ui.root,'dd-card')[0].textContent.includes('Hidden probability'));assert.match(ui.root.textContent,/<img src=x onerror=alert\(1\)>/);assert.ok(!descendants(ui.root).some(node=>['img','script'].includes(node.tagName)));assert.ok(!descendants(ui.root).some(node=>node.href?.startsWith('javascript:')));
+ const run=snapshot();run.results[0].selectionConfirmed=false;run.results[0].ballot.bestPick.quote.outcome='Hidden probability';run.results[1].receipt.servedModel='wrong-model';run.results[2].receipt=null;run.results[3].ballot.reason='<img src=x onerror=alert(1)>';run.results[3].ballot.bestPick.quote.url='javascript:alert(1)';run.results[3].ballot.bestPick.sources=['javascript:alert(1)'];const ui=await mounted({daily:wrapper({edition:edition(run)})});assert.match(ui.root.textContent,/2 of 5 Anchors checked in/);assert.ok(!byClass(ui.root,'dd-card')[0].textContent.includes('Hidden probability'));assert.match(ui.root.textContent,/<img src=x onerror=alert\(1\)>/);assert.ok(!descendants(ui.root).some(node=>['img','script'].includes(node.tagName)));assert.ok(!descendants(ui.root).some(node=>node.href?.startsWith('javascript:')));
 });
 test('today remains selected when an explicitly dated prior edition is the only published report',async()=>{
  const ui=await mounted({daily:wrapper({state:'preparing',edition:null,latestPublished:edition(snapshot(),'2026-12-06')})});assert.equal(byId(ui.root,'dd-edition-date').value,DATE);assert.match(ui.root.textContent,/latest published edition from Sunday, December 6/);assert.ok([...ui.timers.values()].some(timer=>timer.ms===30000));const archive=byId(ui.root,'dd-edition-date');archive.value='2026-12-06';await archive.handlers.change();await flush();assert.ok(ui.calls.some(call=>call.path==='/api/desk-daily/latest?date=2026-12-06'));assert.ok(ui.calls.every(call=>call.method==='GET'));
@@ -68,7 +68,7 @@ test('capture start and each selected price observation retain their distinct re
 });
 test('manual verification is public and shareable with its real capture time and explicit exclusion from scheduled mail',async()=>{
  const run=snapshot();run.createdAt='2026-12-07T18:15:31Z';run.options.operatorQA=true;run.options.noDelivery=true;const verification={...edition(run),kind:'verification',capturedAt:run.createdAt,publishedAt:'2026-12-07T18:27:31Z'};
- const ui=await mounted({daily:wrapper({edition:verification})}),bar=byClass(ui.root,'dd-edition-bar')[0];assert.match(bar.textContent,/Manual verification edition/);assert.match(bar.textContent,/Capture started Dec 7, 10:15 AM PST/);assert.match(ui.root.textContent,/5 of 5 validated decisions\. Read freely; no account needed/);assert.match(ui.root.textContent,/not the scheduled 6:00 a\.m\. edition/);assert.match(ui.root.textContent,/This verification report will not be emailed/);assert.match(byId(ui.root,'dd-edition-date').textContent,/Manual verification/);assert.equal(byText(ui.root,'Share edition').disabled,false);await byText(ui.root,'Share edition').handlers.click();assert.equal(new URL(ui.copied[0]).searchParams.get('edition'),DATE);assert.equal(new URL(ui.copied[0]).hash,'#simulator');assert.ok(ui.calls.every(call=>call.method==='GET'));
+ const ui=await mounted({daily:wrapper({edition:verification})}),bar=byClass(ui.root,'dd-edition-bar')[0];assert.match(bar.textContent,/Manual verification edition/);assert.match(bar.textContent,/Capture started Dec 7, 10:15 AM PST/);assert.match(ui.root.textContent,/5 of 5 Anchors checked in/);assert.match(ui.root.textContent,/not the scheduled 6:00 a\.m\. edition/);assert.match(ui.root.textContent,/This verification report will not be emailed/);assert.match(byId(ui.root,'dd-edition-date').textContent,/Manual verification/);assert.equal(byText(ui.root,'Share edition').disabled,false);await byText(ui.root,'Share edition').handlers.click();assert.equal(new URL(ui.copied[0]).searchParams.get('edition'),DATE);assert.equal(new URL(ui.copied[0]).hash,'#simulator');assert.ok(ui.calls.every(call=>call.method==='GET'));
 });
 
 test('sharing remains usable when clipboard access is denied and never carries member query values',async()=>{
@@ -87,4 +87,37 @@ test('bounded daily edition shows five actual paper bets without invoking genera
  assert.match(text,/90\.0%.*88\.0%/);assert.match(text,/<0\.1% gain/);assert.match(text,/minimum paper contest entry/);
  assert.doesNotMatch(text,/Manual verification|REQUIRED/);
  assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));
+});
+
+test('funded picks stay visible while cash holds, unexplained gaps and details remain distinct',async()=>{
+ const run=snapshot(),selected=run.results[0].ballot.bestPick;
+ run.results[0].ballot={...run.results[0].ballot,decision:'allocate',plays:[{quote:selected.quote,fill:{spent:30,shares:50},probability:.7},{quote:{...selected.quote,outcome:'Second confirmed position'},fill:{spent:10,shares:25},probability:.6}]};
+ run.results=run.results.filter(row=>row.id!=='grok');
+ const {root,calls}=await mounted({daily:wrapper({edition:edition(run)})});
+ const cards=byClass(root,'dd-card'),disclosures=byClass(root,'dd-disclosure');
+ assert.match(cards[0].textContent,/2 paper positions.*\$40.00 allocated/);
+ assert.match(cards[1].textContent,/Awaiting edition/);
+ assert.match(cards[2].textContent,/Held cash.*\$250.00 kept/);
+ assert.equal(byClass(cards[0],'dd-allocations').length,1);
+ assert.equal(byClass(cards[0],'dd-allocation').length,2);
+ assert.equal(root.children.indexOf(disclosures[0])>root.children.indexOf(byClass(root,'dd-cards')[0]),true);
+ assert.ok(disclosures.every(node=>node.tagName==='details'&&!node.attributes.open));
+ assert.ok(calls.every(call=>call.method==='GET'));
+});
+
+test('projected net return sits above positions and reasoning; holds and missing probabilities are not confused',async()=>{
+ const run=snapshot(),q=run.results[0].ballot.bestPick.quote;
+ for(const [i,p] of [[0,.65],[1,.25],[2,null]]){
+  run.results[i].ballot={...run.results[i].ballot,decision:'allocate',plays:[{quote:q,fill:{shares:40,spent:20},probability:p}]};
+ }
+ const ui=await mounted({daily:wrapper({edition:edition(run)})}),cards=byClass(ui.root,'dd-card');
+ const summaries=cards.map(card=>byClass(card,'dd-projected-return')[0]);
+ assert.match(summaries[0].textContent,/Projected net return.*\+\$6.00.*\+2.4% of \$250.00 bankroll.*\+30.0% on \$20.00 staked/);
+ assert.match(summaries[1].textContent,/-\$10.00.*-4.0% of \$250.00 bankroll.*-50.0% on \$20.00 staked/);
+ assert.match(summaries[2].textContent,/Not available.*Not enough data/);
+ assert.match(summaries[3].textContent,/\$0.00.*No paper positions/);
+ assert.doesNotMatch(summaries[3].textContent,/%/);
+ assert.ok(cards[0].children.indexOf(summaries[0])<cards[0].children.indexOf(byClass(cards[0],'dd-allocations')[0]));
+ assert.ok(byClass(cards[0],'dd-analysis').every(node=>node.tagName==='details'&&!node.attributes.open));
+ assert.ok(ui.calls.every(call=>call.method==='GET'));
 });
