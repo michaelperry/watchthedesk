@@ -1,6 +1,7 @@
+import {verifiedRecurringReadiness} from '../lib/lean-daily-readiness.mjs';
 import {runnerAuthorized} from './scenario-notifications.mjs';
 import {budgetDay,attemptRecorder} from '../lib/lean-daily-budget.mjs';
-import {runLeanEditionJob} from '../lib/lean-daily-job.mjs';
+import {runLeanEditionJob,leanScheduledWindow} from '../lib/lean-daily-job.mjs';
 import {leanProviderAdapter} from '../lib/lean-daily-provider.mjs';
 
 const PATH='/api/desk-scenario/runner/lean-daily';
@@ -31,9 +32,8 @@ export function leanDailyOperationsRoute(request,env,{getProviders,get=fetch,clo
   if(!await runnerAuthorized(request,env))return json('unavailable','unauthorized',403);
   if(!leanDailyOnly(env)||env.DESK_LEAN_DAILY_INFERENCE_ENABLED!=='1'||!env.DB)return json('unavailable','disabled');
   const at=clock(),day=budgetDay(at);
-  // One-off only until the first exact production run is verified. The
-  // shared ledger authorization is deployment-owned, not in the request.
-  if(env.DESK_LEAN_DAILY_READY_DAY!==day||env.DESK_SCENARIO_DAILY_ENABLED==='1'||
+  // The shared ledger authorization is deployment-owned, not in the request.
+  if(env.DESK_SCENARIO_DAILY_ENABLED==='1'||
      env.DESK_SCENARIO_INTERNAL_TEST_CUSTOM==='1'||env.DESK_SCENARIO_TESTING_UNCAPPED==='1')
    return json('unavailable','production_not_ready');
   let rates,requestBody;
@@ -44,12 +44,16 @@ export function leanDailyOperationsRoute(request,env,{getProviders,get=fetch,clo
   }catch{return json('unavailable','invalid_capture_or_rates',400);}
   if(requestBody.mode==='one-off'&&env.DESK_LEAN_DAILY_ONE_OFF_DAY!==day||
      requestBody.mode==='scheduled'&&env.DESK_LEAN_DAILY_SCHEDULE_ENABLED!=='1')return json('unavailable','invocation_not_enabled');
+  if(requestBody.mode==='one-off'&&env.DESK_LEAN_DAILY_READY_DAY!==day)return json('unavailable','production_not_ready');
+  if(requestBody.mode==='scheduled'&&!leanScheduledWindow(at))return json('unavailable','outside_schedule');
   try{
    const db=env.DB;
+   if(requestBody.mode==='scheduled'&&!await verifiedRecurringReadiness(db,{now:at,sourcePolicyId:env.DESK_LEAN_DAILY_CAPTURE_POLICY_ID,ratesText:env.DESK_LEAN_DAILY_RATE_CEILINGS}))
+    return json('unavailable','production_not_ready');
    const checkDeploymentReadiness=async()=>{
     // Fixed reads only. Fail closed on a missing migration or old in-flight
-    // heavyweight job. Readiness-day approval additionally attests that other
-    // billable workloads are reserved or paused, and source use is authorized.
+    // heavyweight job. The approval or readiness record is separate from
+    // this storage and legacy-activity check.
     await db.prepare('SELECT reservation_id FROM desk_model_attempt_events LIMIT 0').first();
     return !await db.prepare('SELECT id FROM desk_public_runs WHERE active=1 LIMIT 1').first();
    };
