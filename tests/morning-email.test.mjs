@@ -9,9 +9,11 @@ import {morningEmailEditions,terminalEditions} from '../scripts/build-terminal-e
 
 const base='https://watchthedesk.com',day='2026-12-09',now=Date.parse(day+'T15:01:00Z'),start='2026-12-10T03:00:00Z';
 const fixture='ncaam-ncaa-1',admin='test-no-real-secrets-only-1234567890',subject='Example A at Example B';
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2l4AAAAASUVORK5CYII=';
+const heroImage={ext:'png',base64:png};
 const anchors=['dot','grok','muse','claude','neon'];
 function inputs(){
- const episode={day,fixture,startsAt:start,visibleFrom:day+'T14:59:00Z',title:'Example matchup: full episode',page:'/example-game',mp4:'/video/example.mp4',poster:'/video/example.webp'};
+ const episode={day,fixture,startsAt:start,visibleFrom:day+'T14:59:00Z',title:'Example matchup: full episode',page:'/example-game',mp4:'/video/example.mp4',poster:'/video/example.png'};
  const game={id:fixture,away:'Example A',home:'Example B',picks:anchors.map(anchor=>({anchor,forecast:{team:'Example B',awayScore:71,homeScore:76,receivedAt:day+'T14:30:00Z'}}))};
  const editions={schemaVersion:1,episodes:[episode]},picks={schemaVersion:1,days:[{day,episode:'example-game',games:[game]}]};
  return {episode,game,editions,picks};
@@ -41,7 +43,7 @@ function harness(t){
  };
  const confirm=(tok,time=now-10000,method='POST')=>call('/email/morning/confirm'+(method==='GET'?'?t='+tok:''),{method,headers:{Origin:base},...(method==='POST'?{body:new URLSearchParams({t:tok})}:{})},time);
  const ref=inputs();
- const verify=async time=>morningPayload(ref.editions,ref.picks,time);
+ const verify=async time=>{const p=morningPayload(ref.editions,ref.picks,time);return p?{...p,heroImage:ref.heroImage??heroImage}:null;};
  const tick=(time=now,extra={})=>runMorningTick(env,{now:time,verify,provider,...extra});
  return {sql,env,sent,provider,signup,formToken,confirm,call,tick,ref,setOutcome(fn){outcome=fn;}};
 }
@@ -80,28 +82,36 @@ test('episode poster opens its exact episode and CTA below picks uses distinct s
  assert.match(render(morningPayload(editions,picks,now)).html,/See 1 other game<\/a>/);
  picks.days[0].games.push(...Array.from({length:53},(_,i)=>({id:'match-'+i})),{id:'unique-one'},{id:'bad id'});
  picks.days.push({day:'2026-12-10',games:[{id:'later-game'}]});
- const e=morningPayload(editions,picks,now),draft=render(e);
+ const e=morningPayload(editions,picks,now),draft=render({...e,heroImage});
  assert.equal(e.otherGames,54);
- assert.match(draft.html,/<a href="https:\/\/watchthedesk\.com\/example-game"[^>]+><img src="https:\/\/watchthedesk\.com\/video\/example\.webp"/);
+ assert.match(draft.html,/<a href="https:\/\/watchthedesk\.com\/example-game"[^>]+><img src="cid:desk-episode-hero"/);
  assert.ok(draft.html.indexOf('<img')<draft.html.indexOf('The five picks'));
  assert.ok(draft.html.indexOf('See 54 other games')>draft.html.lastIndexOf('Neon'));
  assert.match(draft.html,/href="https:\/\/watchthedesk\.com\/#games-view"[^>]*>See 54 other games/);
  assert.match(draft.text,/See 54 other games: https:\/\/watchthedesk\.com\/#games-view/);
  assert.doesNotMatch(render({...e,poster:'//outside.example/image.png'}).html,/<img/);
  assert.match(draft.html,/Watch the full episode/);
+ assert.deepEqual(draft.attachments,[{filename:'desk-episode-hero.png',content:png,content_type:'image/png',content_id:'desk-episode-hero'}]);
+ const without=render(e);assert.doesNotMatch(without.html,/<img/);
+ assert.equal(without.attachments,undefined);
+ assert.match(without.html,/Watch the full episode/);assert.match(without.html,/See 54 other games/);
+ assert.match(without.text,/Watch the full episode: https/);
 });
 test('anonymous first-party readback verifies HTML, video and poster; missing media blocks content',async()=>{
  const {editions,picks}=inputs();const hits=[];
- function get(missing=false){return async (url,o)=>{
+ function get(problem=''){return async (url,o)=>{
   assert.ok(url.startsWith(base+'/'));assert.equal(o.redirect,'error');assert.equal(o.headers?.Authorization,undefined);hits.push(url);
   if(url.endsWith('desk-email-editions-v1.json'))return Response.json(editions);
   if(url.endsWith('desk-terminal-picks-v1.json'))return Response.json(picks);
+  if(url.endsWith('.png')){assert.equal(o.method,undefined);return new Response(problem==='oversize'?new Uint8Array(65537):problem==='notImage'?'not an image':Buffer.from(png,'base64'),{headers:{'Content-Type':'image/png'}});}
   assert.equal(o.method,'HEAD');
-  if(url.endsWith('.mp4'))return new Response(null,{status:missing?404:200,headers:{'Content-Type':'video/mp4'}});
-  return new Response(null,{headers:{'Content-Type':url.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}});
+  if(url.endsWith('.mp4'))return new Response(null,{status:problem==='missingVideo'?404:200,headers:{'Content-Type':'video/mp4'}});
+  return new Response(null,{headers:{'Content-Type':'text/html; charset=utf-8'}});
  };}
  assert.equal((await loadMorningPayload(now,get())).fixture,fixture);
- assert.equal(await loadMorningPayload(now,get(true)),null);assert.equal(hits.length,10);
+ assert.deepEqual((await loadMorningPayload(now,get())).heroImage,heroImage);
+ for(const problem of ['missingVideo','notImage','oversize'])assert.equal(await loadMorningPayload(now,get(problem)),null);
+ assert.equal(hits.length,25);
 });
 test('new branded double opt-in is explicit; scanner GET, duplicate signup, old list and late enrollment are harmless',async t=>{
  const a=harness(t);
@@ -135,6 +145,8 @@ test('retry keeps exact same frozen content/key; withdrawal cancels retries and 
  a.setOutcome(()=>({status:'retry',code:'provider_uncertain'}));
  assert.equal((await a.tick()).outcomes.retry,1);
  a.ref.episode.title='Later edit must not change payload';
+ a.ref.heroImage={...heroImage,base64:'differentBytes'};
+ assert.equal(a.sent[1].body.attachments[0].content,png);
  assert.equal((await a.tick(now+65000)).outcomes.retry,1);
  assert.deepEqual(a.sent[1],a.sent[2]);
  const stop=a.formToken('unsubscribe',a.sent[1].body),r=await a.call('/email/morning/unsubscribe?t='+stop,
@@ -189,4 +201,21 @@ test('legacy and morning audience freezes suppress an already queued duplicate i
  assert.equal(later.queued,1);
  const audience=a.sql.prepare('SELECT s.email FROM email_outbox o JOIN email_subscribers s ON s.id=o.subscriber_id WHERE o.episode=?').all(day);
  assert.deepEqual(audience.map(x=>x.email),['before@example.invalid']);
+});
+
+test('Resend transport transmits embedded attachment using raw REST wire keys without network',async()=>{
+ const {resendAdapter}=await import('../worker/email-delivery.mjs');
+ const {editions,picks}=inputs();
+ const payload=renderMorningEdition({...morningPayload(editions,picks,now),heroImage},base+'/preview-only','Test sender');
+ const adapter=resendAdapter({DESK_RESEND_API_KEY:'mock'},async (url,request)=>{
+  assert.equal(url,'https://api.resend.com/emails');
+  assert.equal(request.headers['Idempotency-Key'],'test-key');
+  const body=JSON.parse(request.body);
+  assert.ok(body.html.includes('cid:desk-episode-hero'));
+  assert.equal(body.attachments[0].content_id,'desk-episode-hero');
+  assert.equal(body.attachments[0].content,png);
+  assert.equal(body.attachments[0].path,undefined);
+  return Response.json({id:'mock-provider-id'});
+ });
+ assert.deepEqual(await adapter.send(payload,'test-key'),{status:'accepted',id:'mock-provider-id'});
 });
