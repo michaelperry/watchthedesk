@@ -1,0 +1,55 @@
+name: Desk Dec. 9 guarded Dot-only correction
+on:
+  workflow_dispatch:
+    inputs:
+      approval_ref:
+        description: Exact room approval reference bound in the runner
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: desk-dec09-dot-correction
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          DESK_DOT_OWNER_APPROVAL: ${{ inputs.approval_ref }}
+        run: |
+          set -euo pipefail
+          node desk-recovery/dec09-dot-only/recover-dot.mjs --test
+          node desk-recovery/dec09-dot-only/recover-dot.mjs --live-plan > plan.json
+          node -e 'const p=require("./plan.json"),a=require("node:assert/strict");a.ok(p.jobs.length<=6&&p.maxReservedCents<=100);require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT,"count="+p.jobs.length+"\nplan="+JSON.stringify(p)+"\nmatrix="+JSON.stringify({include:p.jobs.map(({slot})=>({slot}))})+"\n")'
+  collect:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Request one exact Dot ballot
+        env:
+          DESK_DOT_OWNER_APPROVAL: ${{ inputs.approval_ref }}
+          SLOT: ${{ matrix.slot }}
+          DESK_DOT_PLAN: ${{ needs.plan.outputs.plan }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node desk-recovery/dec09-dot-only/recover-dot.mjs --collect
