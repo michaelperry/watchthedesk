@@ -55,6 +55,7 @@
 <script src="./desk-cinematic-edition-dal-den-v2.js" defer></script>
 <script src="./desk-cinematic.js?v=4" defer></script>
 <script src="./desk-subscribe.js?v=2" defer></script>
+<script src="./desk-morning-signup.js?v=1" defer></script>
 </head>
 <body>
 <a class="skip" href="#board">Skip to content</a>
@@ -446,10 +447,26 @@
   </section>
   <footer class="desk-footer">
   <p class="score-note"><a id="lock-archive-link" href="#the-lock">The Lock archive</a></p>
+  <section class="desk-subscribe" id="morning-subscribe" aria-labelledby="morning-subscribe-title">
+    <div>
+      <h2 id="morning-subscribe-title">The Desk, in your inbox at 7 a.m. Pacific.</h2>
+      <p id="morning-subscribe-terms">The featured episode and all five Anchors’ picks for that game. Sign up for the morning edition and confirm by email. If confirmations are paused, we’ll tell you here. Unsubscribe anytime.</p>
+    </div>
+    <form action="/api/email/morning/subscribe" method="post" aria-describedby="morning-subscribe-terms" data-morning-signup>
+      <input type="hidden" name="preference" value="morning">
+      <label for="morning-subscribe-email">Email address</label>
+      <div class="desk-subscribe-fields">
+        <input id="morning-subscribe-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+        <button type="submit">Get the morning email</button>
+      </div>
+      <div hidden><label for="morning-subscribe-website">Leave this empty</label><input id="morning-subscribe-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="desk-subscribe-status" role="status"></p>
+    </form>
+  </section>
   <section class="desk-subscribe" id="subscribe" tabindex="-1" aria-labelledby="subscribe-title">
     <div>
       <h2 id="subscribe-title">Get new episodes in your inbox.</h2>
-      <p id="subscribe-terms">Join the waitlist for episode updates. Email sending is still being set up; you won’t get a confirmation email yet.</p>
+      <p id="subscribe-terms">Join the waitlist for episode alerts, or <a href="#morning-subscribe">get the morning edition</a>. Email sending for this waitlist is still being set up.</p>
     </div>
     <form action="/api/subscribe" method="post" aria-describedby="subscribe-terms">
       <input type="hidden" name="preference" value="all">

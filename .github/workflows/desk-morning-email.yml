@@ -1,0 +1,37 @@
+name: Desk morning email
+on:
+  workflow_dispatch:
+  schedule:
+    # GitHub's clock is UTC. The script and server independently select
+    # 07:00–07:59 America/Los_Angeles, including daylight saving.
+    - cron: '1,6,11,16,21,26,31,36,41,46,51,56 14,15 * * *'
+permissions: {}
+concurrency:
+  group: desk-morning-email
+  cancel-in-progress: false
+jobs:
+  edition:
+    if: github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || vars.DESK_MORNING_EMAIL_CRON_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DESK_EMAIL_ADMIN_SECRET: ${{ secrets.DESK_EMAIL_ADMIN_SECRET }}
+      DESK_EVENT: ${{ github.event_name }}
+    steps:
+      - name: Run protected morning edition check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$DESK_EVENT" == 'schedule' && "$(TZ=America/Los_Angeles date +%H)" != '07' ]]; then exit 0; fi
+          if [[ -z "${DESK_EMAIL_ADMIN_SECRET:-}" ]]; then echo 'Morning email secret is not configured.' >&2; exit 1; fi
+          endpoint='https://watchthedesk.com/api/email/morning/tick'
+          if [[ "$DESK_EVENT" == 'workflow_dispatch' ]]; then endpoint="$endpoint?dry_run=1"; fi
+          # Feed the authorization header on stdin rather than process argv.
+          result="$(printf 'header = "Authorization: Bearer %s"\n' "$DESK_EMAIL_ADMIN_SECRET" | curl -fsS --max-time 180 --config - -X POST "$endpoint")"
+          jq -c '{state,day,hasEpisode,enabled,created,queued,outcomes}' <<<"$result"
+          if [[ "$DESK_EVENT" == 'schedule' ]]; then
+            # A missing edition remains an alert only near the last cutoff.
+            state="$(jq -r '.state' <<<"$result")"
+            minute="$(TZ=America/Los_Angeles date +%M)"
+            if [[ "$state" == 'disabled' || ( "$state" == 'content_unavailable' && "$minute" =~ ^(4[5-9]|5[0-9])$ ) ]]; then exit 1; fi
+          fi

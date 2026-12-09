@@ -29,7 +29,7 @@ async function key(env) {
   if (typeof env.DESK_EMAIL_LINK_SECRET !== 'string' || env.DESK_EMAIL_LINK_SECRET.length < 32) return null;
   return crypto.subtle.importKey('raw', ENCODER.encode(env.DESK_EMAIL_LINK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
-async function token(env, purpose, cycle, stamp) {
+export async function token(env, purpose, cycle, stamp) {
   const data = `${purpose}.${cycle}.${stamp}`;
   const signature = await crypto.subtle.sign('HMAC', await key(env), ENCODER.encode(data));
   return `${cycle}.${stamp}.${base64url(signature)}`;
@@ -38,7 +38,7 @@ export async function verifyLink(env, purpose, value, now = Date.now()) {
   if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.\d{1,14}\.[A-Za-z0-9_-]{43}$/.test(value ?? '')) return null;
   const [cycle, stamp, signature] = value.split('.');
   const k = await key(env);
-  if (!k || (purpose === 'confirm' && (Number(stamp) > now || now - Number(stamp) >= 3 * DAY))) return null;
+  if (!k || (['confirm','morning-confirm'].includes(purpose) && (Number(stamp) > now || now - Number(stamp) >= 3 * DAY))) return null;
   const valid = await crypto.subtle.verify('HMAC', k, decode(signature), ENCODER.encode(`${purpose}.${cycle}.${stamp}`));
   return valid ? cycle : null;
 }
@@ -125,7 +125,10 @@ export async function enqueueEpisode(env, { episode, title, path }, now) {
         e.published_at, 'pending', 0, e.published_at
       FROM email_subscribers s JOIN email_episodes e ON e.episode = ?
       WHERE e.publish_key = ? AND s.status = 'active' AND (s.preference = 'all' OR s.episode = e.episode)
-      AND s.confirmed_at <= e.published_at`, episode, publishKey),
+      AND s.confirmed_at <= e.published_at${env.DESK_MORNING_EMAIL_SCHEDULE_ENABLED === 'true' ? `
+      AND NOT EXISTS (SELECT 1 FROM email_morning_contacts c JOIN email_morning_outbox m ON m.contact_id=c.id
+        WHERE c.email=s.email AND c.status='active' AND c.withdrawn_at IS NULL AND c.consent_version='desk-morning-email-v1'
+        AND m.day=e.episode AND m.kind='edition' AND m.state IN ('pending','sending','accepted'))` : ''}`, episode, publishKey),
   ]);
   if (results.some(r => !r.success)) throw new Error('Episode enqueue failed');
   const record = await sql(db, 'SELECT title, path FROM email_episodes WHERE episode = ?', episode).first();
@@ -162,7 +165,7 @@ export function resendAdapter(env, fetcher = fetch) {
   return {
     async send(payload, idempotencyKey) {
       const response = await fetcher('https://api.resend.com/emails', {
-        method: 'POST',
+        method: 'POST', redirect: 'error',
         headers: { Authorization: `Bearer ${env.DESK_RESEND_API_KEY}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(4_000),

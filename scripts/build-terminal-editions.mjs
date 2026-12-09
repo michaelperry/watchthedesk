@@ -35,6 +35,35 @@ export function terminalEditions(source) {
   });
 }
 
+// Keep the Terminal feed's public shape unchanged. The email worker has a
+// separate exact fixture manifest built from the same approved release list.
+export function morningEmailEditions(source, schedule, now = new Date()) {
+  const ast = ts.createSourceFile('desk.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const vars=ast.statements.filter(ts.isVariableStatement).flatMap(x=>[...x.declarationList.declarations]);
+  const archive=vars.find(n=>ts.isIdentifier(n.name)&&n.name.text==='archivedEpisodes');
+  const meta=object(archive.initializer);
+  const board=ts.createSourceFile('desk-schedule.js', schedule, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const decl=board.statements.filter(ts.isVariableStatement).flatMap(x=>[...x.declarationList.declarations])
+    .find(n=>ts.isIdentifier(n.name)&&n.name.text==='publishedFixtures');
+  const init=decl?.initializer;
+  if(!init||!ts.isCallExpression(init)||!ts.isPropertyAccessExpression(init.expression)||init.expression.getText(board)!=='Object.freeze'||
+    init.arguments.length!==1||!ts.isArrayLiteralExpression(init.arguments[0]))throw TypeError('Published fixture inventory required');
+  const times=new Map();
+  for(const entry of init.arguments[0].elements){
+    if(!ts.isObjectLiteralExpression(entry))continue;
+    const props=Object.fromEntries(entry.properties.filter(p=>ts.isPropertyAssignment(p)&&ts.isStringLiteral(p.initializer)&&textKey(p.name)!==null)
+      .map(p=>[textKey(p.name),p.initializer.text]));
+    if(props.id&&props.startsAt)times.set(props.id,times.has(props.id)?null:props.startsAt);
+  }
+  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  return {schemaVersion:1,episodes:terminalEditions(source).filter(e=>e.day<=day&&Date.parse(e.visibleFrom)<=now.getTime())
+    .sort((a,b)=>b.day.localeCompare(a.day)).slice(0,6).flatMap(e=>{
+      const fixture=meta[e.day]?.fixture,startsAt=times.get(fixture);
+      return typeof fixture==='string'&&Number.isFinite(Date.parse(startsAt))?
+        [{day:e.day,fixture,startsAt,visibleFrom:e.visibleFrom,title:e.title,page:e.page,mp4:e.mp4,poster:e.poster}]:[];
+    })};
+}
+
 export function forPacificDay(editions, now = new Date()) {
   const date = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Los_Angeles',
     year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(now);
@@ -48,8 +77,13 @@ export function forPacificDay(editions, now = new Date()) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const urls = terminalEditions(await readFile(new URL('../public/desk.js', import.meta.url), 'utf8'));
-  const payload = forPacificDay(urls);
+  const source=await readFile(new URL('../public/desk.js', import.meta.url), 'utf8');
+  const schedule=await readFile(new URL('../public/desk-schedule.js', import.meta.url), 'utf8');
+  const urls = terminalEditions(source);
+  const now=new Date();
+  const payload = forPacificDay(urls,now);
+  await writeFile(new URL('../dist/client/desk-email-editions-v1.json', import.meta.url),
+    JSON.stringify(morningEmailEditions(source,schedule,now))+'\n');
   await writeFile(new URL('../dist/client/desk-terminal-editions-v1.json', import.meta.url),
     JSON.stringify({schemaVersion:1, episodes:[payload.featured, ...payload.archive].filter(Boolean)})+'\n');
 }

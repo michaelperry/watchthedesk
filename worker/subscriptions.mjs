@@ -1,3 +1,4 @@
+import {morningEmailRoute} from './morning-email.mjs';
 import { confirmPreference, dateKey, deliveryEnabled, drainOutbox, enqueueEpisode, getPreference, getPublishedEpisode, managePreference, savePreference, unsubscribe, validEpisode, verifyLink } from './email-delivery.mjs';
 
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
@@ -219,6 +220,8 @@ async function publishAction(request, env, action) {
 }
 
 export function subscriptionRoute(request, env) {
+  const morning = morningEmailRoute(request, env);
+  if (morning) return morning;
   const { pathname } = new URL(request.url);
   if (pathname === '/api/subscribe') return subscribe(request, env);
   if (pathname === '/email/confirm') return linkPage(request, env, 'confirm');
