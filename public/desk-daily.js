@@ -140,6 +140,7 @@ function mount(root){
   editionTitle.textContent=dateLabel(edition.date);editionMeta.textContent='Captured '+starts+' · slate through '+until;
   bankrollAmount.textContent=money(edition.bankroll);bankrollCaption.textContent='paper bankroll per Anchor';
   notice.textContent='Five validated paper plans at snapshot prices. The Beta edition is scheduled for 6 a.m. Pacific.';
+  if(number(edition.paperAllocationTarget))notice.textContent+=' Target: '+money(edition.paperAllocationTarget)+' per Anchor when prices and depth justify it.';
   const markets=new Set(edition.markets.map(q=>q.marketId));
   coverage.replaceChildren(el('p',count(markets.size)+' markets in this 72-hour snapshot','dd-scope'),el('p','Match winners, verified main spreads and eligible NFL player props. This is the selected slate, not every listing.','dd-muted'));
   const details=el('details'),list=el('ul');details.append(el('summary','See the markets analyzed'),list);
@@ -154,16 +155,23 @@ function mount(root){
     const pick=el('section',null,'dd-allocation');pick.append(el('h4',p.question+' · '+p.outcome));
     const roi=number(p.expectedRoi)&&p.expectedRoi!==0&&Math.abs(p.expectedRoi)<.001?(p.expectedRoi>0?'<0.1% gain':'<0.1% loss'):percent(p.expectedRoi);
     const stats=el('dl',null,'dd-plan-stats');stats.append(metric('Paper spend',money(p.spent)),metric('Estimated win chance',number(p.winProbability)?(100*p.winProbability).toFixed(1)+'%':'Not estimated'),metric('Break-even',number(p.breakEven)?(100*p.breakEven).toFixed(1)+'%':'—'),metric('Expected ROI',roi));pick.append(stats);
-    if(p.recommendation===false)pick.append(el('p','The Anchor did not endorse a positive edge. This is its minimum paper contest entry.','dd-muted'));
-    card.append(pick);
+     card.append(pick);
    }
-   const why=el('details',null,'dd-analysis');why.append(el('summary',row.plays.length?'Analysis & model':'Why '+a.name+' held cash'),el('p',money(row.cash)+' cash held','dd-muted'),el('p',row.reason),el('p',row.model,'dd-muted'));card.append(why);
+   if(row.decision==='pass'&&row.watchlistCandidate){
+    const p=row.watchlistCandidate,watch=el('details',null,'dd-analysis dd-watchlist-detail');
+    watch.append(el('summary','Watchlist (not funded)'),el('p',p.question+' · '+p.outcome),
+     el('p','No paper position. '+(number(p.winProbability)?(100*p.winProbability).toFixed(1)+'% estimated win chance.':'Win probability not estimated.'),'dd-muted'));
+    card.append(watch);
+   }
+   const why=el('details',null,'dd-analysis');why.append(el('summary',row.plays.length?'Analysis & model':'Why '+a.name+' held cash'),el('p',money(row.cash)+' cash held','dd-muted'),el('p',row.reason),el('p',row.model,'dd-muted'));
+   if(number(edition.paperAllocationTarget)&&row.staked<edition.paperAllocationTarget&&row.underMinimumReason)why.append(el('p','Why less than '+money(edition.paperAllocationTarget)+': '+row.underMinimumReason,'dd-muted'));
+   card.append(why);
    cards.append(card);
   }
   share.disabled=false;renderArchive();
  }
  function isLean(data){
-  const e=data?.edition;return data?.state==='published'&&e?.kind==='daily'&&e?.scopeVersion==='desk-lean-daily-v1'&&e.date===data.today&&e.bankroll===250&&Array.isArray(e.markets)&&e.markets.length>0&&e.markets.length<=64&&Array.isArray(e.anchors)&&e.anchors.length===5&&ANCHORS.every(a=>e.anchors.some(row=>row?.id===a.id&&Array.isArray(row.plays)&&row.plays.length>0));
+  const e=data?.edition;return data?.state==='published'&&e?.kind==='daily'&&e?.scopeVersion==='desk-lean-daily-v1'&&e.date===data.today&&e.bankroll===250&&Array.isArray(e.markets)&&e.markets.length>0&&e.markets.length<=64&&Array.isArray(e.anchors)&&e.anchors.length===5&&ANCHORS.every(a=>e.anchors.some(row=>row?.id===a.id&&Array.isArray(row.plays)&&row.plays.length<=8&&(row.decision==='pass'?row.plays.length===0&&row.staked===0&&row.cash===e.bankroll&&!!row.watchlistCandidate:row.decision==='allocate'&&row.plays.length>0)));
  }
  function render(){
   if(isLean(payload)){renderLean(payload);return;}

@@ -71,6 +71,13 @@
       "when": 1796680800009,
       "tag": "0009_lean_daily_simulator",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796680800010,
+      "tag": "0010_lean_recurring_readiness",
+      "breakpoints": true
     }
   ]
 }
