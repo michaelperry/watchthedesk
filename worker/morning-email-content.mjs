@@ -36,7 +36,8 @@ export function morningPayload(editions,picks,now){
     if(withScore&&(p.awayScore===p.homeScore||p.team!==(p.awayScore>p.homeScore?g.away:g.home)))return null;
     picksForEpisode.push({anchor:ANCHORS[id],team:p.team,...(withScore?{awayScore:p.awayScore,homeScore:p.homeScore}:{})});
   }
-  return {day,fixture:e.fixture,startsAt:new Date(start).toISOString(),title:e.title,page:e.page,mp4:e.mp4,poster:e.poster,away:g.away,home:g.home,picks:picksForEpisode};
+  const otherGames=new Set(slate.games.filter(x=>x?.id!==e.fixture&&typeof x?.id==='string'&&FIXTURE.test(x.id)).map(x=>x.id)).size;
+  return {day,fixture:e.fixture,startsAt:new Date(start).toISOString(),title:e.title,page:e.page,mp4:e.mp4,poster:e.poster,away:g.away,home:g.home,picks:picksForEpisode,otherGames};
 }
 async function boundedJson(path,get,limit){
   const r=await get(ORIGIN+path,{headers:{Accept:'application/json','Cache-Control':'no-cache'},redirect:'error',signal:AbortSignal.timeout(8000)});
@@ -75,10 +76,14 @@ export function renderMorningConfirmation(confirm,addr){
 export function renderMorningEdition(edition,stop,addr){
  const {title,away,home,picks}=edition,watch=ORIGIN+edition.page,headingText=away+' at '+home;
  const subject='The Desk this morning: '+headingText;
+ const gamesUrl=ORIGIN+'/#games-view',other=Number.isSafeInteger(edition.otherGames)&&edition.otherGames>0?
+   'See '+edition.otherGames+' other '+(edition.otherGames===1?'game':'games'):null;
+ const hero=SITE_POSTER.test(edition.poster??'')?
+  `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 20px"><tr><td bgcolor="#202735"><a href="${html(watch)}" style="display:block;color:#cdfd7d;text-decoration:none"><img src="${html(ORIGIN+edition.poster)}" width="524" alt="${html('Play the full episode: '+headingText)}" style="display:block;width:100%;max-width:524px;height:auto;border:0;color:#cdfd7d;font:bold 16px Arial,sans-serif"></a></td></tr></table>`:'';
  const rows=picks.map(p=>`${p.anchor}: ${p.team}${Number.isInteger(p.awayScore)?` (away ${p.awayScore}, home ${p.homeScore})`:''}`);
  const trs=picks.map(p=>`<tr><td style="padding:9px 0;border-bottom:1px solid #3b4250;color:#dbe1eb;font:15px Arial,sans-serif">${html(p.anchor)}</td><td style="padding:9px 0;border-bottom:1px solid #3b4250;text-align:right;color:#f5f6f8;font:bold 15px Arial,sans-serif">${html(p.team)}${Number.isInteger(p.awayScore)?` <span style="font-weight:400;color:#bbc2cf">· ${p.awayScore}–${p.homeScore}</span>`:''}</td></tr>`).join('');
- const body=heading(headingText)+para(html(title))+button(watch,'Watch the full episode')+`<h2 style="font-size:20px;color:#fff;margin:24px 0 0">The five picks</h2><p style="color:#bbc2cf;font-size:13px;margin:4px 0">Projected scores, when available, are away–home.</p><table width="100%" role="presentation" cellspacing="0" cellpadding="0">${trs}</table>`;
- return {subject,text:`${edition.day} | The Desk\n${headingText}\n\nWatch the full episode: ${watch}\n\nThe five picks\n${rows.join('\n')}\n\nThese are predictions, not guarantees.\nUnsubscribe: ${stop}\n\nThe Desk\n${addr}`,
+ const body=hero+heading(headingText)+para(html(title))+button(watch,'Watch the full episode')+`<h2 style="font-size:20px;color:#fff;margin:24px 0 0">The five picks</h2><p style="color:#bbc2cf;font-size:13px;margin:4px 0">Projected scores, when available, are away–home.</p><table width="100%" role="presentation" cellspacing="0" cellpadding="0">${trs}</table>`+(other?button(gamesUrl,other):'');
+ return {subject,text:`${edition.day} | The Desk\n${headingText}\n\nWatch the full episode: ${watch}\n\nThe five picks\n${rows.join('\n')}${other?'\n\n'+other+': '+gamesUrl:''}\n\nThese are predictions, not guarantees.\nUnsubscribe: ${stop}\n\nThe Desk\n${addr}`,
   html:shell(edition.day+' / MORNING EDITION',body,`These are predictions, not guarantees.<br>${link(stop,'Unsubscribe')}<br>The Desk<br>${html(addr)}`,'Watch the featured game episode and see how all five Anchors picked it.'),
   headers:{'List-Unsubscribe':`<${stop}>`,'List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}};
 }

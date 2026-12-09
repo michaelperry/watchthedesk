@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import {morningClock,morningPayload,loadMorningPayload} from '../worker/morning-email-content.mjs';
+import {morningClock,morningPayload,loadMorningPayload,renderMorningEdition} from '../worker/morning-email-content.mjs';
 import {morningEmailRoute,runMorningTick} from '../worker/morning-email.mjs';
 import {subscriptionRoute} from '../worker/subscriptions.mjs';
 import {morningEmailEditions,terminalEditions} from '../scripts/build-terminal-editions.mjs';
@@ -69,6 +69,26 @@ test('content refuses stale, partial, future, mismatched, expired and host-contr
   b=>b.game.picks[0].forecast.receivedAt='2026-12-05T01:00:00Z',b=>b.game.picks[0].forecast.team='unknown',
   b=>b.game.picks[0].forecast.awayScore=80,
  ]){const b=inputs();mutate(b);assert.equal(morningPayload(b.editions,b.picks,now),null);}
+});
+test('episode poster opens its exact episode and CTA below picks uses distinct same-day games',()=>{
+ const {editions,picks}=inputs();
+ const tiny=morningPayload(editions,picks,now);
+ const render=e=>renderMorningEdition(e,base+'/preview-only','Private draft');
+ assert.equal(tiny.otherGames,0);
+ assert.doesNotMatch(render(tiny).html,/other game/);
+ picks.days[0].games.push({id:'unique-one'});
+ assert.match(render(morningPayload(editions,picks,now)).html,/See 1 other game<\/a>/);
+ picks.days[0].games.push(...Array.from({length:53},(_,i)=>({id:'match-'+i})),{id:'unique-one'},{id:'bad id'});
+ picks.days.push({day:'2026-12-10',games:[{id:'later-game'}]});
+ const e=morningPayload(editions,picks,now),draft=render(e);
+ assert.equal(e.otherGames,54);
+ assert.match(draft.html,/<a href="https:\/\/watchthedesk\.com\/example-game"[^>]+><img src="https:\/\/watchthedesk\.com\/video\/example\.webp"/);
+ assert.ok(draft.html.indexOf('<img')<draft.html.indexOf('The five picks'));
+ assert.ok(draft.html.indexOf('See 54 other games')>draft.html.lastIndexOf('Neon'));
+ assert.match(draft.html,/href="https:\/\/watchthedesk\.com\/#games-view"[^>]*>See 54 other games/);
+ assert.match(draft.text,/See 54 other games: https:\/\/watchthedesk\.com\/#games-view/);
+ assert.doesNotMatch(render({...e,poster:'//outside.example/image.png'}).html,/<img/);
+ assert.match(draft.html,/Watch the full episode/);
 });
 test('anonymous first-party readback verifies HTML, video and poster; missing media blocks content',async()=>{
  const {editions,picks}=inputs();const hits=[];
