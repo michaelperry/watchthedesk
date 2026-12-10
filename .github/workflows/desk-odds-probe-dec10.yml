@@ -1,0 +1,61 @@
+name: Verify Desk sportsbook key (Dec 10 only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desk-odds-probe-dec10
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 2
+    steps:
+      - name: Check one pregame fixture using at most two quota credits
+        env:
+          THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          const {THE_ODDS_API_KEY:key}=process.env;
+          const at=Date.parse('2026-12-11T01:15:00Z');
+          if(!key||Date.now()<Date.parse('2026-12-10T17:00:00Z')||Date.now()>=at-180000){
+            console.log('ODDS_PROBE blocked_missing_key_or_window');process.exit(1);
+          }
+          const endpoint='https://api.the-odds-api.com/v4/sports';
+          const query=async path=>{
+            const r=await fetch(endpoint+path,{headers:{'x-api-key':key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
+            if(!r.ok){console.log('ODDS_PROBE http_'+r.status);process.exit(1);}
+            const n=r.headers.get('x-requests-last'),left=r.headers.get('x-requests-remaining');
+            return {data:await r.json(),cost:n!==null&&/^\d+$/.test(n)?Number(n):null,remaining:left!==null&&/^\d+$/.test(left)?Number(left):null};
+          };
+          const verified=x=>x?.sport_key==='americanfootball_nfl'&&x.away_team==='Minnesota Vikings'&&x.home_team==='New England Patriots'&&Math.abs(Date.parse(x.commence_time)-at)<=1800000&&Date.parse(x.commence_time)>Date.now()+180000;
+          try{
+            const status=await query('/?all=true');
+            if(status.cost!==0||!Array.isArray(status.data)||!status.data.some(s=>s.key==='americanfootball_nfl'&&s.active===true)){
+              console.log('ODDS_PROBE catalog_unverified');process.exit(1);
+            }
+            if(status.remaining===null||status.remaining<2){console.log('ODDS_PROBE quota_unavailable');process.exit(1);}
+            const events=await query('/americanfootball_nfl/events');
+            const matches=Array.isArray(events.data)?events.data.filter(verified):[];
+            if(events.cost!==0||matches.length!==1||!/^[a-f0-9]{32}$/.test(matches[0].id)){
+              console.log('ODDS_PROBE exact_fixture_unavailable');process.exit(1);
+            }
+            const odds=await query('/americanfootball_nfl/odds?regions=us&markets=h2h%2Cspreads&oddsFormat=decimal&eventIds='+matches[0].id);
+            const event=Array.isArray(odds.data)&&odds.data.length===1&&verified(odds.data[0])&&odds.data[0].id===matches[0].id?odds.data[0]:null;
+            const counts={h2h:new Set(),spreads:new Set()};
+            for(const b of event?.bookmakers??[])for(const m of b.markets??[]){
+              if(!Object.hasOwn(counts,m.key)||typeof b.key!=='string')continue;
+              const t=Date.parse(m.last_update??b.last_update),now=Date.now();
+              const rows=Array.isArray(m.outcomes)?m.outcomes:[];
+              if(!(t<=now&&t>=now-180000)||rows.length!==2||
+                 ![event.away_team,event.home_team].every(team=>rows.filter(x=>x.name===team).length===1)||
+                 !rows.every(x=>typeof x.price==='number'&&Number.isFinite(x.price)&&x.price>1)||
+                 (m.key==='spreads'&&!(typeof rows[0].point==='number'&&Number.isFinite(rows[0].point)&&rows[0].point===-rows[1].point)))continue;
+              counts[m.key].add(b.key);
+            }
+            console.log('ODDS_PROBE '+JSON.stringify({authenticated:true,exactFixture:!!event,h2hBooks:counts.h2h.size,spreadBooks:counts.spreads.size,credits:odds.cost}));
+            if(!event||!counts.h2h.size||!counts.spreads.size||odds.cost===null||odds.cost>2)process.exit(1);
+          }catch{console.log('ODDS_PROBE request_or_payload_failed');process.exit(1);}
+          JS
