@@ -1327,7 +1327,9 @@ test("Neon is graded in the leaderboard without a separate pick log",()=>{
   assert.equal(early.evaluate('releasedGames.filter(g=>pacificDay(new Date(g[7]))==="2026-12-03" && neonBenchmarks[g[6]]).length'),0,"No private predictions ship in this release");
   assert.equal(show(early,mk()),null);
   assert.equal(show(live,mk()).awayScore,30);
-  assert.equal(show(live,mk("2026-12-02T23:00:00Z")),null,"Cannot publish tomorrow’s record on today's Pacific date");
+  assert.equal(show(early,mk("2026-12-02T23:00:00Z")).awayScore,30,"Tomorrow may show a verified pregame pick filed today");
+  assert.equal(show(live,mk("2026-12-02T23:00:00Z")).awayScore,30,"The same receipt remains visible after midnight");
+  assert.equal(show(live,{...mk("2026-12-01T23:00:00Z"),receivedAt:"2026-12-01T22:00:00Z",scoreForecast:{...mk().scoreForecast,receivedAt:"2026-12-01T22:00:00Z"}}),null,"Two days early is not the Today/Tomorrow board");
   assert.equal(show(live,mk(undefined,"GB")),null);
   assert.equal(show(live,mk(undefined,"KC","gemini-4-other")),null);
   assert.equal(live.evaluate('agents.length'),4);
