@@ -13,3 +13,20 @@
 .market-pilot-status{margin:.7rem 0 .35rem;color:#b8c1b3;font-size:.78rem;line-height:1.35}
 
 .market-pilot-link[hidden],.market-pilot-payout[hidden]{display:none}
+
+.desk-sportsbook-details{border-block-start:1px solid #394335;margin:.55rem 0 .2rem;min-width:0}
+.desk-sportsbook-details[hidden],.market-pilot-status[hidden]{display:none}
+.desk-sportsbook-details summary{display:flex;align-items:center;gap:.55rem;min-height:44px;cursor:pointer;list-style:none;color:#dce8d5;font-size:.86rem;font-weight:650;line-height:1.25}
+.desk-sportsbook-details summary::-webkit-details-marker{display:none}
+.desk-sportsbook-details summary::after{content:"";width:.44rem;height:.44rem;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-.12rem);margin-inline-start:.15rem}
+.desk-sportsbook-details[open] summary::after{transform:rotate(225deg) translateY(-.12rem)}
+.desk-sportsbook-details summary:focus-visible{outline:2px solid var(--accent,#c4ed9d);outline-offset:2px}
+.desk-sportsbook-scope{color:#b8c1b3;font-size:.75rem;font-weight:400;margin-inline-start:auto;text-align:right}
+.desk-sportsbook-body{display:grid;gap:.65rem;padding:0 0 .55rem;color:#dce8d5;font-size:.81rem;line-height:1.4}
+.desk-sportsbook-market{background:#151d13;border:1px solid #394335;border-radius:.4rem;padding:.55rem .7rem;min-width:0}
+.desk-sportsbook-market h5{margin:0 0 .3rem;font-size:.81rem;color:#e9f1e4}
+.desk-sportsbook-market dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.22rem .55rem;margin:0}
+.desk-sportsbook-market dd{margin:0;color:#c4ed9d;font-weight:650;font-variant-numeric:tabular-nums}
+.desk-sportsbook-market dt{min-width:0;overflow-wrap:anywhere}
+.desk-sportsbook-source,.desk-sportsbook-note{margin:0;color:#b8c1b3;font-size:.72rem}
+.desk-sportsbook-market .desk-sportsbook-source{margin-top:.35rem}
