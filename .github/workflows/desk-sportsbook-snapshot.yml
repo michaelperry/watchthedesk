@@ -1,0 +1,194 @@
+name: Desk sportsbook snapshot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7 13 * * *'
+    - cron: '7 14 * * *'
+permissions: {}
+concurrency:
+  group: desk-sportsbook-snapshot
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: desk-ballots
+    steps:
+      - name: Capture and verify the sportsbook snapshot
+        env:
+          THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
+          DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node --input-type=module <<'JS'
+          const hours=3600000;
+          const leagues={nfl:'americanfootball_nfl',nba:'basketball_nba',ncaaf:'americanfootball_ncaaf',ncaab:'basketball_ncaab'};
+          const props={player_pass_yds:'passing yards',player_rush_yds:'rushing yards',player_reception_yds:'receiving yards',player_receptions:'receptions'};
+          const pacific=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+          const iso=t=>new Date(t).toISOString();
+          const list=a=>Array.isArray(a)?a:[];
+          const name=s=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase():'';
+          const timestamp=s=>typeof s==='string'?Date.parse(s):NaN;
+          const text=s=>typeof s==='string'&&s.trim()&&s.length<=200&&!/[<>\x00-\x1f]/.test(s);
+          const numberHeader=(r,k)=>{const s=r.headers.get(k);return s!==null&&/^\d+$/.test(s)&&Number.isSafeInteger(+s)?+s:null;};
+          const match=(e,f,t)=>e?.sport_key===leagues[f.league]&&name(e.away_team)===name(f.away)&&name(e.home_team)===name(f.home)
+           &&Math.abs(timestamp(e.commence_time)-timestamp(f.startsAt))<=1800000&&timestamp(e.commence_time)>t+180000;
+          const inWindow=(f,t)=>Object.hasOwn(leagues,f.league)&&text(f.away)&&text(f.home)&&name(f.away)!==name(f.home)
+           &&typeof f.id==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(f.id)&&timestamp(f.startsAt)>t+180000&&timestamp(f.startsAt)<=t+72*hours;
+          const fresh=(t,now)=>Number.isFinite(t)&&t<=now&&t>=now-180000;
+          function normalize(event,fixture,now,requested){
+           if(!match(event,fixture,now)||!inWindow(fixture,now)||!/^[a-f0-9]{32}$/.test(event.id))return [];
+           const found=new Map(),collisions=new Set();
+           for(const b of list(event.bookmakers)){
+            if(!["draftkings","fanduel","betmgm","caesars","betrivers","fanatics"].includes(b?.key))continue;
+            if(typeof b?.key!=='string'||!/^[a-z0-9_]{1,60}$/.test(b.key)||!text(b.title))continue;
+            for(const m of list(b.markets)){
+             if(!requested.includes(m?.key)||!fresh(timestamp(m.last_update),now))continue;
+             const groups=new Map();
+             for(const o of list(m.outcomes)){
+              if(!text(o?.name)||!(typeof o.price==='number'&&Number.isFinite(o.price)&&o.price>1&&o.price<10000))continue;
+              const isProp=Object.hasOwn(props,m.key),isSpread=m.key==='spreads';
+              if(isProp&&(!text(o.description)||!['over','under'].includes(name(o.name))||!(typeof o.point==='number'&&Number.isFinite(o.point)&&o.point>=0)))continue;
+              if(!isProp&&![name(fixture.away),name(fixture.home)].includes(name(o.name)))continue;
+              if(isSpread&&!(typeof o.point==='number'&&Number.isFinite(o.point)))continue;
+              const line=isProp?o.point:isSpread?(name(o.name)===name(fixture.away)?o.point:-o.point):null;
+              const id=JSON.stringify([isProp?o.description:null,line]);
+              if(!groups.has(id))groups.set(id,[]);
+              groups.get(id).push({side:isProp?name(o.name):(name(o.name)===name(fixture.away)?'away':'home'),outcome:o.name,player:isProp?o.description:null,line:isProp||isSpread?o.point:null,decimalPrice:o.price});
+             }
+             // Main spread must have one paired line, not arbitrary alternate rows.
+             if(m.key==='spreads'&&groups.size!==1)continue;
+             for(const [label,rows] of groups){
+              if(rows.length!==2||new Set(rows.map(r=>r.side)).size!==2)continue;
+              const comparator=JSON.stringify([b.key,m.key,label]);
+              if(found.has(comparator)){collisions.add(comparator);continue;}
+              found.set(comparator,{fixtureId:fixture.id,sourceEventId:event.id,startsAt:fixture.startsAt,league:fixture.league,
+               source:'the_odds_api',bookmaker:b.key,bookmakerName:b.title,kind:m.key,metric:props[m.key]??null,
+               sourceSeenAt:iso(timestamp(m.last_update)),capturedAt:iso(now),paperOnly:true,settlement:'unverified',depth:'not_provided',outcomes:rows});
+             }
+            }
+           }
+           return [...found].filter(([k])=>!collisions.has(k)).map(([,v])=>v);
+          }
+          
+          export async function captureSportsbookBatch({fixtures=[],featuredNFLFixtureId=null,key,get,clock=Date.now,reserve,expectedDay}){
+           const start=clock(),day=pacific.format(start);
+           if(day!==expectedDay||typeof get!=='function'||typeof reserve!=='function'||typeof key!=='string'||!key.trim())return {state:'disabled'};
+           const eventList=fixtures.filter(f=>inWindow(f,start));
+           if(new Set(eventList.map(f=>f.id)).size!==eventList.length||!eventList.length)return {state:'no_verified_fixtures'};
+           const eligible=Object.keys(leagues).filter(k=>eventList.some(f=>f.league===k));
+           const propFixture=eventList.find(f=>f.id===featuredNFLFixtureId&&f.league==='nfl');
+           const maximumCredits=eligible.length*2+(propFixture?4:0);
+           let remaining=null,credits=0,oddsCalls=0,claimed=false;
+           const batches=[],failures=[];
+           async function pull(path,allowance){
+            const r=await get('https://api.the-odds-api.com/v4/sports'+path,{headers:{'x-api-key':key,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
+            if(!r.ok)throw Error('http_'+r.status);
+            const used=numberHeader(r,'x-requests-last');remaining=numberHeader(r,'x-requests-remaining');
+            if(used===null||used>allowance||remaining===null)throw Error('usage_unknown_or_over_bound');
+            credits+=used;const data=await r.json();if(!Array.isArray(data)&&allowance!==4)throw Error('invalid_feed');
+            return {data,now:clock()};
+           }
+           try{
+            const meta=await pull('/?all=true',0);
+            const active=new Set(meta.data.filter(s=>s?.active===true).map(s=>s.key));
+            if(remaining<maximumCredits)return {state:'insufficient_quota',day,maximumCredits,oddsCalls,credits};
+            const claim=await reserve({day,maximumCredits,remaining,scope:'sportsbook_daily_v1'});
+            if(!claim)return {state:'already_reserved_or_budget_blocked',day,maximumCredits,oddsCalls,credits};
+            claimed=true;
+            let propEvent=null;
+            for(const league of eligible){
+             if(!active.has(leagues[league])){failures.push({league,reason:'inactive'});continue;}
+             if(remaining<2||pacific.format(clock())!==day)throw Error('capture_window_or_quota');
+             ++oddsCalls;
+             const {data,now}=await pull('/'+leagues[league]+'/odds?markets=h2h%2Cspreads&oddsFormat=decimal&bookmakers=draftkings%2Cfanduel%2Cbetmgm%2Ccaesars%2Cbetrivers%2Cfanatics',2);
+             for(const f of eventList.filter(f=>f.league===league)){
+              const matches=data.filter(e=>match(e,f,now));
+              if(matches.length!==1||eventList.filter(x=>match(matches[0],x,now)).length!==1){failures.push({fixtureId:f.id,reason:'missing_or_ambiguous'});continue;}
+              const e=matches[0],quotes=normalize(e,f,now,['h2h','spreads']);
+              if(!quotes.length){failures.push({fixtureId:f.id,reason:'no_verified_pairs'});continue;}
+              if(new Set(quotes.map(q=>q.kind)).size!==2)failures.push({fixtureId:f.id,reason:'featured_market_missing'});
+              batches.push(...quotes);
+              if(f===propFixture)propEvent=e;
+             }
+            }
+            if(propFixture&&!propEvent)failures.push({fixtureId:propFixture.id,reason:'props_fixture_not_verified'});
+            if(propEvent){
+             if(remaining<4||pacific.format(clock())!==day)throw Error('capture_window_or_quota');
+             const kinds=Object.keys(props);++oddsCalls;
+             const {data,now}=await pull('/'+leagues.nfl+'/events/'+propEvent.id+'/odds?markets='+kinds.join('%2C')+'&oddsFormat=decimal&bookmakers=draftkings%2Cfanduel%2Cbetmgm%2Ccaesars%2Cbetrivers%2Cfanatics',4);
+             const quotes=data?.id===propEvent.id?normalize(data,propFixture,now,kinds):[];
+             if(!quotes.length)failures.push({fixtureId:propFixture.id,reason:'no_verified_prop_pairs'});
+             else batches.push(...quotes);
+            }
+            return {state:batches.length?(failures.length?'partial':'ready'):'unavailable',day,maximumCredits,oddsCalls,credits,batches,failures};
+           }catch(e){
+            const reason=/^http_[45][0-9]{2}$/.test(e?.message)?e.message:'capture_or_meter_unverified';
+            return {state:'unavailable',day,maximumCredits,oddsCalls,verifiedCreditsLowerBound:credits,keepReservation:claimed,reason};
+           }
+          }
+          
+          export function paperPayout({stake,decimalPrice,probabilities,settlement,contractId}){
+           if(!(typeof stake==='number'&&Number.isFinite(stake)&&stake>0&&typeof decimalPrice==='number'&&Number.isFinite(decimalPrice)&&decimalPrice>1))return null;
+           const win=stake*(decimalPrice-1),loss=-stake,p=probabilities;
+           const supportsVoid=settlement==='stake_returned_on_void';
+           const ev=text(contractId)&&p?.contractId===contractId&&supportsVoid&&['win','loss','void'].every(k=>typeof p[k]==='number'&&p[k]>=0&&p[k]<=1)
+            &&Math.abs(p.win+p.loss+p.void-1)<1e-9?win*p.win+loss*p.loss:null;
+           return {win,loss,void:supportsVoid?0:null,expectedNet:ev,decisiveBreakEven:1/decimalPrice};
+          }
+          
+          /* CAPTURE RUNNER */
+          const pacific=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',dateStyle:'short'});
+          const localHour=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Los_Angeles',hour:'2-digit',hourCycle:'h23'});
+          const day=pacific.format(new Date());
+          const base='https://watchthedesk.com';
+          const leagues={'NFL':'nfl','NBA':'nba','NCAA men’s basketball':'ncaab','NCAA football':'ncaaf'};
+          const books=['draftkings','fanduel','betmgm','caesars','betrivers','fanatics'];
+          export function decodeFixtures(source){
+           const records=source.split('\n').map(l=>l.trim()).filter(l=>l.startsWith('{"id":')).map(l=>JSON.parse(l.replace(/,\s*$/,'')));
+           return records.filter(f=>Object.hasOwn(leagues,f.league)&&f.order==='at'&&f.sourceFixtureId&&f.source)
+            .map(f=>({...f,league:leagues[f.league]}));
+          }
+          async function main(){
+           if(process.env.EVENT_NAME==='schedule'&&localHour.format(new Date())!=='06'){
+            console.log('Skipping UTC slot outside the 6 a.m. Pacific window');return;
+           }
+           if(process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error();
+           const key=process.env.THE_ODDS_API_KEY, token=process.env.DESK_EVIDENCE_SYNC_TOKEN;
+           if(!key||!token)throw Error();
+           const get=(u,o)=>fetch(u,{redirect:'error',signal:AbortSignal.timeout(12000),...o});
+           async function send(route,payload){
+            return get(base+'/api/desk-sportsbook/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+           }
+           const schedule=await get(base+'/desk-schedule.js',{cache:'no-store'});
+           if(!schedule.ok)throw Error();
+           const fixtures=decodeFixtures(await schedule.text());
+           let lease=null;
+           const receipt=await captureSportsbookBatch({fixtures,key,expectedDay:day,get,reserve:async claim=>{
+            const r=await send('reserve',claim);
+            if(r.status===409)return false;
+            if(r.status!==201)throw Error();
+            lease=(await r.json()).lease;return Boolean(lease);
+           }});
+           const candidates=new Map(), now=Date.now();
+           for(const q of receipt.batches??[]){
+            if(!['h2h','spreads'].includes(q.kind)||Date.parse(q.sourceSeenAt)<now-4*60000||Date.parse(q.startsAt)<=now+180000)continue;
+            const id=q.fixtureId+':'+q.kind, prior=candidates.get(id);
+            if(!prior||books.indexOf(q.bookmaker)<books.indexOf(prior.bookmaker))candidates.set(id,q);
+           }
+           let published=0,readback=false;
+           if(candidates.size){
+            const r=await send('publish',{day,lease,rows:[...candidates.values()]});
+            if(r.status===201){
+             published=(await r.json()).count;
+             const res=await get(base+'/api/desk-sportsbook',{cache:'no-store'});
+             const rows=(await res.json()).quotes??[];
+             readback=res.ok&&[...candidates.values()].every(q=>rows.some(x=>x.fixtureId===q.fixtureId&&x.kind===q.kind&&x.sourceSeenAt===q.sourceSeenAt));
+            }
+           }
+           console.log('SPORTSBOOK_CAPTURE '+JSON.stringify({state:receipt.state,credits:receipt.credits??receipt.verifiedCreditsLowerBound??null,maximumCredits:receipt.maximumCredits??null,oddsCalls:receipt.oddsCalls??0,published,readback}));
+           if(!readback&&receipt.state!=='already_reserved_or_budget_blocked')process.exitCode=1;
+          }
+          main().catch(()=>{console.error('Sportsbook capture could not complete. No raw data logged.');process.exitCode=1;});
+          JS
