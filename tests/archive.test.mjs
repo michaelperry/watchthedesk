@@ -32,6 +32,8 @@ class Element {
   scrollIntoView() { this.scrolled = true; }
   all() { return this.children.flatMap(child => [child, ...child.all()]); }
   querySelectorAll(tag) {
+    const fixture=/^\[data-fixture="([^"]+)"\]$/.exec(tag)?.[1];
+    if(fixture) return this.all().filter(e=>e.dataset.fixture===fixture);
     if (tag === '[data-rams-episode-note]') return this.all().filter(e => 'ramsEpisodeNote' in e.dataset);
     return this.all().filter(e => e.tagName === tag);
   }
@@ -39,7 +41,7 @@ class Element {
   text() { return this.textContent + this.children.map(child => child.text()).join(' '); }
 }
 
-function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch, testNeon = {}, localStorage) {
+function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch, testNeon = {}, localStorage, {gameCenter=true}={}) {
   let current = new Date(clock).getTime();
   class TestDate extends Date {
     constructor(...args) { super(...(args.length ? args : [current])); }
@@ -62,6 +64,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     button.dataset.dogDay=String(day);
     return button;
   });
+  if(gameCenter)ids.set('#game-center-panel',new Element('section'));
   const get = id => ids.get(id);
   get('#game-search').hidden=true;
   get('#desk-archive').append(get('#archive-content'));
@@ -93,7 +96,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     ? script.replace(/const verifiedFinals = Object\.freeze\(\{[\s\S]*?\n\}\);/,
       'const verifiedFinals = Object.freeze({...testFinals});')
     : script.replace('\n});\nfunction finalFor',', ...testFinals\n});\nfunction finalFor');
-  runInContext(read("desk-game-center.js"), context);
+  if(gameCenter)runInContext(read("desk-game-center.js"), context);
   runInContext(readFileSync(new URL("./fixtures/simulator-archive.js", import.meta.url), "utf8"), context);
   runInContext(read("desk-game-room.js"), context);
   context.testNeon=testNeon;
@@ -1634,14 +1637,29 @@ test("The Lock accepts the original series hashes and keeps old Daily Dog episod
   assert.ok(app.get("#archive-content").all().some(e=>e.href==="./daily-dog-dec01"));
 });
 
-test("game card puts the Game Center and official source in a wrapping action group",()=>{
+test("game card keeps official links in a separate collapsed Sources disclosure",()=>{
   const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
   app.dateButtons[1].fire("click");
   const fixture=app.get("#games").all().find(e=>e.dataset.fixture==="nfl-2026-13-kc-lar");
   const actions=fixture.all().find(e=>e.className==="game-card-actions");
   assert.equal(actions.children[0].href,"#game/nfl-2026-13-kc-lar");
-  assert.match(actions.children[1].href,/nfl\.com/);
+  assert.equal(actions.children.length,1);
+  const sources=fixture.children.find(e=>e.className==="show-meta game-sources");
+  assert.equal(sources.tagName,"details");
+  assert.ok(!sources.open);
+  assert.equal(sources.children[0].text(),"Sources");
+  assert.match(sources.children[1].href,/nfl\.com/);
   assert.match(read("desk-game-center.css"),/\.game-card-actions\{[^}]*flex-wrap:wrap;[^}]*gap:/);
+});
+
+test("featured matchup with no published show links to Picks, not to an official league site",()=>{
+  const {evaluate,get}=setup();
+  // Keep today's featured fixture but exercise the unpublished show branch.
+  evaluate('renderFeature("2090-01-01",new Date())');
+  const feature=get("#daily-feature-copy");
+  assert.equal(feature.querySelector("a").href,"#games");
+  assert.match(feature.querySelector("a").text(),/See the Anchors’ picks/);
+  assert.ok(feature.all().every(n=>!String(n.href).includes("nfl.com")));
 });
 
 test("approved Dec 3 Chiefs–Rams cut appears on Today and does not replace The Lock",()=>{
@@ -1803,4 +1821,33 @@ test("the eight official UFC prelim results settle only filed winners, without i
   assert.match(panel.text(),/Satybaldiev wins · TKO · Round 2, 4:03/);
   assert.doesNotMatch(panel.text(),/null|null–null/);
   assert.ok(panel.all().some(e=>e.href==="https://www.ufc.com/news/ufc-saudi-arabia-prelim-results-adesanya-vs-kopylov"));
+});
+
+test("public Game Center pause leaves no CTA, panel, or renderer; old links land on the correct ordinary pick cards",()=>{
+  assert.doesNotMatch(home,/<script[^>]+src="[^"]*desk-game-center\.js/);
+  assert.doesNotMatch(home,/id="game-center-panel"/);
+  const app=setup('2026-12-10T16:00:00Z',{}, {},false,read('desk-picks-nov27-28.js'),{},undefined,{},undefined,{gameCenter:false});
+  const games=app.get("#games"), fixture='nfl-2026-14-min-ne';
+  const card=games.querySelector('[data-fixture="'+fixture+'"]');
+  assert.ok(card);
+  assert.equal(card.all().some(n=>String(n.href).startsWith("#game/")),false);
+  assert.equal(card.children.some(n=>n.className==="game-source"),false);
+  const sources=card.children.find(n=>n.className==="show-meta game-sources");
+  assert.ok(sources&&!sources.open);
+  assert.equal(sources.children[0].text(),"Sources");
+  assert.ok(sources.children[1].href.startsWith("https://"));
+  app.navigate("#game/"+fixture);
+  assert.equal(app.get("#games-panel").hidden,false);
+  assert.equal(games.querySelector('[data-fixture="'+fixture+'"]').focused,true);
+  app.navigate("#game/ncaam-ncaa-6650985");
+  assert.equal(app.get("#archive-date").value,"2026-12-09");
+  assert.equal(app.get("#scoreboard").hidden,false);
+  assert.equal(app.get("#archive-content").querySelector('[data-fixture="ncaam-ncaa-6650985"]').focused,true);
+  app.navigate("#game/does-not-exist");
+  assert.equal(app.get("#games-panel").hidden,false);
+  assert.equal(app.get("#games-panel").focused,true);
+  app.navigate("#simulator");
+  assert.equal(app.get("#simulator").hidden,false);
+  app.navigate("#track-record");
+  assert.equal(app.get("#scoreboard").hidden,false);
 });

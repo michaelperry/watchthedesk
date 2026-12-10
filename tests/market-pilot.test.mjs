@@ -108,16 +108,29 @@ test('market snapshot separates a 74.1% market view from a 74.1¢ example payout
   const {readFileSync}=await import('node:fs');
   const {runInNewContext}=await import('node:vm');
   const src=readFileSync(new URL('../public/desk-market-pilot.js',import.meta.url),'utf8');
-  const body=src.match(/  function setQuote\(panel,row\)\{[\s\S]*?\n  \}/)[0];
-  const write=runInNewContext(body+';setQuote',{fmt:new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles'})});
+  const body=src.match(/  function setQuote\(panel,row,now=Date\.now\(\)\)\{[\s\S]*?\n  \}/)[0];
+  const write=runInNewContext(body+';setQuote',{freshnessMs:15*60*1000,fmt:new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles'})});
   const q=Object.fromEntries(['reading','quote-time','payout'].map(x=>['.market-pilot-'+x,{}]));
-  const panel={querySelector:k=>q[k]};
-  write(panel,{team:'Minnesota Vikings',cents:74.1,observedAt:'2026-11-29T03:25:00Z'});
+  const panel={querySelector:k=>q[k],dataset:{pregameUntil:'2026-11-29T04:00:00Z',marketAway:'Minnesota Vikings',marketHome:'New England Patriots'}};
+  const source={team:'Minnesota Vikings',cents:74.1,observedAt:'2026-11-29T03:25:00Z'};
+  const at=(clock,row)=>write(panel,row,Date.parse('2026-11-29T'+clock+':00Z'));
+  at('03:35',source);
   assert.equal(q['.market-pilot-reading'].textContent,'Minnesota Vikings · 74.1%');
   assert.match(q['.market-pilot-payout'].textContent,/74\.1¢, a win pays \$1 total \(25\.9¢ profit before fees\); a loss pays \$0\. Actual buy price can differ\./);
-  write(panel,{team:null,cents:50,observedAt:'2026-11-29T03:30:00Z'});
+  assert.equal(q['.market-pilot-payout'].hidden,false);
+  at('03:35',{team:null,cents:50,observedAt:'2026-11-29T03:30:00Z'});
   assert.equal(q['.market-pilot-reading'].textContent,'Even · 50% each');
   assert.match(q['.market-pilot-payout'].textContent,/50¢ profit/);
+  at('03:41',source);
+  assert.match(q['.market-pilot-quote-time'].textContent,/Last verified · not current/);
+  assert.equal(q['.market-pilot-payout'].hidden,true);
+  for(const [time,row] of [['04:00',source],['03:35',{...source,team:'Wrong side'}],
+    ['03:35',{...source,cents:42}],['03:35',{...source,observedAt:'2026-11-29T03:36:00Z'}],
+    ['03:35',{...source,closed:true}],['03:35',null]]){
+    at(time,row);
+    assert.equal(q['.market-pilot-payout'].textContent,'');
+    assert.equal(q['.market-pilot-payout'].hidden,true);
+  }
 });
 
 test('market status distinguishes open, unmatched and started games and labels unmatched dates',async()=>{
@@ -130,10 +143,10 @@ test('market status distinguishes open, unmatched and started games and labels u
   const fixture=['CAR',null,'TB',null,null,null,'f','2026-12-01T01:15:00Z'];
   const quote={away:'CAR',home:'TB',startsAt:fixture[7],observedAt:'2026-11-29T20:30:00Z',path:'/sports/nfl/nfl-car-tb-2026-11-30'};
   assert.equal(choose(quote,fixture,Date.parse('2026-11-30T18:00:00Z')),'open');
-  assert.equal(choose(null,fixture,start),'No verified winner market');
-  assert.equal(choose({...quote,home:'TEN'},fixture,start),'No verified winner market');
+  assert.equal(choose(null,fixture,start),'Pregame winner price unavailable');
+  assert.equal(choose({...quote,home:'TEN'},fixture,start),'Pregame winner price unavailable');
   assert.equal(choose(quote,fixture,Date.parse(fixture[7])),'Pregame pricing ended');
-  assert.equal(choose(null,fixture.map((x,i)=>i===7?'2026-12-02T00:00:00Z':x),start),'No verified winner market');
+  assert.equal(choose(null,fixture.map((x,i)=>i===7?'2026-12-02T00:00:00Z':x),start),'Pregame winner price unavailable');
 });
 
 test('a cached price is not served after its fixture starts',async()=>{
@@ -279,13 +292,13 @@ test('every game card shows a Polymarket state beyond the pilot calendar, withou
   const document={createElement:make,addEventListener(){},querySelectorAll(){return [];}};
   runInNewContext(src,{window,document,Date:Clock,location:{search:''},URLSearchParams,setInterval(){},fetch:async()=>({ok:false})});
   const game=['AWAY','Away','HOME','Home',null,null,'some-future-game','2026-12-10T00:00:00Z'];
-  assert.match(window.deskMarketPilot.card(game).textContent,/Polymarket US · No verified winner market/);
+  assert.match(window.deskMarketPilot.card(game).textContent,/Polymarket US · Pregame winner price unavailable/);
   const market={away:'AWAY',home:'HOME',startsAt:game[7],path:'/sports/nba/test-match-2026-12-09',
     team:'Home',cents:63,observedAt:'2026-12-09T19:55:00Z'};
   window.deskMarketQuotes[game[6]]={...market,home:'OTHER'};
-  assert.match(window.deskMarketPilot.card(game).textContent,/No verified winner market/);
+  assert.match(window.deskMarketPilot.card(game).textContent,/Pregame winner price unavailable/);
   window.deskMarketQuotes[game[6]]={...market,observedAt:'2026-12-09T21:00:00Z'};
-  assert.match(window.deskMarketPilot.card(game).textContent,/No verified winner market/);
+  assert.match(window.deskMarketPilot.card(game).textContent,/Pregame winner price unavailable/);
   window.deskMarketQuotes[game[6]]=market;
   assert.equal(window.deskMarketPilot.card(game).children.find(x=>x.tag==='a').href,'https://polymarket.us'+market.path);
   const played=[...game.slice(0,7),'2026-12-08T00:00:00Z'];
@@ -293,4 +306,37 @@ test('every game card shows a Polymarket state beyond the pilot calendar, withou
   window.deskMarketQuotes[game[6]]={...market,startsAt:played[7],observedAt:'2026-12-07T23:59:00Z'};
   assert.match(window.deskMarketPilot.card(played).textContent,/Pregame snapshot: Home · 63%/);
   assert.equal(window.deskMarketPilot.card(played).children.length,0);
+});
+
+test('post-pilot Pacific dates roll indefinitely as status only, without DB or provider access',async()=>{
+  const {marketQuoteRoute}=await import('../worker/market-quotes.mjs');
+  const {marketDays}=await import('../worker/market-pilot-slate.mjs');
+  const denied=()=>assert.fail('unreviewed dates must not access DB or provider');
+  const env={get DB(){return denied();}};
+  const req=(query,method='GET')=>new Request('https://watchthedesk.com/api/desk-market-quotes?'+query,{method});
+  const checks=[
+    ['2026-12-10T07:59:59Z','2026-12-10','2026-12-11'], // Dec 9 Pacific
+    ['2026-12-10T08:00:00Z','2026-12-11','2026-12-12'], // Pacific rollover
+    ['2027-03-15T06:59:59Z','2027-03-15','2027-03-16'], // PDT / DST
+    ['2027-03-15T07:00:00Z','2027-03-16','2027-03-17'],
+    ['2027-01-01T07:59:59Z','2027-01-01','2027-01-02'],
+  ];
+  for(const [time,day,notYet] of checks){
+    const at=Date.parse(time);
+    const res=await marketQuoteRoute(req('day='+day),env,at,denied);
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('Cache-Control'),'no-store');
+    assert.deepEqual(await res.json(),{quotes:{},history:{},availability:{day,state:'unavailable',reason:'no_verified_public_snapshot'}});
+    assert.equal((await marketQuoteRoute(req('day='+notYet),env,at,denied)).status,400);
+  }
+  const now=Date.parse('2026-12-10T16:00:00Z');
+  assert.deepEqual(await (await marketQuoteRoute(req('day=2026-12-10'),env,now,denied)).json(),{
+    quotes:{},history:{},availability:{day:'2026-12-10',state:'unavailable',reason:'no_verified_public_snapshot'},
+  });
+  for(const q of ['day=2026-12-10&part=0','day=2026-02-30','day=2026-12-10&day=2026-12-09','day=','day=2026-12-10&part=-1','day=2026-11-28']){
+    assert.equal((await marketQuoteRoute(req(q),env,now,denied)).status,400);
+  }
+  assert.equal((await marketQuoteRoute(req('day=2026-12-10','POST'),env,now,denied)).status,405);
+  assert.equal(Object.hasOwn(marketDays,'2026-12-10'),false);
+  assert.equal(Object.hasOwn(marketDays,'2026-12-11'),false);
 });

@@ -2,14 +2,17 @@
 (() => {
   const subject="sea-sf-nov29";
   const start=Date.parse("2026-11-29T08:00:00Z");
-  const days=window.deskMarketDays??{"2026-11-29":{parts:1,end:"2026-11-30T08:00:00Z"},"2026-11-30":{parts:1,end:"2026-12-01T08:00:00Z"}};
-  const end=Date.parse(Object.values(days).at(-1).end);
+  // Dated, explicitly reviewed snapshots only. Ordinary cards for later dates
+  // still render an honest status without polling an unapproved quote feed.
+  const snapshotDays=window.deskMarketDays??{"2026-11-29":{parts:1,end:"2026-11-30T08:00:00Z"},"2026-11-30":{parts:1,end:"2026-12-01T08:00:00Z"}};
+  const end=Date.parse(Object.values(snapshotDays).at(-1).end);
   const sundayEnd=Date.parse("2026-11-30T08:00:00Z");
   const params=new URLSearchParams(location.search);
   const qa=params.get("desk_pilot_qa")==="1";
   const storeKey="desk-market-pilot-20261129";
   const sent=new Set();
   const cachedQuotes=new Map(), savedHistory=new Map();
+  const freshnessMs=15*60*1000;
   const fmt=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/Los_Angeles",timeZoneName:"short"});
   let memory;
   function channel() {
@@ -58,11 +61,11 @@
   }
   function marketState(quote, game, now) {
     const starts=Date.parse(game[7]);
-    if(!Number.isFinite(starts)) return "No verified winner market";
+    if(!Number.isFinite(starts)) return "Pregame winner price unavailable";
     if(now>=starts) return "Pregame pricing ended";
     if(!quote||quote.away!==game[0]||quote.home!==game[2]||quote.startsAt!==game[7]||
        !(Date.parse(quote.observedAt)<=now && Date.parse(quote.observedAt)<starts)||!/^\/sports\/(nfl|nba|nhl|cbb)\/[a-z0-9-]+$/.test(quote.path))
-      return "No verified winner market";
+      return "Pregame winner price unavailable";
     return "open";
   }
   function status(text){
@@ -99,17 +102,21 @@
     if(state!=="open") return status(state);
     const card=element("section",null,"desk-market-pilot");
     card.dataset.pregameUntil=game[7];
+    card.dataset.marketAway=game[1];
+    card.dataset.marketHome=game[3];
     const metricId=isPilot?subject:game[6];
     card.dataset.marketFixture=game[6];
     if(isPilot) card.id="desk-market-sea-sf";
     else card.classList.add("market-pilot-compact");
     card.setAttribute("aria-label","Polymarket US market snapshot");
-    card.append(element("p","MARKET CHECK / POLYMARKET US","market-pilot-kicker"));
+    card.append(element("p","POLYMARKET US","market-pilot-kicker"));
     const market=element("p",null,"market-pilot-favorite");
-    market.append(element("span","Market-implied chance · outright"),element("strong",null,"market-pilot-reading"));
+    market.append(element("span","Winner market · implied chance"),element("strong",null,"market-pilot-reading"));
     card.append(market);
     const stamp=element("time",null,"market-pilot-stamp market-pilot-quote-time");
-    card.append(stamp,element("p",null,"market-pilot-stamp market-pilot-payout"));
+    const payout=element("p",null,"market-pilot-stamp market-pilot-payout");
+    payout.hidden=true;
+    card.append(stamp,payout);
     if(isPilot && dotScore && dotScore.awayScore-dotScore.homeScore===1)
       card.append(element("p","Seattle by 2+? Dot has Seattle "+dotScore.awayScore+"–"+dotScore.homeScore+" outright.","market-pilot-take"));
     const link=element("a","View market on Polymarket US ↗","market-pilot-link");
@@ -133,30 +140,39 @@
     }
     return card;
   }
-  function setQuote(panel,row){
+  function setQuote(panel,row,now=Date.now()){
     const node=panel.querySelector(".market-pilot-reading"), stamp=panel.querySelector(".market-pilot-quote-time");
     const payout=panel.querySelector(".market-pilot-payout");
-    if(!node||!stamp||!payout||!Number.isFinite(Date.parse(row.observedAt))) return;
-    const cents=row.cents;
+    if(!node||!stamp||!payout) return;
+    const cents=row?.cents, seen=Date.parse(row?.observedAt), kickoff=Date.parse(panel.dataset.pregameUntil);
+    const validTime=seen<=now&&seen<kickoff&&now<kickoff;
     const link=panel.querySelector(".market-pilot-link");
-    if(row.closed){
+    payout.textContent="";
+    payout.hidden=true;
+    stamp.textContent="";
+    stamp.removeAttribute?.("datetime");
+    if(link) link.hidden=true;
+    if(validTime&&row.closed){
       node.textContent="Winner market not open";
-      if(link) link.hidden=true;
-      stamp.textContent="Checked: "+fmt.format(new Date(row.observedAt));
-      payout.textContent="";
+      stamp.textContent="Checked: "+fmt.format(new Date(seen));
+      stamp.dateTime=row.observedAt;
+      return;
+    }
+    const validSide=row?.team===null?cents===50:[panel.dataset.marketAway,panel.dataset.marketHome].includes(row?.team);
+    if(!validTime||!validSide||!Number.isFinite(cents)||cents<50||cents>100){
+      node.textContent="Price not verified yet";
       return;
     }
     if(link) link.hidden=false;
-    if(!Number.isFinite(cents)){
-      node.textContent="Price not verified yet";
-      stamp.textContent="";payout.textContent="";
-      return;
-    }
     node.textContent=row.team?row.team+" · "+cents+"%":"Even · 50% each";
+    stamp.dateTime=row.observedAt;
+    const recent=now-seen<=freshnessMs;
+    stamp.textContent=(recent?"Checked: ":"Last verified · not current: ")+fmt.format(new Date(seen))+" · May change.";
+    if(!recent)return;
+    // This is a conditional payout example, not a model-estimated or realized ROI.
     const profit=Math.round((100-cents)*10)/10;
     payout.textContent="Example: At "+cents+"¢, a win pays $1 total ("+profit+"¢ profit before fees); a loss pays $0. Actual buy price can differ.";
-    stamp.textContent=(Date.now()-Date.parse(row.observedAt)>15*60*1000?"Last verified · not current: ":"Checked: ")+fmt.format(new Date(row.observedAt))+" · May change.";
-    stamp.dateTime=row.observedAt;
+    payout.hidden=false;
   }
   let checkedAt=0;
   const archiveChecks=new Set();
@@ -166,7 +182,7 @@
     if(!window.deskMarketQuotes) return;
     checkedAt=Date.now();
     try {
-      const requests=Object.entries(days).flatMap(([day,cfg])=>Array.from({length:cfg.parts},(_,part)=>({key:day+(cfg.parts>1?"&part="+part:""),ended:now>=Date.parse(cfg.end)}))).filter(({key,ended})=>!ended||!archiveChecks.has(key));
+      const requests=Object.entries(snapshotDays).flatMap(([day,cfg])=>Array.from({length:cfg.parts},(_,part)=>({key:day+(cfg.parts>1?"&part="+part:""),ended:now>=Date.parse(cfg.end)}))).filter(({key,ended})=>!ended||!archiveChecks.has(key));
       if(!requests.length)return;
       const batches=await Promise.all(requests.map(async ({key,ended})=>{
         try{const r=await fetch("/api/desk-market-quotes?day="+key,{cache:"no-store"});if(!r.ok)return null;const b=await r.json();if(ended)archiveChecks.add(key);return b;}catch{return null;}
@@ -207,7 +223,14 @@
   }
   function expire(){
     for(const node of document.querySelectorAll(".desk-market-pilot")){
-      if(Date.now()<Date.parse(node.dataset.pregameUntil)) continue;
+      const now=Date.now();
+      if(now<Date.parse(node.dataset.pregameUntil)){
+        const id=node.dataset.marketFixture;
+        const row=cachedQuotes.get(id)??window.deskMarketQuotes?.[id];
+        const payout=node.querySelector(".market-pilot-payout");
+        if(payout&&!payout.hidden&&now-Date.parse(row?.observedAt)>freshnessMs)setQuote(node,row,now);
+        continue;
+      }
       node.dispatchEvent(new Event("desk-pilot-close"));
       const id=node.dataset.marketFixture;
       const original=window.deskMarketQuotes?.[id];

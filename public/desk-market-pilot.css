@@ -12,4 +12,4 @@
 
 .market-pilot-status{margin:.7rem 0 .35rem;color:#b8c1b3;font-size:.78rem;line-height:1.35}
 
-.market-pilot-link[hidden]{display:none}
+.market-pilot-link[hidden],.market-pilot-payout[hidden]{display:none}
