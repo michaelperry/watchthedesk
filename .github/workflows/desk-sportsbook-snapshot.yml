@@ -139,16 +139,16 @@ jobs:
           }
           
           /* CAPTURE RUNNER */
-          const pacific=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',dateStyle:'short'});
+          const captureDayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',dateStyle:'short'});
           const localHour=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Los_Angeles',hour:'2-digit',hourCycle:'h23'});
-          const day=pacific.format(new Date());
+          const day=captureDayFormat.format(new Date());
           const base='https://watchthedesk.com';
-          const leagues={'NFL':'nfl','NBA':'nba','NCAA men’s basketball':'ncaab','NCAA football':'ncaaf'};
+          const leagueMap={'NFL':'nfl','NBA':'nba','NCAA men’s basketball':'ncaab','NCAA football':'ncaaf'};
           const books=['draftkings','fanduel','betmgm','caesars','betrivers','fanatics'];
           export function decodeFixtures(source){
            const records=source.split('\n').map(l=>l.trim()).filter(l=>l.startsWith('{"id":')).map(l=>JSON.parse(l.replace(/,\s*$/,'')));
-           return records.filter(f=>Object.hasOwn(leagues,f.league)&&f.order==='at'&&f.sourceFixtureId&&f.source)
-            .map(f=>({...f,league:leagues[f.league]}));
+           return records.filter(f=>Object.hasOwn(leagueMap,f.league)&&f.order==='at'&&f.sourceFixtureId&&f.source)
+            .map(f=>({...f,league:leagueMap[f.league]}));
           }
           async function main(){
            if(process.env.EVENT_NAME==='schedule'&&localHour.format(new Date())!=='06'){
@@ -156,19 +156,19 @@ jobs:
            }
            if(process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error();
            const key=process.env.THE_ODDS_API_KEY, token=process.env.DESK_EVIDENCE_SYNC_TOKEN;
-           if(!key||!token)throw Error();
+           if(!key||!token){console.log('Required capture credentials were not provided');throw Error();}
            const get=(u,o)=>fetch(u,{redirect:'error',signal:AbortSignal.timeout(12000),...o});
            async function send(route,payload){
             return get(base+'/api/desk-sportsbook/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
            }
            const schedule=await get(base+'/desk-schedule.js',{cache:'no-store'});
-           if(!schedule.ok)throw Error();
+           if(!schedule.ok){console.log('Schedule HTTP '+schedule.status);throw Error();}
            const fixtures=decodeFixtures(await schedule.text());
            let lease=null;
            const receipt=await captureSportsbookBatch({fixtures,key,expectedDay:day,get,reserve:async claim=>{
             const r=await send('reserve',claim);
             if(r.status===409)return false;
-            if(r.status!==201)throw Error();
+            if(r.status!==201){console.log('Snapshot reservation HTTP '+r.status);throw Error();}
             lease=(await r.json()).lease;return Boolean(lease);
            }});
            const candidates=new Map(), now=Date.now();
