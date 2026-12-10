@@ -6,6 +6,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { gameCenterScoreRoute } from "./game-center-score.mjs";
 import { simulatorMarksRoute } from "./simulator-marks.mjs";
 import { marketQuoteRoute } from "./market-quotes.mjs";
+import { sportsbookRoute } from "./sportsbook-route.mjs";
 import { marketPilotRoute } from "./market-pilot.mjs";
 import { subscriptionRoute } from "./subscriptions.mjs";
 
@@ -30,6 +31,8 @@ const worker = {
     if (score) return score;
     const simulatorMarks = simulatorMarksRoute(request, env);
     if (simulatorMarks) return simulatorMarks;
+    const sportsbook = sportsbookRoute(request, env);
+    if (sportsbook) return sportsbook;
     const quotes = marketQuoteRoute(request, env);
     if (quotes) return quotes;
     const marketPilot = marketPilotRoute(request, env);
