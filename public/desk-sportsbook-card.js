@@ -27,9 +27,7 @@
    market.hidden=unavailable&&rows.length>0;
   }
   if(!rows.length)return;
-  const summary=n.querySelector('summary'),body=n.querySelector('.desk-sportsbook-body');
-  const scope=rows.length>1?'Moneyline & spread':rows[0].kind==='h2h'?'Moneyline':'Spread';
-  summary.lastElementChild.textContent=scope;
+  const body=n.querySelector('.desk-sportsbook-body');
   const groups=rows.map(q=>{
    const group=el('div',null,'desk-sportsbook-market');
    group.append(el('h5',q.kind==='h2h'?'Moneyline':'Point spread'));
@@ -44,9 +42,8 @@
    group.append(list,source);
    return group;
   });
-  const note=el('p','Profit if a hypothetical $10 pick wins. A loss costs $10.','desk-sportsbook-note');
-  const pregame=el('p',(Date.now()>=start?'Archived pregame snapshot':'Pregame snapshot, not live')+' · The Odds API','desk-sportsbook-source');
-  body.replaceChildren(note,...groups,pregame);
+  const pregame=el('p',(Date.now()>=start?'Archived pregame odds':'Pregame odds · Not live')+' · The Odds API','desk-sportsbook-source');
+  body.replaceChildren(...groups,pregame);
  }
  async function refresh(){
   if(busy||Date.now()-last<60000||document.visibilityState==='hidden')return;
@@ -62,13 +59,13 @@
  }
  window.deskMarketPilot.card=function(game,...args){
   const wrap=el('div');
-  const market=insertAfter(game,...args),sportsbook=el('details',null,'desk-sportsbook-details');
+  const market=insertAfter(game,...args),sportsbook=el('section',null,'desk-sportsbook-panel');
   sportsbook.hidden=true;
   sportsbook.dataset.sportsbookFixture=game[6];
   sportsbook.dataset.sportsbookStart=game[7];
-  const summary=el('summary');
-  summary.append(el('span','Sportsbook odds'),el('span',null,'desk-sportsbook-scope'));
-  sportsbook.append(summary,el('div',null,'desk-sportsbook-body'));
+  const header=el('div',null,'desk-sportsbook-head');
+  header.append(el('h4','Sportsbook odds'),el('p','Profit if right · $10 example','desk-sportsbook-note'));
+  sportsbook.append(header,el('div',null,'desk-sportsbook-body'));
   wrap.append(market,sportsbook);paint(sportsbook);
   return wrap;
  };
