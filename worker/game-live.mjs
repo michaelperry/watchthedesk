@@ -9,7 +9,7 @@ const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const sides=c=>['away','home'].map(side=>c?.competitors?.find(t=>t.homeAway===side));
 const matches=(t,code,name)=>t && (norm(t.team?.abbreviation)===norm(code) ||
   [t.team?.displayName,t.team?.shortDisplayName].some(v=>v && norm(v)===norm(name)));
-async function json(url, get){
+export async function gameLiveFeedJson(url, get){
   const r=await get(url,{signal:AbortSignal.timeout(5000),cf:{cacheEverything:true,cacheTtl:15}});
   if(!r.ok)throw Error('Feed unavailable');
   return r.json();
@@ -51,14 +51,14 @@ export function gameLiveRoute(req,get=fetch,now=Date.now(),key=null){
   return (async()=>{
     try{
       const date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(start).replaceAll('-','');
-      const board=await json(root+league+'/scoreboard?dates='+date+'&limit=500'+(league.includes('college-basketball')?'&groups=50':''),get);
+      const board=await gameLiveFeedJson(root+league+'/scoreboard?dates='+date+'&limit=500'+(league.includes('college-basketball')?'&groups=50':''),get);
       const events=(board.events??[]).filter(e=>{
         const c=e.competitions?.[0], [away,home]=sides(c);
         return Math.abs(Date.parse(c?.date??e.date)-start)<=3*3600000 &&
           matches(away,q.get('away'),q.get('awayName')) && matches(home,q.get('home'),q.get('homeName'));
       });
       if(events.length!==1 || !/^\d+$/.test(events[0].id))return reply({status:'unmatched'});
-      const e=events[0], detail=await json(root+league+'/summary?event='+e.id,get);
+      const e=events[0], detail=await gameLiveFeedJson(root+league+'/summary?event='+e.id,get);
       const game=snapshot(detail,e);
       if(game && league==='basketball/nba')game.quote=await nbaQuote(game,q,start,key,get,now);
       return reply(game?{status:'ok',game,checkedAt:new Date(now).toISOString()}:{status:'unavailable'});

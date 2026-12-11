@@ -453,7 +453,9 @@ const coverage = Object.freeze({
   "2026-12-07":"Verified schedule: one NFL, four NBA, four NHL and 14 NCAA men’s basketball games.",
   "2026-12-08":"Verified schedule: two NBA, 10 NHL and 43 NCAA men’s basketball games.",
   "2026-12-09":"Verified schedule: three NHL and 38 NCAA men’s basketball games.",
-  "2026-12-10":"Verified schedule: one NFL, 13 NBA, 11 NHL and 15 NCAA men’s basketball games."
+  "2026-12-10":"Verified schedule: one NFL, 13 NBA, 11 NHL and 15 NCAA men’s basketball games.",
+  "2026-12-11":"Verified schedule: one NBA Cup game, four NHL games and 14 NCAA men’s basketball games.",
+  "2026-12-12":"Verified schedule: eight NBA games, 13 NHL games, Army–Navy, 96 NCAA men’s basketball games and 13 UFC 335 bouts. UFC times mark the start of each card segment."
 });
 let selectedOffset=0;
 let basePacificDay;
@@ -659,6 +661,36 @@ const recordFields = Object.fromEntries(["name","rate","wl","count","note","mode
 // A record is included only after picks have been reconciled against official finals.
 const priorRecords = Object.freeze({openai:Object.freeze({wins:3,losses:1})});
 const verifiedFinals = Object.freeze({
+  "0022601219":Object.freeze({"fixtureId":"0022601219","away":"NOP","home":"BKN","awayScore":116,"homeScore":121,"status":"final","winner":"BKN","source":"https://www.nba.com/game/0022601219","availableAt":"2026-12-11T05:20:00Z"}),
+  "0022601220":Object.freeze({"fixtureId":"0022601220","away":"CLE","home":"MIA","awayScore":89,"homeScore":139,"status":"final","winner":"MIA","source":"https://www.nba.com/game/0022601220","availableAt":"2026-12-11T05:20:00Z"}),
+  "ncaam-ncaa-6654110":Object.freeze({"fixtureId":"ncaam-ncaa-6654110","away":"S MISS","home":"MCNEES","awayScore":68,"homeScore":83,"status":"final","winner":"MCNEES","source":"https://www.ncaa.com/game/6654110","availableAt":"2026-12-11T05:20:00Z"}),
+  "0022601221":Object.freeze({"fixtureId":"0022601221","away":"TOR","home":"MIL","awayScore":130,"homeScore":119,"status":"final","winner":"TOR","source":"https://www.nba.com/game/0022601221","availableAt":"2026-12-11T05:20:00Z"}),
+  "0022601228":Object.freeze({"fixtureId":"0022601228","away":"POR","home":"DAL","awayScore":95,"homeScore":129,"status":"final","winner":"DAL","source":"https://www.nba.com/game/0022601228","availableAt":"2026-12-11T05:20:00Z"}),
+  "ncaam-ncaa-6650002":Object.freeze({"fixtureId":"ncaam-ncaa-6650002","away":"AIRFOR","home":"A PEAY","awayScore":68,"homeScore":76,"status":"final","winner":"A PEAY","source":"https://www.ncaa.com/game/6650002","availableAt":"2026-12-11T05:20:00Z"}),
+  "ncaam-ncaa-6653920":Object.freeze({"fixtureId":"ncaam-ncaa-6653920","away":"UNC A","home":"STTHOM","awayScore":75,"homeScore":82,"status":"final","winner":"STTHOM","source":"https://www.ncaa.com/game/6653920","availableAt":"2026-12-11T05:20:00Z"}),
+  "ncaam-ncaa-6655638":Object.freeze({"fixtureId":"ncaam-ncaa-6655638","away":"NICHST","home":"RICE","awayScore":59,"homeScore":88,"status":"final","winner":"RICE","source":"https://www.ncaa.com/game/6655638","availableAt":"2026-12-11T05:20:00Z"}),
+  "ncaam-ncaa-6655642":Object.freeze({"fixtureId":"ncaam-ncaa-6655642","away":"LOYCHI","home":"HOWARD","awayScore":71,"homeScore":61,"status":"final","winner":"LOYCHI","source":"https://www.ncaa.com/game/6655642","availableAt":"2026-12-11T05:20:00Z"}),
+  "nfl-2026-14-min-ne":Object.freeze({"fixtureId":"nfl-2026-14-min-ne","away":"MIN","home":"NE","awayScore":10,"homeScore":9,"status":"final","winner":"MIN","source":"https://www.vikings.com/game-day/2026/patriots-reg-week14/game-center","availableAt":"2026-12-11T05:20:00Z"}),
+  "0022601216":Object.freeze({"fixtureId":"0022601216","away":"NYK","home":"CHA","awayScore":114,"homeScore":103,"status":"final","winner":"NYK","source":"https://www.nba.com/game/0022601216","availableAt":"2026-12-11T04:20:00Z"}),
+  "0022601217":Object.freeze({"fixtureId":"0022601217","away":"CHI","home":"ORL","awayScore":106,"homeScore":101,"status":"final","winner":"CHI","source":"https://www.nba.com/game/0022601217","availableAt":"2026-12-11T04:20:00Z"}),
+  "0022601218":Object.freeze({"fixtureId":"0022601218","away":"IND","home":"WAS","awayScore":105,"homeScore":106,"status":"final","winner":"WAS","source":"https://www.nba.com/game/0022601218","availableAt":"2026-12-11T04:20:00Z"}),
+  "0022601227":Object.freeze({"fixtureId":"0022601227","away":"DET","home":"PHI","awayScore":110,"homeScore":93,"status":"final","winner":"DET","source":"https://www.nba.com/game/0022601227","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6649067":Object.freeze({"fixtureId":"ncaam-ncaa-6649067","away":"MTSTMY","home":"COPPIN","awayScore":60,"homeScore":63,"status":"final","winner":"COPPIN","source":"https://www.ncaa.com/game/6649067","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6652517":Object.freeze({"fixtureId":"ncaam-ncaa-6652517","away":"LBSU","home":"ILL ST","awayScore":54,"homeScore":78,"status":"final","winner":"ILL ST","source":"https://www.ncaa.com/game/6652517","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6652736":Object.freeze({"fixtureId":"ncaam-ncaa-6652736","away":"IOWAST","home":"IOWA","awayScore":73,"homeScore":61,"status":"final","winner":"IOWAST","source":"https://www.ncaa.com/game/6652736","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6653227":Object.freeze({"fixtureId":"ncaam-ncaa-6653227","away":"WM&MRY","home":"DEL","awayScore":69,"homeScore":84,"status":"final","winner":"DEL","source":"https://www.ncaa.com/game/6653227","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6653480":Object.freeze({"fixtureId":"ncaam-ncaa-6653480","away":"UMES","home":"VT","awayScore":51,"homeScore":83,"status":"final","winner":"VT","source":"https://www.ncaa.com/game/6653480","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6653517":Object.freeze({"fixtureId":"ncaam-ncaa-6653517","away":"VERMNT","home":"MERMCK","awayScore":84,"homeScore":74,"status":"final","winner":"VERMNT","source":"https://www.ncaa.com/game/6653517","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6655444":Object.freeze({"fixtureId":"ncaam-ncaa-6655444","away":"BRYANT","home":"FORDHM","awayScore":60,"homeScore":77,"status":"final","winner":"FORDHM","source":"https://www.ncaa.com/game/6655444","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020499":Object.freeze({"fixtureId":"nhl-2026020499","away":"EDM","home":"BUF","awayScore":3,"homeScore":1,"status":"final","winner":"EDM","source":"https://api-web.nhle.com/v1/gamecenter/2026020499/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020500":Object.freeze({"fixtureId":"nhl-2026020500","away":"ANA","home":"MTL","awayScore":4,"homeScore":3,"status":"final","winner":"ANA","source":"https://api-web.nhle.com/v1/gamecenter/2026020500/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020501":Object.freeze({"fixtureId":"nhl-2026020501","away":"VGK","home":"OTT","awayScore":2,"homeScore":5,"status":"final","winner":"OTT","source":"https://api-web.nhle.com/v1/gamecenter/2026020501/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020502":Object.freeze({"fixtureId":"nhl-2026020502","away":"BOS","home":"TBL","awayScore":5,"homeScore":1,"status":"final","winner":"BOS","source":"https://api-web.nhle.com/v1/gamecenter/2026020502/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020503":Object.freeze({"fixtureId":"nhl-2026020503","away":"PIT","home":"FLA","awayScore":0,"homeScore":2,"status":"final","winner":"FLA","source":"https://api-web.nhle.com/v1/gamecenter/2026020503/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020504":Object.freeze({"fixtureId":"nhl-2026020504","away":"CGY","home":"NYI","awayScore":3,"homeScore":2,"status":"final","winner":"CGY","source":"https://api-web.nhle.com/v1/gamecenter/2026020504/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020505":Object.freeze({"fixtureId":"nhl-2026020505","away":"MIN","home":"CBJ","awayScore":4,"homeScore":7,"status":"final","winner":"CBJ","source":"https://api-web.nhle.com/v1/gamecenter/2026020505/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "nhl-2026020506":Object.freeze({"fixtureId":"nhl-2026020506","away":"CHI","home":"WPG","awayScore":2,"homeScore":5,"status":"final","winner":"WPG","source":"https://api-web.nhle.com/v1/gamecenter/2026020506/landing","availableAt":"2026-12-11T04:20:00Z"}),
+  "ncaam-ncaa-6654174":Object.freeze({"fixtureId":"ncaam-ncaa-6654174","away":"LAMAR","home":"PORT","awayScore":79,"homeScore":88,"status":"final","winner":"PORT","source":"https://portlandpilots.com/sports/mens-basketball/stats/2026-27/lamar/boxscore/13447","availableAt":"2026-12-11T01:20:00Z"}),
   "ncaam-ncaa-6656163":Object.freeze({"fixtureId":"ncaam-ncaa-6656163","away":"PV A&M","home":"PEPPER","awayScore":68,"homeScore":75,"status":"final","winner":"PEPPER","source":"https://pepperdinewaves.com/sports/mens-basketball/stats/2026-27/prairie-view-am/boxscore/16857","availableAt":"2026-12-10T07:20:00Z"}),
   "nhl-2026020498":Object.freeze({"fixtureId":"nhl-2026020498","away":"SJS","home":"LAK","awayScore":3,"homeScore":6,"status":"final","winner":"LAK","source":"https://www.nhl.com/gamecenter/sjs-vs-lak/2026/12/09/2026020498","availableAt":"2026-12-10T07:20:00Z"}),
   "ncaam-ncaa-6650985":Object.freeze({"fixtureId":"ncaam-ncaa-6650985","away":"UT ST","home":"BYU","awayScore":95,"homeScore":82,"status":"final","winner":"UT ST","source":"https://utahstateaggies.com/sports/mens-basketball/stats/2026-27/byu/boxscore/16854","availableAt":"2026-12-10T07:20:00Z"}),
@@ -1362,7 +1394,17 @@ const verifiedFinals = Object.freeze({
   "0022600063":Object.freeze({"fixtureId":"0022600063","away":"SAS","home":"POR","status":"final","winner":"POR","awayScore":111,"homeScore":116,"source":"https://statsdmz.nba.com/pdfs/20261125/20261125_SASPOR.pdf"}),
   "ncaam-maui-678129":Object.freeze({"fixtureId":"ncaam-maui-678129","away":"WASH","home":"VCU","status":"final","winner":"VCU","awayScore":78,"homeScore":80,"source":"https://cdn.prod.website-files.com/6a95c6b96fc041500f591702/6b07c0e401d4862484546834_Maui2611boxscore.pdf"}),
   "ncaam-maui-678130":Object.freeze({"fixtureId":"ncaam-maui-678130","away":"CLEM","home":"CSU","status":"final","winner":"CSU","awayScore":75,"homeScore":77,"source":"https://csurams.com/sports/mens-basketball/stats/2026/clemson/boxscore/22221"}),
-  "nfl-2026-12-gb-lar":Object.freeze({"fixtureId":"nfl-2026-12-gb-lar","away":"GB","home":"LAR","status":"final","winner":"LAR","awayScore":13,"homeScore":26,"source":"https://www.nfl.com/games/packers-at-rams-2026-reg-12"})
+  "nfl-2026-12-gb-lar":Object.freeze({"fixtureId":"nfl-2026-12-gb-lar","away":"GB","home":"LAR","status":"final","winner":"LAR","awayScore":13,"homeScore":26,"source":"https://www.nfl.com/games/packers-at-rams-2026-reg-12"}),
+  "0022601222":{"fixtureId":"0022601222","away":"OKC","home":"PHX","awayScore":123,"homeScore":104,"status":"final","winner":"OKC","source":"https://www.nba.com/game/0022601222","availableAt":"2026-12-11T06:20:00Z"},
+  "ncaam-ncaa-6649133":{"fixtureId":"ncaam-ncaa-6649133","away":"CSFULL","home":"ID ST","awayScore":81,"homeScore":51,"status":"final","winner":"CSFULL","source":"https://www.ncaa.com/game/6649133","availableAt":"2026-12-11T06:20:00Z"},
+  "nhl-2026020507":{"fixtureId":"nhl-2026020507","away":"STL","home":"UTA","awayScore":1,"homeScore":3,"status":"final","winner":"UTA","source":"https://www.nhl.com/gamecenter/2026020507","availableAt":"2026-12-11T06:20:00Z"},
+  "nhl-2026020508":{"fixtureId":"nhl-2026020508","away":"NSH","home":"VAN","awayScore":5,"homeScore":1,"status":"final","winner":"NSH","source":"https://www.nhl.com/gamecenter/2026020508","availableAt":"2026-12-11T06:20:00Z"},
+  "0022601223":{"fixtureId":"0022601223","away":"DEN","home":"GSW","awayScore":117,"homeScore":142,"status":"final","winner":"GSW","source":"https://www.nba.com/game/0022601223","availableAt":"2026-12-11T07:20:00Z"},
+  "0022601224":{"fixtureId":"0022601224","away":"UTA","home":"LAL","awayScore":120,"homeScore":119,"status":"final","winner":"UTA","source":"https://www.nba.com/game/0022601224","availableAt":"2026-12-11T07:20:00Z"},
+  "0022601225":{"fixtureId":"0022601225","away":"MIN","home":"SAC","awayScore":106,"homeScore":109,"status":"final","winner":"SAC","source":"https://www.nba.com/game/0022601225","availableAt":"2026-12-11T07:20:00Z"},
+  "nhl-2026020509":{"fixtureId":"nhl-2026020509","away":"WSH","home":"SEA","awayScore":6,"homeScore":3,"status":"final","winner":"WSH","source":"https://www.nhl.com/gamecenter/2026020509","availableAt":"2026-12-11T07:20:00Z"},
+  "ncaam-ncaa-6650406":{"fixtureId":"ncaam-ncaa-6650406","away":"SE LA","home":"CAL","awayScore":62,"homeScore":77,"status":"final","winner":"CAL","source":"https://calbears.com/sports/mens-basketball/stats/2026-27/southeastern-louisiana/boxscore/38879","availableAt":"2026-12-11T08:20:00Z"},
+  "0022601226":{"fixtureId":"0022601226","away":"HOU","home":"LAC","awayScore":127,"homeScore":113,"status":"final","winner":"HOU","source":"https://www.nba.com/game/0022601226","availableAt":"2026-12-11T08:20:00Z"}
 });
 function finalFor(game) {
   const result=verifiedFinals[game[6]];
@@ -1816,6 +1858,39 @@ const sundayNflGameCenters=Object.freeze({
   "nfl-espn-401873092":"https://www.nfl.com/games/commanders-at-cardinals-2026-reg-12",
   "nfl-espn-401873093":"https://www.nfl.com/games/patriots-at-chargers-2026-reg-12",
 });
+const scoreboardLabels=new Map();
+let scoreboardRows=new Map(),scoreboardDate=null,scoreboardBusy=false,scoreboardRequestedAt=0;
+function showScoreboardLine(game,element){
+  const r=scoreboardDate===selectedPacificDay&&scoreboardRows.get(game[6]);
+  const correct=r&&r.startsAt===game[7]&&r.away===game[0]&&r.home===game[2]&&
+    [r.awayScore,r.homeScore].every(n=>Number.isInteger(n)&&n>=0&&n<=300)&&
+    (r.state==="live"||r.state==="final")&&r.source==="ESPN";
+  element.hidden=!correct;
+  if(!correct){element.textContent="";return;}
+  const age=Date.now()-Date.parse(r.checkedAt);
+  const delayed=r.stale||!Number.isFinite(age)||age>=120000;
+  const prefix=r.state==="final"?"Final score":delayed?"Last score":"Live score";
+  const stamp=Date.parse(r.checkedAt);
+  element.textContent=prefix+" · "+game[0]+" "+r.awayScore+" – "+game[2]+" "+r.homeScore+" · "+r.source+
+    (r.state==="live"&&Number.isFinite(stamp)?" · "+timeFormat.format(stamp)+" PT":"");
+}
+async function refreshScoreboard(){
+  if(typeof fetch!=="function"||document.hidden||selectedOffset!==0||!selectedPacificDay||
+     !scoreboardLabels.size||scoreboardBusy||Date.now()-scoreboardRequestedAt<55000)return;
+  const day=selectedPacificDay;
+  scoreboardBusy=true;scoreboardRequestedAt=Date.now();
+  try{
+    const response=await fetch("/api/desk-scoreboard?day="+encodeURIComponent(day),{cache:"no-store",signal:AbortSignal.timeout(10000)});
+    if(!response.ok)return;
+    const data=await response.json();
+    if(day!==selectedPacificDay||data.day!==day||!Array.isArray(data.games))return;
+    if(scoreboardDate!==day){scoreboardRows=new Map();scoreboardDate=day;}
+    for(const r of data.games)if(typeof r?.id==="string")scoreboardRows.set(r.id,r);
+  }catch{}finally{
+    scoreboardBusy=false;
+    for(const {game,label} of scoreboardLabels.values())showScoreboardLine(game,label);
+  }
+}
 function card(game,{archive=false}={}){
   const [away, nameAway, home, nameHome, league, time, id, startsAt, origin, order] = game;
   const picks = predictionPicks(game);
@@ -1866,6 +1941,12 @@ function card(game,{archive=false}={}){
     list.append(row);
   });
   article.append(top,title);
+  if(!archive&&!final&&["NBA","NBA Cup","NHL","NFL","NCAA football","NCAA men’s basketball"].includes(windows[league])){
+    const label=node("p",null,"game-records");
+    showScoreboardLine(game,label);
+    scoreboardLabels.set(id,{game,label});
+    article.append(label);
+  }
   if(!archive && !final && legacyGames.some(g=>g[6]===id) && teamRecords[away] && teamRecords[home]){
     const recordsLine=node("p",null,"game-records");
     recordsLine.append(node("span","Team records: ","sr"),node("span",away+" "+teamRecords[away]),
@@ -2496,6 +2577,7 @@ function render(announce=true){
   const selection=sportGames.filter(g=>(filter==="all" ||
     (filter==="split"?splits.has(g[6]):Object.keys(predictionPicks(g)).length>0 || spreadCount(spreadEdition(g))>0)) &&
     (!term||[...g.slice(0,4),windows[g[4]]].join(" ").toLowerCase().includes(term)));
+  scoreboardLabels.clear();
   board.replaceChildren();
   const count=selection.length===todayGames.length
     ? todayGames.length+(todayGames.length===1?" game":" games")
@@ -3022,6 +3104,7 @@ function syncDailyBoard(announce=true,force=false){
   }
   renderFeature(selectedPacificDay,now);
   render(announce);
+  void refreshScoreboard();
 }
 dateButtons.forEach(button=>button.addEventListener("click",()=>{
   const restoreFocus=document.activeElement===button;
@@ -3403,12 +3486,13 @@ dogButtons.forEach(button=>button.addEventListener("click",()=>{
 syncDailyBoard(false,true);
 renderScoreboard();
 setInterval(syncDailyBoard,15000);
+setInterval(refreshScoreboard,30000);
 window.addEventListener("pageshow",()=>{
   syncDailyBoard();
   jumpToFooter();
 });
-window.addEventListener("focus",()=>syncDailyBoard());
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncDailyBoard();});
+window.addEventListener("focus",()=>{syncDailyBoard();void refreshScoreboard();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){syncDailyBoard();void refreshScoreboard();}});
 function gameCenterView(game) {
   const [awayCode,away,homeCode,home,league,time,id,startsAt,origin,order]=game;
   const final=finalFor(game), originals=predictionPicks(game), choices=anchorChoices(game);

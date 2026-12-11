@@ -1,3 +1,5 @@
+import { scoreboardCacheRoute } from "./scoreboard-cache.mjs";
+import scoreboardFixtures from "./scoreboard-fixtures.generated.json";
 import { gameLiveRoute } from "./game-live.mjs";
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
@@ -17,7 +19,9 @@ import { dailyDeliveryRoute } from "./daily-delivery.mjs";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    const live = gameLiveRoute(request, fetch, Date.now(), (env as Cloudflare.Env & { BALLDONTLIE_API_KEY?: string }).BALLDONTLIE_API_KEY);
+    const boardScores = scoreboardCacheRoute(request, env, scoreboardFixtures);
+    if (boardScores) return boardScores;
+    const live = gameLiveRoute(request);
     if (live) return live;
     const leanDaily = leanDailyReadRoute(request, env);
     if (leanDaily) return leanDaily;

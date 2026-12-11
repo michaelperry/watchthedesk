@@ -44,3 +44,5 @@ yarn-error.log*
 # OS metadata
 .DS_Store
 /.migration-template/
+
+/worker/scoreboard-fixtures.generated.json

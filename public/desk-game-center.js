@@ -210,7 +210,7 @@
   let featuredRenderKey, stopLive, liveGeneration=0;
   function attachLive(panel, view){
     const generation=liveGeneration;
-    import('/desk-live-read.js').then(({mount})=>{
+    import('/desk-live-read.js?v=dec09-score-panel').then(({mount})=>{
       if(generation===liveGeneration)stopLive=mount(panel,view);
     }).catch(()=>{});
   }
