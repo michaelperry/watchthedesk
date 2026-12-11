@@ -4,7 +4,8 @@ on:
   schedule:
     - cron: '7 13 * * *'
     - cron: '7 14 * * *'
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: desk-sportsbook-snapshot
   cancel-in-progress: false
@@ -15,13 +16,19 @@ jobs:
     timeout-minutes: 4
     environment: desk-ballots
     steps:
+      - name: Check out the pinned workflow commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Capture and verify the sportsbook snapshot
+        id: capture
         env:
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
           DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           node --input-type=module <<'JS'
+          import {appendFileSync} from 'node:fs';
           const hours=3600000;
           const leagues={nfl:'americanfootball_nfl',nba:'basketball_nba',ncaaf:'americanfootball_ncaaf',ncaab:'basketball_ncaab'};
           const props={player_pass_yds:'passing yards',player_rush_yds:'rushing yards',player_reception_yds:'receiving yards',player_receptions:'receptions'};
@@ -198,6 +205,8 @@ jobs:
              readback=res.ok&&[...candidates.values()].every(q=>rows.some(x=>x.fixtureId===q.fixtureId&&x.kind===q.kind&&x.sourceSeenAt===q.sourceSeenAt));
             }
            }
+           const paperCandidate=readback&&[...candidates.values()].some(q=>q.bookmaker==='draftkings'&&q.kind==='h2h'&&Date.parse(q.sourceSeenAt)>=Date.now()-240000);
+           if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'verified='+String(readback)+'\npaper_candidate='+String(paperCandidate)+'\n');
            const rejects={};
            for(const row of receipt.failures??[])rejects[row.reason]=(rejects[row.reason]??0)+1;
            console.log('SPORTSBOOK_CAPTURE '+JSON.stringify({state:receipt.state,credits:receipt.credits??receipt.verifiedCreditsLowerBound??null,maximumCredits:receipt.maximumCredits??null,oddsCalls:receipt.oddsCalls??0,published,readback,rejects}));
@@ -205,3 +214,22 @@ jobs:
           }
           main().catch(()=>{console.error('Sportsbook capture could not complete. No raw data logged.');process.exitCode=1;});
           JS
+
+      - name: Verify read-only Simulator readiness after initial capture
+        if: steps.capture.outputs.verified == 'true'
+        env:
+          DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
+        run: node desk-recovery/sportsbook-paper/paper-canary-client.mjs
+      - name: Submit dated Simulator canary only when explicitly armed
+        if: steps.capture.outputs.paper_candidate == 'true' && vars.DESK_PAPER_CANARY_ARMED == '1'
+        env:
+          DESK_PAPER_DISPATCH_MODE: live
+          DESK_PAPER_CANARY_DAY: ${{ vars.DESK_PAPER_CANARY_DAY }}
+          DESK_PAPER_RATE_CEILINGS: ${{ vars.DESK_PAPER_RATE_CEILINGS }}
+          DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node desk-recovery/sportsbook-paper/paper-canary-client.mjs
