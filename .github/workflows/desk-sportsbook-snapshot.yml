@@ -32,8 +32,15 @@ jobs:
           const timestamp=s=>typeof s==='string'?Date.parse(s):NaN;
           const text=s=>typeof s==='string'&&s.trim()&&s.length<=200&&!/[<>\x00-\x1f]/.test(s);
           const numberHeader=(r,k)=>{const s=r.headers.get(k);return s!==null&&/^\d+$/.test(s)&&Number.isSafeInteger(+s)?+s:null;};
-          const match=(e,f,t)=>e?.sport_key===leagues[f.league]&&name(e.away_team)===name(f.away)&&name(e.home_team)===name(f.home)
-           &&Math.abs(timestamp(e.commence_time)-timestamp(f.startsAt))<=1800000&&timestamp(e.commence_time)>t+180000;
+          const match=(e,f,t)=>{
+           if(e?.sport_key!==leagues[f.league]||timestamp(e.commence_time)<=t+180000)return false;
+           const skew=Math.abs(timestamp(e.commence_time)-timestamp(f.startsAt));
+           const direct=name(e.away_team)===name(f.away)&&name(e.home_team)===name(f.home);
+           // Only canonically identified neutral NBA Cup games allow reversed provider ordering.
+           // Do not widen the time match or relax team names for those games.
+           if(f.neutralCup===true)return skew===0&&(direct||(name(e.away_team)===name(f.home)&&name(e.home_team)===name(f.away)));
+           return skew<=1800000&&direct;
+          };
           const inWindow=(f,t)=>Object.hasOwn(leagues,f.league)&&text(f.away)&&text(f.home)&&name(f.away)!==name(f.home)
            &&typeof f.id==='string'&&/^[A-Za-z0-9:_-]{1,128}$/.test(f.id)&&timestamp(f.startsAt)>t+180000&&timestamp(f.startsAt)<=t+72*hours;
           const fresh=(t,now)=>Number.isFinite(t)&&t<=now&&t>=now-180000;
@@ -147,8 +154,12 @@ jobs:
           const books=['draftkings','fanduel','betmgm','caesars','betrivers','fanatics'];
           export function decodeFixtures(source){
            const records=source.split('\n').map(l=>l.trim()).filter(l=>l.startsWith('{"id":')).map(l=>JSON.parse(l.replace(/,\s*$/,'')));
-           return records.filter(f=>Object.hasOwn(leagueMap,f.league)&&f.order==='at'&&f.sourceFixtureId&&f.source)
-            .map(f=>({...f,league:leagueMap[f.league]}));
+           return records.flatMap(f=>{
+            if(Object.hasOwn(leagueMap,f.league)&&f.order==='at'&&f.sourceFixtureId&&f.source)return [{...f,league:leagueMap[f.league],neutralCup:false}];
+            if(f.league!=='NBA Cup'||f.order!=='vs'||!/^006\d{7}$/.test(f.id)||f.sourceFixtureId!==f.id||
+             !new RegExp('^nba[A-Za-z0-9]+-'+f.id+'$').test(f.source))return [];
+            return [{...f,league:'nba',neutralCup:true}];
+           });
           }
           async function main(){
            if(process.env.EVENT_NAME==='schedule'&&localHour.format(new Date())!=='06'){
@@ -187,7 +198,9 @@ jobs:
              readback=res.ok&&[...candidates.values()].every(q=>rows.some(x=>x.fixtureId===q.fixtureId&&x.kind===q.kind&&x.sourceSeenAt===q.sourceSeenAt));
             }
            }
-           console.log('SPORTSBOOK_CAPTURE '+JSON.stringify({state:receipt.state,credits:receipt.credits??receipt.verifiedCreditsLowerBound??null,maximumCredits:receipt.maximumCredits??null,oddsCalls:receipt.oddsCalls??0,published,readback}));
+           const rejects={};
+           for(const row of receipt.failures??[])rejects[row.reason]=(rejects[row.reason]??0)+1;
+           console.log('SPORTSBOOK_CAPTURE '+JSON.stringify({state:receipt.state,credits:receipt.credits??receipt.verifiedCreditsLowerBound??null,maximumCredits:receipt.maximumCredits??null,oddsCalls:receipt.oddsCalls??0,published,readback,rejects}));
            if(!readback&&receipt.state!=='already_reserved_or_budget_blocked')process.exitCode=1;
           }
           main().catch(()=>{console.error('Sportsbook capture could not complete. No raw data logged.');process.exitCode=1;});
