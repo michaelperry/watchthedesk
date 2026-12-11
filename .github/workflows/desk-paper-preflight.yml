@@ -1,0 +1,30 @@
+name: Desk paper Simulator preflight
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: desk-paper-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: desk-ballots
+    steps:
+      - name: Read production preflight without spending
+        env:
+          DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const secret=process.env.DESK_EVIDENCE_SYNC_TOKEN;
+          if(!secret||secret.length<16){console.log('Protected preflight credential is unavailable');process.exit(1);}
+          try {
+            const r=await fetch('https://watchthedesk.com/api/desk-paper/v1/preflight',{method:'GET',headers:{Authorization:'Bearer '+secret},redirect:'error',signal:AbortSignal.timeout(10000)});
+            if(!r.ok){console.log('Preflight HTTP '+r.status);process.exit(1);}
+            const b=await r.json();
+            if(b.modelCalls!==0||!['held','ready'].includes(b.state))throw Error();
+            const {day,state,enabled,budgetVerified,ratesVerified,schemaReady,freshMarkets,modelCalls}=b;
+            console.log('PREFLIGHT '+JSON.stringify({day,state,enabled,budgetVerified,ratesVerified,schemaReady,freshMarkets,modelCalls}));
+          } catch { console.log('Preflight response could not be verified');process.exit(1); }
+          JS
