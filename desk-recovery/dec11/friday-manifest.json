@@ -1,0 +1,294 @@
+{
+  "datePT": "2026-12-11",
+  "observedAt": "2026-12-11T14:13:10Z",
+  "expectedFixtures": 19,
+  "fixtures": [
+    {
+      "fixtureId": "ncaam-ncaa-6655773",
+      "away": "DENVER",
+      "home": "UTSA",
+      "startsAt": "2026-12-11T17:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Denver: NCAA lists wcc conference",
+        "UTSA: NCAA lists american conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655773"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649671",
+      "away": "ARMY",
+      "home": "COLUMB",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Army West Point: NCAA lists patriot conference",
+        "Columbia: NCAA lists ivy-league conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649671"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651460",
+      "away": "UNC G",
+      "home": "NC ST",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "UNC Greensboro: NCAA lists socon conference",
+        "NC State: NCAA lists acc conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651460"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654493",
+      "away": "SC ST",
+      "home": "N KY",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "South Carolina St.: NCAA lists meac conference",
+        "Northern Ky.: NCAA lists horizon conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654493"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6656257",
+      "away": "TENNST",
+      "home": "W ILL",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Tennessee St.: NCAA lists ovc conference",
+        "Western Ill.: NCAA lists ovc conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6656257"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020510",
+      "away": "NYR",
+      "home": "DET",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NHL",
+      "facts": [
+        "Rangers",
+        "Red Wings",
+        "Venue: Little Caesars Arena. Confirmed goalies not checked."
+      ],
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020510/landing"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020511",
+      "away": "CGY",
+      "home": "PHI",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NHL",
+      "facts": [
+        "Flames",
+        "Flyers",
+        "Venue: Xfinity Mobile Arena. Confirmed goalies not checked."
+      ],
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020511/landing"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020512",
+      "away": "NYI",
+      "home": "CAR",
+      "startsAt": "2026-12-12T00:00:00Z",
+      "league": "NHL",
+      "facts": [
+        "Islanders",
+        "Hurricanes",
+        "Venue: Lenovo Center. Confirmed goalies not checked."
+      ],
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020512/landing"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653017",
+      "away": "NC CEN",
+      "home": "DRAKE",
+      "startsAt": "2026-12-12T00:30:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "N.C. Central: NCAA lists meac conference",
+        "Drake: NCAA lists mvc conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653017"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653106",
+      "away": "TENN",
+      "home": "PURDUE",
+      "startsAt": "2026-12-12T01:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Tennessee: NCAA lists sec conference",
+        "Purdue: NCAA lists big-ten conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653106"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654070",
+      "away": "GCANYN",
+      "home": "MEM",
+      "startsAt": "2026-12-12T01:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Grand Canyon: NCAA lists mountain-west conference",
+        "Memphis: NCAA lists american conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654070"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6656226",
+      "away": "WYO",
+      "home": "CO ST",
+      "startsAt": "2026-12-12T01:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Wyoming: NCAA lists mountain-west conference",
+        "Colorado St.: NCAA lists pac-12 conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6656226"
+      ]
+    },
+    {
+      "fixtureId": "0062600001",
+      "away": "SAS",
+      "home": "BOS",
+      "startsAt": "2026-12-12T01:00:00Z",
+      "league": "NBA Cup",
+      "facts": [
+        "NBA Cup title game, neutral Hinkle Fieldhouse.",
+        "Official records entering game: SAS 20–5, BOS 16–8.",
+        "NBA 9 a.m. ET: Wembanyama and Harper questionable; Harris, Johnson, Kornet, Quaintance out. Boston availability not established."
+      ],
+      "sources": [
+        "https://www.nba.com/game/0062600001",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-11_09_00AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651620",
+      "away": "WICHST",
+      "home": "KAN ST",
+      "startsAt": "2026-12-12T01:30:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Wichita St.: NCAA lists american conference",
+        "Kansas St.: NCAA lists big-12 conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651620"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654743",
+      "away": "LAMAR",
+      "home": "ORE ST",
+      "startsAt": "2026-12-12T02:30:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Lamar University: NCAA lists southland conference",
+        "Oregon St.: NCAA lists pac-12 conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654743"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6660583",
+      "away": "PV A&M",
+      "home": "USD",
+      "startsAt": "2026-12-12T02:30:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Prairie View: NCAA lists swac conference",
+        "San Diego: NCAA lists wcc conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6660583"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6652071",
+      "away": "MONTST ",
+      "home": "SDSU",
+      "startsAt": "2026-12-12T03:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "Montana St.: NCAA lists big-sky conference",
+        "San Diego St.: NCAA lists pac-12 conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6652071"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6652304",
+      "away": "N IOWA",
+      "home": "UC IRV",
+      "startsAt": "2026-12-12T03:00:00Z",
+      "league": "NCAA men’s basketball",
+      "facts": [
+        "UNI: NCAA lists mvc conference",
+        "UC Irvine: NCAA lists big-west conference",
+        "Official NCAA Division I schedule. Availability not verified."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6652304"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020513",
+      "away": "LAK",
+      "home": "SJS",
+      "startsAt": "2026-12-12T03:00:00Z",
+      "league": "NHL",
+      "facts": [
+        "Kings",
+        "Sharks",
+        "Venue: SAP Center at San Jose. Confirmed goalies not checked."
+      ],
+      "sources": [
+        "https://api-web.nhle.com/v1/gamecenter/2026020513/landing"
+      ]
+    }
+  ],
+  "note": "Official schedule evidence. Refresh materially relevant inputs and use verified metered admission before sending; no receipts or inferred picks."
+}
