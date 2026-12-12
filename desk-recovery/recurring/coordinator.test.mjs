@@ -178,3 +178,23 @@ test('static release inserts validated missing seats without rewriting other sou
  assert.match(patched,/nfl-2026-15-min-ne.*openai.*"grok":\{"model":"grok-4\.7"/);
 });
 
+
+test('release-only recovery publishes verified staged seats even with no budget, credentials or inference window',async()=>{
+ const k=setup();await runPicksWave(k.args);
+ k.time(Date.parse('2026-12-09T09:00:00Z'));
+ k.sql.exec('DELETE FROM desk_budget_cutover');
+ const secret='test-runner-secret-only-for-release-test';
+ const env={DB:k.db,DESK_PICKS_RELEASE_ENABLED:'1',DESK_PICKS_RUNNER_SECRET:secret};
+ let published=[];
+ const deps={clock:k.args.clock,loadBaseline:async({target:date})=>{
+  assert.equal(date,target);return {canonical:k.canonical,publishedKeys:[]};
+ },publish:async({picks})=>{published=picks;return {accepted:true};},readPublished:async()=>published,
+   get:async()=>assert.fail('No outbound provider calls')};
+ const path='https://watchthedesk.com/api/desk-picks/runner/release-today';
+ const request=auth=>new Request(path,{method:'POST',headers:{authorization:'Bearer '+auth}});
+ assert.equal((await recurringPicksRoute(request('wrong'),env,deps)).status,403);
+ const result=await (await recurringPicksRoute(request(secret),env,deps)).json();
+ assert.equal(result.modelCalls,0);
+ assert.deepEqual(result.release,{state:'published_and_verified',staged:5,verified:5});
+ assert.equal(k.called.length,5);
+});
