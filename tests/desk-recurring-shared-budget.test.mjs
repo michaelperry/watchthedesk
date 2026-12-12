@@ -95,3 +95,39 @@ test('same-day mode covers only live deadlines and is one claim per Pacific day'
  assert.equal((await runPicksWave(opts)).calls,undefined);
  assert.equal(k.sql.prepare('SELECT COUNT(*) n FROM desk_model_attempt_events').get().n,5);
 });
+test('primary and repair both hold unknown seats created by a different recovery mode',async()=>{
+ const k=fixture();k.ack();
+ for(const anchor of Object.keys(MODELS)){
+  const id='historic:'+anchor;
+  assert.equal(await k.reserve(id,'picks',1),true);
+  k.sql.prepare("INSERT INTO desk_picks_batches(id,target_day,wave,anchor,state,request_ids) VALUES(?,?, 'recovery',?,'unknown',?)").run(id,target,anchor,'["nba-000"]');
+ }
+ const called={}, result=await runPicksWave(wave(k,1,called));
+ assert.equal(result.pregameAtPlan.totals.unknown,5);
+ assert.equal(result.state,'no_missing_eligible');
+ assert.deepEqual(called,{});
+});
+test('a cross-wave hold that lands after planning still blocks the actual provider',async()=>{
+ const k=fixture();k.ack();
+ assert.equal(await k.reserve('other:dot','picks',1),true);
+ k.sql.prepare("INSERT INTO desk_picks_batches(id,target_day,wave,anchor,state,request_ids) VALUES(?,?,'recovery','dot','resolved','[]')").run('other:dot',target);
+ const prepare=k.db.prepare.bind(k.db);
+ const db={...k.db,prepare(sql){
+  const prepared=prepare(sql);
+  if(!sql.startsWith('INSERT INTO desk_picks_batches'))return prepared;
+  return {bind(...args){
+   const bound=prepared.bind(...args);
+   return {...bound,async first(){
+    const result=await bound.first();
+    if(args[3]==='dot')k.sql.prepare('INSERT INTO desk_picks_slot_holds VALUES(?,?,?,?)').run(target,'nba-000','dot','other:dot');
+    return result;
+   }};
+  }};
+ }};
+ const called={}, input=wave(k,1,called);
+ const result=await runPicksWave({...input,db});
+ assert.equal(result.calls,4);
+ assert.equal(result.blocked,1);
+ assert.equal(called.dot,undefined);
+ assert.equal(k.sql.prepare("SELECT batch_id FROM desk_picks_slot_holds WHERE anchor='dot'").get().batch_id,'other:dot');
+});

@@ -25,6 +25,11 @@ CREATE TABLE IF NOT EXISTS desk_picks_batches (
  wave TEXT NOT NULL, anchor TEXT NOT NULL, state TEXT NOT NULL, request_ids TEXT NOT NULL,
  provider_request TEXT, terminal_ms INTEGER
 );
+CREATE TABLE IF NOT EXISTS desk_picks_slot_holds (
+ target_day TEXT NOT NULL, fixture_id TEXT NOT NULL, anchor TEXT NOT NULL,
+ batch_id TEXT NOT NULL REFERENCES desk_picks_batches(id),
+ PRIMARY KEY(target_day,fixture_id,anchor)
+);
 CREATE TABLE IF NOT EXISTS desk_picks_inbox (
  fixture_id TEXT NOT NULL, day TEXT NOT NULL, anchor TEXT NOT NULL, starts_ms INTEGER NOT NULL,
  receipt_ms INTEGER NOT NULL, batch_id TEXT NOT NULL REFERENCES desk_picks_batches(id),
@@ -131,6 +136,8 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
  {
   const prior=(await db.prepare("SELECT anchor,request_ids FROM desk_picks_batches WHERE target_day=? AND state NOT IN ('resolved','unaccepted')").bind(target).all()).results??[];
   for(const r of prior)for(const id of JSON.parse(r.request_ids))unknownKeys.add(r.anchor+'|'+id);
+  const holds=(await db.prepare('SELECT anchor,fixture_id FROM desk_picks_slot_holds WHERE target_day=?').bind(target).all()).results??[];
+  for(const r of holds)unknownKeys.add(r.anchor+'|'+r.fixture_id);
  }
  // A dispatch hold is not publication. Count each pregame slot once,
  // prioritizing verified public records, then accepted private receipts.
@@ -191,6 +198,21 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
      job.id,target,wave,job.a,JSON.stringify(job.rows.map(f=>f.fixtureId)));
    if(!staged)continue;
    try{
+    const ids=JSON.stringify(job.rows.map(f=>f.fixtureId));
+    const holds=await db.prepare(`INSERT OR IGNORE INTO desk_picks_slot_holds(target_day,fixture_id,anchor,batch_id)
+      SELECT ?,value,?,? FROM json_each(?)
+      WHERE NOT EXISTS (SELECT 1 FROM desk_picks_slot_holds
+        WHERE target_day=? AND anchor=? AND fixture_id IN (SELECT value FROM json_each(?)))
+      AND NOT EXISTS (SELECT 1 FROM desk_picks_inbox
+        WHERE day=? AND anchor=? AND fixture_id IN (SELECT value FROM json_each(?)))
+      RETURNING fixture_id`)
+      .bind(target,job.a,job.id,ids,target,job.a,ids,target,job.a,ids).all();
+    if(holds.results?.length!==job.rows.length){
+     // Storage returns no claims if any seat conflicts. Mark this non-call
+     // known only with an authoritative zero-row response.
+     if(holds.results?.length===0)await q(db,"UPDATE desk_picks_batches SET state='unaccepted',terminal_ms=? WHERE id=? RETURNING id",clock(),job.id);
+     blocked++;continue;
+    }
     const dispatchAt=clock();
     if(budgetDay(dispatchAt)!==today||picksWindow(dispatchAt,mode).wave!==wave||job.rows.some(f=>UTC(f.startsAt)<=dispatchAt+PREGAME_MS))throw Error('pregame_cutoff');
     await attemptRecorder(db)({runId:job.id,anchor:job.a,stage:'dispatching',at:dispatchAt,model:MODELS[job.a],kind:'picks'});
@@ -212,6 +234,7 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
       JSON.stringify({...p,model:MODELS[job.a],requestId:result.requestId})));
    operations.push(db.prepare('UPDATE desk_picks_batches SET state=?,provider_request=?,terminal_ms=? WHERE id=? AND state=\'unknown\'').bind(picks?'resolved':'unaccepted',
       /^[-:.A-Za-z0-9_]{4,160}$/.test(result.requestId??'')?result.requestId:null,received,job.id));
+   operations.push(db.prepare('DELETE FROM desk_picks_slot_holds WHERE batch_id=?').bind(job.id));
    await db.batch(operations);
    await attemptRecorder(db)({runId:job.id,anchor:job.a,stage:picks?'validated':'unaccepted',at:received,model:MODELS[job.a],providerRequestId:result.requestId,usage:result.usage,kind:'picks'});
    accepted+=summary.length;

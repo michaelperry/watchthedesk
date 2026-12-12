@@ -10,6 +10,12 @@ CREATE TABLE IF NOT EXISTS desk_picks_batches (
  provider_request TEXT, terminal_ms INTEGER
 );
 --> statement-breakpoint
+CREATE TABLE IF NOT EXISTS desk_picks_slot_holds (
+ target_day TEXT NOT NULL, fixture_id TEXT NOT NULL, anchor TEXT NOT NULL,
+ batch_id TEXT NOT NULL REFERENCES desk_picks_batches(id),
+ PRIMARY KEY(target_day,fixture_id,anchor)
+);
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS desk_picks_inbox (
  fixture_id TEXT NOT NULL, day TEXT NOT NULL, anchor TEXT NOT NULL, starts_ms INTEGER NOT NULL,
  receipt_ms INTEGER NOT NULL, batch_id TEXT NOT NULL REFERENCES desk_picks_batches(id),
