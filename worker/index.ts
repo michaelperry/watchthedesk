@@ -9,6 +9,7 @@ import { gameCenterScoreRoute } from "./game-center-score.mjs";
 import { simulatorMarksRoute } from "./simulator-marks.mjs";
 import { marketQuoteRoute } from "./market-quotes.mjs";
 import { sportsbookRoute } from "./sportsbook-route.mjs";
+import { sportsbookPaperGateway } from "./sportsbook-paper-gateway.mjs";
 import { marketPilotRoute } from "./market-pilot.mjs";
 import { subscriptionRoute } from "./subscriptions.mjs";
 
@@ -23,6 +24,8 @@ const worker = {
     if (boardScores) return boardScores;
     const live = gameLiveRoute(request);
     if (live) return live;
+    const paper = sportsbookPaperGateway(request, env, scoreboardFixtures);
+    if (paper) return paper;
     const leanDaily = leanDailyReadRoute(request, env);
     if (leanDaily) return leanDaily;
     const daily = readDailyWithLean(request, env, dailyEditionRoute);

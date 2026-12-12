@@ -121,3 +121,17 @@ test('projected net return sits above positions and reasoning; holds and missing
  assert.ok(byClass(cards[0],'dd-analysis').every(node=>node.tagName==='details'&&!node.attributes.open));
  assert.ok(ui.calls.every(call=>call.method==='GET'));
 });
+
+test('successful sportsbook paper edition shows all five real statuses and uses read-only rendering',async()=>{
+ const paper={state:'published',today:DATE,edition:{day:DATE,paperOnly:true,bankroll:250,basis:'sportsbook-moneyline-paper-v1',source:'Fixture provider',
+  capturedAt:CAPTURE,publishedAt:CAPTURE,settlement:'Paper only.',marketCount:1,anchors:IDS.map((anchor,i)=>({anchor,model:anchor+'-fixture',decision:i?'pass':'allocate',reason:'Original forecast.',staked:i?0:25,cash:i?250:225,
+   expectedProfit:i?0:5,expectedRoi:i?null:.2,plays:i?[]:[{team:'Verified sample side',stake:25,profitIfRight:25,modelWinProbability:.6,breakEven:.5,sourceSeenAt:CAPTURE,decimalOdds:2}]}))}};
+ const ui=await mounted({respond:async path=>path==='/api/desk-paper/v1/latest'?paper:undefined});
+ assert.equal(byClass(ui.root,'dd-card').length,5);
+ assert.match(ui.root.textContent,/All five Anchors checked in/);assert.match(ui.root.textContent,/Profit if right.*\$25\.00/);
+ assert.match(ui.root.textContent,/Why Grok passed/);assert.ok(ui.calls.every(c=>c.method==='GET'));
+ assert.ok(!ui.calls.some(c=>c.path.startsWith('/api/desk-daily/latest')));
+ const partial={...paper,edition:{...paper.edition,anchors:paper.edition.anchors.slice(0,4)}};
+ const reject=await mounted({respond:async path=>path==='/api/desk-paper/v1/latest'?partial:undefined});
+ assert.doesNotMatch(reject.root.textContent,/SPORTSBOOK PAPER EDITION/);
+});

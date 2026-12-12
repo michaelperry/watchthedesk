@@ -165,7 +165,40 @@ function mount(root){
  function isLean(data){
   const e=data?.edition;return data?.state==='published'&&e?.kind==='daily'&&e?.scopeVersion==='desk-lean-daily-v1'&&e.date===data.today&&e.bankroll===250&&Array.isArray(e.markets)&&e.markets.length>0&&e.markets.length<=64&&Array.isArray(e.anchors)&&e.anchors.length===5&&ANCHORS.every(a=>e.anchors.some(row=>row?.id===a.id&&Array.isArray(row.plays)&&row.plays.length>0));
  }
+ function isPaper(data){
+  const e=data?.edition;return data?.state==='published'&&DAY.test(data.today||'')&&e?.day===data.today&&
+   e.basis==='sportsbook-moneyline-paper-v1'&&e.paperOnly===true&&e.bankroll===250&&Array.isArray(e.anchors)&&e.anchors.length===5&&
+   ANCHORS.every(a=>e.anchors.filter(r=>r?.anchor===a.id&&['pass','allocate'].includes(r.decision)&&Array.isArray(r.plays)).length===1);
+ }
+ function renderPaper(data){
+  const e=data.edition;edition={...e,date:e.day,kind:'paper'};historical=false;
+  bankrollAmount.textContent=money(e.bankroll);bankrollCaption.textContent='paper bankroll per Anchor';
+  editionEyebrow.textContent='SPORTSBOOK PAPER EDITION';editionTitle.textContent=dateLabel(e.day);
+  editionMeta.textContent='Odds captured '+stamp(e.capturedAt)+' · published '+stamp(e.publishedAt);
+  notice.textContent='All five Anchors checked in. Paper moneylines only. No real bets placed.';
+  coverage.replaceChildren(el('p',count(e.marketCount)+' exact pregame moneylines · '+e.source),el('p',e.settlement,'dd-muted'));
+  cards.replaceChildren();
+  for(const a of ANCHORS){
+   const row=e.anchors.find(r=>r?.anchor===a.id),card=el('article',null,'dd-card dd-lean-card');
+   card.style.setProperty('--anchor',a.color);card.append(el('h3',a.name));
+   const state=el('div',null,'dd-card-state');
+   state.append(el('strong',row.decision==='pass'?'Held cash':count(row.plays.length)+' paper '+(row.plays.length===1?'pick':'picks')),el('span',money(row.staked)+' allocated'));
+   card.append(state,returnSummary({expectedProfit:row.expectedProfit,spent:row.staked,bankrollRoi:row.expectedProfit/e.bankroll,betRoi:row.expectedRoi},e.bankroll,row.decision==='pass'));
+   for(const p of row.plays){
+    const section=el('section',null,'dd-allocation');section.append(el('h4',p.team+' to win'));
+    const stats=el('dl',null,'dd-plan-stats');
+    stats.append(metric('Paper stake',money(p.stake)),metric('Profit if right',money(p.profitIfRight)),
+     metric('Estimated win chance',(100*p.modelWinProbability).toFixed(1)+'%'),metric('Break-even',(100*p.breakEven).toFixed(1)+'%'));
+    section.append(stats,el('p','Decimal odds '+p.decimalOdds+' · '+stamp(p.sourceSeenAt),'dd-muted'));card.append(section);
+   }
+   const why=el('details',null,'dd-analysis');
+   why.append(el('summary',row.decision==='pass'?'Why '+a.name+' passed':'Anchor reasoning'),el('p',row.reason),el('p',row.model+' · '+money(row.cash)+' cash held','dd-muted'));
+   card.append(why);cards.append(card);
+  }
+  share.disabled=false;renderArchive();
+ }
  function render(){
+  if(isPaper(payload)){renderPaper(payload);return;}
   if(isLean(payload)){renderLean(payload);return;}
   edition=payload?.edition||payload?.latestPublished||null;
   if(historical)edition=payload.edition;
@@ -217,7 +250,10 @@ function mount(root){
   const generation=++loadGeneration;clearTimeout(poll);const params=new URLSearchParams(location.search),report=params.get('report'),shared=params.get('scenario'),date=params.get('edition');
   try{
    let data;const isHistorical=!!(report||shared);if(isHistorical){const run=await requestJSON(report?'/api/desk-scenario/report?token='+encodeURIComponent(report):'/api/desk-scenario/share?id='+encodeURIComponent(shared));data={state:'published',edition:{date:'',capturedAt:run.createdAt,snapshot:run,scopeLabel:'Historical captured markets'}};}
-   else data=await requestJSON('/api/desk-daily/latest'+(DAY.test(date||'')?'?date='+encodeURIComponent(date):''));
+   else {
+    let paper=null;try{paper=await requestJSON('/api/desk-paper/v1/latest');}catch{}
+    data=isPaper(paper)&&(!date||date===paper.today)?paper:await requestJSON('/api/desk-daily/latest'+(DAY.test(date||'')?'?date='+encodeURIComponent(date):''));
+   }
    if(generation!==loadGeneration)return;historical=isHistorical;privateReport=!!report;if(report){const clean=new URL(location.href);clean.searchParams.delete('report');window.history.replaceState(null,'',clean.href);}payload=data;render();
    if(!historical&&data.state==='preparing'&&(!data.selectedDate||data.selectedDate===data.today))poll=setTimeout(loadEdition,30000);
   }catch(error){if(generation!==loadGeneration)return;notice.textContent=(error.name==='AbortError'?'The edition check timed out.':error.message)+(edition?' The displayed report remains its original snapshot.':' No prediction or return is assumed.');if(!edition)renderCards(null);}
