@@ -474,7 +474,8 @@ const coverage = Object.freeze({
   "2026-12-09":"Verified schedule: three NHL and 38 NCAA men’s basketball games.",
   "2026-12-10":"Verified schedule: one NFL, 13 NBA, 11 NHL and 15 NCAA men’s basketball games.",
   "2026-12-11":"Verified schedule: one NBA Cup game, four NHL games and 14 NCAA men’s basketball games.",
-  "2026-12-12":"Verified schedule: eight NBA games, 13 NHL games, Army–Navy, 96 NCAA men’s basketball games and 13 UFC 335 bouts. UFC times mark the start of each card segment."
+  "2026-12-12":"Verified schedule: eight NBA games, 13 NHL games, Army–Navy, 96 NCAA men’s basketball games and 13 UFC 335 bouts. UFC times mark the start of each card segment.",
+  "2026-12-13":"Partial verified schedule: 13 NFL, six NBA and four NHL games. College basketball and other matchups are not yet included."
 });
 let selectedOffset=0;
 let basePacificDay;
@@ -2773,6 +2774,7 @@ function fadeEdition() {
 }
 // Archive entries refer only to released editions, never scheduled or in-prep clips.
 const archivedEpisodes=Object.freeze({
+  "2026-12-12":Object.freeze({"title":"College Game Day: Four Games to Watch","fixture":"ncaaf-2026-12-12-army-navy","visibleFrom":"2026-12-12T16:56:26Z","page":"./college-gameday-dec12","poster":"./video/college-gameday-dec12-cover.webp","video":"./video/college-gameday-dec12.mp4","captions":"./video/college-gameday-dec12.en.vtt","length":"0:49","description":"Alex previews Army–Navy and three college hoops matchups. Four games, one thing to watch in each."}),
   "2026-12-11":Object.freeze({
     title:"Spurs vs. Celtics: full episode",
     fixture:"0062600001",
@@ -3123,12 +3125,13 @@ function syncDailyBoard(announce=true,force=false){
       .sort((a,b)=>Date.parse(a[7])-Date.parse(b[7]));
   selectedDate.textContent=fullDateFormat.format(new Date(selectedPacificDay+"T12:00:00Z"));
   const scheduleCoverage=coverage[selectedPacificDay]??"This date isn’t covered. The Desk is a dated schedule snapshot, not a live feed.";
-  let any=0,full=0,neonCount=0;
+  let any=0,full=0,neonCount=0,publishedCount=0;
   const slateParticipants=slateHasNeon(selectedPacificDay)?predictors:agents;
   const missing=Object.fromEntries(slateParticipants.map(([key])=>[key,0]));
   for(const game of todayGames) {
     const picks=predictionPicks(game);
     const count=Object.keys(picks).length;
+    publishedCount+=count;
     if(count) any++;
     if(picks.neon) neonCount++;
     if(slateParticipants.every(([key])=>picks[key])) full++;
@@ -3136,7 +3139,9 @@ function syncDailyBoard(announce=true,force=false){
   }
   const gaps=slateParticipants.filter(([key])=>missing[key]).map(([key,name])=>name+" "+missing[key]).join(", ");
   const roster=neonCount?"all five predictors":"all four Anchors";
-  document.querySelector("#schedule-coverage").textContent=scheduleCoverage+(todayGames.length
+  const stamp=dayLabelFormat.format(new Date(selectedPacificDay+"T12:00:00Z"));
+  const pickStatus=todayGames.length?stamp+" PT · "+publishedCount+" of "+(todayGames.length*predictors.length)+" Anchor winner picks published across "+todayGames.length+" listed games. ":"";
+  document.querySelector("#schedule-coverage").textContent=pickStatus+scheduleCoverage+(any
     ? " Outright picks: "+full+" of "+todayGames.length+" listed games have "+roster+" ("+any+" have at least one)."+(gaps?(neonCount?" Missing by predictor: ":" Missing by Anchor: ")+gaps+".":"")+(neonCount?"":" No Neon picks filed for this date.")
     : "");
   document.querySelector("#archive-context").hidden=selectedPacificDay!=="2026-11-24";

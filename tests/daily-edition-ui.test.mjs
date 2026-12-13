@@ -30,8 +30,27 @@ test('portfolio ROI uses fee-inclusive captured spend and does not turn historic
 test('unconfirmed selections and missing receipts withhold predictions while source text stays inert',async()=>{
  const run=snapshot();run.results[0].selectionConfirmed=false;run.results[0].ballot.bestPick.quote.outcome='Hidden probability';run.results[1].receipt.servedModel='wrong-model';run.results[2].receipt=null;run.results[3].ballot.reason='<img src=x onerror=alert(1)>';run.results[3].ballot.bestPick.quote.url='javascript:alert(1)';run.results[3].ballot.bestPick.sources=['javascript:alert(1)'];const ui=await mounted({daily:wrapper({edition:edition(run)})});assert.match(ui.root.textContent,/2 of 5 Anchors checked in/);assert.ok(!byClass(ui.root,'dd-card')[0].textContent.includes('Hidden probability'));assert.match(ui.root.textContent,/<img src=x onerror=alert\(1\)>/);assert.ok(!descendants(ui.root).some(node=>['img','script'].includes(node.tagName)));assert.ok(!descendants(ui.root).some(node=>node.href?.startsWith('javascript:')));
 });
-test('today remains selected when an explicitly dated prior edition is the only published report',async()=>{
- const ui=await mounted({daily:wrapper({state:'preparing',edition:null,latestPublished:edition(snapshot(),'2026-12-06')})});assert.equal(byId(ui.root,'dd-edition-date').value,DATE);assert.match(ui.root.textContent,/latest published edition from Sunday, December 6/);assert.ok([...ui.timers.values()].some(timer=>timer.ms===30000));const archive=byId(ui.root,'dd-edition-date');archive.value='2026-12-06';await archive.handlers.change();await flush();assert.ok(ui.calls.some(call=>call.path==='/api/desk-daily/latest?date=2026-12-06'));assert.ok(ui.calls.every(call=>call.method==='GET'));
+test('Saturday has no daily cards until the visitor explicitly opens the Dec 8 archive',async()=>{
+ const today='2026-12-12',prior='2026-12-08',old=edition(snapshot(),prior);
+ const ui=await mounted({daily:wrapper({today,selectedDate:today,state:'unavailable',edition:null,latestPublished:old}),respond:path=>{
+  if(path==='/api/desk-daily/archive')return {dates:[]};
+  if(path==='/api/desk-daily/latest?date='+prior)return wrapper({today,selectedDate:prior,edition:old});
+ }});
+ const archive=byId(ui.root,'dd-edition-date');
+ assert.equal(archive.value,today);assert.ok(archive.children.some(option=>option.value===prior));
+ assert.match(ui.root.textContent,/Saturday, December 12.*Not published/);
+ assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
+ assert.equal(byClass(ui.root,'dd-card').length,0);assert.doesNotMatch(ui.root.textContent,/Held cash|Awaiting edition/);
+ assert.ok(byClass(ui.root,'dd-bankroll')[0].hidden);
+ archive.value=prior;await archive.handlers.change();await flush();
+ assert.match(ui.root.textContent,/Archive · Tuesday, December 8/);assert.equal(byClass(ui.root,'dd-card').length,5);
+ assert.equal(byClass(ui.root,'dd-cards')[0].hidden,false);
+ archive.value=today;await archive.handlers.change();await flush();
+ assert.equal(byClass(ui.root,'dd-card').length,0);assert.ok(ui.calls.every(call=>call.method==='GET'));
+});
+test('preparing still polls without presenting earlier results as current',async()=>{
+ const ui=await mounted({daily:wrapper({state:'preparing',edition:null,latestPublished:edition(snapshot(),'2026-12-06')})});
+ assert.ok([...ui.timers.values()].some(timer=>timer.ms===30000));assert.equal(byClass(ui.root,'dd-card').length,0);
 });
 test('a mismatched daily bankroll is never presented as a validated $250 report',async()=>{
  const ui=await mounted({daily:wrapper({edition:edition(snapshot({bankroll:100}))})});assert.match(ui.root.textContent,/could not be validated for the \$250 bankroll/);assert.equal(byClass(ui.root,'dd-card-state').filter(node=>node.textContent.includes('Validated response')).length,0);
@@ -100,7 +119,8 @@ test('funded picks stay visible while cash holds, unexplained gaps and details r
  assert.match(cards[2].textContent,/Held cash.*\$250.00 kept/);
  assert.equal(byClass(cards[0],'dd-allocations').length,1);
  assert.equal(byClass(cards[0],'dd-allocation').length,2);
- assert.equal(root.children.indexOf(disclosures[0])>root.children.indexOf(byClass(root,'dd-cards')[0]),true);
+ const parent=byClass(root,'dd-reports')[0];
+ assert.equal(parent.children.indexOf(disclosures[0])>parent.children.indexOf(byClass(root,'dd-cards')[0]),true);
  assert.ok(disclosures.every(node=>node.tagName==='details'&&!node.attributes.open));
  assert.ok(calls.every(call=>call.method==='GET'));
 });
@@ -134,4 +154,52 @@ test('successful sportsbook paper edition shows all five real statuses and uses 
  const partial={...paper,edition:{...paper.edition,anchors:paper.edition.anchors.slice(0,4)}};
  const reject=await mounted({respond:async path=>path==='/api/desk-paper/v1/latest'?partial:undefined});
  assert.doesNotMatch(reject.root.textContent,/SPORTSBOOK PAPER EDITION/);
+});
+
+test('solo Astra paper preview is discoverable without changing the five-Anchor edition',async()=>{
+ const ui=await mounted();
+ const link=descendants(ui.root).find(node=>node.href==='/astra-paper-test-dec12');
+ assert.equal(link?.textContent,'View simulation details');
+ const landing=byClass(ui.root,'dd-hero')[0].textContent;
+ assert.match(landing,/ASTRA 6.3 · DEC 12, 2026.*No real money/);
+ assert.doesNotMatch(landing,/250|Share edition|Held cash/);
+ assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
+ const linked=await mounted({search:'?edition='+DATE});
+ assert.equal(byClass(linked.root,'dd-reports')[0].open,true);
+ assert.equal(byClass(ui.root,'dd-card').length,5);
+ assert.ok(ui.calls.every(call=>call.method==='GET'));
+ const html=readFileSync(new URL('../public/astra-paper-test-dec12.html',import.meta.url),'utf8');
+ for(const [,value] of html.matchAll(/data-metric="[^"]+">([^<]+)/g))assert.ok(landing.includes(value));
+ for(const [,position,stake] of html.matchAll(/<h2>([^<]+)<\/h2>\s*<p>(\$\d+) paper stake/g))assert.ok(landing.includes(stake+' '+position));
+ const plain=html.replace(/<[^>]+>/g,'');
+ assert.ok(plain.includes('If both picks win: +66.76% (+$66.76)'));
+ assert.ok(plain.includes('If neither pick wins: −100% (−$100)'));
+ assert.deepEqual(byClass(ui.root,'dd-outcome').map(x=>x.textContent),['Both win +66.76% +$66.76','Both lose −100% −$100']);
+ const signup=byClass(ui.root,'dd-signup')[0];
+ assert.equal(signup.tagName,'a');assert.equal(signup.href,'#subscribe');assert.equal(signup.dataset.subscribeReset,'');
+ assert.equal(signup.textContent,'Sign up to receive updates');
+ assert.match(index,/Join the waitlist for episode updates. Email sending is still being set up/);
+ for(const text of [plain,landing]){
+  assert.ok(text.includes('Only Cook scores: +2% (+$2.00)'));
+  assert.ok(text.includes('Only the Chiefs win: −35.24% (−$35.24)'));
+
+  assert.ok(text.includes('Refunds change these outcomes.'));
+  assert.ok(text.includes('Estimated average: +5.80% (+$5.80)'));
+  assert.match(text,/before extra fees/i);
+  assert.match(text,/Realized ROI: Pending/);
+ }
+ const stakeRows=[[38,.61,142],[62,.65,155]];
+ // At these prices the sign of net profit depends on Cook alone. No joint probability assumption.
+ const [kc,cook]=stakeRows;
+ for(const kansasWins of [true,false])for(const cookScores of [true,false]){
+  const net=(kansasWins?kc[0]*(1+100/kc[2]):0)+(cookScores?cook[0]*(1+100/cook[2]):0)-100;
+  assert.equal(net>0,cookScores);
+ }
+ assert.ok(html.includes('Estimated chance of profit: '+cook[1]*100+'%'));
+ assert.match(html,/if both picks are graded, before extra fees/);
+ const expected=stakeRows.reduce((sum,[size,p,price])=>sum+size*(p*100/price-(1-p)),0);
+ assert.match(html,new RegExp('data-metric="projected-roi">\\+'+expected.toFixed(2).replace('.','\\.')+'%'));
+ assert.match(html,/data-metric="realized-roi">Pending/);
+ assert.equal((html.match(/\$(?:38|62) paper stake/g)??[]).length,2);
+ assert.ok(html.indexOf('projected-roi')<html.indexOf('<details>'));
 });

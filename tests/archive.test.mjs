@@ -1851,3 +1851,22 @@ test("public Game Center pause leaves no CTA, panel, or renderer; old links land
   app.navigate("#track-record");
   assert.equal(app.get("#scoreboard").hidden,false);
 });
+
+test('Saturday and partial Sunday show published counts, without suppressing Saturday’s episode',()=>{
+  const app=setup('2026-12-12T19:15:00Z',{}, {},false,true);
+  const coverage=()=>app.get('#schedule-coverage').textContent;
+  assert.match(coverage(),/Sat, Dec 12 PT · 0 of 655 Anchor winner picks published across 131 listed games/);
+  assert.ok(app.get('#daily-feature-copy').children.some(x=>x.href==='./college-gameday-dec12'));
+  app.dateButtons[1].fire('click');
+  assert.match(coverage(),/Sun, Dec 13 PT · 0 of 115 Anchor winner picks published across 23 listed games. Partial verified schedule/);
+});
+
+test('Simulator signup keeps the current panel and focuses the visible waitlist',()=>{
+  const app=setup('2026-12-12T19:15:00Z',{}, {},false,true);
+  app.navigate('#simulator');app.navigate('#subscribe');
+  assert.equal(app.get('#simulator').hidden,false);
+  assert.equal(app.get('#games-panel').hidden,true);
+  assert.equal(app.get('#subscribe').hidden,false);
+  assert.equal(app.get('#subscribe').focused,true);
+  assert.equal(app.get('#subscribe').scrolled,true);
+});

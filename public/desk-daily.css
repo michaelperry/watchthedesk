@@ -63,3 +63,27 @@
 .dd .dd-projected-return .dd-muted{font-size:.875rem;line-height:1.38;margin-top:.24rem;overflow-wrap:anywhere}
 .dd .dd-projected-return .dd-return-positive{color:var(--dd-lime)}
 .dd .dd-projected-return .dd-return-negative{color:#ffaaa1}
+
+/* Standalone simulation: separate conditional outcomes from the estimate. */
+#simulator .dd-solo{width:min(100%,40rem);min-width:0;line-height:1.45;font-variant-numeric:tabular-nums}
+#simulator .dd-solo .dd-title{margin:.25rem 0 1.1rem!important}
+#simulator .dd-solo h2{font-size:1.15rem;margin:.15rem 0 .7rem}
+#simulator .dd-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin-bottom:.9rem}
+#simulator .dd-outcome{display:grid;gap:.15rem;background:#161a16;border:1px solid #374033;border-radius:.75rem;padding:clamp(.625rem,3vw,1rem);font-size:.925rem}
+#simulator .dd-outcome strong{font-size:clamp(1.35rem,6.2vw,2rem);line-height:1.2;letter-spacing:-.03em;color:var(--dd-lime)}
+#simulator .dd-outcome:last-child strong{color:#ffb3a8}
+#simulator .dd-estimate{font-weight:650;margin-bottom:.2rem}
+#simulator .dd-split{margin:.4rem 0 .8rem;border-bottom:1px solid var(--dd-line)}
+#simulator .dd-split summary,#simulator .dd-reports>summary{padding:.75rem 0;min-height:46px;color:var(--dd-lime);font-weight:600}
+#simulator .dd-split p{margin-bottom:.6rem}
+#simulator .dd-game-day{font-size:1rem;margin-bottom:.5rem}
+#simulator .dd-stakes{display:grid;gap:.55rem;margin-bottom:.8rem}
+#simulator .dd-stakes p{display:grid;grid-template-columns:2.9rem 1fr;gap:.25rem;align-items:baseline}
+#simulator .dd-stakes strong{color:var(--dd-lime)}
+#simulator .dd-actions{display:grid;gap:.3rem;margin-top:1rem;text-align:center}
+#simulator .dd-actions a{padding:.75rem;min-height:46px;font-weight:650}
+#simulator a.dd-primary,#simulator a.dd-primary:visited,#simulator a.dd-primary:focus{color:#14200d;background:#d5fa78;text-decoration:none}
+#simulator .dd-actions a:focus-visible,#simulator summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#simulator .dd-reports>summary{border-top:1px solid var(--dd-line);color:var(--dd-muted);font-size:.95rem}
+@media(max-width:350px){#simulator .dd-estimate{font-size:.925rem}#simulator .dd-range{gap:.4rem}}
+@media(min-width:650px){#simulator .dd-actions{grid-template-columns:1fr 1fr;align-items:center}}
