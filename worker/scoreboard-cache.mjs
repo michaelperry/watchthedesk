@@ -8,7 +8,7 @@ function dayKey(now){
 }
 const pathways={nba:'basketball/nba',nhl:'hockey/nhl',nfl:'football/nfl',ncaaf:'football/college-football',ncaam:'basketball/mens-college-basketball'};
 const leagueNames={nba:'NBA',nhl:'NHL',nfl:'NFL',ncaaf:'NCAAF',ncaam:'NCAAM'};
-const aliases={nba:{NY:'NYK',NO:'NOP',GS:'GSW',UTAH:'UTA',SA:'SAS',WSH:'WAS'},nhl:{TB:'TBL',NJ:'NJD',LA:'LAK',SJ:'SJS',MON:'MTL'}};
+const aliases={nba:{NY:'NYK',NO:'NOP',GS:'GSW',UTAH:'UTA',SA:'SAS',WSH:'WAS'},nfl:{WSH:'WAS'},nhl:{TB:'TBL',NJ:'NJD',LA:'LAK',SJ:'SJS',MON:'MTL'}};
 const team=(league,t)=>{
  const c=t?.team?.abbreviation;
  return aliases[league]?.[c]??c;

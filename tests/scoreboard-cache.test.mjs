@@ -113,3 +113,17 @@ test("NFL and men's college basketball use their approved league-wide request pa
  assert.deepEqual(result.games.map(g=>[g.league,g.away,g.homeScore]),[["NFL","MIN",21],["NCAAM","LAMAR",88]]);
  assert.deepEqual(urls,["https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=20261210&limit=500","https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?dates=20261210&limit=500&groups=50"]);
 });
+
+test("NFL Washington alias still requires an exact game time and orientation",async()=>{
+ const {scoreboardRows}=await import("../worker/scoreboard-cache.mjs");
+ const game={league:"nfl",id:"nfl-2026-14-hou-was",start:"2026-12-13T18:00:00Z",away:"HOU",home:"WAS"};
+ const competition={id:"401873113",date:"2026-12-13T18:00Z",competitors:[
+  {homeAway:"home",team:{abbreviation:"WSH"},score:"7"},
+  {homeAway:"away",team:{abbreviation:"HOU"},score:"3"}
+ ],status:{type:{completed:false,state:"in",name:"STATUS_IN_PROGRESS"}}};
+ const body={events:[{id:"401873113",competitions:[competition]}]};
+ assert.deepEqual(scoreboardRows(body,"nfl",[game]),[{id:game.id,start:game.start,away:"HOU",home:"WAS",awayScore:3,homeScore:7,state:"live"}]);
+ assert.deepEqual(scoreboardRows(body,"nfl",[{...game,home:"PHI"}]),[]);
+ assert.deepEqual(scoreboardRows(body,"nfl",[{...game,start:"2026-12-13T18:01:00Z"}]),[]);
+ assert.deepEqual(scoreboardRows(body,"nhl",[game]),[]);
+});
