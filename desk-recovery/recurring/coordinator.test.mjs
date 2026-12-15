@@ -31,7 +31,9 @@ function setup(){
   return {canonical,manifest:{datePT:target,observedAt:new Date(t-1000).toISOString(),expectedFixtures:1,fixtures:[{fixtureId:'ncaam-1',away:'VIS',home:'HOME',startsAt:canonical[0].startsAt,league:'NCAAM',facts:['Visitor 4-6; home 8-2.'],sources:[source]}]},publishedKeys:[]};
  };
  const authorizeReadiness=async ({budgetDay})=>({ready:true,day:budgetDay,budgetScope:'all-desk-metered',rates:Object.fromEntries(Object.entries(MODELS).map(([k,model])=>[k,{model,inputDollarsPerMillion:10,outputDollarsPerMillion:20,verifiedUntil:repair+3600000}]))});
- const args={db,enabled:true,clock,authorizeReadiness,loadInputs,send};
+ // This is fixture-only policy evidence, never included in a deployed module.
+ const verifyBillableBound=({model,endpoint,bodySha256})=>({model,endpoint,bodySha256,policyId:'test-only',maxCents:10,verifiedUntil:repair+3600000});
+ const args={db,enabled:true,clock,authorizeReadiness,verifyBillableBound,loadInputs,send};
  return {sql,db,called,canonical,args,time:v=>{t=v;attest(v);}};
 }
 test('today runs only toward tomorrow, in Pacific time across DST and year rollover',()=>{
@@ -130,7 +132,7 @@ for(const failure of ['none','baseline','schedule','coverage','publish'])test('p
  const req=new Request('https://watchthedesk.com/api/desk-picks/runner/stage-tomorrow',{method:'POST',headers:{authorization:'Bearer '+secret}});
  const env={DB:k.db,DESK_PICKS_RECURRING_ENABLED:'1',DESK_PICKS_RUNNER_SECRET:secret};
  let fresh=0,narrow=0,posted=[],providers=0,coverage=0;
- const deps={clock:k.args.clock,authorizeReadiness:k.args.authorizeReadiness,loadInputs:async c=>{fresh++;return k.args.loadInputs(c)},
+ const deps={clock:k.args.clock,authorizeReadiness:k.args.authorizeReadiness,verifyBillableBound:k.args.verifyBillableBound,loadInputs:async c=>{fresh++;return k.args.loadInputs(c)},
   loadBaseline:async c=>{narrow++;assert.equal(c.target,target);
    if(failure==='baseline')throw Error('offline');
    const facts=await k.args.loadInputs(c);
@@ -217,3 +219,53 @@ test('release-only recovery publishes verified staged seats even with no budget,
  assert.equal(k.called.length,5);
 });
 
+
+test('fresh rates and a visible-only Grok cap cannot claim a wave or dispatch any model',async()=>{
+ const k=setup();
+ const report=await runPicksWave({...k.args,verifyBillableBound:request=>{
+  if(request.anchor!=='grok')return k.args.verifyBillableBound(request);
+  assert.equal(request.endpoint,'https://api.x.ai/v1/responses');
+  assert.equal(JSON.parse(request.body).max_output_tokens,1800);
+  return {model:request.model,endpoint:request.endpoint,bodySha256:request.bodySha256,
+   inputDollarsPerMillion:2,outputDollarsPerMillion:6,visibleOutputOnly:true,verifiedUntil:repair+3600000};
+ }});
+ assert.equal(report.reason,'billable_bound_unverified');
+ assert.deepEqual(k.called,[]);
+ assert.equal(k.sql.prepare('SELECT COUNT(*) AS n FROM desk_picks_waves').get().n,0);
+ assert.equal(k.sql.prepare('SELECT COUNT(*) AS n FROM desk_model_budget_reservations').get().n,0);
+});
+
+for(const mismatch of ['model','endpoint','bodySha256','verifiedUntil','maxCents'])test('reject bound with invalid '+mismatch,async()=>{
+ const k=setup();
+ const bad={model:'different-model',endpoint:'https://another-endpoint.example',bodySha256:'b'.repeat(64),verifiedUntil:start,maxCents:0};
+ const result=await runPicksWave({...k.args,verifyBillableBound:request=>({...k.args.verifyBillableBound(request),[mismatch]:bad[mismatch]})});
+ assert.equal(result.reason,'billable_bound_unverified');
+ assert.deepEqual(k.called,[]);
+});
+
+test('revoked bound after reservation blocks provider I/O',async()=>{
+ const k=setup();
+ const result=await runPicksWave({...k.args,verifyBillableBound:request=>{
+  if(request.anchor==='grok'&&k.sql.prepare('SELECT COUNT(*) AS n FROM desk_picks_waves').get().n)return null;
+  return k.args.verifyBillableBound(request);
+ }});
+ assert.equal(result.accepted,4);
+ assert.equal(k.called.includes('grok'),false);
+});
+
+test('runner rechecks bound after loading provider keys and before actual fetch',async()=>{
+ const k=setup(), secret='test-secret-not-used-in-production';
+ const req=new Request('https://watchthedesk.com/api/desk-picks/runner/stage-tomorrow',{method:'POST',headers:{authorization:'Bearer '+secret}});
+ const env={DB:k.db,DESK_PICKS_RECURRING_ENABLED:'1',DESK_PICKS_RUNNER_SECRET:secret};
+ let loaded=false, fetched=0;
+ const res=await recurringPicksRoute(req,env,{
+  ...k.args, verifyBillableBound:req=>loaded?null:k.args.verifyBillableBound(req),
+  loadProviderKeys:async()=>{loaded=true;return {OPENAI_API_KEY:'test-not-real-key'};},
+  get:async()=>{fetched++;throw Error('unexpected provider request');},
+  loadBaseline:async()=>({canonical:k.canonical,publishedKeys:[]}),
+  publish:async()=>{throw Error('nothing to publish');},readPublished:async()=>[],checkPublic:async()=>({status:[]}),
+ });
+ assert.equal((await res.json()).run.accepted,0);
+ assert.equal(loaded,true);
+ assert.equal(fetched,0);
+});

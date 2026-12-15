@@ -8,6 +8,13 @@ const UTC=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.te
 const ID=/^[A-Za-z0-9._-]{3,80}$/;
 const TEAM=/^[A-Z0-9 .&-]{1,30}$/;
 export const MODELS=Object.freeze({dot:'gpt-6.2-astra',grok:'grok-4.7',muse:'muse-wonder-1.0',claude:'claude-fable-5-2',neon:'gemini-4-neon'});
+export const PICKS_ENDPOINTS=Object.freeze({
+ dot:'https://api.openai.com/v1/responses',
+ grok:'https://api.x.ai/v1/responses',
+ muse:'https://api.meta.ai/v1/responses',
+ claude:'https://api.anthropic.com/v1/messages',
+ neon:'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent',
+});
 const ANCHORS=Object.keys(MODELS);
 const OUTPUT={dot:1800,grok:1800,muse:1800,claude:1800,neon:2400};
 const PREGAME_MS=120000;
@@ -84,11 +91,21 @@ export function picksRequest(anchor,rows){
   {model,max_output_tokens:OUTPUT[anchor],reasoning:{effort:'low'},input,store:false};
 }
 
-function priceBounds(rates,anchor,bytes,now){
- const r=rates?.[anchor];
- if(r?.model!==MODELS[anchor]||!Number.isSafeInteger(r.verifiedUntil)||r.verifiedUntil<now+180000||
-  ![r.inputDollarsPerMillion,r.outputDollarsPerMillion].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>0))throw Error('rate_ceiling_unverified');
- return Math.max(1,Math.ceil(((bytes+4096)*r.inputDollarsPerMillion+OUTPUT[anchor]*r.outputDollarsPerMillion)/10000));
+// A rate card is not a bound. The separately injected, reviewed server
+// policy must bound the exact HTTP body and every billable category for
+// this model, endpoint and project. There is no built-in production policy.
+export function requestSpendBound(verifyBillableBound,{anchor,body},now,minValidMs=75000){
+ const model=MODELS[anchor],endpoint=PICKS_ENDPOINTS[anchor];
+ if(!model||typeof body!=='string'||typeof verifyBillableBound!=='function')throw Error('billable_bound_unverified');
+ const bodySha256=h(body);
+ const bound=verifyBillableBound(Object.freeze({anchor,model,endpoint,body,bodySha256,now}));
+ if(bound?.model!==model||bound?.endpoint!==endpoint||bound?.bodySha256!==bodySha256||
+    !ID.test(bound?.policyId??'')||!Number.isSafeInteger(bound?.maxCents)||bound.maxCents<1||
+    !Number.isSafeInteger(bound?.verifiedUntil)||bound.verifiedUntil<now+minValidMs)throw Error('billable_bound_unverified');
+ return Object.freeze({policyId:bound.policyId,maxCents:bound.maxCents});
+}
+export function matchesReservedSpend(current,reserved){
+ return Boolean(reserved&&current.policyId===reserved.policyId&&current.maxCents<=reserved.maxCents);
 }
 function safeReceipt(anchor,result,rows,received){
  if(result?.model!==MODELS[anchor]||!/^[-:.A-Za-z0-9_]{4,160}$/.test(result?.requestId??'')||
@@ -108,14 +125,14 @@ function safeReceipt(anchor,result,rows,received){
  });
 }
 
-export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness,loadInputs,send,mode='tomorrow',concurrency=5,maxWaveCents=300}){
+export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness,loadInputs,send,verifyBillableBound,mode='tomorrow',concurrency=5,maxWaveCents=300}){
  const start=clock(),{wave,today,target}=picksWindow(start,mode);
  const unavailable=reason=>({state:'unavailable',reason,wave,target});
  if(!enabled||!wave)return unavailable('outside_or_disabled');
  if(!db||typeof authorizeReadiness!=='function'||!Number.isSafeInteger(concurrency)||concurrency<1||concurrency>5||
     !Number.isSafeInteger(maxWaveCents)||maxWaveCents<1||maxWaveCents>300)return unavailable('readiness_unavailable');
- // Source manifest evidence and rate context come from the allow-listed
- // server-side collector; never accept subscriber/request-selected rows/rates.
+ // Source manifest and shared ledger evidence come from the allow-listed
+ // server-side collector; never accept subscriber/request-selected rows or spend policies.
  let trusted,input,prepared;
  try{
   trusted=await authorizeReadiness({now:start,budgetDay:today,target,wave});
@@ -161,7 +178,8 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
    const finalize=()=>{
     if(!stack.length)return;
     const body=JSON.stringify(picksRequest(a,stack));
-    batches.push({id:'picks:'+target+':'+wave+':'+a+':'+slot++,a,rows:stack,body,maxCents:priceBounds(trusted.rates,a,Buffer.byteLength(body),clock())});
+    const bound=requestSpendBound(verifyBillableBound,{anchor:a,body},clock(),180000);
+    batches.push({id:'picks:'+target+':'+wave+':'+a+':'+slot++,a,rows:stack,body,bound,maxCents:bound.maxCents});
     stack=[];
    };
    for(const row of rows){
@@ -170,7 +188,7 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
    }
    finalize();
   }
- }catch{return {...unavailable('unverified_request_cost'),pregameAtPlan};}
+ }catch(error){return {...unavailable(error?.message==='billable_bound_unverified'?'billable_bound_unverified':'unverified_request_cost'),pregameAtPlan};}
  if(!batches.length)return {state:'no_missing_eligible',target,wave,pregameAtPlan};
  // Earliest fixtures first; for an equal time, take the first batch of each
  // Anchor before any second batch. Never send a later cheap batch over an
@@ -192,7 +210,7 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
   for(;;){
    const job=batches[index++];if(!job)return;
    const at=clock();
-   if(budgetDay(at)!==today||picksWindow(at,mode).wave!==wave||at-start>420000||trusted.rates[job.a].verifiedUntil<at+75000||job.rows.some(f=>UTC(f.startsAt)<=at+PREGAME_MS)){blocked++;continue;}
+   if(budgetDay(at)!==today||picksWindow(at,mode).wave!==wave||at-start>420000||job.rows.some(f=>UTC(f.startsAt)<=at+PREGAME_MS)){blocked++;continue;}
    if(!await reserveDeskBudget(db,{id:job.id,kind:'picks',now:at,maxCents:job.maxCents})){blocked++;continue;}
    const staged=await q(db,"INSERT INTO desk_picks_batches(id,target_day,wave,anchor,state,request_ids) VALUES(?,?,?,?,'unknown',?) RETURNING id",
      job.id,target,wave,job.a,JSON.stringify(job.rows.map(f=>f.fixtureId)));
@@ -222,8 +240,14 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
     blocked++;continue;
    }
    let result;
-   try{calls++;result=await send({anchor:job.a,body:job.body,signal:AbortSignal.timeout(75000)});}catch{ambiguous++;continue;}
+   try{
+    const request={anchor:job.a,body:job.body};
+    if(!matchesReservedSpend(requestSpendBound(verifyBillableBound,request,clock()),job.bound))throw Error('billable_bound_changed');
+    calls++;
+    result=await send({...request,spendBound:job.bound,signal:AbortSignal.timeout(75000)});
+   }catch{ambiguous++;continue;}
    const received=clock();
+   if(result?.state==='not_dispatched'){calls--;blocked++;result={state:'unaccepted'};}
    // Unknown or possibly billed failures remain held, never reset by the repair wave.
    if(!result||result.state==='unknown'){ambiguous++;continue;}
    const picks=result.state==='complete'?safeReceipt(job.a,result,job.rows,received):null;

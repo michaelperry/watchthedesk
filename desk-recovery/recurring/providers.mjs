@@ -1,10 +1,10 @@
-import {MODELS} from './coordinator.mjs';
+import {MODELS,PICKS_ENDPOINTS} from './coordinator.mjs';
 const config=Object.freeze({
- dot:{key:'OPENAI_API_KEY',url:'https://api.openai.com/v1/responses'},
- grok:{key:'XAI_API_KEY',url:'https://api.x.ai/v1/responses'},
- muse:{key:'MUSE_API_KEY',url:'https://api.meta.ai/v1/responses'},
- claude:{key:'ANTHROPIC_API_KEY',url:'https://api.anthropic.com/v1/messages'},
- neon:{key:'GEMINI_API_KEY',url:'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent'},
+ dot:{key:'OPENAI_API_KEY'},
+ grok:{key:'XAI_API_KEY'},
+ muse:{key:'MUSE_API_KEY'},
+ claude:{key:'ANTHROPIC_API_KEY'},
+ neon:{key:'GEMINI_API_KEY'},
 });
 async function boundedJson(response) {
  const reader=response.body?.getReader(), chunks=[];
@@ -23,7 +23,7 @@ export function picksTransport({keys,get=fetch}){
   if(!cfg||typeof key!=='string'||key.length<10||signal.aborted)return {state:'unaccepted',code:'provider_not_configured'};
   const claude=anchor==='claude',neon=anchor==='neon';
   const headers={...(claude?{'x-api-key':key,'anthropic-version':'2023-06-01'}:neon?{'x-goog-api-key':key}:{Authorization:'Bearer '+key}),'Content-Type':'application/json'};
-  const r=await get(cfg.url,{method:'POST',headers,body,signal,redirect:'error'});
+  const r=await get(PICKS_ENDPOINTS[anchor],{method:'POST',headers,body,signal,redirect:'error'});
   const requestId=r.headers.get('x-request-id')??r.headers.get('request-id');
   if(!r.ok)return {state:[400,401,402,403,404,413,422,429].includes(r.status)?'unaccepted':'unknown',requestId,code:'http_'+r.status};
   let raw;try{raw=await boundedJson(r);}catch{return {state:'unaccepted',requestId,code:'invalid_response'};}

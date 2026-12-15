@@ -1,5 +1,5 @@
 import {runnerAuthorized} from '../../worker/scenario-notifications.mjs';
-import {picksWindow,runPicksWave} from './coordinator.mjs';
+import {picksWindow,runPicksWave,matchesReservedSpend,requestSpendBound} from './coordinator.mjs';
 import {releasePicksInbox} from './release.mjs';
 import {liveReadiness} from '../nightly/readiness.mjs';
 import {picksTransport} from './providers.mjs';
@@ -18,7 +18,7 @@ function scheduleIdentity(canonical){
  }
  return JSON.stringify(tuples.sort((a,b)=>a[0].localeCompare(b[0])));
 }
-export function recurringPicksRoute(req,env,{clock=Date.now,authorizeReadiness,loadInputs,loadProviderKeys,publish,readPublished,loadBaseline,get=fetch,checkPublic=liveReadiness}={}){
+export function recurringPicksRoute(req,env,{clock=Date.now,authorizeReadiness,verifyBillableBound,loadInputs,loadProviderKeys,publish,readPublished,loadBaseline,get=fetch,checkPublic=liveReadiness}={}){
  const url=new URL(req.url),releaseOnly=RELEASES.has(url.pathname),mode=ACTIONS.get(url.pathname)??RELEASES.get(url.pathname);
  if(!mode)return;
  return (async()=>{
@@ -39,12 +39,14 @@ export function recurringPicksRoute(req,env,{clock=Date.now,authorizeReadiness,l
    }catch{return respond({state:'temporarily_unavailable',modelCalls:0},503);}
   }
   if(!gate.wave)return respond({state:'outside_schedule'});
-  if(![authorizeReadiness,loadInputs,loadProviderKeys,loadBaseline,publish,readPublished].every(f=>typeof f==='function'))return respond({state:'production_not_attested'},503);
+  if(![authorizeReadiness,verifyBillableBound,loadInputs,loadProviderKeys,loadBaseline,publish,readPublished].every(f=>typeof f==='function'))return respond({state:'production_not_attested'},503);
   let inputs,sender,run;
   try{
-   run=await runPicksWave({db:env.DB,enabled:true,clock,mode,authorizeReadiness,
+   run=await runPicksWave({db:env.DB,enabled:true,clock,mode,authorizeReadiness,verifyBillableBound,
     loadInputs:async c=>(inputs=await loadInputs(c)),
-    send:async request=>{sender??=picksTransport({keys:await loadProviderKeys(),get});return sender(request);}});
+    send:async request=>{sender??=picksTransport({keys:await loadProviderKeys(),get});
+     try{if(!matchesReservedSpend(requestSpendBound(verifyBillableBound,request,clock()),request.spendBound))return {state:'not_dispatched'};}catch{return {state:'not_dispatched'};}
+     return sender(request);}});
   }catch{return respond({state:'temporarily_unavailable'},503);}
   if(!inputs||!['staged_not_public','no_missing_eligible'].includes(run.state))return respond({run});
   // Collection has finished. Late outages must not erase its receipt or invite

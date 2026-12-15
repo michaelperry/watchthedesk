@@ -28,7 +28,9 @@ function setup(){
   return {canonical,manifest:{datePT:target,observedAt:new Date(t-1000).toISOString(),expectedFixtures:1,fixtures:[{fixtureId:'ncaam-1',away:'VIS',home:'HOME',startsAt:canonical[0].startsAt,league:'NCAAM',facts:['Visitor 4-6; home 8-2.'],sources:[source]}]},publishedKeys:[]};
  };
  const authorizeReadiness=async ({budgetDay})=>({ready:true,day:budgetDay,budgetScope:'all-desk-metered',rates:Object.fromEntries(Object.entries(MODELS).map(([k,model])=>[k,{model,inputDollarsPerMillion:10,outputDollarsPerMillion:20,verifiedUntil:repair+3600000}]))});
- const args={db,enabled:true,clock,authorizeReadiness,loadInputs,send};
+ // This is fixture-only policy evidence, never included in a deployed module.
+ const verifyBillableBound=({model,endpoint,bodySha256})=>({model,endpoint,bodySha256,policyId:'test-only',maxCents:10,verifiedUntil:repair+3600000});
+ const args={db,enabled:true,clock,authorizeReadiness,verifyBillableBound,loadInputs,send};
  return {sql,db,called,canonical,args,time:v=>{t=v;attest(v);}};
 }
 test('today runs only toward tomorrow, in Pacific time across DST and year rollover',()=>{
