@@ -16,7 +16,7 @@ function eligibleDay(tip,now){
  return day===today||day===tomorrow;
 }
 const lineRecord=/^  ("[A-Za-z0-9._-]{3,80}"): (\{[^\n]*\}),?$/;
-function checkedPick(p,byId,now){
+export function checkedPick(p,byId,now){
  const f=byId.get(p.id),received=utc(p.receivedAt),tip=utc(f?.startsAt);
  if(!f||!Object.hasOwn(names,p.anchor)||!KEY.test(p.id)||p.model!==MODELS[p.anchor]||p.away!==f.awayCode||p.home!==f.homeCode||p.startsAt!==f.startsAt||
     !Number.isFinite(received)||received>now||tip<=now||!eligibleDay(tip,now)||

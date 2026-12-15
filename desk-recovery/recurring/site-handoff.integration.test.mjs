@@ -55,3 +55,31 @@ test('rejects records the live board would drop rather than letting publisher re
  for(const p of invalid)assert.throws(()=>stageDeskSourcePicks({source,picks:[p],canonical:[{...f,startsAt:p.startsAt}],now}),/invalid_source_release_pick/);
  assert.throws(()=>stageDeskSourcePicks({source,picks:[pick],canonical:[f],now:Date.parse(f.startsAt)}),/invalid_source_release_pick/);
 });
+
+test('a malformed inbox row and a noncanonical timestamp leave valid picks publishable', {skip:!site}, async ()=>{
+ const {nativePicks}=await import(pathToFileURL(join(site,'scripts/build-terminal-picks.mjs')));
+ const schedule=read('desk-schedule.js'), source=read('desk.js');
+ let overlay=source, writes=0;
+ const snapshot=()=>parseLivePicksBaseline(schedule,nativePicks(now,n=>n==='desk.js'?overlay:read(n)),{target:day,now});
+ const {canonical,publishedKeys}=snapshot(), rows=stubRows(canonical);
+ rows[1].pick_json='{"malformed":';
+ rows[2].pick_json=rows[2].pick_json.replace('2026-12-15T13:55:00Z','2026-12-15T05:55:00-08:00');
+ const options={db:{prepare:()=>({bind:()=>({all:async()=>({results:rows})})})},canonical,target:day,publicKeys:publishedKeys,clock:()=>now,
+  publish:async r=>{writes++;overlay=stageDeskSourcePicks({source,picks:r.picks,canonical,now});return {accepted:true};},
+  readPublished:async()=>snapshot().published};
+ const result=await releasePicksInbox(options);
+ assert.deepEqual(result,{state:'published_and_verified',staged:63,verified:63,invalidRows:2});
+ assert.equal(writes,1);
+ for(const bad of rows.slice(1,3))assert.ok(!snapshot().published.some(p=>p.id===bad.fixture_id&&p.anchor===bad.anchor));
+ assert.equal(read('desk.js'),source);
+ writes=0;
+ // A live-source revision conflict still blocks the entire write and readback.
+ const stale=await releasePicksInbox({...options,publish:async()=>({accepted:false,reason:'stale_base'}),
+  readPublished:async()=>{throw Error('unexpected_readback');}});
+ assert.deepEqual(stale,{state:'not_published',staged:63,invalidRows:2});
+ assert.equal(writes,0);
+ rows.push({...rows[0]});
+ const collision=await releasePicksInbox(options);
+ assert.deepEqual(collision,{state:'inbox_collision'});
+ assert.equal(writes,0);
+});
