@@ -475,7 +475,9 @@ const coverage = Object.freeze({
   "2026-12-10":"Verified schedule: one NFL, 13 NBA, 11 NHL and 15 NCAA men’s basketball games.",
   "2026-12-11":"Verified schedule: one NBA Cup game, four NHL games and 14 NCAA men’s basketball games.",
   "2026-12-12":"Verified schedule: eight NBA games, 13 NHL games, Army–Navy, 96 NCAA men’s basketball games and 13 UFC 335 bouts. UFC times mark the start of each card segment.",
-  "2026-12-13":"Partial verified schedule: 13 NFL, six NBA and four NHL games. College basketball and other matchups are not yet included."
+  "2026-12-13":"Partial verified schedule: 13 NFL, six NBA and four NHL games. College basketball and other matchups are not yet included.",
+  "2026-12-15":"Partial verified schedule: two NBA and 11 NHL games. College games are not included in this snapshot.",
+  "2026-12-16":"Partial verified schedule: 13 NBA and four NHL games. Other leagues are not included in this snapshot."
 });
 let selectedOffset=0;
 let basePacificDay;
@@ -1878,6 +1880,9 @@ function neonBenchmark(game,book=neonBenchmarks,now=Date.now()){
 function slateHasNeon(day){
   return releasedGames.some(g=>neonBenchmarks[g[6]] && pacificDay(new Date(g[7]))===day && neonBenchmark(g));
 }
+function expectsFiveAnchors(day){
+  return day >= "2026-12-15" || slateHasNeon(day);
+}
 function renderScoreboard(){
   const standings=renderWinnerStandings(document.querySelector("#score-rows"),releasedGames,true);
   renderScoreAccuracy();
@@ -1954,7 +1959,7 @@ function card(game,{archive=false}={}){
   predictors.forEach(([key,name])=>{
     const row=node("div");
     const p=picks[key]?.winner;
-    if(!p && (archive || (key==="neon" && !slateHasNeon(pacificDay(new Date(startsAt)))))) return;
+    if(!p && (archive || (key==="neon" && !expectsFiveAnchors(pacificDay(new Date(startsAt)))))) return;
     const label=p===away?nameAway:p===home?nameHome:"No pick";
     const labelCell=node("dt");
     labelCell.append(recordButton(key,name,game));
@@ -3124,9 +3129,10 @@ function syncDailyBoard(announce=true,force=false){
   todayGames=releasedGames.filter(g=>pacificDay(new Date(g[7]))===selectedPacificDay)
       .sort((a,b)=>Date.parse(a[7])-Date.parse(b[7]));
   selectedDate.textContent=fullDateFormat.format(new Date(selectedPacificDay+"T12:00:00Z"));
-  const scheduleCoverage=coverage[selectedPacificDay]??"This date isn’t covered. The Desk is a dated schedule snapshot, not a live feed.";
+  const scheduleCoverage=coverage[selectedPacificDay]??"No verified schedule has been published for this date.";
   let any=0,full=0,neonCount=0,publishedCount=0;
-  const slateParticipants=slateHasNeon(selectedPacificDay)?predictors:agents;
+  const fiveExpected=expectsFiveAnchors(selectedPacificDay);
+  const slateParticipants=fiveExpected?predictors:agents;
   const missing=Object.fromEntries(slateParticipants.map(([key])=>[key,0]));
   for(const game of todayGames) {
     const picks=predictionPicks(game);
@@ -3138,7 +3144,7 @@ function syncDailyBoard(announce=true,force=false){
     for(const [key] of slateParticipants) if(!picks[key]) missing[key]++;
   }
   const gaps=slateParticipants.filter(([key])=>missing[key]).map(([key,name])=>name+" "+missing[key]).join(", ");
-  const roster=neonCount?"all five predictors":"all four Anchors";
+  const roster=fiveExpected?"all five Anchors":"all four Anchors";
   const stamp=dayLabelFormat.format(new Date(selectedPacificDay+"T12:00:00Z"));
   const pickStatus=todayGames.length?stamp+" PT · "+publishedCount+" of "+(todayGames.length*predictors.length)+" Anchor winner picks published across "+todayGames.length+" listed games. ":"";
   document.querySelector("#schedule-coverage").textContent=pickStatus+scheduleCoverage+(any
