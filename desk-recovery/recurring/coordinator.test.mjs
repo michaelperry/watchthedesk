@@ -124,13 +124,18 @@ test('protected empty-body route blocks absent credentials and disabled or unwir
  assert.equal((await recurringPicksRoute(req(secret),{...env,DESK_PICKS_RECURRING_ENABLED:'1'},ctx)).status,503);
 });
 
-test('HTTP entrypoint reaches exact anonymous coverage only after durable evidence and publisher readback',async()=>{
+for(const failure of ['none','baseline','schedule','coverage','publish'])test('paid entrypoint preserves collection and release across '+failure,async()=>{
  const k=setup();
  const secret='test-runner-secret-shared-only-in-test';
  const req=new Request('https://watchthedesk.com/api/desk-picks/runner/stage-tomorrow',{method:'POST',headers:{authorization:'Bearer '+secret}});
  const env={DB:k.db,DESK_PICKS_RECURRING_ENABLED:'1',DESK_PICKS_RUNNER_SECRET:secret};
- let fresh=0,posted=[],providers=0,coverage=0;
+ let fresh=0,narrow=0,posted=[],providers=0,coverage=0;
  const deps={clock:k.args.clock,authorizeReadiness:k.args.authorizeReadiness,loadInputs:async c=>{fresh++;return k.args.loadInputs(c)},
+  loadBaseline:async c=>{narrow++;assert.equal(c.target,target);
+   if(failure==='baseline')throw Error('offline');
+   const facts=await k.args.loadInputs(c);
+   return failure==='schedule'?{...facts,canonical:facts.canonical.map(f=>({...f,startsAt:new Date(tip+60000).toISOString()}))}:facts;
+  },
   loadProviderKeys:async()=>Object.fromEntries(['OPENAI','XAI','MUSE','ANTHROPIC','GEMINI'].map(x=>[x+'_API_KEY','test-no-network-key'])),
   get:async(url)=>{providers++;const domain=new URL(url).hostname;
    const name={'api.openai.com':'dot','api.x.ai':'grok','api.meta.ai':'muse','api.anthropic.com':'claude','generativelanguage.googleapis.com':'neon'}[domain];
@@ -139,12 +144,25 @@ test('HTTP entrypoint reaches exact anonymous coverage only after durable eviden
    if(name==='neon')return Response.json({modelVersion:MODELS[name],responseId:'neon-test',usageMetadata:{promptTokenCount:10},candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
    return Response.json({model:MODELS[name],status:'completed',id:name+'-test',usage:{input_tokens:10},output_text:text});
   },
-  publish:async args=>{assert.equal(k.sql.prepare('SELECT count(*) n FROM desk_picks_inbox').get().n,5);posted=args.picks;return {accepted:true};},
-  readPublished:async()=>posted,checkPublic:async options=>{coverage++;assert.equal(options.postRollover,true);return {status:[{day:target,gate:'complete'}]};}
+  publish:async args=>{assert.equal(k.sql.prepare('SELECT count(*) n FROM desk_picks_inbox').get().n,5);posted=args.picks;if(failure==='publish')throw Error('unknown after write');return {accepted:true};},
+  readPublished:async()=>posted,checkPublic:async options=>{coverage++;assert.equal(options.postRollover,true);if(failure==='coverage')throw Error('offline');return {status:[{day:target,gate:'complete'}]};}
  };
  const res=await recurringPicksRoute(req,env,deps),body=await res.json();
- assert.deepEqual([body.run.accepted,body.release.verified,body.coverage.gate],[5,5,'complete']);
- assert.deepEqual([fresh,providers,coverage],[2,5,1]);
+ assert.equal(res.status,200);
+ assert.equal(body.run.accepted,5);
+ assert.deepEqual([fresh,narrow,providers],[1,1,5]);
+ if(failure==='baseline'||failure==='schedule'){
+  assert.equal(body.release.state,'release_pending');
+  assert.equal(body.release.reason,failure==='baseline'?'public_baseline_unavailable':'schedule_changed');
+  assert.equal(posted.length,0);assert.equal(coverage,0);
+ }else if(failure==='publish'){
+  assert.equal(body.release.state,'publication_unverified');
+  assert.equal(posted.length,5);assert.equal(coverage,0);
+ }else{
+  assert.equal(body.release.verified,5);assert.equal(coverage,1);
+  if(failure==='coverage')assert.equal(body.coverage.state,'coverage_unavailable');
+  else assert.equal(body.coverage.gate,'complete');
+ }
 });
 
 test('real public baseline parser resolves official source aliases and preserves existing receipt identities',async()=>{
@@ -198,3 +216,4 @@ test('release-only recovery publishes verified staged seats even with no budget,
  assert.deepEqual(result.release,{state:'published_and_verified',staged:5,verified:5});
  assert.equal(k.called.length,5);
 });
+
