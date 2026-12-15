@@ -3,11 +3,23 @@ import {MODELS} from './coordinator.mjs';
 const KEY=/^[A-Za-z0-9._-]{3,80}$/;
 const names={dot:'openai',grok:'grok',muse:'muse',claude:'claude',neon:'neon'};
 const idLiteral=id=>JSON.stringify(id);
+const pacific=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+function utc(value){
+ if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value))return NaN;
+ const time=Date.parse(value);
+ return Number.isFinite(time)&&new Date(time).toISOString().slice(0,19)===value.slice(0,19)?time:NaN;
+}
+function eligibleDay(tip,now){
+ if(!Number.isFinite(tip))return false;
+ const today=pacific.format(now), day=pacific.format(tip);
+ const tomorrow=new Date(Date.parse(today+'T12:00:00Z')+86400000).toISOString().slice(0,10);
+ return day===today||day===tomorrow;
+}
 const lineRecord=/^  ("[A-Za-z0-9._-]{3,80}"): (\{[^\n]*\}),?$/;
 function checkedPick(p,byId,now){
- const f=byId.get(p.id),received=Date.parse(p.receivedAt),tip=Date.parse(f?.startsAt);
+ const f=byId.get(p.id),received=utc(p.receivedAt),tip=utc(f?.startsAt);
  if(!f||!Object.hasOwn(names,p.anchor)||!KEY.test(p.id)||p.model!==MODELS[p.anchor]||p.away!==f.awayCode||p.home!==f.homeCode||p.startsAt!==f.startsAt||
-    !Number.isFinite(received)||received>now||tip<=now||
+    !Number.isFinite(received)||received>now||tip<=now||!eligibleDay(tip,now)||
     ![p.awayScore,p.homeScore].every(x=>Number.isSafeInteger(x)&&x>=0&&x<=200)||p.awayScore===p.homeScore||
     p.winner!==(p.awayScore>p.homeScore?p.away:p.home)||typeof p.reason!=='string'||!p.reason.trim()||
     p.reason.length>230||/[<>\x00-\x1f]/.test(p.reason))throw Error('invalid_source_release_pick');
@@ -57,4 +69,5 @@ export function stageDeskSourcePicks({source,picks,canonical,now=Date.now()}){
  if(neon.size)updated=updated.replace(neonLine,()=> 'const neonBenchmarks = Object.freeze('+JSON.stringify(book)+');');
  return updated;
 }
+
 
