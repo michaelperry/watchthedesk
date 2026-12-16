@@ -1,0 +1,281 @@
+// Recurring Desk driver. Importing this file does not run a job.
+// The default mode performs only public reads, authenticated state reads and
+// schedule updates. A durable server claim is required for every model call.
+import {createHmac} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {discoverSlate} from './picks/fixtures.mjs';
+import {runPicks} from './picks/run-picks.mjs';
+import {PRICES} from './picks/prices.mjs';
+import {captureMarkets} from './astra/markets.mjs';
+import {prepareAstra,analyzeAstra} from './astra/analyze.mjs';
+import {gradeEdition} from './astra/settle.mjs';
+
+const origin='https://watchthedesk.com';
+const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+const hourFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit'});
+const dayOf=t=>dateFormat.format(t), hourOf=t=>Number(hourFormat.format(t));
+const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+const dayOK=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&shift(d,0)===d;
+const fail=code=>{throw Object.assign(new Error(code),{code});};
+const clean=(x,otherwise='stage_failed')=>typeof x==='string'&&/^[a-z][a-z0-9_]{0,59}$/.test(x)?x:otherwise;
+const msg=e=>clean(e?.code);
+const actions=new Set(['state','slate','claim','finish','fail','hold','settle']);
+const ok=x=>{if (x?.ok!==true) fail(clean(x?.code,'writer_rejected'));return x;};
+const fid=f=>f?.fixtureId??f?.id;
+const identity=p=>JSON.stringify([fid(p),p.anchor==='dot'?'openai':p.anchor]);
+const isKey=k=>typeof k==='string'&&Buffer.byteLength(k)>=32&&!/[\r\n]/.test(k);
+
+async function readText(res,max=5*1024*1024) {
+  if (Number(res.headers?.get?.('content-length'))>max) fail('oversized_response');
+  if (res.body?.[Symbol.asyncIterator]) {
+    const chunks=[];let n=0;
+    for await (const chunk of res.body) {
+      n+=chunk.byteLength;if(n>max) fail('oversized_response');chunks.push(chunk);
+    }
+    return Buffer.concat(chunks,n).toString('utf8');
+  }
+  const text=await res.text();
+  if (Buffer.byteLength(text)>max) fail('oversized_response');
+  return text;
+}
+export function createWriter({key,get=fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms))}) {
+  if (!isKey(key)) fail('missing_signing_key');
+  return async (action,body)=>{
+    if (!actions.has(action)) fail('unsupported_action');
+    const raw=JSON.stringify(body), ts=String(now());
+    const signature=createHmac('sha256',key).update(ts+'\n'+action+'\n'+raw).digest('hex');
+    // A claim may have committed before a lost ack. Never retry a claim.
+    // Only the read and the explicitly idempotent receipt commit can replay.
+    const attempts=['state','finish'].includes(action)?2:1;
+    for (let attempt=0;attempt<attempts;attempt++) {
+      let res,result;
+      try {
+        res=await get(origin+'/api/desk-autopilot/'+action,{method:'POST',body:raw,cache:'no-store',
+          redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000),
+          headers:{'Content-Type':'application/json','X-Desk-Time':ts,'X-Desk-Signature':signature}});
+        if ([401,403].includes(res.status)) fail('writer_auth');
+        if (res.status>=500 || res.status===408) fail('unknown_ack');
+        const text=await readText(res);
+        try {result=JSON.parse(text);}catch {fail('unknown_ack');}
+        if (typeof result?.ok!=='boolean') fail('unknown_ack');
+        if (!res.ok && result.ok!==false) fail('writer_http');
+        return result;
+      } catch(e) {
+        if (['writer_auth','writer_http','oversized_response'].includes(e?.code)) throw e;
+        if (attempt+1>=attempts || (res && !res.ok && res.status<500 && res.status!==408)) fail('unknown_ack');
+        await sleep(300);
+      }
+    }
+  };
+}
+export function parseSchedule(source) {
+  const literal=/const publishedFixtures\s*=\s*Object\.freeze\((\[[\s\S]*?\n\])\);/.exec(source);
+  if (!literal) fail('invalid_schedule');
+  let data;
+  try{data=JSON.parse(literal[1].replace(/,\s*\]$/,']'));}catch{fail('invalid_schedule');}
+  if (!Array.isArray(data)||!data.length||data.some(f=>typeof f?.id!=='string'||!f.id||!Number.isFinite(Date.parse(f.startsAt)))||
+      new Set(data.map(f=>f.id)).size!==data.length) fail('invalid_schedule');
+  return data;
+}
+async function publicText(path,get) {
+  const response=await get(origin+path,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if (!response.ok) fail('public_read_failed');
+  return readText(response);
+}
+function mergePrior(published,privateRows,day) {
+  const m=new Map(published.filter(f=>dayOf(Date.parse(f.startsAt))===day).map(f=>[fid(f),f]));
+  const seen=new Set();
+  for (const f of privateRows) {
+    const id=fid(f);
+    if (!id || seen.has(id) || !Number.isFinite(Date.parse(f.startsAt)) || dayOf(Date.parse(f.startsAt))!==day) fail('invalid_stored_fixture');
+    seen.add(id);m.set(id,f);
+  }
+  return [...m.values()];
+}
+const operations={discoverSlate,runPicks,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
+export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer}={}) {
+  const mode=env.DESK_MODE||'check';
+  if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
+  const active={...operations,...ops}, day=dayOf(now()),tomorrow=shift(day,1),yesterday=shift(day,-1);
+  const check=mode==='check', doPicks=check||mode==='all'||mode==='picks',
+    doAstra=check||mode==='all'||mode==='astra', doSettle=mode==='all'||mode==='settle';
+  const secret=env.DESK_AUTOPILOT_SIGNING_KEY, identityKey=secret;
+  if (!isKey(identityKey)) fail('missing_fixture_key');
+  const write=writer??createWriter({key:secret,get,now});
+  const stages=[];
+  const emit=(stage,date,status,fields={})=>{
+    const event={stage,day:date,status,...fields};stages.push(event);log(event);
+  };
+  async function guarded(stage,date,task) {
+    try{return await task();}catch(e){emit(stage,date,'error',{code:msg(e)});return null;}
+  }
+  async function state(date) {
+    const x=ok(await write('state',{day:date}));
+    if (x.day!==date || !Array.isArray(x.fixtures) || !Array.isArray(x.picks)) fail('invalid_state');
+    return x;
+  }
+  const [published,terminal]=await Promise.all([
+    guarded('schedule',day,async()=>parseSchedule(await publicText('/desk-schedule.js',get))),
+    doPicks?guarded('terminal',day,async()=>{
+      const doc=JSON.parse(await publicText('/desk-terminal-picks-v1.json',get));
+      if (!Array.isArray(doc?.days)) fail('invalid_terminal');
+      return doc.days;
+    }):null
+  ]);
+  // Cache identical adjacent-day schedule reads only for this invocation. Each
+  // consumer gets its own Response. Market books and settlement reads stay fresh.
+  const snapshots=new Map();
+  const scheduleGet=async (url,init)=>{
+    if (!snapshots.has(url)) snapshots.set(url,(async()=>{
+      const res=await get(url,init);
+      if (!res.ok) return {status:res.status,text:''};
+      return {status:200,text:await readText(res,16*1024*1024)};
+    })());
+    const x=await snapshots.get(url);return new Response(x.text,{status:x.status,headers:{'Content-Type':'application/json'}});
+  };
+  async function refresh(date,persist=true) {
+    const prior=persist?await state(date):{fixtures:[]};
+    const existing=mergePrior(published??[],prior.fixtures,date);
+    const slate=await active.discoverSlate({datePT:date,existing,now,identityKey,fetchImpl:scheduleGet});
+    const unavailable=slate.reports.filter(r=>r.state==='unavailable').length;
+    if (!slate.reports.length || unavailable===slate.reports.length) fail('all_sources_unavailable');
+    let stored=prior;
+    if (persist) {
+      ok(await write('slate',{day:date,fixtures:slate.scheduled,finals:slate.finals,reports:slate.reports}));
+      stored=await state(date);
+      const db=new Map(stored.fixtures.map(f=>[fid(f),f]));
+      for (const f of slate.fixtures) {
+        const record=db.get(fid(f));
+        if (!record || !f.identitySha256 || f.identitySha256!==record.identitySha256 ||
+            !f.identitySignature || record.identitySignature!==f.identitySignature) fail('slate_readback_mismatch');
+      }
+    }
+    emit(persist?'slate':'lookahead',date,slate.complete?'verified':'partial',{
+      listed:slate.scheduled.length,eligible:slate.fixtures.length,finals:slate.finals.length,unavailable,
+      excluded:slate.rejected.length,changes:slate.changes.length});
+    return {slate,stored};
+  }
+  const todayTask=guarded('slate',day,()=>refresh(day));
+  const nextTask=doPicks||doAstra?guarded('slate',tomorrow,()=>refresh(tomorrow)):Promise.resolve(null);
+  const priorTask=doSettle||doPicks?guarded('slate',yesterday,()=>refresh(yesterday)):Promise.resolve(null);
+  const inWindow=()=>dayOf(now())===day && hourOf(now())>=6 && hourOf(now())<20;
+  const paidGet=(url,init)=>{
+    if (dayOf(now())!==day) fail('day_changed');
+    return get(url,init);
+  };
+  async function picks(date,source) {
+    if (!source) fail('missing_slate');
+    if (!published || !terminal) fail('missing_public_board');
+    const editions=terminal.filter(d=>d.day===date);
+    if (editions.length>1 || (editions.length && !Array.isArray(editions[0].games)) ||
+        (!editions.length && published.some(f=>dayOf(Date.parse(f.startsAt))===date))) fail('terminal_day_missing');
+    const fixtures=source.slate.fixtures;
+    if (!fixtures.length) {emit('picks',date,'no_eligible_games');return;}
+    // Refresh the live cap and slot allowlist after earlier work, especially
+    // tomorrow's preparation, which spends from today's Pacific budget.
+    const live=await state(date);
+    if (!live.available || typeof live.available!=='object' || !Number.isSafeInteger(live.remainingPickCents) || live.remainingPickCents<0)
+      fail('missing_slot_or_budget_state');
+    let remainingPickCents=live.remainingPickCents;
+    if (date!==day) {
+      const today=await state(day);
+      if (!Number.isSafeInteger(today.remainingPickCents)||today.remainingPickCents<0) fail('missing_current_budget');
+      remainingPickCents=Math.min(remainingPickCents,today.remainingPickCents);
+    }
+    const expected=[];let proposedCents=0,proposedSlots=0;
+    const proxy=async(action,body)=>{
+      if (check) {
+        if (action!=='claim') fail('check_mode_write_blocked');
+        proposedCents+=body.maxCents; proposedSlots+=body.slots.length;
+        return {ok:false,code:'duplicate'};
+      }
+      if (action==='claim' && (dayOf(now())!==day || (date!==day && hourOf(now())<19))) fail('dispatch_window_closed');
+      const result=await write(action,body);
+      if (action==='finish' && result?.ok===true) expected.push(...body.accepted);
+      return result;
+    };
+    const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games:editions[0]?.games??[],
+      available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
+      fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
+    const after=await state(date),filed=new Map(after.picks.map(p=>[identity(p),p]));
+    for (const row of expected) {
+      const saved=filed.get(identity(row));
+      if (!saved || ['winner','awayScore','homeScore','receivedAt'].some(k=>saved[k]!=null && row[k]!==saved[k])) fail('pick_readback_mismatch');
+    }
+    const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
+    const fields={expected:summary.expected,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
+      remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,byAnchor:summary.byProvider,codes};
+    if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',{...fields,proposedCents,proposedSlots});
+    else emit('picks',date,summary.complete?'verified':'incomplete',fields);
+  }
+  async function astra() {
+    const current=await todayTask;
+    if (!current) fail('missing_slate');
+    const {astraState}=current.stored;
+    if (!check && !['pending','held'].includes(astraState)) {emit('astra',day,astraState==='published'?'skipped':'blocked',{reason:clean(current.stored.astraCode||astraState,'unavailable')});return;}
+    if (!check && !inWindow()) {emit('astra',day,'outside_window');return;}
+    const more=await Promise.all([nextTask,...[2,3].map(i=>guarded('lookahead',shift(day,i),()=>refresh(shift(day,i),false)))]);
+    const fixtures=[current,...more].filter(Boolean).flatMap(x=>x.slate.fixtures);
+    let plan,capture;
+    try {
+      capture=await active.captureMarkets({fixtures,get,clock:now,hours:72});
+      plan=active.prepareAstra(capture,{day,now:now()});
+      if (plan.expiresAt && Date.parse(plan.expiresAt)-now()<50000) fail('stale_prices');
+      if (!Number.isSafeInteger(plan.maxCents)||plan.maxCents<1||plan.maxCents>100||!/^[0-9a-f]{64}$/.test(plan.requestSha256)) fail('invalid_astra_quote');
+      if (!env.OPENAI_API_KEY?.trim() || /\s/.test(env.OPENAI_API_KEY)) fail('missing_environment_key');
+    } catch(e) {
+      const code=msg(e);
+      if (!check) ok(await write('hold',{day,code}));
+      emit('astra',day,check?'preflight_blocked':'held',{code,markets:capture?.markets?.length??0});return;
+    }
+    if (check) {emit('astra',day,'checked',{markets:capture.markets.length,coverage:plan.coverage,maxCents:plan.maxCents});return;}
+    if (!inWindow()) {emit('astra',day,'outside_window');return;}
+    const ref={day,key:'astra:'+day,kind:'astra',provider:'astra'};
+    const ack=await write('claim',{...ref,slots:[],maxCents:plan.maxCents,requestSha256:plan.requestSha256});
+    if (ack?.ok!==true || ack?.claimed!==true) {emit('astra',day,'not_claimed',{code:clean(ack?.code,'claim_denied')});return;}
+    let result;
+    try {
+      if (!inWindow()) fail('dispatch_window_closed');
+      result=await active.analyzeAstra(plan,{apiKey:env.OPENAI_API_KEY,get:paidGet,now});
+    } catch(e) {
+      const code=msg(e);
+      ok(await write('fail',{...ref,code}));emit('astra',day,'error',{code});return;
+    }
+    // Do not issue a failure write after a potentially committed finish.
+    ok(await write('finish',{...ref,edition:result.edition,receipt:result.receipt,rawBase64:result.rawBase64}));
+    const after=await state(day);
+    if (after.astraState!=='published'||after.edition?.day!==day||after.edition?.decision!==result.edition.decision||
+       after.edition?.positions?.length!==result.edition.positions.length) fail('astra_readback_mismatch');
+    emit('astra',day,'verified',{markets:capture.markets.length,positions:result.edition.positions.length,coverage:plan.coverage,reservedCents:plan.maxCents});
+  }
+  async function settle() {
+    const current=await todayTask, prior=await priorTask;
+    const dates=[...new Set([...(current?.stored.unsettled??[]),...(prior?.stored.unsettled??[])].filter(d=>dayOK(d)&&d<=day))].sort();
+    for (const d of dates) await guarded('settle',d,async()=>{
+      const before=await state(d),edition=before.edition;
+      if (!edition || edition.day!==d || !Array.isArray(edition.positions)) fail('missing_edition');
+      const {results,pending}=await active.gradeEdition(edition,{get,now:now()});
+      if (results.length) {
+        ok(await write('settle',{day:d,results}));
+        const after=await state(d);
+        if (after.edition?.day!==d) fail('settle_readback_mismatch');
+        const saved=after.results??after.edition.results;
+        if (Array.isArray(saved) && results.some(r=>!saved.some(v=>v.fixtureId===r.fixtureId&&v.marketId===r.marketId&&v.result===r.result)))
+          fail('settle_readback_mismatch');
+      }
+      emit('settle',d,'checked',{graded:results.length,pending:pending.length});
+    });
+    emit('settlement_scan',day,'checked',{editions:dates.length});
+  }
+  async function forecasts() {
+    await guarded('picks',day,async()=>picks(day,await todayTask));
+    if (dayOf(now())===day && (check || hourOf(now())>=19)) await guarded('picks',tomorrow,async()=>picks(tomorrow,await nextTask));
+  }
+  await Promise.all([todayTask,nextTask,priorTask,doPicks&&forecasts(),doAstra&&guarded('astra',day,astra),
+    doSettle&&guarded('settlement_scan',day,settle)]);
+  return {day,mode,stages,ok:!stages.some(s=>['error','incomplete','held','preflight_blocked','not_claimed','blocked'].includes(s.status))};
+}
+if (process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
+  runDriver().then(result=>{if(!result.ok)process.exitCode=2;})
+    .catch(e=>{console.error(JSON.stringify({stage:'driver',status:'error',code:msg(e)}));process.exitCode=1;});
+}

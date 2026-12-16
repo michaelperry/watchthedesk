@@ -1,0 +1,247 @@
+// Single-wave coordinator. A successful durable claim is the only path to a POST.
+// The writer additionally owns cross-process slot locks and the shared day cap.
+import {createHash} from 'node:crypto';
+import {PROVIDERS,KEYS,MODELS,planBatches,quoteBatch,collectBatch} from './collect.mjs';
+
+const CAP=900; // cents, preserving $1 of the $10 daily allocation for Astra
+const WIDTH=3;
+const time=now=>typeof now==='function'?now():now;
+const who=p=>p==='dot'?'openai':p;
+const pair=(p,id)=>JSON.stringify([who(p),id]);
+const order=(x,y)=>Date.parse(x.startsAt)-Date.parse(y.startsAt)||x.fixtureId.localeCompare(y.fixtureId);
+const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+export function claimKey(day,provider,ids) {
+  return 'picks:'+day+':'+provider+':'+digest([day,provider,[...ids].sort()]);
+}
+function filed(board) {
+  const result=new Set();
+  const add=(id,anchor)=>{
+    if (typeof id!=='string' || !id || typeof anchor!=='string' || !anchor) throw Error('invalid_board_row');
+    if (PROVIDERS.includes(who(anchor))) result.add(pair(anchor,id));
+  };
+  for (const row of board.picks) add(row.fixtureId??row.id,row.anchor??row.provider);
+  for (const g of board.games) {
+    const id=g.fixtureId??g.id;
+    if (g.picks==null) continue;
+    if (Array.isArray(g.picks)) {
+      for (const row of g.picks) {
+        if (row.forecast===null && !row.winner && !row.scoreForecast) continue; // market-only row
+        add(id,row.anchor??row.provider);
+      }
+    } else if (typeof g.picks==='object') {
+      for (const [anchor,row] of Object.entries(g.picks)) if (row) add(id,anchor);
+    } else throw Error('invalid_game_picks');
+  }
+  return result;
+}
+function availability(board) {
+  if (!Object.hasOwn(board,'available')) return ()=>true;
+  const v=board.available;
+  // A malformed or empty explicit allowlist grants zero slots.
+  if (!v || typeof v!=='object') return ()=>false;
+  const explicit=new Set();
+  if (Array.isArray(v)) {
+    for (const item of v) {
+      if (typeof item==='string') {
+        const fields=item.split(/[:|]/);
+        if (fields.length===2) {
+          const [a,b]=fields;
+          if (PROVIDERS.includes(who(a))) explicit.add(pair(a,b));
+          else if (PROVIDERS.includes(who(b))) explicit.add(pair(b,a));
+        }
+      } else if (item && typeof item==='object') {
+        const anchor=item.anchor??item.provider, id=item.fixtureId??item.id;
+        if (typeof id==='string' && PROVIDERS.includes(who(anchor))) explicit.add(pair(anchor,id));
+      }
+    }
+  } else {
+    for (const [k,list] of Object.entries(v)) {
+      if (!Array.isArray(list)) continue;
+      if (PROVIDERS.includes(who(k))) {
+        for (const id of list) if (typeof id==='string') explicit.add(pair(k,id));
+      } else for (const p of list) if (PROVIDERS.includes(who(p))) explicit.add(pair(p,k));
+    }
+  }
+  return (p,id)=>explicit.has(pair(p,id));
+}
+function rateFor(pricing,p,at) {
+  const r=pricing?.[p]??(p==='openai'?pricing?.dot:undefined);
+  if (!r || r.model!==MODELS[p] || r.includesWorstCase===false) return null;
+  if (r.verifiedAt && r.validUntil) return {...r};
+  // Existing Desk paper cards assert a verified upper bound through an epoch
+  // deadline. Record when this runner checked that assertion, never extend it.
+  if (r.includesWorstCase===true && Number.isSafeInteger(r.verifiedUntil) && r.verifiedUntil>at &&
+      Number.isFinite(new Date(r.verifiedUntil).getTime())) {
+    return {...r,verifiedAt:new Date(at).toISOString(),validUntil:new Date(r.verifiedUntil).toISOString(),
+      overheadTokens:Math.max(4096,r.overheadTokens??0)};
+  }
+  return null;
+}
+function jobsFor(rows,day,pricing,at) {
+  const missing=Object.fromEntries(PROVIDERS.map(p=>[p,rows.filter(r=>r.allowed.includes(p)).map(r=>r.f.fixtureId)]));
+  const batches=planBatches({datePT:day,fixtures:rows.map(r=>r.f),missing,now:at});
+  return batches.map(batch=>{
+    const quote=quoteBatch({...batch,pricing:pricing[batch.provider],now:at});
+    const slots=batch.fixtures.map(f=>f.fixtureId).sort();
+    return {batch,quote,slots,key:claimKey(day,batch.provider,slots),maxCents:Math.ceil(quote.maxCostMicros/10000)};
+  });
+}
+// Optimize whole-game coverage before allocating any residual budget to games
+// where another agent is unavailable. Each option prices every missing provider
+// for a prefix of at most four fixtures. Earlier starts break coverage ties.
+function allocate(rows,day,rates,at,cap) {
+  const full=rows.filter(r=>r.allowed.length===r.missing.length)
+    .sort((a,b)=>a.missing.length-b.missing.length||order(a.f,b.f));
+  const partial=rows.filter(r=>r.allowed.length!==r.missing.length)
+    .sort((a,b)=>order(a.f,b.f));
+  const selected=[];
+  let left=cap;
+  for (const pool of [full,partial]) {
+    if (!pool.length || left===0) continue;
+    const priority=new Map([...pool].sort((a,b)=>order(a.f,b.f)).map((r,i)=>[r.f.fixtureId,pool.length-i]));
+    const dp=Array(left+1); dp[0]={count:0,priority:0,previous:null,jobs:[]};
+    for (let i=0;i<pool.length;i+=4) {
+      const options=[];
+      for (let n=1;n<=Math.min(4,pool.length-i);n++) {
+        const part=pool.slice(i,i+n),jobs=jobsFor(part,day,rates,at);
+        const cents=jobs.reduce((v,j)=>v+j.maxCents,0);
+        if (cents<=left && jobs.length) options.push({jobs,cents,count:n,priority:part.reduce((v,r)=>v+priority.get(r.f.fixtureId),0)});
+      }
+      // Descending traversal prevents combining two overlapping prefixes.
+      for (let cost=left;cost>=1;cost--) {
+        for (const opt of options) {
+          const prev=dp[cost-opt.cents];
+          if (!prev) continue;
+          const count=prev.count+opt.count, weight=prev.priority+opt.priority;
+          if (!dp[cost] || count>dp[cost].count || (count===dp[cost].count && weight>dp[cost].priority))
+            dp[cost]={count,priority:weight,previous:prev,jobs:opt.jobs};
+        }
+      }
+    }
+    let best=0;
+    for (let i=1;i<=left;i++) if (dp[i] && (dp[i].count>dp[best].count ||
+      (dp[i].count===dp[best].count && dp[i].priority>dp[best].priority))) best=i;
+    const groups=[];
+    for (let p=dp[best];p?.previous;p=p.previous) groups.unshift(p.jobs);
+    selected.push(...groups.flat()); left-=best;
+  }
+  return selected;
+}
+const safeCode=(code,fallback)=>typeof code==='string'&&/^[a-z0-9_]{1,60}$/.test(code)?code:fallback;
+export async function runPicks({day,fixtures,board,pricing,write,now=Date.now,env=process.env,fetchImpl=fetch}) {
+  const at=time(now);
+  if (typeof write!=='function' || !Array.isArray(fixtures) || fixtures.length>500 || !Number.isSafeInteger(at) ||
+      !Array.isArray(board?.picks) || !Array.isArray(board?.games) || !/^\d{4}-\d\d-\d\d$/.test(day) ||
+      (board.day!=null && board.day!==day)) throw Error('invalid_run_inputs');
+  const budget=Object.hasOwn(board,'remainingPickCents')?board.remainingPickCents:CAP;
+  if (!Number.isSafeInteger(budget)||budget<0) throw Error('invalid_remaining_budget');
+  const limit=Math.min(CAP,budget);
+  const prior=filed(board), available=availability(board), ids=new Set(), rows=[], rates={};
+  const byProvider=Object.fromEntries(PROVIDERS.map(p=>[p,{alreadyFiled:0,claimed:0,accepted:0,rejected:0,blocked:0,reservedCents:0}]));
+  const summary={day,status:'empty',ok:false,complete:false,expected:fixtures.length*PROVIDERS.length,alreadyFiled:0,
+    accepted:0,rejected:0,remaining:0,claimed:0,reservedCents:0,budgetCents:limit,byProvider,jobs:[],issues:[]};
+  const configs={};
+  for (const p of PROVIDERS) {
+    rates[p]=rateFor(pricing,p,at);
+    const key=env?.[KEYS[p]];
+    if (typeof key!=='string' || !key.trim() || /\s/.test(key)) configs[p]='missing_environment_key';
+    else if (!rates[p]) configs[p]='unverified_pricing';
+  }
+  for (const f of fixtures) {
+    const id=f?.fixtureId??f?.id;
+    if (typeof id!=='string' || ids.has(id)) throw Error('invalid_or_duplicate_fixture');
+    ids.add(id);
+    let fixture;
+    try {
+      const first=planBatches({datePT:day,fixtures:[f],now:at})[0];
+      if (first && (f.state==null || f.state==='scheduled')) fixture=first.fixtures[0];
+    } catch {}
+    const missing=[],allowed=[];
+    for (const p of PROVIDERS) {
+      if (prior.has(pair(p,id))) {summary.alreadyFiled++;byProvider[p].alreadyFiled++;continue;}
+      missing.push(p);
+      if (!fixture || !available(p,id)) {byProvider[p].blocked++;continue;}
+      if (!configs[p]) {
+        try {quoteBatch({datePT:day,provider:p,fixtures:[fixture],pricing:rates[p],now:at});}
+        catch {configs[p]='unverified_pricing';}
+      }
+      if (configs[p]) {byProvider[p].blocked++;continue;}
+      allowed.push(p);
+    }
+    if (!fixture && missing.length) summary.issues.push({fixtureId:id,code:'ineligible_or_invalid_fixture'});
+    if (allowed.length) rows.push({f:fixture,allowed,missing});
+  }
+  for (const [provider,code] of Object.entries(configs))
+    if (byProvider[provider].blocked) summary.issues.push({provider,code});
+  const queue=allocate(rows,day,rates,at,limit);
+  // Only the writer can allow a second attempt for a rejected slot.
+  for (const job of queue) if (Array.isArray(board.repair) && board.repair.includes(job.key)) job.key+=':repair';
+  const cost=queue.reduce((n,j)=>n+j.maxCents,0);
+  if (cost>limit) throw Error('planner_budget_overrun');
+  const selected=queue.reduce((n,j)=>n+j.slots.length,0);
+  const candidates=rows.reduce((n,r)=>n+r.allowed.length,0);
+  if (selected<candidates) summary.issues.push({code:'budget',unplanned:candidates-selected});
+  let stop=false;
+  const disabled=new Set();
+  async function execute(job) {
+    const {batch,slots,key,quote,maxCents}=job, provider=batch.provider, stats=byProvider[provider];
+    const ref={day,key,kind:'picks',provider};
+    const report={provider,key,slots,maxCents,status:'unclaimed'};
+    summary.jobs.push(report);
+    if (disabled.has(provider)) {report.status='provider_stopped';return;}
+    try { quoteBatch({...batch,pricing:rates[provider],now}); }
+    catch(e) {report.status='expired';report.code=safeCode(e?.code,'ineligible_batch');return;}
+    let ack;
+    try {ack=await write('claim',{...ref,slots,maxCents,requestSha256:quote.requestSha256});}
+    catch {report.status='claim_unknown'; stop=true;return;}
+    if (ack?.ok!==true || ack?.claimed!==true) {
+      report.status='not_claimed';report.code=safeCode(ack?.code,'claim_denied');
+      if (!['duplicate','locked','already_filed','ineligible','expired'].includes(report.code)) stop=true;
+      return;
+    }
+    summary.claimed++;stats.claimed++;summary.reservedCents+=maxCents;stats.reservedCents+=maxCents;
+    let rawBase64,result;
+    try {
+      result=await collectBatch({...batch,pricing:rates[provider],apiKey:env[KEYS[provider]]??'',
+        now,fetchImpl,maxCostMicros:quote.maxCostMicros,requestSha256:quote.requestSha256,
+        saveRawReceipt:async bytes=>{rawBase64=bytes.toString('base64');}});
+    } catch(e) {
+      report.status='failed';report.code=safeCode(e?.code,'provider_failure');
+      disabled.add(provider);
+      try {
+        const failed=await write('fail',{...ref,code:report.code});
+        if (failed?.ok!==true) {report.status='fail_unknown';stop=true;}
+      } catch {report.status='fail_unknown';stop=true;}
+      return;
+    }
+    // A missing acknowledgment may follow a committed transaction. Never send
+    // a second model request or overwrite an ambiguous completion with "fail".
+    let done;
+    try {
+      done=await write('finish',{...ref,accepted:result.accepted,rejected:result.rejected,receipt:result.receipt,rawBase64});
+    } catch {report.status='finish_unknown';stop=true;return;}
+    if (done?.ok!==true) {
+      report.status='finish_unconfirmed';report.code=safeCode(done?.code,'finish_denied'); stop=true;return;
+    }
+    report.accepted=result.accepted.length; report.rejected=result.rejected.length;
+    report.status=result.complete?'complete':'partial';
+    if (result.unexpectedRows) report.unexpectedRows=result.unexpectedRows;
+    summary.accepted+=report.accepted;stats.accepted+=report.accepted;
+    summary.rejected+=report.rejected;stats.rejected+=report.rejected;
+  }
+  while (queue.length && !stop) {
+    const used=new Set(),wave=[];
+    for (let i=0;i<queue.length && wave.length<WIDTH;) {
+      const p=queue[i].batch.provider;
+      if (used.has(p)) {i++;continue;}
+      used.add(p);wave.push(queue.splice(i,1)[0]);
+    }
+    await Promise.all(wave.map(execute));
+  }
+  if (stop) summary.issues.push({code:'dispatch_stopped',unclaimedBatches:queue.length});
+  summary.remaining=summary.expected-summary.alreadyFiled-summary.accepted;
+  summary.complete=summary.expected>0 && summary.remaining===0 && summary.jobs.every(j=>j.status==='complete');
+  summary.ok=summary.complete;
+  summary.status=!summary.expected?'empty':summary.complete?'complete':summary.accepted+summary.alreadyFiled?'partial':'blocked';
+  return summary;
+}

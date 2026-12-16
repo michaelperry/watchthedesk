@@ -1,0 +1,24 @@
+# Paper settlement
+
+Use `await gradeEdition(edition, {get: fetch, now: Date.now()})` from `settle.mjs`. It reads public data only. The caller owns storage and retries. Pass the same immutable edition after games finish and retry pending positions until their sources are final. A valid result is keyed by the edition ID, fixture ID and market ID. Preserve its original receipt across retries and reconcile conflicting corrections separately.
+
+## Position fields
+
+| Property | Value at the time of capture |
+| --- | --- |
+| `fixtureId`, `startsAt`, `away`, `home` | Exact fixture ID, UTC start and full team names from the selected market. |
+| `marketId` | Copy `market.id` with its prefix, such as `espn:225:spreads` or `pm:92`. The raw Gamma numeric ID alone is insufficient. Each edition must have at most one position per fixture and market. |
+| `kind`, `side`, `line` | Use `h2h`, `spreads` or `player_prop`. Copy the chosen outcome’s side and signed line. Team sides are `home` or `away`. A moneyline has a null line. Props use `over`, `under`, `yes` or `no`. |
+| `game` | Copy `market.evidence.game` including `fixtureId`, `espnEventId`, `league`, `date` and two teams with IDs, side and name. Required for ESPN. |
+| `playerInfo`, `player`, `metric`, `operator`, `dnpOutcome` | Retain the player evidence with player ID and team, captured name and stat, and exact comparison and non-participation rules. Only `gt` and `gte` are understood. No stat is inferred from an absent row. |
+| `contractUrl`, `question`, `tokenId` | Retain the exact Gamma market URL, question and selected outcome token. The URL must match the prefixed ID. The question and token are cross-checked whenever supplied. No request follows a user-supplied URL. |
+
+## Results
+
+- `results` contains `fixtureId`, `marketId`, `result`, `gradedAt` in UTC, public `source`, and `basis`. ESPN finals include scores. Player observations include `playerId`, plus `actual` and `metric` or `didNotPlay`. Polymarket returns `resolvedOutcome`.
+- For ESPN full-game paper entries, apply the signed line to the selected team after the final score, including overtime. A tie on the adjusted margin is a push. A confirmed cancellation voids the position. An unfinished, postponed or conflicting result stays pending.
+- A player row requires the captured athlete and team. A DNP requires an explicit box-score marker and a captured rule. Under a strict greater-than contract, equality is the negative side. Under an at-least contract, equality is the positive side. Eligible touchdowns count rushing plus receiving and require both components.
+- For Polymarket, a closing price or a box score alone cannot satisfy the contract. Use the [market details](https://docs.polymarket.com/api-reference/markets/get-market-by-id) and an explicit resolved binary payout. If Gamma lacks a final marker, use the exact condition’s [resolution record](https://docs.polymarket.com/api-reference/markets/get-resolution-state). Never treat a half-share payout as a stake refund. It stays pending for reconciliation until the ledger supports fractional redemption.
+- `pending` includes both IDs and a machine-readable reason. Pending positions carry no realized gain or loss. A failed read cannot settle a position. The caller should avoid recalculating a previously settled entry and must never count a pending row as a losing entry.
+
+Run `node --test settle.test.mjs markets.test.mjs` for deterministic offline checks.

@@ -1,0 +1,155 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {runPicks,claimKey} from './run-picks.mjs';
+import {PROVIDERS,MODELS,KEYS} from './collect.mjs';
+
+const day='2026-12-16',now=Date.parse('2026-12-16T15:00:00Z'),later='2026-12-17T03:00:00Z';
+const fixture=(i=1)=>({id:'game-'+i,fixtureId:'game-'+i,awayCode:'ABC',homeCode:'DEF',away:'Away Team',home:'Home Team',
+  startsAt:later,league:'NBA',state:'scheduled',facts:['ABC has won three in a row.','DEF is undefeated at home.'],sources:['https://example.org/fixtures']});
+const slate=n=>Array.from({length:n},(_,i)=>fixture(i+1));
+const env=Object.fromEntries(PROVIDERS.map(p=>[KEYS[p],'test-credential-'+p]));
+// Synthetic rates and provider envelopes. No test reaches any external endpoint.
+const pricing=Object.fromEntries(PROVIDERS.map(p=>[p,{model:MODELS[p],inputUsdPerMillion:1,outputUsdPerMillion:1,
+  verifiedAt:'2026-12-15T00:00:00Z',validUntil:'2026-12-18T00:00:00Z'}]));
+const all=(provider,id)=>({anchor:provider,fixtureId:id});
+const hashes=b=>createHash('sha256').update(b).digest('hex');
+const providerFor=url=>url.includes('openai.com')?'openai':url.includes('x.ai')?'grok':url.includes('meta.ai')?'muse':url.includes('anthropic.com')?'claude':'neon';
+function setup({count=1,respond,writer,modifyRows,...overrides}={}) {
+  const writes=[],calls=[],outstanding=new Map(),inFlight=new Set(),stats={peak:0,overlap:false};
+  async function write(action,body) {
+    writes.push({action,body});
+    const custom=await writer?.(action,body);
+    if (custom!==undefined) return custom;
+    if (action==='claim') {outstanding.set(body.requestSha256,body);return {ok:true,claimed:true};}
+    return {ok:true};
+  }
+  async function fetchImpl(url,request) {
+    const provider=providerFor(url),payload=JSON.parse(request.body),requested=hashes(request.body);
+    const prompt=payload.input??payload.messages?.[0].content??payload.contents[0].parts[0].text;
+    const rows=JSON.parse(prompt.split('\n').at(-1));
+    calls.push({provider,ids:rows.map(x=>x[0]),claim:outstanding.get(requested)});
+    if (inFlight.has(provider)) stats.overlap=true;
+    inFlight.add(provider);stats.peak=Math.max(stats.peak,inFlight.size);
+    try {
+      await new Promise(done=>setTimeout(done,1));
+      const override=await respond?.(provider,request,rows);
+      if (override) return override;
+      const valid=rows.map(([id,away])=>[id,away,110,104,'ABC has won three in a row.','DEF is unbeaten at home.',0,1]);
+      const text=JSON.stringify(modifyRows?modifyRows(provider,valid):valid);
+      const common={id:'receipt-'+provider,model:MODELS[provider],usage:{input_tokens:123,output_tokens:85}};
+      if (provider==='neon') return Response.json({responseId:'receipt-neon',modelVersion:MODELS.neon,
+        usageMetadata:{promptTokenCount:123,candidatesTokenCount:85},candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
+      if (provider==='claude') return Response.json({...common,stop_reason:'end_turn',content:[{type:'text',text}]});
+      return Response.json({...common,status:'completed',output_text:text});
+    } finally { inFlight.delete(provider); }
+  }
+  return {writes,calls,stats,args:{day,fixtures:slate(count),board:{picks:[],games:[]},pricing,env,now,write,fetchImpl,...overrides}};
+}
+test('all five agents make one paid call per claimed batch with private receipt handoff, bounded concurrency and deterministic keys',async()=>{
+  const s=setup({count:17}),r=await runPicks(s.args);
+  assert.equal(r.complete,true);assert.equal(r.accepted,85);assert.equal(r.jobs.length,25);assert.equal(r.claimed,25);
+  assert.equal(s.calls.length,25);assert.ok(s.stats.peak<=3);assert.equal(s.stats.overlap,false);
+  assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,85);
+  for (const c of s.calls) {
+    assert.equal(c.claim.provider,c.provider);assert.equal(c.claim.kind,'picks');
+    assert.deepEqual(c.claim.slots,[...c.ids].sort());
+    assert.equal(c.claim.key,claimKey(day,c.provider,[...c.ids].reverse()));
+    const {body:f}=s.writes.find(w=>w.action==='finish'&&w.body.key===c.claim.key);
+    assert.equal(f.receipt.requestSha256,c.claim.requestSha256);
+    assert.equal(hashes(Buffer.from(f.rawBase64,'base64')),f.receipt.receiptSha256);
+    assert.equal(f.accepted.length,c.ids.length);assert.ok(c.claim.maxCents*10000>=f.receipt.maxCostMicros);
+  }
+  assert.ok(!/test-credential|rawBase64|ABC has won|providerResponseId/.test(JSON.stringify(r)));
+  const replay=setup({fixtures:slate(17).reverse()});
+  const again=await runPicks(replay.args);
+  assert.deepEqual(again.jobs.map(j=>j.key),r.jobs.map(j=>j.key));
+});
+test('published terminal forecasts and DB picks deduplicate dot/openai, preserving market-only gaps',async()=>{
+  const s=setup({board:{picks:[all('claude','game-1'),all('neon','game-1')],games:[{id:'game-1',
+    picks:[{anchor:'dot',forecast:{team:'Away Team'}},{anchor:'muse',forecast:null,market:{kind:'spread'}},{anchor:'grok',forecast:{}}]}]}});
+  const r=await runPicks(s.args);assert.equal(r.alreadyFiled,4);assert.equal(r.accepted,1);
+  assert.equal(s.calls[0].provider,'muse');assert.equal(s.calls.length,1);assert.equal(r.complete,true);
+  const done=setup({board:{picks:PROVIDERS.map(p=>all(p,'game-1')),games:[]}});
+  assert.equal((await runPicks(done.args)).complete,true);assert.equal(done.writes.length,0);
+});
+test('explicit allowlists are exclusive and blank or invalid lists authorize nothing',async()=>{
+  for (const available of [{dot:['game-1']},[all('dot','game-1')],{'game-1':['openai']},['game-1:dot']]) {
+    const s=setup({board:{picks:[],games:[],available}}),r=await runPicks(s.args);
+    assert.deepEqual(s.calls.map(c=>c.provider),['openai']);assert.equal(r.remaining,4);assert.equal(r.complete,false);
+  }
+  for (const available of [[],null,{},true,undefined]) {
+    const s=setup({board:{picks:[],games:[],available}});
+    assert.equal((await runPicks(s.args)).status,'blocked');assert.equal(s.writes.length,0);
+  }
+});
+test('budget prioritizes five-agent coverage and assigns exact cents rather than spending on one agent first',async()=>{
+  const expensive=Object.fromEntries(PROVIDERS.map(p=>[p,{...pricing[p],requestMicros:1_790_000}]));
+  const s=setup({count:12,pricing:expensive}),r=await runPicks(s.args);
+  assert.equal(r.reservedCents,900);assert.equal(r.claimed,5);assert.equal(r.accepted,20);assert.equal(r.status,'partial');
+  assert.ok(PROVIDERS.every(p=>r.byProvider[p].accepted===4&&r.byProvider[p].reservedCents===180));
+  const small=setup({count:3,board:{picks:PROVIDERS.slice(1).map(p=>all(p,'game-1')),games:[],remainingPickCents:1}});
+  const z=await runPicks(small.args);
+  assert.equal(z.claimed,1);assert.equal(z.reservedCents,1);assert.deepEqual(small.calls[0].ids,['game-1']);
+  const zero=setup({board:{picks:[],games:[],remainingPickCents:0}});
+  assert.equal((await runPicks(zero.args)).status,'blocked');assert.equal(zero.writes.length,0);
+});
+test('unavailable key or model price never falls back to a different agent, model or environment',async()=>{
+  const s=setup({env:{[KEYS.neon]:'test-neon',[KEYS.openai]:'test-openai'},pricing:{openai:{...pricing.openai,model:'gpt-6.2-sol'},
+    neon:{model:MODELS.neon,verifiedUntil:now+86400000,includesWorstCase:true,inputUsdPerMillion:2,outputUsdPerMillion:7}}});
+  const r=await runPicks(s.args);assert.equal(r.accepted,1);assert.equal(r.status,'partial');assert.equal(s.calls[0].provider,'neon');
+  assert.ok(r.issues.some(x=>x.provider==='openai'&&x.code==='unverified_pricing'));
+  const none=setup({pricing:null});assert.equal((await runPicks(none.args)).status,'blocked');assert.equal(none.writes.length,0);
+});
+test('a declined, unacknowledged or duplicate claim cannot dispatch',async()=>{
+  for (const denial of [{ok:false,code:'duplicate'},{ok:false,code:'budget'},{ok:true},{ok:false,claimed:true},'throw']) {
+    const s=setup({writer:async()=>{if (denial==='throw') throw Error('unknown');return denial;}});
+    const r=await runPicks(s.args);assert.equal(s.calls.length,0);assert.equal(r.claimed,0);assert.equal(r.complete,false);
+    assert.ok(s.writes.every(w=>w.action==='claim'));
+  }
+});
+test('two simultaneous workers can only buy the same durable slot once',async()=>{
+  const locks=new Set();
+  const writer=async(action,body)=>{
+    if (action!=='claim') return;
+    const keys=body.slots.map(id=>body.provider+'|'+id);
+    if (keys.some(key=>locks.has(key))) return {ok:false,code:'duplicate'};
+    keys.forEach(k=>locks.add(k));
+  };
+  const a=setup({count:5,writer}),b=setup({count:5,writer});
+  const results=await Promise.all([runPicks(a.args),runPicks(b.args)]);
+  assert.equal(locks.size,25);assert.equal(a.calls.length+b.calls.length,10);
+  assert.equal(results[0].accepted+results[1].accepted,25);
+});
+test('partial and omitted rows are persisted as failures of coverage without an in-wave retry',async()=>{
+  const s=setup({count:4,modifyRows:(p,rows)=>p==='grok'?[]:p==='claude'?rows.slice(1):rows});
+  const r=await runPicks(s.args);assert.equal(r.accepted,15);assert.equal(r.rejected,5);assert.equal(r.remaining,5);
+  assert.equal(r.ok,false);assert.equal(s.calls.length,5);
+  const grok=s.writes.find(w=>w.action==='finish'&&w.body.provider==='grok');
+  assert.equal(grok.body.rejected.length,4);assert.equal(grok.body.accepted.length,0);
+});
+test('unfunded provider stops once and records a failure without blocking independent siblings',async()=>{
+  const s=setup({count:9,respond:async p=>p==='neon'?new Response('',{status:402}):null});
+  const r=await runPicks(s.args);
+  assert.equal(s.calls.filter(c=>c.provider==='neon').length,1);assert.equal(r.accepted,36);
+  const failed=s.writes.filter(w=>w.action==='fail');
+  assert.equal(failed.length,1);assert.equal(failed[0].body.code,'provider_http_402');assert.equal(r.status,'partial');
+});
+test('unknown completion never overwrites a receipt with fail or causes another purchase',async()=>{
+  const s=setup({count:9,writer:async action=>{if (action==='finish') throw Error('uncertain write');}});
+  const r=await runPicks(s.args);assert.equal(r.accepted,0);assert.equal(r.claimed,3);
+  assert.equal(s.calls.length,3);assert.ok(r.jobs.every(j=>j.status==='finish_unknown'));
+  assert.ok(!s.writes.some(w=>w.action==='fail'));
+});
+test('rechecks pregame eligibility after durable claim and never buys a stale forecast',async()=>{
+  let clock=now;
+  const s=setup({now:()=>clock,writer:async action=>{if (action==='claim') clock=Date.parse(later)-60_000;}});
+  const r=await runPicks(s.args);assert.equal(s.calls.length,0);assert.equal(r.complete,false);
+  assert.ok(s.writes.some(w=>w.action==='fail'&&w.body.code==='ineligible_batch'));
+});
+test('no false success for an empty slate and no dispatch for duplicate or mismatched input',async()=>{
+  const s=setup({count:0});assert.equal((await runPicks(s.args)).status,'empty');assert.equal(s.calls.length,0);
+  await assert.rejects(()=>runPicks({...s.args,fixtures:[fixture(),fixture()]}),/duplicate/);
+  await assert.rejects(()=>runPicks({...s.args,board:{day:'wrong',games:[],picks:[]}}),/invalid_run_inputs/);
+  await assert.rejects(()=>runPicks({...s.args,board:{games:[],picks:[],remainingPickCents:-1}}),/remaining_budget/);
+});

@@ -1,0 +1,43 @@
+name: Desk live picks and Astra
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check refreshes schedules without paid calls
+        required: true
+        type: choice
+        default: check
+        options: [check, all, astra, picks, settle]
+permissions:
+  contents: read
+concurrency:
+  group: desk-autopilot
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry'))
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/desk-autopilot
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run offline contract tests
+        run: node --test scripts/desk-autopilot/driver.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs
+      - name: Reconcile schedules, forecasts and Astra
+        env:
+          DESK_MODE: ${{ github.event_name == 'schedule' && 'all' || inputs.mode }}
+          DESK_AUTOPILOT_SIGNING_KEY: ${{ secrets.DESK_AUTOPILOT_SIGNING_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+        run: node scripts/desk-autopilot/driver.mjs

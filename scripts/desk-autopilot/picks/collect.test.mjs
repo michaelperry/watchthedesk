@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {PROVIDERS,MODELS,KEYS,planBatches,quoteBatch,collectBatch} from './collect.mjs';
+
+const datePT='2026-12-16', now=Date.parse('2026-12-16T15:00:00Z');
+const base={id:'nba-1',awayCode:'AAA',homeCode:'BBB',league:'NBA',startsAt:'2026-12-17T02:00:00Z',
+  facts:['AAA won five straight games.','BBB is unbeaten at home.'],sources:['https://example.org/schedule']};
+const fixtures=[base], two=[base,{...base,id:'nba-2'}];
+const row=['nba-1','AAA',114,109,'AAA has won five straight games.','BBB remains unbeaten at home.',0,1];
+// Prices and model responses throughout this file are synthetic test fixtures.
+const pricing=Object.fromEntries(PROVIDERS.map(p=>[p,{model:MODELS[p],inputUsdPerMillion:2.5,
+  outputUsdPerMillion:9.25,verifiedAt:'2026-12-15T00:00:00Z',validUntil:'2026-12-18T00:00:00Z',requestMicros:500}]));
+const bodyFor=(provider,rows=[row])=>{
+  const text=typeof rows==='string'?rows:JSON.stringify(rows);
+  const raw={model:MODELS[provider],id:'request-1',usage:{input_tokens:237,output_tokens:97}};
+  if (provider==='neon') return {modelVersion:MODELS.neon,responseId:'response+1=',
+    usageMetadata:{promptTokenCount:237,candidatesTokenCount:67,thoughtsTokenCount:30,totalTokenCount:334},
+    candidates:[{finishReason:'STOP',content:{parts:[{thought:true,text:'omitted'},{text}]}}]};
+  if (provider==='claude') return {...raw,stop_reason:'end_turn',content:[{type:'text',text}]};
+  return {...raw,status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]};
+};
+const opts=(provider='openai',changes={})=>({provider,fixtures,datePT,now,pricing,apiKey:'fixture-test-only',
+  maxCostMicros:100_000,fetchImpl:async()=>Response.json(bodyFor(provider)),...changes});
+const withRows=(rows,changes={})=>collectBatch(opts('openai',{fetchImpl:async()=>Response.json(bodyFor('openai',rows)),...changes}));
+
+test('five independent jobs per group of four, Pacific midnight, only missing pairs, no late dispatch',()=>{
+  const slate=Array.from({length:17},(_,i)=>({...base,id:'game-'+i}));
+  const plans=planBatches({datePT,fixtures:slate,now});
+  assert.equal(plans.length,25);
+  assert.equal(new Set(plans.flatMap(p=>p.fixtures.map(f=>p.provider+':'+f.fixtureId))).size,85);
+  assert.ok(plans.every(p=>p.fixtures.length<=4));
+  assert.deepEqual(plans.slice(0,5).map(p=>p.provider),PROVIDERS);
+  const repair=planBatches({datePT,fixtures:slate,now,missing:{openai:['game-0'],claude:['game-2','game-2']}});
+  assert.deepEqual(repair.map(p=>[p.provider,p.fixtures[0].fixtureId]),[['openai','game-0'],['claude','game-2']]);
+  assert.deepEqual(planBatches({datePT,fixtures,now:Date.parse(base.startsAt)-120_000}),[]);
+  assert.throws(()=>planBatches({datePT,fixtures,now,missing:{muse:['wrong-fixture']}}),/invalid_missing_map/);
+  assert.throws(()=>planBatches({datePT,fixtures:fixtures.concat(fixtures),now}),/duplicate/);
+  assert.throws(()=>planBatches({datePT:'2026-12-17',fixtures,now}),/identity/);
+});
+test('production schedule variants, DST, typed sources and bounded prompts',()=>{
+  for (const league of ['NBA','NHL','NFL','NCAA men’s basketball','NCAA football','NCAAM','NCAAF']) {
+    assert.equal(planBatches({datePT,fixtures:[{...base,league}],now}).length,5);
+  }
+  assert.equal(planBatches({datePT:'2027-03-14',fixtures:[{...base,startsAt:'2027-03-15T06:59:00Z'}],now}).length,5);
+  for (const change of [{sources:['http://example.org']},{facts:['Only one fact']},{facts:['repeat','repeat']},
+    {league:'UFC'},{startsAt:'2026-02-31T17:00:00Z'},{awayCode:'BBB'},{id:'invalid id'},{id:'bad',fixtureId:'other'}]) {
+    assert.throws(()=>planBatches({datePT,fixtures:[{...base,...change}],now}));
+  }
+  const huge={...base,facts:Array.from({length:8},(_,i)=>String(i)+'x'.repeat(799))};
+  assert.throws(()=>planBatches({datePT,fixtures:[huge],now}),/fixture_too_large/);
+  const packed=two.map(f=>({...f,facts:huge.facts.slice(0,4)}));
+  assert.equal(planBatches({datePT,fixtures:packed,now}).length,10);
+});
+for (const provider of PROVIDERS) test(provider+' verifies model, usage, native finish status and stores exact receipt',async()=>{
+  let calls=0,saved=0;
+  const raw=JSON.stringify(bodyFor(provider)),digest=createHash('sha256').update(raw).digest('hex');
+  const config=opts(provider,{
+    fetchImpl:async(url,req)=>{
+      calls++;
+      assert.match(url,/^https:\/\//);
+      assert.equal(req.redirect,'error');
+      assert.equal(req.method,'POST');
+      assert.ok(Object.values(req.headers).some(v=>v.includes('fixture-test-only')));
+      assert.ok(!req.body.includes('fixture-test-only'));
+      const b=JSON.parse(req.body);
+      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,1200);
+      assert.ok(req.body.includes('counterpoint'));
+      assert.ok(req.body.includes('nba-1'));
+      assert.ok(!req.body.includes('example.org'));
+      return new Response(raw);
+    },
+    saveRawReceipt:async(bytes,meta)=>{saved++; assert.equal(meta.receiptSha256,digest);assert.equal(bytes.toString(),raw);}
+  });
+  assert.ok(KEYS[provider]);
+  const quote=quoteBatch(config);
+  const result=await collectBatch({...config,...quote});
+  assert.equal(calls,1);assert.equal(saved,1);
+  assert.equal(result.complete,true);
+  assert.equal(result.receipt.inputTokens,237);assert.equal(result.receipt.outputTokens,97);
+  assert.equal(result.receipt.costMicros,Math.ceil(237*2.5)+Math.ceil(97*9.25)+500);
+  assert.ok(result.receipt.costMicros<=quote.maxCostMicros);
+  assert.equal(result.accepted[0].anchor,provider);assert.equal(result.accepted[0].receiptSha256,digest);
+  assert.equal(result.accepted[0].counterpoint,row[5]);
+  assert.equal(result.accepted[0].fixtureId,base.id);
+  assert.equal(result.accepted[0].model,MODELS[provider]);
+  assert.equal(result.accepted[0].winner,'AAA');
+  assert.deepEqual(result.accepted[0].sources,base.sources);
+  assert.deepEqual(result.accepted[0].factIndices,[0,1]);
+  assert.ok(!JSON.stringify(result).includes('fixture-test-only'));
+});
+test('zero picks cannot be green, valid siblings survive, omitted and unexpected rows are visible',async()=>{
+  const zero=await withRows([]);assert.equal(zero.complete,false);assert.equal(zero.rejected[0].reason,'omitted');
+  const partial=await withRows([row,['unknown']],{fixtures:two});
+  assert.equal(partial.complete,false);assert.equal(partial.unexpectedRows,1);
+  assert.equal(partial.accepted.length,1);assert.equal(partial.rejected[0].fixtureId,'nba-2');
+  assert.equal((await withRows([row,row])).rejected[0].reason,'duplicate');
+  assert.equal((await withRows([['nba-1','PASS','Not enough comparable evidence.']])).rejected[0].reason,'pass');
+  assert.equal((await withRows('malformed')).rejected[0].reason,'invalid_response');
+  assert.equal((await withRows([row],{fetchImpl:async()=>Response.json({...bodyFor('openai'),status:'incomplete'})})).rejected[0].reason,'incomplete_response');
+});
+test('invalid score, fabricated references, winner mismatch and malformed text are disqualified',async()=>{
+  for (const [idx,bad,expected] of [[1,'BBB','winner_mismatch'],[2,109,'invalid_score'],[2,300,'invalid_score'],
+    [3,-1,'invalid_score'],[3,2.5,'invalid_score'],[4,'<b>bad content</b>','invalid_explanation'],
+    [5,row[4],'invalid_explanation'],[5,'','invalid_explanation'],[7,0,'invalid_evidence'],[7,2,'invalid_evidence']]) {
+    const r=await withRows([row.with(idx,bad)]);assert.equal(r.rejected[0].reason,expected);assert.equal(r.accepted.length,0);
+  }
+  assert.equal((await withRows([row],{fixtures:[{...base,league:'NHL'}]})).rejected[0].reason,'invalid_score');
+  const overtime=await withRows([row.with(2,1).with(3,0)],{fixtures:[{...base,league:'NHL'}]});
+  assert.equal(overtime.complete,true);
+});
+test('fail closed before dispatch for stale, missing or mismatched prices, caps, changes and invalid credentials',async()=>{
+  let n=0;
+  const o=opts('muse',{fetchImpl:async()=>{n++;}});
+  const q=quoteBatch(o),p=pricing.muse;
+  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(1200*9.25)+500);
+  for (const change of [{pricing:undefined},{pricing:{...p,model:'other'}},{pricing:{...p,validUntil:'2026-12-16T15:00:10Z'}},
+    {pricing:{...p,verifiedAt:'2026-12-17T01:00:00Z'}},{pricing:{...p,inputUsdPerMillion:0}},
+    {pricing:{...p,outputUsdPerMillion:Infinity}},{pricing:{...p,requestMicros:-1}},{apiKey:''},
+    {maxCostMicros:q.maxCostMicros-1},{maxCostMicros:undefined},{requestSha256:'changed'},{timeoutMs:75_001},
+    {now:Date.parse(base.startsAt)-10},{fixtures:Array.from({length:5},(_,i)=>({...base,id:String(i)}))}]) {
+    await assert.rejects(()=>collectBatch({...o,...change}),e=>e.dispatched===false);
+  }
+  assert.equal(n,0);
+});
+test('native identity, receipt ID, and numeric usage are mandatory; over-reservation usage is flagged',async()=>{
+  for (const change of [{model:'wrong'},{id:''},{usage:{}},{usage:{input_tokens:-1,output_tokens:30}},
+    {usage:{input_tokens:10,output_tokens:1,total_tokens:3}},{usage:{input_tokens:10,output_tokens:1201}}]) {
+    await assert.rejects(()=>collectBatch(opts('muse',{fetchImpl:async()=>Response.json({...bodyFor('muse'),...change})})),
+      e=>e.dispatched===true && Boolean(e.receipt?.receiptSha256));
+  }
+  const withCache=await collectBatch(opts('claude',{fetchImpl:async()=>Response.json({...bodyFor('claude'),usage:
+    {input_tokens:10,output_tokens:30,cache_read_input_tokens:120,cache_creation_input_tokens:70}})}));
+  assert.equal(withCache.receipt.inputTokens,200);
+});
+test('a lost response, storage failure, provider rejection or timeout makes one attempt and keeps the reservation',async()=>{
+  for (const [code,respond] of [['provider_http_402',async()=>new Response('unavailable',{status:402})],
+    ['provider_http_429',async()=>new Response('slow down',{status:429})],['provider_http_503',async()=>new Response('',{status:503})],
+    ['provider_transport',async()=>{throw Error('do not leak private data');}],['provider_timeout',async()=>new Promise(()=>{})],
+    ['oversized_response',async()=>new Response('x'.repeat(524289))],['invalid_provider_json',async()=>new Response('not json')]]) {
+    let attempts=0;
+    await assert.rejects(()=>collectBatch(opts('grok',{fetchImpl:async()=>{attempts++;return respond();},timeoutMs:100})),
+      e=>e.dispatched===true && e.code===code && !e.message.includes('private'));
+    assert.equal(attempts,1);
+  }
+  await assert.rejects(()=>collectBatch(opts('grok',{saveRawReceipt:async()=>{throw Error('private');}})),/receipt_storage_failed/);
+});
+test('late responses are rejected per fixture even when another game in the same batch remains pregame',async()=>{
+  let phase=0;
+  const r=await withRows([row,row.with(0,'nba-2')],{now:()=>phase++?Date.parse(base.startsAt):now,
+    fixtures:[base,{...base,id:'nba-2',startsAt:'2026-12-17T03:00:00Z'}]});
+  assert.equal(r.accepted[0].fixtureId,'nba-2');assert.deepEqual(r.rejected,[{anchor:'openai',fixtureId:'nba-1',reason:'late_receipt'}]);
+});

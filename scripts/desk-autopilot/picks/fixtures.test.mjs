@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {discoverSlate,verifyFixtureIdentity,fixtureIdentity,LEAGUES} from './fixtures.mjs';
+import {planBatches} from './collect.mjs';
+
+const datePT='2026-12-16', now=Date.parse('2026-12-16T16:17:00Z'), after=Date.parse('2026-12-17T06:00:00Z');
+const identityKey='test-only-identity-key-with-no-live-access';
+const event=({id='401000101',start='2026-12-17T01:00Z',away='GS',home='NY',neutral=false,
+  aName='Golden State Warriors',hName='New York Knicks',aId='90',hId='91',state='scheduled',
+  awayScore='110',homeScore='104',aRecord='18-7',hRecord='16-9'}={})=>{
+  const status={type:{
+    scheduled:{name:'STATUS_SCHEDULED',completed:false,state:'pre'},
+    final:{name:'STATUS_FINAL',completed:true,state:'post'},
+    live:{name:'STATUS_IN_PROGRESS',completed:false,state:'in'},
+    postponed:{name:'STATUS_POSTPONED',completed:false,state:'pre'},
+    canceled:{name:'STATUS_CANCELED',completed:false,state:'post'}
+  }[state]};
+  const member=(side,id,displayName,abbreviation,record,points)=>({homeAway:side,
+    team:{id,displayName,abbreviation,location:displayName.split(' ')[0]},records:[{type:'total',summary:record}],score:state==='scheduled'?'0':points});
+  return {id,date:start,status,competitions:[{id,date:start,status,neutralSite:neutral,competitors:[
+    member('home',hId,hName,home,hRecord,homeScore),member('away',aId,aName,away,aRecord,awayScore)
+  ]}]};
+};
+const canonical={id:'0022600368',league:'NBA',away:'Golden State Warriors',home:'New York Knicks',
+  awayCode:'GSW',homeCode:'NYK',startsAt:'2026-12-17T01:00:00Z',sourceFixtureId:'0022600368',source:'nba',order:'at'};
+const getFor=(events,other=[],extra={})=>async(url,opt)=>{
+  assert.equal(opt.method,'GET');assert.equal(opt.redirect,'error');
+  assert.match(url,/^https:\/\/site\.api\.espn\.com\/apis\/site\/v2\/sports\//);
+  assert.ok(!opt.headers.authorization);
+  return Response.json({events:url.includes('dates=20261216')?events:other,...extra});
+};
+const discover=(events,extra={})=>discoverSlate({datePT,now,identityKey,leagues:['NBA'],fetchImpl:getFor(events),...extra});
+test('new slate supplies auditable facts and stable ESPN IDs for each of the five agents',async()=>{
+  const s=await discover([event()]);
+  assert.equal(s.complete,true);assert.equal(s.reports[0].state,'ok');
+  const f=s.fixtures[0];
+  assert.equal(f.fixtureId,'nba-espn-401000101');assert.equal(f.awayCode,'GSW');assert.equal(f.homeCode,'NYK');
+  assert.equal(f.away,'Golden State Warriors');assert.match(f.facts[0],/18-7/);assert.match(f.facts[1],/16-9/);
+  assert.match(f.sources[0],/basketball\/nba\/scoreboard\?dates=20261216/);
+  assert.equal(f.identitySha256,fixtureIdentity(f));assert.ok(verifyFixtureIdentity(f,identityKey));
+  assert.equal(planBatches({...s,now}).length,5);
+  const later=await discover([event({aRecord:'19-7'})],{existing:s.scheduled});
+  assert.equal(later.fixtures[0].identitySha256,f.identitySha256);assert.match(later.fixtures[0].facts[0],/19-7/);
+});
+test('canonical Desk ID and official source ID survive ESPN alias and exact-instant matching',async()=>{
+  const s=await discover([event()],{existing:[canonical]});
+  assert.equal(s.fixtures[0].id,canonical.id);assert.equal(s.fixtures[0].sourceFixtureId,canonical.sourceFixtureId);
+  assert.equal(s.fixtures[0].espnEventId,'401000101');assert.equal(s.changes.length,0);
+  const replay=await discover([event({state:'final'})],{now:after,existing:s.scheduled});
+  assert.equal(replay.finals.length,1);assert.equal(replay.finals[0].fixtureId,canonical.id);
+  assert.equal(replay.finals[0].winner,'GSW');assert.equal(replay.finals[0].awayScore,110);
+  assert.equal(replay.finals[0].identitySha256,s.scheduled[0].identitySha256);
+});
+test('no pregame signature, changed team IDs, different keys or wrong status cannot settle a game',async()=>{
+  const {scheduled}=await discover([event()]);
+  const f=scheduled[0], final=event({state:'final'});
+  for (const p of [undefined,canonical,{...f,identitySignature:undefined},{...f,identitySignature:'a'.repeat(64)},
+    {...f,awayCode:'DAL'},{...f,awayTeamId:'777'},{...f,espnEventId:'999'}, {...f,id:'changed'}]) {
+    const r=await discover([final],{now:after,existing:p?[p]:[]});
+    assert.equal(r.finals.length,0); assert.equal(r.complete,false);
+  }
+  for (const e of [event({state:'final',id:'401000102'}),event({state:'final',aId:'92'}),
+    event({state:'final',awayScore:'104'}),event({state:'final',homeScore:'10.2'}),event({state:'live'}),
+    event({state:'final',start:'2026-12-17T01:01Z'})]) {
+    assert.equal((await discover([e],{now:after,existing:scheduled})).finals.length,0);
+  }
+  assert.equal((await discover([final],{now:after,existing:scheduled,identityKey:'wrong-but-long-enough-key-not-good'})).finals.length,0);
+  assert.equal((await discover([final],{existing:scheduled})).finals.length,0);
+  await assert.rejects(()=>discover([event()],{identityKey:'too-short'}),/invalid_discovery_config/);
+});
+test('no key allows read-only discovery but never self-authorizes a result',async()=>{
+  const first=await discover([event()],{identityKey:undefined});
+  assert.equal(first.fixtures.length,1);assert.equal(first.fixtures[0].identitySignature,undefined);
+  const settled=await discover([event({state:'final'})],{now:after,existing:first.fixtures,identityKey:undefined});
+  assert.equal(settled.finals.length,0);assert.equal(settled.rejected[0].reason,'unsigned_or_unmatched_final');
+});
+test('late starts, changed opponents and ambiguous canonical rows are quarantined while other games remain eligible',async()=>{
+  const different=event({id:'401000222',away:'ATL',home:'ORL',aId:'1',hId:'2',aName:'Atlanta Hawks',hName:'Orlando Magic'});
+  for (const [events,existing,reason] of [
+    [[event({start:'2026-12-17T01:15Z'})],[canonical],'changed_start'],
+    [[event({home:'SAS'})],[canonical],'conflicting_matchup'],
+    [[event()],[canonical,{...canonical,id:'new'}],'ambiguous_schedule'],
+    [[event({away:'NY',home:'GS'})],[canonical],'changed_identity']
+  ]) {
+    const r=await discover([...events,different],{existing});
+    assert.equal(r.fixtures.length,1);assert.equal(r.fixtures[0].awayCode,'ATL');assert.equal(r.changes[0].reason,reason);
+    assert.equal(r.reports[0].state,'partial');
+  }
+});
+test('exact weekly repeats across dates deduplicate but same-page doubles and conflicting snapshots cannot pass',async()=>{
+  const first=event(), alternate=event({aRecord:'19-7'});
+  assert.equal((await discover([],{fetchImpl:getFor([first],[first])})).fixtures.length,1);
+  for (const fetchImpl of [getFor([first,first]),getFor([first],[alternate]),getFor([first,event({id:'401000999'})])]){
+    const r=await discover([],{fetchImpl});assert.equal(r.fixtures.length,0);assert.equal(r.rejected[0].reason,'ambiguous_feed');
+  }
+});
+test('confirmed zero, request failure, source mismatch, partial fetch and truncated feeds are distinct',async()=>{
+  assert.equal((await discover([])).reports[0].state,'empty');
+  const missing=await discover([],{existing:[canonical]});assert.equal(missing.reports[0].state,'partial');
+  assert.equal(missing.rejected[0].reason,'missing_from_feed');
+  const bad=await discover([],{fetchImpl:async()=>new Response('',{status:503})});
+  assert.equal(bad.reports[0].state,'unavailable');assert.equal(bad.complete,false);
+  const wrong=await discover([],{fetchImpl:getFor([event()],[],{leagues:[{slug:'nfl'}]})});
+  assert.equal(wrong.reports[0].state,'unavailable');
+  const partial=await discover([],{fetchImpl:async url=>url.includes('20261216')?Response.json({events:[event()]}):new Response('',{status:502})});
+  assert.equal(partial.reports[0].state,'partial');assert.equal(partial.fixtures.length,1);
+  const truncated=await discover([],{fetchImpl:getFor([event()],[],{count:800})});
+  assert.equal(truncated.complete,false);assert.equal(truncated.reports[0].errors[0].reason,'truncated');
+});
+test('only confirmed pregame states with records for both sides produce eligible inputs',async()=>{
+  for (const e of [event({state:'postponed'}),event({state:'live'}),event({state:'canceled'}),event({aRecord:'0-0'}),
+    event({hRecord:'<bad>'}),event({start:'2026-12-16T16:19Z'}),event({start:'2026-12-16T16:16Z'})]){
+    const r=await discover([e]); assert.equal(r.fixtures.length,0);
+  }
+  const conflict=event(); conflict.competitions[0].status={type:{name:'STATUS_IN_PROGRESS',state:'in',completed:false}};
+  assert.equal((await discover([conflict])).rejected[0].reason,'inconsistent_status');
+  const bad=event(); bad.competitions[0].competitors[0].score='5'; assert.equal((await discover([bad])).fixtures.length,0);
+  const regressed=await discover([event()],{existing:[{...canonical,state:'live'}]}); assert.equal(regressed.fixtures.length,0);
+});
+test('college neutral-site inversion follows the established orientation for both picks and signed final',async()=>{
+  const prior={...canonical,id:'ncaam-ncaa-123456',sourceFixtureId:'123456',league:'NCAA men’s basketball',order:'vs',
+    away:'Kentucky',home:'Duke',awayCode:'KY',homeCode:'DUKE'};
+  const options={away:'DUKE',home:'UK',neutral:true,aName:'Duke Blue Devils',hName:'Kentucky Wildcats'};
+  const s=await discover([event(options)],{leagues:['NCAAM'],existing:[prior]});
+  assert.equal(s.fixtures[0].id,prior.id);assert.match(s.fixtures[0].facts[0],/16-9/);
+  const result=await discover([event({...options,state:'final'})],{leagues:['NCAAM'],now:after,existing:s.scheduled});
+  assert.equal(result.finals[0].winner,'DUKE');assert.equal(result.finals[0].homeScore,110);
+});
+test('dates use the Pacific calendar across DST and include late events filed on the next feed',async()=>{
+  const opts={datePT:'2027-03-14',now:Date.parse('2027-03-14T07:30Z'),fetchImpl:async url=>Response.json({events:url.includes('20270315')?
+    [event({start:'2027-03-15T06:59Z'}),event({id:'2',start:'2027-03-15T07:00Z'})]:[]})};
+  const s=await discover([],opts); assert.equal(s.fixtures.length,1);assert.equal(s.fixtures[0].espnEventId,'401000101');
+  await assert.rejects(()=>discover([],{datePT:'2027-02-30'}),/invalid_discovery_config/);
+});
+test('all five league feeds are independent and one failed league never removes successful siblings',async()=>{
+  const urls=[];
+  const s=await discoverSlate({datePT,now,fetchImpl:async url=>{
+    urls.push(url);
+    if (url.includes('hockey/nhl')) throw Error('simulate unavailable');
+    return Response.json({events:url.includes('20261216')?[event()]:[]});
+  }});
+  assert.equal(urls.length,10);assert.deepEqual(s.reports.map(r=>r.league),LEAGUES);
+  assert.equal(s.fixtures.length,4); assert.equal(s.complete,false);
+  assert.ok(urls.some(x=>x.includes('groups=50')));assert.ok(urls.some(x=>x.includes('groups=80')));
+});
+test('NFL tie stays a tie with no elected winner',async()=>{
+  const setup={away:'BUF',home:'GB',aName:'Buffalo Bills',hName:'Green Bay Packers'};
+  const s=await discover([event(setup)],{leagues:['NFL']});
+  const r=await discover([event({...setup,state:'final',awayScore:'21',homeScore:'21'})],{leagues:['NFL'],existing:s.scheduled,now:after});
+  assert.equal(r.finals.length,1);assert.equal(r.finals[0].winner,null);
+});

@@ -1,0 +1,155 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {createWriter,runDriver,parseSchedule} from './driver.mjs';
+import {MODELS,KEYS,PROVIDERS} from './picks/collect.mjs';
+const key='test-signing-key-at-least-thirty-two-bytes-long',day='2026-12-16',tomorrow='2026-12-17',yesterday='2026-12-15';
+const noon=Date.parse('2026-12-16T20:00:00Z'),night=Date.parse('2026-12-17T03:20:00Z');
+const id=d=>'g-'+d;
+const fixture=d=>({id:id(d),fixtureId:id(d),league:'NBA',startsAt:d+'T23:59:00Z',away:'AAA',home:'BBB',awayCode:'AAA',homeCode:'BBB',
+  identitySha256:'a'.repeat(64),identitySignature:'b'.repeat(64),state:'scheduled',facts:['AAA has won thrice.','BBB is unbeaten at home.'],sources:['https://example.org/game']});
+const schedule='const publishedFixtures = Object.freeze([\n'+[day,tomorrow].map(d=>JSON.stringify(fixture(d))).join(',\n')+',\n]);';
+const modeEnv=Object.fromEntries(PROVIDERS.map(p=>[KEYS[p],'test-only-'+p]));
+const sampleEdition=d=>({day:d,decision:'allocate',positions:[{fixtureId:id(d),marketId:'espn:91:h2h'}]});
+const hash='c'.repeat(64);
+function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,servePublic}={}) {
+  const storage=new Map(),calls=[],models=[],events=[],captures=[];
+  function state(d){
+    if (!storage.has(d)){
+      const s={ok:true,day:d,fixtures:[],picks:[],available:Object.fromEntries(PROVIDERS.map(p=>[p,[id(d)]])),remainingPickCents:900,
+        unsettled:[yesterday],edition:d===yesterday?sampleEdition(d):null,astraState:d===yesterday?'published':'pending'};
+      alterState?.(s);storage.set(d,s);
+    }
+    return storage.get(d);
+  }
+  const writer=async(action,b)=>{
+    calls.push({action,...b});
+    const s=state(b.day); const custom=await alterWrite?.(action,b,s);
+    if(custom!==undefined)return custom;
+    if(action==='state')return structuredClone(s);
+    if(action==='slate')s.fixtures=b.fixtures;
+    if(action==='claim'){if(b.kind==='astra')s.astraState='claimed';return {ok:true,claimed:true};}
+    if(action==='finish'&&b.kind==='picks')s.picks.push(...b.accepted);
+    if(action==='finish'&&b.kind==='astra'){s.edition=b.edition;s.astraState='published';}
+    if(action==='settle')s.results=b.results;
+    if(action==='hold')s.astraState='held';
+    return {ok:true};
+  };
+  const get=async (url,opts)=>{
+    if(url.startsWith('https://watchthedesk.com/')) {
+      const custom=servePublic?.(url); if(custom)return custom;
+      return url.endsWith('desk-schedule.js')?new Response(schedule):
+        Response.json({days:[day,tomorrow].map(d=>({day:d,games:[{id:id(d),picks:[]}]}))});
+    }
+    const p=url.includes('openai')?'openai':url.includes('x.ai')?'grok':url.includes('meta.ai')?'muse':url.includes('anthropic')?'claude':'neon';
+    const body=JSON.parse(opts.body),prompt=body.input??body.messages?.[0].content??body.contents[0].parts[0].text;
+    const rows=JSON.parse(prompt.split('\n').at(-1));
+    const text=JSON.stringify(rows.map(([x])=>[x,'AAA',101,100,'AAA has won three in a row.','BBB remains unbeaten at home.',0,1]));
+    models.push({p,id:rows[0][0]});
+    const native={id:'req-test',model:MODELS[p],usage:{input_tokens:200,output_tokens:80}};
+    if (p==='claude')return Response.json({...native,stop_reason:'end_turn',content:[{type:'text',text}]});
+    if (p==='neon')return Response.json({modelVersion:MODELS[p],responseId:'test',usageMetadata:{promptTokenCount:200,candidatesTokenCount:80},candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
+    return Response.json({...native,status:'completed',output_text:text});
+  };
+  const ops={
+    discoverSlate:async({datePT:d})=>{
+      const f=fixture(d);
+      if(at===night&&d===day)f.startsAt='2026-12-17T06:59:00Z';
+      return {scheduled:[f],fixtures:d<day?[]:[f],finals:[],reports:[{state:'ok'}],rejected:[],changes:[],complete:true};
+    },
+    captureMarkets:async({fixtures,hours})=>{captures.push({ids:fixtures.map(f=>f.id),hours});return {markets:[{},{}]};},
+    prepareAstra:()=>({maxCents:78,requestSha256:hash}),
+    analyzeAstra:async()=>{models.push({p:'astra'});return {edition:sampleEdition(day),rawBase64:'private-raw',receipt:{requestSha256:hash}};},
+    gradeEdition:async()=>({results:[{fixtureId:id(yesterday),marketId:'espn:91:h2h',result:'win'}],pending:[]}),
+    ...overrides
+  };
+  return {storage,calls,models,events,captures,args:{env:{...modeEnv,DESK_MODE:mode,DESK_AUTOPILOT_SIGNING_KEY:key,...extraEnv},
+    now:()=>at,writer,get,ops,log:event=>events.push(event)}};
+}
+test('sign the exact JSON bytes using LF delimiters; only idempotent finish replays an identical envelope',async()=>{
+  const seen=[];
+  const write=createWriter({key,now:()=>noon,sleep:async()=>{},get:async(url,init)=>{
+    seen.push([url,init]);if(seen.length===1)throw Error('lost ack');return Response.json({ok:true});
+  }});
+  const body={day,kind:'picks',rawBase64:'abc+123==',reason:'line one\nline two'};
+  await write('finish',body);
+  assert.equal(seen.length,2);
+  const [url,request]=seen[0];
+  assert.equal(url,'https://watchthedesk.com/api/desk-autopilot/finish');
+  assert.equal(request.redirect,'error');assert.equal(request.method,'POST');
+  assert.equal(request.headers['X-Desk-Time'],String(noon));assert.equal(request.body,JSON.stringify(body));
+  assert.equal(request.headers['X-Desk-Signature'],createHmac('sha256',key).update(noon+'\nfinish\n'+request.body).digest('hex'));
+  assert.deepEqual(request.headers,seen[1][1].headers);assert.equal(request.body,seen[1][1].body);
+});
+test('no retry on lost claim, unauthorized state or explicit duplicate',async()=>{
+  for(const [action,response,expected] of [['claim',()=>{throw Error('lost ack');},'unknown_ack'],['state',()=>new Response('',{status:403}),'writer_auth'],
+    ['claim',()=>Response.json({ok:false,code:'duplicate'},{status:409}),null]]) {
+    let n=0;const write=createWriter({key,now:()=>noon,get:async()=>{n++;return response();}});
+    if(expected)await assert.rejects(()=>write(action,{day}),new RegExp(expected));else assert.equal((await write(action,{day})).code,'duplicate');
+    assert.equal(n,1);
+  }
+});
+test('missing mode defaults to check, with no claim, hold, grade or provider call',async()=>{
+  const s=setup(),r=await runDriver(s.args);
+  assert.equal(r.mode,'check');assert.equal(r.ok,true);assert.equal(s.models.length,0);
+  assert.ok(s.calls.every(c=>['state','slate'].includes(c.action)));
+  assert.equal(s.events.find(e=>e.stage==='pick_preflight'&&e.day===day).proposedSlots,5);
+  assert.equal(s.captures[0].hours,72);assert.equal(s.captures[0].ids.length,4);
+  assert.ok(s.calls.filter(c=>c.action==='slate').every(c=>[yesterday,day,tomorrow].includes(c.day)));
+});
+test('normal run persists every forecast and Astra once, settles a prior edition and verifies readback',async()=>{
+  const s=setup({mode:'all'}),r=await runDriver(s.args);
+  assert.equal(r.ok,true);assert.equal(s.models.length,6);assert.equal(s.storage.get(day).picks.length,5);
+  assert.equal(s.storage.get(day).astraState,'published');assert.equal(s.storage.get(yesterday).results[0].result,'win');
+  const claim=s.calls.find(c=>c.action==='claim'&&c.kind==='astra');
+  assert.deepEqual(claim,{action:'claim',day,kind:'astra',provider:'astra',key:'astra:'+day,slots:[],requestSha256:hash,maxCents:78});
+  assert.ok(!JSON.stringify(r).includes('private-raw'));assert.ok(!JSON.stringify(r).includes(key));
+  assert.equal(s.events.find(e=>e.stage==='picks').confirmed,5);
+  await runDriver(s.args);assert.equal(s.models.length,6);
+});
+test('tomorrow never jumps today and uses the smaller real current-day budget',async()=>{
+  const s=setup({mode:'picks',at:night,alterWrite:(a,b,st)=>{
+    if(a==='state'&&b.day===day&&st.picks.length===5)st.remainingPickCents=0;
+  }});
+  await runDriver(s.args);assert.equal(s.models.length,5);assert.ok(s.models.every(c=>c.id===id(day)));
+  assert.equal(s.events.find(e=>e.stage==='picks'&&e.day===tomorrow).reservedCents,0);
+  const b=setup({mode:'picks',at:night});await runDriver(b.args);
+  assert.deepEqual(b.models.map(m=>m.id),[...Array(5).fill(id(day)),...Array(5).fill(id(tomorrow))]);
+});
+test('Astra holds without a reservation, skips outside the window, and never retries an ambiguous purchase',async()=>{
+  const hold=setup({mode:'astra',overrides:{prepareAstra:()=>{throw Object.assign(Error('no evidence'),{code:'missing_evidence'});}}});
+  await runDriver(hold.args);assert.ok(!hold.calls.some(c=>c.action==='claim'));assert.equal(hold.storage.get(day).astraState,'held');
+  for(const options of [{at:Date.parse('2026-12-16T12:30:00Z')},{at:Date.parse('2026-12-17T04:00:00Z')},{alterState:s=>s.astraState='claimed'}]){
+    const s=setup({mode:'astra',...options});await runDriver(s.args);assert.equal(s.captures.length,0);assert.equal(s.models.length,0);
+  }
+  const lost=setup({mode:'astra',alterWrite:a=>{if(a==='claim')throw Error('lost');}});
+  assert.equal((await runDriver(lost.args)).ok,false);assert.equal(lost.models.length,0);
+  const uncertain=setup({mode:'astra',alterWrite:a=>{if(a==='finish')throw Error('lost');}});
+  await runDriver(uncertain.args);assert.equal(uncertain.models.length,1);assert.ok(!uncertain.calls.some(c=>c.action==='fail'));
+});
+test('lost pick writes, missing allowlist, invalid mode and a static board failure are fail-closed',async()=>{
+  const s=setup({mode:'picks',alterWrite:a=>a==='finish'?{ok:true}:undefined});
+  const r=await runDriver(s.args);assert.equal(r.ok,false);assert.ok(r.stages.some(e=>e.code==='pick_readback_mismatch'));
+  for(const group of [{alterState:s=>delete s.available},{servePublic:u=>u.endsWith('.json')?new Response('',{status:503}):null}]){
+    const b=setup({mode:'picks',...group});assert.equal((await runDriver(b.args)).ok,false);assert.equal(b.models.length,0);
+  }
+  const invalid=setup({mode:'typo'});await assert.rejects(()=>runDriver(invalid.args),/invalid_mode/);assert.equal(invalid.calls.length,0);
+});
+test('settle mode runs no forecast or market capture; schedule parsing never evaluates code',async()=>{
+  const s=setup({mode:'settle'});await runDriver(s.args);
+  assert.equal(s.models.length,0);assert.equal(s.captures.length,0);assert.ok(s.calls.some(c=>c.action==='settle'));
+  assert.throws(()=>parseSchedule('const publishedFixtures = Object.freeze([\nprocess.exit(1)\n]);'),/invalid_schedule/);
+  assert.equal(parseSchedule(schedule).length,2);
+});
+
+test('a missing key or unresolved paid claim cannot be reported as a healthy run',async()=>{
+  const s=setup({mode:'check',extraEnv:{GEMINI_API_KEY:''}});
+  assert.equal((await runDriver(s.args)).ok,false);
+  assert.equal(s.models.length,0);
+  assert.ok(s.events.some(e=>e.status==='preflight_blocked'&&e.codes.includes('missing_environment_key')));
+  for(const status of ['failed','claimed']){
+    const b=setup({mode:'astra',alterState:x=>x.astraState=status});
+    assert.equal((await runDriver(b.args)).ok,false);
+    assert.equal(b.models.length,0);
+  }
+});
