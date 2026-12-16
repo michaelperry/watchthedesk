@@ -107,7 +107,7 @@ function quote(p,market,book,at){
  if(!(bidNet>0&&askCost<1&&bidNet<askCost))return null;
  return {bid,ask,bidNet,askCost,bidSize:exit.size,askSize:entry.size,minSize,at:new Date(stateAt).toISOString()};
 }
-export async function getQuotes(positions,{now=Date.now,get=fetch,health={}}={}){
+export async function getQuotes(positions,{now=Date.now,get=fetch,health={},activeBatch=false}={}){
  if(!Array.isArray(positions))throw new TypeError('Expected an array of paper positions.');
  const clock=typeof now==='function'?now:()=>now,started=clock();
  const results=positions.map(()=>null),ids=new Set();
@@ -133,9 +133,23 @@ export async function getQuotes(positions,{now=Date.now,get=fetch,health={}}={})
   }catch{health.readError=true;return null;}
  }
  const details=new Map(),pending=[...ids];
- await Promise.all(Array.from({length:Math.min(5,pending.length)},async()=>{
-  while(pending.length&&!deadline.aborted){const id=pending.shift();details.set(id,await read(gamma+id));}
- }));
+ if(activeBatch) {
+  // Only request still-open contracts with the specified IDs. Scope the
+  // expiration filter to this minute and keep the independent book-age check.
+  const query=new URLSearchParams();
+  for(const id of pending)query.append('id',id);
+  query.set('closed','false');query.set('active','true');
+  query.set('end_date_min',new Date(Math.floor(started/60000)*60000).toISOString());
+  const current=await read(gamma.slice(0,-1)+'?'+query);
+  if(Array.isArray(current))for(const m of current){
+   const key=String(m?.id);
+   if(ids.has(key))details.set(key,details.has(key)?null:m);
+  }
+ }else{
+  await Promise.all(Array.from({length:Math.min(5,pending.length)},async()=>{
+   while(pending.length&&!deadline.aborted){const id=pending.shift();details.set(id,await read(gamma+id));}
+  }));
+ }
  const verified=positions.map((p,i)=>{try{return eligible[i]?verify(p,details.get(eligible[i]),clock()):null;}catch{return null;}});
  const tokens=[...new Set(positions.flatMap((p,i)=>verified[i]?[p.tokenId]:[]))];
  health.verified=tokens.length;

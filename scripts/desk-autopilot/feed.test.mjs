@@ -14,7 +14,7 @@ test('feed posts exact references to the signed origin, preserving unavailable s
   const body=JSON.parse(init.body);calls.push(body);
   return Response.json(calls.length===1?{ok:true,sets:[{day,positions}]}:{ok:true,accepted:1});
  };
- const read=async(rows,opts)=>{assert.deepEqual(Object.keys(opts),['get']);assert.deepEqual(rows,positions);return [null,quote];};
+ const read=async(rows,opts)=>{assert.deepEqual(Object.keys(opts),['get','activeBatch']);assert.equal(opts.activeBatch,true);assert.deepEqual(rows,positions);return [null,quote];};
  assert.deepEqual(await sample({secret,signal,get,read}),{requested:1,accepted:1});
  assert.deepEqual(calls,[{action:'contracts'},{action:'samples',day,samples:[null,{marketId:'215',tokenId:'321',quote}]}]);
 });

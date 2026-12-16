@@ -106,3 +106,25 @@ test('even an oversized portfolio stays under 20 reads and never hits order or w
  assert.equal(calls.length,20);assert.equal(quotes.length,54);assert.equal(quotes.filter(Boolean).length,19);
  assert.ok(calls.every(([url,method])=>method==='GET'&&/^https:\/\/gamma-api\.polymarket\.com\/markets\/\d+$/.test(url)||method==='POST'&&url==='https://clob.polymarket.com/books'));
 });
+test('relay checks current contracts as a batch, verifies each side and rejects stale or duplicate records',async()=>{
+ const a=fixture('player_prop',11),b=fixture('spreads',12),c=fixture('h2h',13);
+ async function check(rows,age='0'){
+  const get=async(url,init)=>{
+   const u=new URL(url);
+   if(u.origin==='https://gamma-api.polymarket.com'){
+    assert.equal(u.pathname,'/markets');assert.equal(init.method,'GET');
+    assert.deepEqual(u.searchParams.getAll('id'),['11','12','13']);
+    assert.equal(u.searchParams.get('end_date_min'),iso(now));
+    assert.equal(u.searchParams.get('active'),'true');assert.equal(u.searchParams.get('closed'),'false');
+    return Response.json(rows,{headers:{age}});
+   }
+   assert.equal(url,'https://clob.polymarket.com/books');
+   return Response.json([c.b,a.b,b.b]);
+  };
+  return (await getQuotes([a.p,null,b.p,c.p],{now,get,activeBatch:true})).map(Boolean);
+ }
+ assert.deepEqual(await check([c.m,b.m,a.m]),[true,false,true,true]);
+ assert.deepEqual(await check([a.m,a.m,c.m]),[false,false,false,true]);
+ assert.deepEqual(await check([c.m,b.m,a.m],'121'),[false,false,false,false]);
+ assert.deepEqual(await check([{...a.m,closed:true},b.m,{...c.m,question:'Wrong event'}]),[false,false,true,false]);
+});

@@ -19,7 +19,7 @@ export async function sample({secret,signal,get=fetch,read=getQuotes}){
    if(signal.aborted)break;
    if(!Array.isArray(positions)||positions.length>9||!/^\d{4}-\d\d-\d\d$/.test(day))throw Error('invalid_contracts');
    requested+=positions.filter(Boolean).length;
-   const quotes=await read(positions,{get});
+   const quotes=await read(positions,{get,activeBatch:true});
    const samples=quotes.map((quote,i)=>quote&&positions[i]?{marketId:positions[i].marketId,tokenId:positions[i].tokenId,quote}:null);
    if(!samples.some(Boolean))continue;
    const x=await post({action:'samples',day,samples});

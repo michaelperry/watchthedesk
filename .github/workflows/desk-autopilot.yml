@@ -2,6 +2,12 @@ name: Desk live picks and Astra
 on:
   schedule:
     - cron: '7,37 * * * *'
+  # Independent scheduled jobs also wake reconciliation if GitHub delays this cron.
+  # Use only the trusted default branch. No triggering artifacts or inputs are read.
+  workflow_run:
+    workflows: ['Desk sportsbook snapshot', 'Desk nightly credential preflight', 'Desk nightly picks coverage gate']
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       mode:
@@ -17,7 +23,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry'))
+    if: >-
+      github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.run_attempt == 1) ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'michaelperry' &&
+        github.triggering_actor == 'michaelperry'))
     runs-on: ubuntu-latest
     environment: desk-ballots
     timeout-minutes: 28
@@ -33,7 +46,7 @@ jobs:
         run: node --test scripts/desk-autopilot/*.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs
       - name: Reconcile schedules, forecasts and Astra
         env:
-          DESK_MODE: ${{ github.event_name == 'schedule' && 'all' || inputs.mode }}
+          DESK_MODE: ${{ github.event_name != 'workflow_dispatch' && 'all' || inputs.mode }}
           DESK_AUTOPILOT_SIGNING_KEY: ${{ secrets.DESK_AUTOPILOT_SIGNING_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
