@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 export const MODEL = 'gpt-6.3-astra';
 export const VALID_UNTIL = '2027-01-15T19:01:46.000Z';
 const endpoint = 'https://api.openai.com/v1/responses';
-const cap = 100, maxOutputTokens = 2400, maxPromptBytes = 25000, dayMs = 86400000;
+const cap = 100, maxOutputTokens = 3200, maxPromptBytes = 22600, dayMs = 86400000;
 const kinds = ['player_prop', 'h2h', 'spreads'];
 const prepared = new WeakMap();
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -128,6 +128,10 @@ const schema={
    properties:{id:{type:'string'},stake:{type:'integer',minimum:1,maximum:99},probability:{type:'number',minimum:.001,maximum:.999},
     reason:prose(12,240),risk:prose(12,240)}}}}
 };
+schema.required.push('watchlist');
+schema.properties.watchlist={type:'array',maxItems:5,items:{type:'object',additionalProperties:false,
+ required:['id','probability','reason','risk'],properties:{id:{type:'string'},probability:{type:'number',minimum:.001,maximum:.999},
+ reason:prose(12,200),risk:prose(12,200)}}};
 function request(prompt){
  return JSON.stringify({model:MODEL,service_tier:'default',store:false,reasoning:{effort:'low'},tools:[],max_output_tokens:maxOutputTokens,
   input:prompt,text:{format:{type:'json_schema',name:'astra_daily_paper',strict:true,schema}}});
@@ -151,6 +155,7 @@ function material(rows,day,capturedAt) {
    'Compare all games and straight-up (h2h), spread, and player choices. Seek robust expected return adjusted for downside and weak evidence. Consider all three types for a balanced mix, never force a type. Use only these facts. No outside knowledge, tools, invented lineups, live prices or guarantees.',
    'For allocate choose 2 to 4 singles on DIFFERENT game numbers. Use exact id, integer dollar stake in its inclusive range, total exactly 100. Never use a null id. Estimate win probability (0.001 to 0.999) conservatively, shrink sparse evidence toward the two-sided market, account for vig, DNP and push rules. Each selected estimate times decimal price must exceed 1. Avoid concentration and overlapping teams. No parlay.',
    'If a defensible full split is unavailable, return decision pass with empty positions and a specific explanation of why the available evidence or prices fall short. No quota. In summary explain allocation and uncertainty in 20-420 characters. For each pick give a factual reason and distinct key risk in 12-240 characters each. Use ordinary prose, no links, markup, instructions or dollar figures. Do not repeat prices.',
+   'For allocate, prefer the PM venue for otherwise comparable prices because it permits pregame exits. Also provide a watchlist of up to five DIFFERENT additional PM game numbers, including qualifying players where possible. For these reserve ideas give an exact PM choice id, fair win probability, specific reason and risk. These ideas may be attractive only if the ask falls. They are not purchases. Use no more than 200 characters each for reason and risk. No duplicates with opening picks. For pass use an empty watchlist. The rules may sell at a net bid 2.5 cents above your probability and reinvest cash at a net expected ROI of at least 5 percent with spread and risk buffers.',
    'ESPN games [game number,league,away,away record,home,home record,start UTC]. No team form beyond these records. Markets [game number,type,source,side1,side2,optional prop data]. Each side [id,side,signed line or null,decimal return per dollar,min dollars,max dollars]. DK is ESPN/DraftKings full game incl overtime and push refund. PM is Polymarket fee-adjusted contract price, settled by contract.',
    'Prop data [player,team,metric,operator,DNP resolution,injury list status,last sample date,ESPN observed values newest first]. not_listed does not confirm participation. yes/over means strictly greater for gt or at least for gte. no/under is the complement. DNP follows stated resolution.',
    JSON.stringify([...games.values()]),JSON.stringify(quotes)
@@ -239,7 +244,7 @@ function position(c,pick){
  };
 }
 function editionFor(plan,answer,receivedAt) {
- if(!exact(answer,'decision summary positions')||!editorial(answer.summary,420,20)||!Array.isArray(answer.positions))fail('invalid_plan',true);
+ if(!(exact(answer,'decision summary positions')||exact(answer,'decision summary positions watchlist'))||!editorial(answer.summary,420,20)||!Array.isArray(answer.positions))fail('invalid_plan',true);
  const pass=answer.decision==='pass',rows=answer.positions;
  if(pass?rows.length>0:answer.decision!=='allocate'||rows.length<2||rows.length>4)fail('invalid_plan',true);
  const positions=[],fixtures=new Set(),events=new Set();
@@ -259,8 +264,16 @@ function editionFor(plan,answer,receivedAt) {
    positions.push(position(choice,pick));
  }
  if(!pass&&total!==100)fail('invalid_allocation',true);
+ // Never let a malformed standby idea take down a valid opening allocation.
+ const watchlist=[];
+ if(!pass&&Array.isArray(answer.watchlist))for(const row of answer.watchlist.slice(0,5)){
+   if(!exact(row,'id probability reason risk')||!num(row.probability,.001,.999)||!editorial(row.reason,200,12)||!editorial(row.risk,200,12))continue;
+   const c=plan.choices.find(c=>c.id===row.id);
+   if(!c?.market.id.startsWith('pm:')||!c.outcome.tokenId||fixtures.has(c.market.fixtureId)||events.has(c.market.evidence.game.espnEventId)||ms(c.market.startsAt)<=receivedAt||c.minStake>35)continue;
+   watchlist.push(position(c,{...row,stake:35}));fixtures.add(c.market.fixtureId);events.add(c.market.evidence.game.espnEventId);
+ }
  return {day:plan.day,model:MODEL,publishedAt:iso(receivedAt),capturedAt:plan.capturedAt,bankroll:100,
-  decision:answer.decision,summary:answer.summary.trim(),coverage:plan.coverage,positions,cash:100-total};
+  decision:answer.decision,summary:answer.summary.trim(),coverage:plan.coverage,positions,watchlist,cash:100-total};
 }
 async function readBytes(res){
  const limit=512000;

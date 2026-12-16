@@ -254,7 +254,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     for (const d of dates) await guarded('settle',d,async()=>{
       const before=await state(d),edition=before.edition;
       if (!edition || edition.day!==d || !Array.isArray(edition.positions)) fail('missing_edition');
-      const {results,pending}=await active.gradeEdition(edition,{get,now:now()});
+      const {results,pending}=await active.gradeEdition({...edition,positions:[...edition.positions,...(edition.watchlist||[])]},{get,now:now()});
       if (results.length) {
         ok(await write('settle',{day:d,results}));
         const after=await state(d);

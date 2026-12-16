@@ -51,14 +51,14 @@ test('balanced slate, both sides, source facts, recent player logs and a conserv
  assert.equal(plan.choices[0].minStake,3);assert.equal(plan.choices[0].maxStake,35);
  assert.match(plan.prompt,/21,24,22,13,21,19/);assert.match(plan.prompt,/19-7/);
  assert.match(plan.prompt,/not_listed does not confirm/);
- assert.ok(plan.maxCents<=100);assert.equal(plan.maxCents,Math.ceil((28*plan.maxInputTokens+40*2400)/10000));
- assert.ok(Buffer.byteLength(plan.prompt)<=25000);
+ assert.ok(plan.maxCents<=100);assert.equal(plan.maxCents,Math.ceil((28*plan.maxInputTokens+40*3200)/10000));
+ assert.ok(Buffer.byteLength(plan.prompt)<=22600);
  assert.equal(prepare(c).requestSha256,plan.requestSha256);
  assert.throws(()=>{plan.choices[0].outcome.decimalPrice=99;},TypeError);
  c.markets[2].outcomes[0].decimalPrice=1;
  assert.equal(plan.choices[0].outcome.decimalPrice,1/.51);
  const many=prepare({capturedAt:iso(t),markets:Array.from({length:240},(_,i)=>market(i+10,['h2h','spreads','player_prop'][i%3],4+i%64))});
- assert.ok(many.maxCents<=100&&Buffer.byteLength(many.prompt)<=25000);
+ assert.ok(many.maxCents<=100&&Buffer.byteLength(many.prompt)<=22600);
  assert.ok(many.coverage.h2h>0&&many.coverage.player_prop>0&&many.coverage.spreads>0);
 });
 test('one exact Responses call binds quote fields, settlement identity, raw receipt and cost',async()=>{
@@ -70,7 +70,7 @@ test('one exact Responses call binds quote fields, settlement identity, raw rece
  assert.equal(call.opts.method,'POST');assert.equal(call.opts.redirect,'error');
  const body=JSON.parse(call.opts.body);
  assert.equal(body.model,'gpt-6.3-astra');assert.equal(body.service_tier,'default');assert.deepEqual(body.tools,[]);
- assert.equal(body.store,false);assert.equal(body.reasoning.effort,'low');assert.equal(body.max_output_tokens,2400);
+ assert.equal(body.store,false);assert.equal(body.reasoning.effort,'low');assert.equal(body.max_output_tokens,3200);
  assert.equal(body.input,plan.prompt);assert.equal(body.text.format.strict,true);
  assert.equal(Buffer.byteLength(call.opts.body)+1000,plan.maxInputTokens);
  assert.equal(receipt.requestSha256,sha(call.opts.body));assert.equal(receipt.receiptSha256,sha(response));
@@ -160,4 +160,14 @@ test('different eligible players in one game precede duplicate props without a t
  assert.equal(plan.propDiagnostics.shortlistedPlayers,5);
  assert.equal(new Set(props.slice(0,5).map(c=>c.market.player)).size,5);
  assert.equal(plan.coverage.player_prop,7);
+});
+test('verified reserve ideas carry a fair value but never count as opening stakes',async()=>{
+ const c=capture();c.markets.push(market(14,'player_prop',12));
+ const plan=prepare(c),answer=picks(plan),extra=plan.choices.find(x=>x.market.id==='pm:14');
+ answer.positions[2].id=plan.choices.find(x=>x.market.id==='pm:3').id;
+ const idea={id:extra.id,probability:.49,reason:'Recent scores support monitoring the total.',risk:'Minutes may change before this game.'};
+ answer.watchlist=[idea,idea,{...idea,id:'bogus'},{...idea,id:answer.positions[2].id}];
+ const {edition}=await run(plan,answer);assert.equal(edition.positions.length,3);
+ assert.equal(edition.positions.reduce((n,p)=>n+p.stake,0),100);assert.equal(edition.watchlist.length,1);
+ assert.equal(edition.watchlist[0].marketId,'pm:14');assert.equal(edition.watchlist[0].probability,.49);
 });
