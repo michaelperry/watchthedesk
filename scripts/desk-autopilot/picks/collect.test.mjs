@@ -64,7 +64,7 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
       assert.ok(Object.values(req.headers).some(v=>v.includes('fixture-test-only')));
       assert.ok(!req.body.includes('fixture-test-only'));
       const b=JSON.parse(req.body);
-      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,1200);
+      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?4096:1200);
       assert.ok(req.body.includes('counterpoint'));
       assert.ok(req.body.includes('nba-1'));
       assert.ok(!req.body.includes('example.org'));

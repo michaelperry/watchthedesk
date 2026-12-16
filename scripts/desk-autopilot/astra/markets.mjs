@@ -87,9 +87,9 @@ const num=value=>typeof value==='number'&&Number.isFinite(value)?value:typeof va
 const clean=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function normalizePlayerName(value){return clean(value).replace(/\b(?:jr|sr|ii|iii|iv|v)\.?\s*$/,'').replace(/[.'’\-]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
 const normTeam=value=>clean(value).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
-const teamMatches=(full,short)=>{const a=normTeam(full),b=normTeam(short);return !!a&&!!b&&(a===b||a.endsWith(' '+b)||b.endsWith(' '+a))};
+const teamMatches=(full,short)=>{const a=nameKey(full),b=nameKey(short);return !!a&&!!b&&(a===b||a.endsWith(' '+b)||b.endsWith(' '+a))};
 function samePlayer(query,name){const a=normalizePlayerName(query),b=normalizePlayerName(name);if(a===b)return true;const aa=a.split(' '),bb=b.split(' ');return aa.length>=2&&aa[0].length===1&&bb.length===aa.length&&aa.slice(1).join(' ')===bb.slice(1).join(' ')&&bb[0].startsWith(aa[0]);}
-function fixtureMatches(f,p){if(f.league!==p.league||!Array.isArray(f.teams)||f.teams.length!==2||!Array.isArray(p.teamNames)||p.teamNames.length!==2||!Number.isFinite(Date.parse(f.date))||!Number.isFinite(Date.parse(p.startsAt))||Math.abs(Date.parse(f.date)-Date.parse(p.startsAt))>30*60000)return false;return (teamMatches(f.teams[0].name,p.teamNames[0])&&teamMatches(f.teams[1].name,p.teamNames[1]))||(teamMatches(f.teams[0].name,p.teamNames[1])&&teamMatches(f.teams[1].name,p.teamNames[0]));}
+function fixtureMatches(f,p){if(f.league!==p.league||!Array.isArray(f.teams)||f.teams.length!==2||!Array.isArray(p.teamNames)||p.teamNames.length!==2||!Number.isFinite(Date.parse(f.date))||Date.parse(f.date)!==Date.parse(p.startsAt)||(p.fixtureId&&p.fixtureId!==f.fixtureId))return false;return (teamMatches(f.teams[0].name,p.teamNames[0])&&teamMatches(f.teams[1].name,p.teamNames[1]))||(teamMatches(f.teams[0].name,p.teamNames[1])&&teamMatches(f.teams[1].name,p.teamNames[0]));}
 function rosterPlayers(data){return (data?.athletes||[]).flatMap(x=>Array.isArray(x.items)?x.items:[x]).filter(x=>x&&/^\d+$/.test(String(x.id||'')));}
 function mappedStats(league,names,values){
  const raw=Object.fromEntries(names.map((n,i)=>[n,values?.[i]])),out=Object.fromEntries((league==='nba'?NBA_KEYS:NFL_KEYS).map(k=>[k,null]));
@@ -245,7 +245,9 @@ function parseMarket(m,e,teams,league,fixtures,now,end,skip){
   question:m.question,rules:m.description,operator:prop?.operator||null,dnpOutcome:prop?.dnpOutcome||null,
   sourceTriggerLine:prop?.sourceTriggerLine??null,sourceTriggerDiffers:prop?.timingDifference===true,
   outcomes:outcomes.map((o,i)=>({...o,tokenId:tokens[i]})),fee:{rate:fee.rate,exponent:fee.exponent},
-  closes,volume:Number(m.volume24hr||0)||0};
+  // Gamma data below is for discovery ranking only. Never substitute it for a verified order book.
+  closes,volume:Math.max(0,num(m.volume24hr)||0,num(m.volume24hrClob)||0),
+  hints:{bid:num(m.bestBid),ask:num(m.bestAsk),liquidity:Math.max(0,num(m.liquidityNum)||0,num(m.liquidityClob)||0)}};
 }
 async function discovery(league,fixtures,now,end,read,diagnostics){
  const events=[],seen=new Set(),names=new Map(),rows=[];
@@ -366,6 +368,49 @@ function interleave(rows,key,max){
  }
  return result;
 }
+const playerKey=m=>m.fixtureId+'|'+normalizePlayerName(m.player);
+const distinct=(rows,key)=>{
+ const seen=new Set();
+ return rows.filter(row=>{const k=key(row);if(seen.has(k))return false;seen.add(k);return true;});
+};
+function tieredPlayers(rows,now,verified,max,onePerPlayer=false){
+ // First take an attainable main line for each distinct athlete. Allocate
+ // most reads to games inside 24 hours, while retaining longer-horizon depth.
+ const priority=m=>{
+  const h=m.hints,book=m.outcomes;
+  const spread=h?(h.bid!=null&&h.ask!=null?h.ask-h.bid:null):Math.max(...book.map(o=>o.price-o.bid));
+  const fair=h?(h.ask!=null&&h.bid!=null?(h.ask+h.bid)/2:.5):book[0].price;
+  const thin=spread!=null&&(!(spread>0)||spread>.1000001||fair<.08||fair>.92);
+  const depth=h?(h.liquidity||0):Math.min(...book.map(o=>o.maxStake));
+  const strength=Math.log1p(m.volume||0)+Math.log1p(depth)*.45-Math.abs(fair-.5)*2-(spread??.03)*4;
+  return {tier:(!verified.has(m.fixtureId)||m.sourceTriggerDiffers?8:0)+(thin?4:0)+
+      (Date.parse(m.startsAt)>now+86400000?2:0),strength};
+ };
+ const ranked=rows.map(m=>({m,...priority(m)})).sort((a,b)=>a.tier-b.tier||b.strength-a.strength||a.m.id.localeCompare(b.m.id));
+ function rotate(group){
+  const unique=distinct(group,playerKey);
+  if(onePerPlayer)return interleave(unique,m=>m.fixtureId,max);
+  const first=new Set(unique);
+  return [...interleave(unique,m=>m.fixtureId,max),...interleave(group.filter(m=>!first.has(m)),m=>m.fixtureId,max)];
+ }
+ const bucket=tier=>ranked.filter(row=>row.tier===tier).map(row=>row.m);
+ const soon=rotate(bucket(0)),later=rotate(bucket(2)),n=Math.ceil(max*.8);
+ const rest=[...new Set(ranked.map(row=>row.tier))].filter(t=>t>2).flatMap(t=>rotate(bucket(t)));
+ const order=[...soon.slice(0,n),...later.slice(0,max-n),...soon.slice(n),...later.slice(max-n),...rest];
+ return (onePerPlayer?distinct(order,playerKey):order).slice(0,max);
+}
+export function shortlistBooks(candidates,evidence,now,capacity=240){
+ const budget=Math.min(800,Math.max(240,Math.floor(capacity)));
+ const fixtures=new Set(evidence.map(g=>g.fixtureId));
+ const teams=candidates.filter(m=>m.kind!=='player_prop').sort((a,b)=>b.volume-a.volume||a.id.localeCompare(b.id));
+ const teamKey=m=>m.fixtureId+':'+m.kind;
+ const team=interleave(teams,teamKey,240);
+ // Cover each game/type first, then use the remaining lookups on players
+ // before spending them on secondary spreads. At most 16 bulk reads.
+ const reserved=Math.min(team.length,Math.max(48,new Set(teams.map(teamKey)).size));
+ const props=tieredPlayers(candidates.filter(m=>m.kind==='player_prop'),now,fixtures,Math.max(0,budget-reserved));
+ return [...team.slice(0,reserved),...props,...team.slice(reserved)].slice(0,budget);
+}
 function historyFor(row,fixture,players){
  if(!fixture)return null;
  const matches=players.filter(p=>p.fixtureId===fixture.espnEventId&&p.league===row.league&&p.requestedNames.includes(row.player));
@@ -404,37 +449,51 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
   tokenCount=countBy(all.flatMap(m=>m.outcomes),o=>o.tokenId);
  let candidates=all.filter(m=>idCount[m.id]===1&&m.outcomes.every(o=>tokenCount[o.tokenId]===1));
  counters.excluded.duplicate_or_ambiguous=all.length-candidates.length;
- candidates.sort((a,b)=>b.volume-a.volume||a.id.localeCompare(b.id));
- // Reserve half the bounded book lookups for player lines when available.
- // Rotate matching games in each family before taking additional alternatives.
- const team=interleave(candidates.filter(m=>m.kind!=='player_prop'),m=>m.fixtureId+':'+m.kind,240);
- const playerLines=interleave(candidates.filter(m=>m.kind==='player_prop'),m=>m.fixtureId,240);
- const ranked=[...team.slice(0,120),...playerLines.slice(0,240-Math.min(120,team.length)),...team.slice(120)].slice(0,240);
+ const ranked=shortlistBooks(candidates,evidence,now,800);
+ const diagnostics=counters.props={discovered:candidates.filter(m=>m.kind==='player_prop').length,
+  books:ranked.filter(m=>m.kind==='player_prop').length,bookExclusions:{},researchFailures:{}};
  if(candidates.length>ranked.length)counters.excluded.discovery_shortlist=candidates.length-ranked.length;
  const tokens=ranked.flatMap(m=>m.outcomes.map(o=>o.tokenId)),books=new Map();
- for(let i=0;i<tokens.length;i+=100){
+ const bulk=limiter(2);
+ await Promise.all(Array.from({length:Math.ceil(tokens.length/100)},(_,index)=>bulk(async()=>{
+  const i=index*100;
   const part=tokens.slice(i,i+100);
   const data=await read('https://clob.polymarket.com/books',{method:'POST',body:JSON.stringify(part.map(token_id=>({token_id})))});
   const readAt=clock();
-  if(!Array.isArray(data)){count(counters.excluded,'book_read_failed');continue;}
+  if(!Array.isArray(data)){count(counters.excluded,'book_read_failed');return;}
   for(const b of data){
    const id=b?.asset_id??b?.assetId;
    if(typeof id==='string'&&part.includes(id))books.set(id,books.has(id)?null:{...b,readAt});
   }
- }
+ })));
  const quoteTime=clock(),priced=[];
- for(const {closes,volume,...m} of ranked){
+ for(const {closes,volume,hints,...m} of ranked){
   const outcomes=m.outcomes.map(o=>pricedOutcome(o,books.get(o.tokenId),m.fee,quoteTime));
-  if(outcomes.some(x=>!x)||outcomes[0].price+outcomes[1].price<.999999||outcomes[0].price+outcomes[1].price>1.2){count(counters.excluded,'missing_or_invalid_pair');continue;}
+  if(outcomes.some(x=>!x)||outcomes[0].price+outcomes[1].price<.999999||outcomes[0].price+outcomes[1].price>1.2){
+   if(m.kind==='player_prop'){
+    const index=outcomes.findIndex(x=>!x),raw=index<0?null:books.get(m.outcomes[index].tokenId);
+    const checked=raw&&normalizeExecutableBook(raw,raw.readAt,quoteTime);
+    count(diagnostics.bookExclusions,index<0?'inconsistent_pair':!raw?'missing':checked.reason||
+      (!checked.book?.bookStateAt||Date.parse(checked.book.bookStateAt)<quoteTime-300000?'stale':
+        checked.book.bid===null||checked.book.spread>.100000001?'thin':'insufficient_depth_or_invalid'));
+   }
+   count(counters.excluded,'missing_or_invalid_pair');continue;
+  }
   const seen=Math.min(...outcomes.map(o=>Date.parse(o.sourceSeenAt)));
   const expiry=Math.min(closes,Date.parse(m.startsAt)-180000,seen+300000,...outcomes.map(o=>Date.parse(o.observedAt)+120000));
   if(!(expiry>quoteTime)){count(counters.excluded,'expired');continue;}
   priced.push({...m,sourceSeenAt:iso(seen),expiresAt:iso(expiry),outcomes,paperOnly:true});
  }
  // Wait for both book sides before spending any read capacity on game logs.
- const props=interleave(priced.filter(m=>m.kind==='player_prop'),m=>m.fixtureId,24)
-  .map(m=>({playerName:m.player,stat:m.metric,marketId:m.marketId,league:m.league,teamNames:[m.away,m.home],startsAt:m.startsAt}));
- const {players}=research&&props.length?await collectPlayerResearch(evidence,props,request,clock()).catch(()=>({players:[]})):{players:[]};
+ const pricedProps=priced.filter(m=>m.kind==='player_prop');
+ const verified=new Set(evidence.map(f=>f.fixtureId)),researchAt=clock();
+ const candidatesForLogs=pricedProps.filter(m=>verified.has(m.fixtureId)&&!m.sourceTriggerDiffers&&
+  Date.parse(m.expiresAt)>=researchAt+30000&&m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(99,Math.floor(o.maxStake))));
+ const props=tieredPlayers(candidatesForLogs,researchAt,verified,24,true)
+  .map(m=>({playerName:m.player,stat:m.metric,marketId:m.marketId,fixtureId:m.fixtureId,league:m.league,teamNames:[m.away,m.home],startsAt:m.startsAt}));
+ const {players,coverage}=research&&props.length?await collectPlayerResearch(evidence,props,request,clock()).catch(()=>({players:[],coverage:{failureCounts:{research_unavailable:1}}})):{players:[]};
+ Object.assign(diagnostics,{priced:pricedProps.length,researchCandidates:candidatesForLogs.length,requestedPlayers:research?props.length:0,
+  researched:players.length,availability:countBy(players,p=>p.availability),researchFailures:coverage?.failureCounts||{},researchRequests:coverage?.requests||0});
  const at=clock(),markets=[];
  for(const m of priced){
   if(Date.parse(m.expiresAt)<=at){count(counters.excluded,'expired_during_research');continue;}

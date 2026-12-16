@@ -102,6 +102,20 @@ function balance(rows) {
      byGame.get(r.m.fixtureId).push(r);
    }
    const groups=[...byGame.values()].sort((a,b)=>a[0].m.startsAt.localeCompare(b[0].m.startsAt)||a[0].m.fixtureId.localeCompare(b[0].m.fixtureId));
+   if(kind==='player_prop'){
+     // A single star's alternate thresholds used to take all three slots for
+     // a game. Give every qualified athlete one turn before alternative props.
+     const players=groups.map(group=>{
+       const primary=[],other=[],seen=new Set();
+       for(const row of group){
+         const athlete=String(row.m.evidence.player.playerId);
+         (seen.has(athlete)?other:primary).push(row);seen.add(athlete);
+       }
+       return {primary,other};
+     });
+     const rotate=(key,limit)=>Array.from({length:limit},(_,i)=>players.map(g=>g[key][i]).filter(Boolean)).flat();
+     return [...rotate('primary',Math.max(0,...players.map(g=>g.primary.length))),...rotate('other',2)];
+   }
    return Array.from({length:3},(_,i)=>groups.map(g=>g[i]).filter(Boolean)).flat();
  });
  return Array.from({length:Math.max(...lanes.map(l=>l.length))},(_,i)=>lanes.map(l=>l[i]).filter(Boolean)).flat();
@@ -179,7 +193,7 @@ export function prepareAstra(capture,{day,now=Date.now()}={}){
  const rows=[];
  for(const m of capture.markets) {
    if(!m||duplicates.has(m.id))continue;
-   try{const row=eligible(m,t);if(row)rows.push(row);}catch{/* A malformed market is never offered. */}
+   try{const row=eligible(m,t);if(row && Math.min(ms(m.expiresAt),...row.options.map(o=>ms(o.outcome.observedAt)+120000),...row.options.map(o=>ms(o.outcome.sourceSeenAt)+300000))>=t+52000)rows.push(row);}catch{/* A malformed market is never offered. */}
  }
  if(!rows.length)fail(capture.markets.every(m=>!(ms(m?.expiresAt)>=t+30000))?'stale_prices':'missing_evidence');
  let pack,kept=[];
@@ -193,7 +207,11 @@ export function prepareAstra(capture,{day,now=Date.now()}={}){
  const maxCostMicros=costMicros(maxInputTokens,maxOutputTokens),maxCents=Math.ceil(maxCostMicros/10000);
  if(maxCents>cap)fail('budget_limit');
  const expiresAt=iso(Math.min(...kept.map(r=>Math.min(ms(r.m.expiresAt),...r.options.map(o=>ms(o.outcome.observedAt)+120000),...r.options.map(o=>ms(o.outcome.sourceSeenAt)+300000)))));
- const plan=freeze(structuredClone({...pack,day,model:MODEL,requestSha256:hash(body),maxCents,maxInputTokens,maxOutputTokens,maxCostMicros,
+ const propRows=rows.filter(r=>r.m.kind==='player_prop');
+ const propDiagnostics={...capture.coverage?.props,eligible:propRows.length,shortlisted:pack.coverage.player_prop,
+   eligiblePlayers:new Set(propRows.map(r=>r.m.league+':'+r.m.evidence.player.playerId)).size,
+   shortlistedPlayers:new Set(kept.filter(r=>r.m.kind==='player_prop').map(r=>r.m.league+':'+r.m.evidence.player.playerId)).size};
+ const plan=freeze(structuredClone({...pack,propDiagnostics,day,model:MODEL,requestSha256:hash(body),maxCents,maxInputTokens,maxOutputTokens,maxCostMicros,
   capturedAt:capture.capturedAt,preparedAt:iso(t),expiresAt,pricingValidUntil:VALID_UNTIL,screened:capture.markets.length}));
  prepared.set(plan,body);
  return plan;

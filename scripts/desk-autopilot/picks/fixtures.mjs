@@ -62,6 +62,29 @@ export function verifyFixtureIdentity(f,identityKey) {
       !leagueOf(f.league) || !['at','vs'].includes(f.order) || f.identitySha256!==fixtureIdentity(f)) return false;
   return timingSafeEqual(Buffer.from(signature(f,identityKey),'hex'),Buffer.from(f.identitySignature,'hex'));
 }
+// Some lower-division opponents have no ESPN record. Use only current-season
+// pregame totals when the feed identifies the team and the scoring arithmetic,
+// game count and two independently published per-game averages all agree.
+// These are ESPN's tracked games, never an inferred overall record.
+function scoringSample(c) {
+  if (String(c.id)!==String(c.team.id) || !Array.isArray(c.statistics)) return null;
+  const stats=new Map();
+  for (const item of c.statistics) {
+    if (!item?.name || stats.has(item.name)) return null;
+    stats.set(item.name,item.displayValue);
+  }
+  const value=(name,fraction=false)=>{
+    const v=stats.get(name);
+    return typeof v==='string' && (fraction?/^\d{1,3}\.\d$/:/^\d{1,5}$/).test(v)?Number(v):NaN;
+  };
+  const pts=value('points'), avg=value('avgPoints',true), rebs=value('rebounds'), rebAvg=value('avgRebounds',true);
+  const fg=value('fieldGoalsMade'), shots=value('fieldGoalsAttempted'), threes=value('threePointFieldGoalsMade');
+  const ft=value('freeThrowsMade'), games=Math.round(pts/avg);
+  if (!(games>=2 && games<=45 && avg>=10 && avg<=180 && rebAvg>0 && rebAvg<=100 &&
+       fg<=shots && threes<=fg && ft<=value('freeThrowsAttempted') && pts===2*fg+threes+ft &&
+       Math.round(pts*10/games)===Math.round(avg*10) && Math.round(rebs*10/games)===Math.round(rebAvg*10))) return null;
+  return 'ESPN reports '+avg.toFixed(1)+' points and '+rebAvg.toFixed(1)+' rebounds per game in a sample of '+games+' games this season';
+}
 function team(league,c) {
   const t=c?.team, abbr=code(league,t?.abbreviation);
   if (!numeric(t?.id) || !nameOK(t.displayName) || !codeOK(abbr)) throw Error('invalid_team');
@@ -74,7 +97,8 @@ function team(league,c) {
   }
   if (league.startsWith('NCAA') && Number.isInteger(c.curatedRank?.current) && c.curatedRank.current>=1 && c.curatedRank.current<=25)
     records.push('ranked #'+c.curatedRank.current);
-  return {teamId:String(t.id),abbr,name:t.displayName,location:t.location,records,score:c.score};
+  return {teamId:String(t.id),abbr,name:t.displayName,location:t.location,records,score:c.score,
+    sample:league==='NCAAM'?scoringSample(c):null};
 }
 function status(e,c) {
   const a=e.status?.type, b=c.status?.type, s=b??a;
@@ -96,6 +120,11 @@ function parseEvent(e,league,day,url) {
   if (c.competitors?.length!==2 || !Array.isArray(c.competitors)) throw Error('invalid_competitors');
   const a=team(league,c.competitors.find(x=>x?.homeAway==='away')), h=team(league,c.competitors.find(x=>x?.homeAway==='home'));
   if (a.teamId===h.teamId || a.abbr===h.abbr) throw Error('ambiguous_teams');
+  const month=Number(day.slice(5,7)), season=Number(day.slice(0,4))+(month>=11?1:0);
+  if (league==='NCAAM' && (!a.records.length || !h.records.length) && a.sample && h.sample &&
+      (month>=11 || month<=4) && e.season?.year===season && e.season.type===2 && e.season.slug==='regular-season') {
+    a.records.push(a.sample);h.records.push(h.sample);
+  }
   return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state:status(e,c),url};
 }
 async function page(league,day,get) {

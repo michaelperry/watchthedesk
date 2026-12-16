@@ -228,7 +228,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       if (!check) ok(await write('hold',{day,code}));
       emit('astra',day,check?'preflight_blocked':'held',{code,markets:capture?.markets?.length??0});return;
     }
-    if (check) {emit('astra',day,'checked',{markets:capture.markets.length,coverage:plan.coverage,maxCents:plan.maxCents});return;}
+    if (check) {emit('astra',day,'checked',{markets:capture.markets.length,coverage:plan.coverage,propDiagnostics:plan.propDiagnostics,maxCents:plan.maxCents});return;}
     if (!inWindow()) {emit('astra',day,'outside_window');return;}
     const ref={day,key:'astra:'+day,kind:'astra',provider:'astra'};
     const ack=await write('claim',{...ref,slots:[],maxCents:plan.maxCents,requestSha256:plan.requestSha256});
@@ -246,7 +246,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const after=await state(day);
     if (after.astraState!=='published'||after.edition?.day!==day||after.edition?.decision!==result.edition.decision||
        after.edition?.positions?.length!==result.edition.positions.length) fail('astra_readback_mismatch');
-    emit('astra',day,'verified',{markets:capture.markets.length,positions:result.edition.positions.length,coverage:plan.coverage,reservedCents:plan.maxCents});
+    emit('astra',day,'verified',{markets:capture.markets.length,positions:result.edition.positions.length,coverage:plan.coverage,propDiagnostics:plan.propDiagnostics,reservedCents:plan.maxCents});
   }
   async function settle() {
     const current=await todayTask, prior=await priorTask;

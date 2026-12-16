@@ -149,3 +149,36 @@ test('NFL tie stays a tie with no elected winner',async()=>{
   const r=await discover([event({...setup,state:'final',awayScore:'21',homeScore:'21'})],{leagues:['NFL'],existing:s.scheduled,now:after});
   assert.equal(r.finals.length,1);assert.equal(r.finals[0].winner,null);
 });
+test('college record gaps require paired, consistent current-season samples for the exact teams',async()=>{
+  const seed=event({aRecord:null,away:'VIS',home:'HOST',aName:'Visiting College',hName:'Host College'});
+  seed.season={year:2027,type:2,slug:'regular-season'};
+  for(const c of seed.competitions[0].competitors){
+    c.id=c.team.id;
+    const values={points:'95',avgPoints:'47.5',rebounds:'60',avgRebounds:'30.0',
+      fieldGoalsMade:'33',fieldGoalsAttempted:'115',threePointFieldGoalsMade:'11',freeThrowsMade:'18',freeThrowsAttempted:'27'};
+    c.statistics=Object.entries(values).map(([name,displayValue])=>({name,displayValue}));
+  }
+  const read=(e,extra={})=>discover([e],{leagues:['NCAAM'],...extra});
+  const s=await read(seed);assert.equal(s.fixtures.length,1);
+  const [f]=s.fixtures;assert.match(f.facts[0],/47\.5 points and 30\.0 rebounds.*sample of 2 games/);
+  assert.doesNotMatch(f.facts[0],/overall|undefined|null/);assert.match(f.facts[1],/16-9/);
+  assert.equal(f.sources.length,1);assert.ok(verifyFixtureIdentity(f,identityKey));
+  assert.equal(planBatches({...s,now}).length,5);
+  for (const change of [
+    e=>e.season.year=2026,e=>e.season.type=3,e=>delete e.season,
+    (e,c)=>c[1].id='123',(e,c)=>c[0].statistics=[],
+    (e,c)=>c[1].statistics.push({...c[1].statistics[0]}),
+    (e,c)=>c[1].statistics[0].displayValue='96',
+    (e,c)=>c[1].statistics[3].displayValue='10.0',
+    (e,c)=>c[1].statistics[1].displayValue='95.0',
+    (e,c)=>c[1].statistics[4].displayValue='36',
+    (e,c)=>c[1].statistics[1].displayValue='N/A',
+    e=>e.status.type={name:'STATUS_FINAL',completed:true,state:'post'},
+    e=>e.status.type={name:'STATUS_IN_PROGRESS',completed:false,state:'in'}
+  ]) {
+    const copy=structuredClone(seed);change(copy,copy.competitions[0].competitors);
+    assert.equal((await read(copy)).fixtures.length,0);
+  }
+  assert.equal((await read(seed,{now:after})).fixtures.length,0);
+  assert.equal((await discover([seed])).fixtures.length,0);
+});

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {captureMarkets} from './markets.mjs';
+import {captureMarkets,shortlistBooks,collectPlayerResearch} from './markets.mjs';
 const T=Date.parse('2026-12-16T18:40:00Z'),iso=t=>new Date(t).toISOString();
 const f={id:'game1',league:'NBA',away:'West River Otters',home:'East Hill Hawks',startsAt:iso(T+18000000)};
 const base={active:true,closed:false,acceptingOrders:true,enableOrderBook:true,gameStartTime:f.startsAt,endDate:f.startsAt,
@@ -76,4 +76,40 @@ test('joins and lines are exact, unknown fees, unpaired prices and stale HTTP st
 test('a failed source only removes that source, and zero evidence never creates mock prices',async()=>{
  const fallback=await run({badFeed:true});assert.equal(fallback.pm.length,0);assert.equal(fallback.espn.length,2);assert.deepEqual(fallback.coverage.incompleteLeagues,['nba']);
  const none=await run({offline:true});assert.equal(none.markets.length,0);assert.equal(none.coverage.failedReads,none.coverage.requests);
+});
+test('book quota prioritizes distinct players in near games and keeps distant and team coverage',()=>{
+ const fixtures=Array.from({length:22},(_,i)=>({fixtureId:'fixture'+i}));
+ const teams=fixtures.flatMap(({fixtureId})=>Array.from({length:12},(_,i)=>({kind:i?'spreads':'h2h',id:fixtureId+'t'+i,fixtureId,volume:900-i})));
+ const props=fixtures.flatMap(({fixtureId},i)=>Array.from({length:60},(_,j)=>({
+   kind:'player_prop',id:fixtureId+'p'+j,fixtureId,player:'Athlete '+(j<25?'Common':j),volume:j<25?500:100,
+   hints:{bid:.5,ask:.52,liquidity:90},startsAt:iso(T+(i<9?8:48)*3600000)
+ })));
+ const deep=shortlistBooks([...teams,...props],fixtures,T,5000);
+ assert.equal(deep.length,800);assert.equal(new Set(deep.map(m=>m.id)).size,800);
+ const all=shortlistBooks([...teams,...props],fixtures,T);
+ assert.equal(all.length,240);assert.equal(new Set(all.map(m=>m.id)).size,240);
+ const shortlisted=all.filter(m=>m.kind==='player_prop');
+ assert.equal(shortlisted.length,192);
+ assert.equal(new Set(shortlisted.map(m=>m.fixtureId+'-'+m.player)).size,192);
+ assert.equal(shortlisted.filter(m=>Date.parse(m.startsAt)<T+86400000).length,154);
+ assert.equal(new Set(all.filter(m=>m.kind!=='player_prop').map(m=>m.fixtureId+m.kind)).size,44);
+ const illiquid=props.map(m=>({...m,volume:1e10,hints:{bid:0,ask:1,liquidity:0},id:m.id+'-thin'}));
+ assert.ok(!shortlistBooks([...illiquid,...props,...teams],fixtures,T).some(m=>m.id.endsWith('-thin')));
+});
+test('multiple priced props share one player-game research slot and one log read',async()=>{
+ const x=await run({change:d=>{
+  const original=d.events[1].markets[0];
+  d.events[1].markets=Array.from({length:35},(_,i)=>({...original,id:String(9000+i),positionIds:[String(400+2*i),String(401+2*i)]}));
+ }});
+ assert.equal(x.coverage.props.books,35);
+ assert.equal(x.coverage.props.requestedPlayers,1);assert.equal(x.coverage.props.researched,1);
+ assert.equal(x.coverage.props.researchRequests,4);
+ assert.equal(x.coverage.playerMarketsWithHistory,35);
+});
+test('Los Angeles aliases retain exact game identity and reject a different start or fixture',async()=>{
+ const fixture={league:'nba',espnEventId:'100',fixtureId:'match',date:iso(T+3600000),teams:[{name:'LA Lakers',id:'1'},{name:'Boston Celtics',id:'2'}]};
+ const request={league:'nba',playerName:'Test Player',teamNames:['Los Angeles Lakers','Boston Celtics'],fixtureId:'match',startsAt:fixture.date,marketId:'100',stat:'points'};
+ const r=await collectPlayerResearch([fixture],[request,{...request,fixtureId:'other'},{...request,startsAt:iso(T+3610000)}],async()=>new Response('',{status:404}),T);
+ assert.equal(r.coverage.matchedFixtures,1);assert.equal(r.coverage.failureCounts.fixture_not_matched,2);
+ assert.equal(r.coverage.failureCounts.roster_unavailable,1);
 });

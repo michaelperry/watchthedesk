@@ -84,7 +84,7 @@ test('explicit allowlists are exclusive and blank or invalid lists authorize not
   }
 });
 test('budget prioritizes five-agent coverage and assigns exact cents rather than spending on one agent first',async()=>{
-  const expensive=Object.fromEntries(PROVIDERS.map(p=>[p,{...pricing[p],requestMicros:1_790_000}]));
+  const expensive=Object.fromEntries(PROVIDERS.map(p=>[p,{...pricing[p],requestMicros:p==='grok'?1_785_000:1_790_000}]));
   const s=setup({count:12,pricing:expensive}),r=await runPicks(s.args);
   assert.equal(r.reservedCents,900);assert.equal(r.claimed,5);assert.equal(r.accepted,20);assert.equal(r.status,'partial');
   assert.ok(PROVIDERS.every(p=>r.byProvider[p].accepted===4&&r.byProvider[p].reservedCents===180));

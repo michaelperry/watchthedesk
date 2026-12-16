@@ -147,3 +147,17 @@ test('exact model, output shape, standard tier, bounded usage and single-attempt
  await assert.rejects(run(p,undefined,{get}),{code:'provider_transport',message:'provider_transport',dispatched:true});
  await assert.rejects(run(p,undefined,{get}),{code:'invalid_or_used_plan'});assert.equal(count,1);
 });
+test('different eligible players in one game precede duplicate props without a three-player cutoff',()=>{
+ const c=capture(),main=c.markets[2];
+ for(let i=0;i<8;i++){
+   const p=structuredClone(main);
+   p.id='pm:'+(100+i);p.contractUrl='https://gamma-api.polymarket.com/markets/'+(100+i);
+   if(i>=4){p.player='Other Player '+i;p.evidence.player.playerId=String(5000+i);}
+   c.markets.push(p);
+ }
+ const plan=prepare(c),props=plan.choices.filter(c=>c.market.kind==='player_prop'&&c.outcome.side==='yes');
+ assert.equal(plan.propDiagnostics.eligiblePlayers,5);
+ assert.equal(plan.propDiagnostics.shortlistedPlayers,5);
+ assert.equal(new Set(props.slice(0,5).map(c=>c.market.player)).size,5);
+ assert.equal(plan.coverage.player_prop,7);
+});
