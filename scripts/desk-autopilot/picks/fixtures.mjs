@@ -13,7 +13,17 @@ const aliases={NBA:{NY:'NYK',NO:'NOP',GS:'GSW',UTAH:'UTA',SA:'SAS',WSH:'WAS',PHO
   NFL:{WSH:'WAS',JAC:'JAX'},NHL:{TB:'TBL',NJ:'NJD',LA:'LAK',SJ:'SJS',MON:'MTL',WAS:'WSH'}};
 const schoolAlias={umes:'marylandeasternshore',stthomasmn:'stthomas',calstfullerton:'calstatefullerton',
   southeasternla:'selouisiana',armywestpoint:'army',northernky:'northernkentucky',westernill:'westernillinois',
-  nccentral:'northcarolinacentral',prairieview:'prairieviewam',uni:'northerniowa'};
+  nccentral:'northcarolinacentral',prairieview:'prairieviewam',uni:'northerniowa',
+  middletenn:'middletennessee',ncat:'northcarolinaat'};
+// Abbreviated catalog labels that would be ambiguous as prefix matches.
+// Require both the ESPN school ID and its normalized location.
+const schoolIds=new Map([
+  ['flaatlantic',['2226','floridaatlantic']],['southernind',['88','southernindiana']],
+  ['easternky',['2198','easternkentucky']],['northerncolo',['2458','northerncolorado']],
+  ['colofcharleston',['232','charleston']],['mississippival',['2400','mississippivalleystate']],
+  ['southernill',['79','southernillinois']],['saintmarysca',['2608','saintmarys']],
+  ['southernu',['2582','southern']]
+]);
 const pacific = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const iso=ms=>new Date(ms).toISOString();
 const clock=now=>typeof now==='function'?now():now;
@@ -42,8 +52,10 @@ const matchCode=(league,p,side,team)=>{
   const canonical=p[side+'Code']??p[side];
   if (!league.startsWith('NCAA')) return code(league,canonical)===team.abbr;
   const label=p[side+'Name']??p[side], a=school(label);
-  if (a==='miamifl') return team.teamId==='2390';
   if (p[side+'TeamId']!=null) return String(p[side+'TeamId'])===team.teamId;
+  if (a==='miamifl') return team.teamId==='2390';
+  const alias=schoolIds.get(a);
+  if (alias) return team.teamId===alias[0] && school(team.location)===alias[1];
   return (a.length>=2 && [school(team.name),school(team.location)].includes(a)) ||
     (canonical===team.abbr && (!p[side+'Code'] || label===canonical));
 };
@@ -148,7 +160,12 @@ async function page(league,day,get) {
     return {url,events:[],error:/^(http_\d{3}|size_limit|feed_mismatch)$/.test(e?.message)?e.message:'unavailable'};
   }
 }
-function bind(row,existing,datePT) {
+// NCAA's static scoreboard labels every pairing "vs", even at a home court.
+// Only the original unsigned catalog can use this display convention.
+const catalogPair=p=>!p.espnEventId && !p.identitySha256 && !p.identitySignature &&
+  p.order==='vs' && ((leagueOf(p.league)==='NCAAM' && /^ncaam-ncaa-\d+$/.test(entryId(p))) ||
+    (leagueOf(p.league)==='NCAAF' && /^fbs-ncaa-\d+$/.test(entryId(p))));
+function bind(row,existing,datePT,identityKey) {
   const {league,espnEventId,start,away,home,neutral}=row;
   const relevant=existing.filter(p=>leagueOf(p.league)===league);
   const linked=relevant.filter(p=>String(p.espnEventId??'')===espnEventId || entryId(p)===league.toLowerCase()+'-espn-'+espnEventId);
@@ -159,11 +176,26 @@ function bind(row,existing,datePT) {
     const reverse=matchCode(league,p,'away',home)&&matchCode(league,p,'home',away);
     if (direct||reverse) options.push({p,reverse});
   }
+  // An overnight catalog update may add an official ID after the desk signed
+  // an ESPN event. Preserve that original ID for locks, forecasts and grading.
+  // A second live identity or any disagreement remains quarantined.
+  let alias;
+  if (options.length===2 && linked.length===1 && verifyFixtureIdentity(linked[0],identityKey)) {
+    const live=options.find(x=>x.p===linked[0]), other=options.find(x=>x.p!==linked[0]);
+    const alt=other?.p;
+    if (live && alt && live.reverse===other.reverse && utc(alt.startsAt)===start &&
+        !alt.espnEventId && !alt.identitySha256 && !alt.identitySignature &&
+        !alt.awayTeamId && !alt.homeTeamId && idOK(entryId(alt)) && entryId(alt)!==entryId(live.p) &&
+        (alt.order===live.p.order || catalogPair(alt))) {
+      alias=entryId(alt);
+      options.splice(options.indexOf(other),1);
+    }
+  }
   if (options.length>1 || linked.length>1) throw Error('ambiguous_schedule');
   const {p,reverse}=options[0]??{};
   if (linked.length && linked[0]!==p) throw Error('changed_identity');
   if (p && (reverse && !(neutral && p.order==='vs') || p.espnEventId && String(p.espnEventId)!==espnEventId ||
-      p.order && (p.order==='vs')!==neutral)) throw Error('changed_identity');
+      p.order && (p.order==='vs')!==neutral && !catalogPair(p))) throw Error('changed_identity');
   if (p && utc(p.startsAt)!==start) throw Error('changed_start');
   if (p && (!idOK(entryId(p)) || (p.fixtureId && p.id && p.id!==p.fixtureId))) throw Error('invalid_prior');
   // Do not produce a second game if only one side of an existing matchup changed.
@@ -180,7 +212,7 @@ function bind(row,existing,datePT) {
     espnEventId,source:row.url,sources:[row.url],state:row.state};
   fixture.identitySha256=fixtureIdentity(fixture);
   if (p?.identitySha256 && p.identitySha256!==fixture.identitySha256) throw Error('changed_identity');
-  return {fixture,prior:p,a,h};
+  return {fixture,prior:p,a,h,alias};
 }
 const score=v=>typeof v==='string'&&/^\d{1,3}$/.test(v)?Number(v):Number.isSafeInteger(v)?v:NaN;
 function finalFor(f,prior,a,h,now,key) {
@@ -201,7 +233,7 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       (identityKey!=null && Buffer.byteLength(identityKey)<32)) throw Error('invalid_discovery_config');
   // ESPN partitions by sports day. The next feed also covers late PT events.
   const days=[datePT,iso(midday+86400000).slice(0,10)];
-  const fixtures=[],finals=[],scheduled=[],reports=[],rejected=[],changes=[];
+  const fixtures=[],finals=[],scheduled=[],reports=[],rejected=[],changes=[],scheduleAliases=[];
   const data=await Promise.all(selected.map(async league=>Promise.all(days.map(d=>page(league,d,fetchImpl)))));
   const observed=clock(now), observedAt=iso(observed);
   for (const [index,league] of selected.entries()) {
@@ -239,7 +271,7 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       const eventId=r.espnEventId;
       if (ambiguous.has(eventId)) {reject('ambiguous_feed',eventId);continue;}
       let b;
-      try {b=bind(r,existing,datePT);} catch(e) {
+      try {b=bind(r,existing,datePT,identityKey);} catch(e) {
         reject(e.message,eventId);
         changes.push({league,espnEventId:eventId,awayCode:r.away.abbr,homeCode:r.home.abbr,startsAt:iso(r.start),reason:e.message});
         continue;
@@ -249,6 +281,10 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       if (['live','final'].includes(prior?.state) && r.state==='scheduled') {reject('state_regression',eventId,f.id);continue;}
       if (seen.has(f.id)) {reject('ambiguous_schedule',eventId,f.id);continue;}
       seen.add(f.id);
+      if (b.alias) {
+        seen.add(b.alias);
+        scheduleAliases.push([b.alias,f.id]);
+      }
       f.observedAt=observedAt;
       if (prior?.identitySignature) f.identitySignature=prior.identitySignature;
       else if (identityKey && r.state==='scheduled' && r.start>observed+120000) f.identitySignature=signature(f,identityKey);
@@ -273,6 +309,6 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
     report.state=pages.every(p=>p.error)?'unavailable':report.errors.length||report.rejected?'partial':!report.scheduled?'empty':'ok';
   }
   const sort=(a,b)=>utc(a.startsAt)-utc(b.startsAt)||a.fixtureId.localeCompare(b.fixtureId);
-  return {datePT,observedAt,fixtures:fixtures.sort(sort),scheduled:scheduled.sort(sort),finals:finals.sort(sort),reports,rejected,changes,
+  return {datePT,observedAt,fixtures:fixtures.sort(sort),scheduled:scheduled.sort(sort),finals:finals.sort(sort),reports,rejected,changes,scheduleAliases,
     complete:reports.every(r=>['ok','empty'].includes(r.state))};
 }

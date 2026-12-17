@@ -111,7 +111,9 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   if (rows.length > LIMIT || rows.some(f=>utc(f.startsAt)<=t+LEAD)) fail('ineligible_batch');
   const rate = rates(provider,pricing,t), model=MODELS[provider], input=prompt(rows,provider);
   if (Buffer.byteLength(input)>MAX_BYTES) fail('batch_too_large');
-  const outputLimit = provider==='grok'?4096:800+rows.length*400;
+  // Gemini's cap covers both thinking and the visible scorecards. Reserve
+  // the entire larger limit before sending even a single-game repair.
+  const outputLimit = provider==='grok'?4096:provider==='neon'?3072+768*rows.length:800+rows.length*400;
   // Leave additional billing headroom for the Grok reasoning envelope.
   const maxOutputTokens=outputLimit+(provider==='grok'?1024:0);
   const body = JSON.stringify(request(provider,model,input,outputLimit));
@@ -132,12 +134,22 @@ function verifyReceipt(provider,raw,headers,quote) {
   if (model !== quote.model || typeof id!=='string' || !/^[A-Za-z0-9._:/+=-]{1,256}$/.test(id) || !usage)
     fail('unverified_receipt',true);
   const input = gem ? usage.promptTokenCount : usage.input_tokens;
-  const output = gem ? usage.candidatesTokenCount : usage.output_tokens;
   const thoughts = gem ? usage.thoughtsTokenCount ?? 0 : 0;
   const total = gem ? usage.totalTokenCount : usage.total_tokens;
+  let output = gem ? usage.candidatesTokenCount : usage.output_tokens;
+  // Google can omit a zero candidate count when thinking consumes the cap.
+  // For this tool-free request only, a complete total also accounts for a
+  // missing candidate count. Never estimate from text or an incomplete total.
+  const candidate = gem && raw.candidates?.length===1 ? raw.candidates[0] : null;
+  if (gem && (usage.toolUsePromptTokenCount ?? 0)!==0) fail('unverified_usage',true);
+  if (candidate && output===undefined && positive(input) && nonnegative(thoughts) && positive(total))
+    output=total-input-thoughts;
+  const thinkingOnly = candidate?.finishReason==='MAX_TOKENS' && output===0 &&
+    positive(thoughts) && total===input+thoughts &&
+    (candidate.content?.parts??[]).every(part=>part?.thought===true);
   const cacheRead = claude ? usage.cache_read_input_tokens ?? 0 : 0;
   const cacheWrite = claude ? usage.cache_creation_input_tokens ?? 0 : 0;
-  if (![input,output,thoughts,cacheRead,cacheWrite].every(nonnegative) || !positive(output) ||
+  if (![input,output,thoughts,cacheRead,cacheWrite].every(nonnegative) || (!positive(output) && !thinkingOnly) ||
       !positive(input+cacheRead+cacheWrite) || (total!=null && (!positive(total) || total < input+output+thoughts)))
     fail('unverified_usage',true);
   const inputTokens = input+cacheRead+cacheWrite;

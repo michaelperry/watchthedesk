@@ -222,7 +222,14 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       if (action==='finish' && result?.ok===true) expected.push(...body.accepted);
       return result;
     };
-    const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games:editions[0]?.games??[],
+    // Only the filing check needs the ID translation. Never rewrite a saved
+    // ballot, its signed event, the provider's receipt or the public schedule.
+    const aliases=new Map(source.slate.scheduleAliases);
+    const games=(editions[0]?.games??[]).map(g=>{
+      const id=aliases.get(fid(g));
+      return id?{...g,id,fixtureId:id}:g;
+    });
+    const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
       available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
       fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
     const after=await state(date),filed=new Map(after.picks.map(p=>[identity(p),p]));
@@ -232,7 +239,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     }
     const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
     const fields={expected:summary.expected,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
-      remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,codes};
+      remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
     if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',{...fields,proposedCents,proposedSlots});
     else emit('picks',date,summary.complete?'verified':'incomplete',fields);
   }

@@ -31,8 +31,8 @@ export function strategyPrompt(rows,provider){
    'First pick the more likely winner. Separately, choose straight up (SU) or a conditional spread. For a spread name ONE team and the minimum signed points at which you prefer its chance to cover over the outright pick. Example: a projected 3-point loser could be preferred at +8.5 or better. Never invent a market line. No forced upsets.',
    'Return only a JSON array. One row per game: [id,winnerCode,awayScore,homeScore,reason,counterpoint,reasonFactIndex,counterFactIndex,winnerPct,spreadTeamOrSU,minPoints,spreadReason].',
    'Exact codes. Integer scores away first, higher score wins, no ties. Reason and strongest risk are distinct specific sentences (12-170 chars each) citing two different zero-based fact indices. winnerPct is integer 50-99. Last 3 fields: "SU",null,null or team code, signed number in 0.5 steps, matchup reason (12-150 chars, no line or odds). For insufficient evidence use [id,"PASS",shortReason].',
-   'Input [id,away,home,league,UTC start,facts]:',
-   JSON.stringify(rows.map(f=>[f.fixtureId,f.away,f.home,f.league,f.startsAt,f.facts]))
+   'Use two distinct integer IDs printed beside the facts for this game. IDs restart at 0 for each game. Input [id,away,home,league,UTC start,[[factID,text],...]]:',
+   JSON.stringify(rows.map(f=>[f.fixtureId,f.away,f.home,f.league,f.startsAt,f.facts.map((fact,i)=>[i,fact])]))
  ].join('\n');
 }
 export function decideCall(f,row,receivedAt){

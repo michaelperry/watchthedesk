@@ -64,7 +64,7 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
       assert.ok(Object.values(req.headers).some(v=>v.includes('fixture-test-only')));
       assert.ok(!req.body.includes('fixture-test-only'));
       const b=JSON.parse(req.body);
-      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?4096:1200);
+      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?4096:provider==='neon'?3840:1200);
       assert.ok(req.body.includes('counterpoint'));
       assert.ok(req.body.includes('nba-1'));
       assert.ok(!req.body.includes('example.org'));
@@ -88,6 +88,71 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
   assert.deepEqual(result.accepted[0].sources,base.sources);
   assert.deepEqual(result.accepted[0].factIndices,[0,1]);
   assert.ok(!JSON.stringify(result).includes('fixture-test-only'));
+});
+test('Neon reserves its full combined thinking and answer ceiling before dispatch',async()=>{
+  const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));
+  let calls=0;
+  const config=opts('neon',{fixtures:games,fetchImpl:async(_,req)=>{
+    calls++;
+    const {generationConfig}=JSON.parse(req.body);
+    assert.equal(generationConfig.maxOutputTokens,6144);
+    assert.equal(generationConfig.thinkingConfig.thinkingLevel,'LOW');
+    const raw=bodyFor('neon',games.map(f=>row.with(0,f.id)));
+    raw.usageMetadata={promptTokenCount:500,candidatesTokenCount:900,thoughtsTokenCount:3000,totalTokenCount:4400};
+    return Response.json(raw);
+  }});
+  const q=quoteBatch(config);
+  assert.equal(q.maxOutputTokens,6144);
+  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(6144*9.25)+500);
+  await assert.rejects(()=>collectBatch({...config,maxCostMicros:q.maxCostMicros-1}),/reservation_too_small/);
+  assert.equal(calls,0);
+  const result=await collectBatch({...config,...q});
+  assert.equal(calls,1);
+  assert.equal(result.accepted.length,4);
+  assert.equal(result.receipt.outputTokens,3900);
+  assert.ok(result.receipt.costMicros<=q.maxCostMicros);
+});
+test('Neon accounts for all output using the tool-free total when the candidate count is absent',async()=>{
+  const raw=bodyFor('neon');
+  delete raw.usageMetadata.candidatesTokenCount;
+  const result=await collectBatch(opts('neon',{fetchImpl:async()=>Response.json(raw)}));
+  assert.equal(result.complete,true);
+  assert.equal(result.receipt.outputTokens,97);
+  assert.equal(result.receipt.costMicros,Math.ceil(237*2.5)+Math.ceil(97*9.25)+500);
+});
+test('Neon thinking-only truncation is metered exactly once and never published as a pick',async()=>{
+  for (const counts of [{},{candidatesTokenCount:0}]) {
+    const raw=bodyFor('neon');
+    raw.usageMetadata={promptTokenCount:237,thoughtsTokenCount:3840,totalTokenCount:4077,...counts};
+    raw.candidates=[{finishReason:'MAX_TOKENS'}];
+    let attempts=0;
+    const result=await collectBatch(opts('neon',{fetchImpl:async()=>{attempts++;return Response.json(raw);}}));
+    assert.equal(attempts,1);
+    assert.equal(result.complete,false);
+    assert.equal(result.accepted.length,0);
+    assert.equal(result.rejected[0].reason,'incomplete_response');
+    assert.equal(result.receipt.outputTokens,3840);
+    assert.equal(result.receipt.costMicros,Math.ceil(237*2.5)+Math.ceil(3840*9.25)+500);
+  }
+});
+test('Neon rejects missing, contradictory, tool-bearing or over-limit usage without retrying',async()=>{
+  for (const usage of [
+    {promptTokenCount:237,thoughtsTokenCount:30},
+    {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:267},
+    {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:266},
+    {promptTokenCount:237,thoughtsTokenCount:30,candidatesTokenCount:67,totalTokenCount:300},
+    {promptTokenCount:237,thoughtsTokenCount:30,candidatesTokenCount:0,totalTokenCount:334},
+    {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:334,toolUsePromptTokenCount:3},
+    {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:4078}
+  ]) {
+    let attempts=0;
+    const args=opts('neon',{fetchImpl:async()=>{
+      attempts++;return Response.json({...bodyFor('neon'),usageMetadata:usage});
+    }});
+    await assert.rejects(()=>collectBatch(args),e=>e.dispatched===true &&
+      ['unverified_usage','usage_exceeds_reservation'].includes(e.code) && !!e.receipt?.receiptSha256);
+    assert.equal(attempts,1);
+  }
 });
 test('zero picks cannot be green, valid siblings survive, omitted and unexpected rows are visible',async()=>{
   const zero=await withRows([]);assert.equal(zero.complete,false);assert.equal(zero.rejected[0].reason,'omitted');
@@ -163,6 +228,7 @@ test('forecast is market-blind. An agent can take the points on its projected lo
  const pick=run.accepted[0];assert.equal(pick.winner,'AAA');assert.equal(pick.winnerProbability,.66);
  assert.equal(pick.call.kind,'spread');assert.equal(pick.call.team,'BBB');assert.equal(pick.call.points,8.5);
  assert.deepEqual(pick.call.line,pointLine);assert.deepEqual(pick.benchmark,benchmark);
+ assert.deepEqual(JSON.parse(input.split('\n').at(-1))[0][5],base.facts.map((fact,i)=>[i,fact]));
  assert.doesNotMatch(input,/DraftKings|gateway|0\.2431|Polymarket/);
 });
 test('never manufacture a line, change a winning side or assign an unsupported spread',async()=>{

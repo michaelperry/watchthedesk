@@ -107,6 +107,18 @@ test('normal run persists every forecast and Astra once, settles a prior edition
   assert.equal(s.events.find(e=>e.stage==='picks').confirmed,5);
   await runDriver(s.args);assert.equal(s.models.length,6);
 });
+test('a forecast on a later catalog alias counts toward the signed game without a second charge',async()=>{
+  const s=setup({mode:'picks',servePublic:url=>url.endsWith('desk-terminal-picks-v1.json')?
+    Response.json({days:[{day,games:[{id:'catalog',picks:[{anchor:'dot',forecast:{}}]}]}]}):undefined});
+  const discover=s.args.ops.discoverSlate;
+  s.args.ops.discoverSlate=async opts=>({...await discover(opts),scheduleAliases:[['catalog',id(opts.datePT)]]});
+  const r=await runDriver(s.args);
+  assert.equal(r.ok,true);
+  assert.equal(s.events.find(e=>e.stage==='picks').alreadyFiled,1);
+  assert.equal(s.models.length,4);
+  assert.ok(!s.models.some(m=>m.p==='openai'));
+  assert.ok(s.calls.filter(x=>x.action==='claim').every(c=>c.slots.length===1&&c.slots[0]===id(day)));
+});
 test('tomorrow never jumps today and uses the smaller real current-day budget',async()=>{
   const s=setup({mode:'picks',at:night,alterWrite:(a,b,st)=>{
     if(a==='state'&&b.day===day&&st.picks.length===5)st.remainingPickCents=0;

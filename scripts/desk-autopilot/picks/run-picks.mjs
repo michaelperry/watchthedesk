@@ -139,7 +139,7 @@ export async function runPicks({day,fixtures,board,pricing,write,now=Date.now,en
   const prior=filed(board), available=availability(board), ids=new Set(), rows=[], rates={};
   const byProvider=Object.fromEntries(PROVIDERS.map(p=>[p,{alreadyFiled:0,claimed:0,accepted:0,rejected:0,blocked:0,reservedCents:0}]));
   const summary={day,status:'empty',ok:false,complete:false,expected:fixtures.length*PROVIDERS.length,alreadyFiled:0,
-    accepted:0,rejected:0,remaining:0,claimed:0,reservedCents:0,budgetCents:limit,byProvider,jobs:[],issues:[]};
+    accepted:0,rejected:0,remaining:0,claimed:0,reservedCents:0,budgetCents:limit,byProvider,jobs:[],issues:[],rejectionCounts:{}};
   const configs={};
   for (const p of PROVIDERS) {
     rates[p]=rateFor(pricing,p,at);
@@ -226,6 +226,10 @@ export async function runPicks({day,fixtures,board,pricing,write,now=Date.now,en
     report.accepted=result.accepted.length; report.rejected=result.rejected.length;
     report.status=result.complete?'complete':'partial';
     if (result.unexpectedRows) report.unexpectedRows=result.unexpectedRows;
+    for (const row of result.rejected) {
+      const reason=safeCode(row.reason,'other');
+      summary.rejectionCounts[reason]=(summary.rejectionCounts[reason]??0)+1;
+    }
     summary.accepted+=report.accepted;stats.accepted+=report.accepted;
     summary.rejected+=report.rejected;stats.rejected+=report.rejected;
   }

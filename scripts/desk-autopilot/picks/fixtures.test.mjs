@@ -51,6 +51,53 @@ test('canonical Desk ID and official source ID survive ESPN alias and exact-inst
   assert.equal(replay.finals[0].winner,'GSW');assert.equal(replay.finals[0].awayScore,110);
   assert.equal(replay.finals[0].identitySha256,s.scheduled[0].identitySha256);
 });
+test('a later catalog ID preserves the original signed event, slot and final in either input order',async()=>{
+  const f=(await discover([event()])).fixtures[0];
+  for (const existing of [[canonical,f],[f,canonical]]) {
+    const r=await discover([event({aRecord:'19-7'})],{existing});
+    assert.equal(r.complete,true);
+    assert.deepEqual(r.scheduleAliases,[[canonical.id,f.id]]);
+    assert.equal(r.fixtures.length,1);
+    assert.equal(r.fixtures[0].identitySignature,f.identitySignature);
+    assert.match(r.fixtures[0].facts[0],/19-7/);
+    const result=await discover([event({state:'final'})],{existing,now:after});
+    assert.equal(result.finals.length,1);
+    assert.equal(result.finals[0].fixtureId,f.id);
+  }
+  for (const existing of [
+    [canonical,{...f,identitySignature:'0'.repeat(64)}],
+    [canonical,{...f,identitySignature:undefined}],
+    [f,{...canonical,startsAt:'2026-12-17T01:05:00Z'}],
+    [f,{...canonical,order:'vs'}],
+    [f,{...canonical,awayCode:'NYK',homeCode:'GSW'}],
+    [f,{...canonical,espnEventId:'9999'}],
+    [f,canonical,{...canonical,id:'third-id'}],
+    [f,(await discover([event()],{existing:[canonical]})).fixtures[0]]
+  ]) {
+    const r=await discover([event()],{existing});
+    assert.equal(r.fixtures.length,0);
+    assert.equal(r.scheduleAliases.length,0);
+    assert.equal(r.changes[0]?.reason,'ambiguous_schedule');
+  }
+});
+test('NCAA catalog vs labels preserve home orientation and do not create a second signed game',async()=>{
+  for(const [away,abbr,location,home] of [['Middle Tenn.','MTSU','Middle Tennessee','UAB'],['N.C. A&T','NCAT','North Carolina A&T','Howard']]){
+    const prior={...canonical,id:'ncaam-ncaa-123456',sourceFixtureId:'123456',league:'NCAA men’s basketball',
+      order:'vs',away,home,awayCode:'VIS',homeCode:'HOST'};
+    const e=event({away:abbr,home:'HST',aName:location+' Visitors',hName:home+' Hosts'});
+    e.competitions[0].competitors[1].team.location=location;
+    const read=existing=>discover([e],{leagues:['NCAAM'],existing});
+    const [live]=(await read([])).fixtures;
+    const catalog=await read([prior]);
+    assert.equal(catalog.fixtures[0].id,prior.id);
+    assert.equal(catalog.fixtures[0].order,'at');
+    const r=await read([live,prior]);
+    assert.equal(r.complete,true);
+    assert.deepEqual(r.scheduleAliases,[[prior.id,live.id]]);
+    assert.equal(r.fixtures[0].identitySignature,live.identitySignature);
+    assert.equal((await read([{...prior,home:away,away:home}])).fixtures.length,0);
+  }
+});
 test('no pregame signature, changed team IDs, different keys or wrong status cannot settle a game',async()=>{
   const {scheduled}=await discover([event()]);
   const f=scheduled[0], final=event({state:'final'});

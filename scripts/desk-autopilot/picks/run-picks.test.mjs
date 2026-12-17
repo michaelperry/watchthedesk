@@ -123,7 +123,7 @@ test('two simultaneous workers can only buy the same durable slot once',async()=
 });
 test('partial and omitted rows are persisted as failures of coverage without an in-wave retry',async()=>{
   const s=setup({count:4,modifyRows:(p,rows)=>p==='grok'?[]:p==='claude'?rows.slice(1):rows});
-  const r=await runPicks(s.args);assert.equal(r.accepted,15);assert.equal(r.rejected,5);assert.equal(r.remaining,5);
+  const r=await runPicks(s.args);assert.equal(r.accepted,15);assert.equal(r.rejected,5);assert.equal(Object.values(r.rejectionCounts).reduce((a,b)=>a+b,0),5);assert.equal(r.remaining,5);
   assert.equal(r.ok,false);assert.equal(s.calls.length,5);
   const grok=s.writes.find(w=>w.action==='finish'&&w.body.provider==='grok');
   assert.equal(grok.body.rejected.length,4);assert.equal(grok.body.accepted.length,0);
