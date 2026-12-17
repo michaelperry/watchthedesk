@@ -15,7 +15,9 @@ function sample() {
   const fixture={id:'sample',fixtureId:'sample',league:'NBA',awayCode:'DAL',homeCode:'PHI',startsAt:start,
     espnEventId:'123',awayTeamId:'6',homeTeamId:'20',order:'at',state:'scheduled',source:scoreboard,
     facts:['Dallas','Philadelphia'],identitySignature:'preserve the original signed input'};
-  const odds={provider:{name:'Draft Kings'},homeTeamOdds:{team:home,favorite:true,underdog:false},
+  const odds={provider:{name:'Draft Kings',id:'100'},homeTeamOdds:{team:home,favorite:true,underdog:false},
+    moneyline:{displayName:'Moneyline',home:{close:{odds:'−280'},open:{odds:'-221'}},
+      away:{close:{odds:'+229'},open:{odds:'+190'}}},
     awayTeamOdds:{team:away,favorite:false,underdog:true},spread:-7.5,pointSpread:{
       home:{close:{line:'-7.5',odds:'-110'},open:{line:'-6.5',odds:'-110'}},
       away:{close:{line:'+7.5',odds:'-110'},open:{line:'+6.5',odds:'-110'}}}};
@@ -64,15 +66,21 @@ test('fresh opposing lines and midpoint use the signed fixture home side without
 test('flip both spread and probability for an explicitly reversed neutral fixture only',async()=>{
   const s=sample();
   Object.assign(s.fixture,{awayCode:'PHI',homeCode:'DAL',awayTeamId:'20',homeTeamId:'6'});
-  assert.deepEqual(await get(s),s.fixture);
+  assert.deepEqual(await get(s),{...s.fixture,offers:[]});
   s.game.neutralSite=true;
   s.fixture.order='vs';
   s.odds.provider.name='DraftKings';
   s.odds.pointSpread.home.close.line='−7.5';
+  s.odds.pointSpread.home.close.odds='-105';
+  s.odds.pointSpread.away.close.odds='-115';
   s.market.marketSides.reverse();
   const f=await get(s);
   assert.equal(f.line.homePoints,7.5);
   assert.equal(f.benchmark.homeProbability,.285);
+  assert.deepEqual(f.offers.map(o=>[o.kind,o.team,o.points,o.americanOdds]),[
+    ['straight_up','PHI',null,-280],['straight_up','DAL',null,229],
+    ['spread','PHI',-7.5,-105],['spread','DAL',7.5,-115]
+  ]);
 });
 test('identity conflicts, schedule changes and activity invalidate both markets',async()=>{
   for (const change of [
@@ -82,7 +90,7 @@ test('identity conflicts, schedule changes and activity invalidate both markets'
     s=>s.game.status={type:{name:'STATUS_IN_PROGRESS',state:'in',completed:false}},
     s=>s.fixture.state='live',s=>s.fixture.espnEventId='99',s=>s.fixture.homeTeamId='42',
     s=>s.fixture.startsAt=stamp, s=>s.fixture.order='vs',s=>s.game.timeValid=false]) {
-    const s=sample();change(s);assert.deepEqual(await get(s),s.fixture,change.toString());
+    const s=sample();change(s);assert.deepEqual(await get(s),{...s.fixture,offers:[]},change.toString());
   }
 });
 test('require an unambiguous pair of fresh signed prices for the current full-game spread',async()=>{
@@ -121,13 +129,14 @@ test('reject stale, future and undated feeds and preserve the age of a fresh cac
   const s=sample();s.espnHeaders.age='30';
   assert.equal((await get(s)).line.observedAt,new Date(now-30000).toISOString());
   s.espnHeaders.age='600';
-  assert.deepEqual(await get(s),s.fixture);
+  assert.deepEqual(await get(s),{...s.fixture,offers:[]});
 });
 test('strip old values on an outage, refuse duplicate fixtures, and cap reads per league',async()=>{
   const s=sample(), f=await get(s);
-  assert.deepEqual(await attachLines([f],{now,fetchImpl:async()=>{throw Error('offline');}}),[s.fixture]);
+  const empty={...s.fixture,offers:[]};
+  assert.deepEqual(await attachLines([f],{now,fetchImpl:async()=>{throw Error('offline');}}),[empty]);
   const result=await attachLines([f,f],{now,fetchImpl:s.fetchImpl});
-  assert.deepEqual(result,[s.fixture,s.fixture]);
+  assert.deepEqual(result,[empty,empty]);
   const calls=[];
   const fetchImpl=async (url,init)=>{
     calls.push(url);
@@ -138,4 +147,65 @@ test('strip old values on an outage, refuse duplicate fixtures, and cap reads pe
   assert.equal(calls.length,4);
   assert.equal(partial.benchmark,undefined);
   assert.equal(partial.line.homePoints,-7.5);
+});
+test('publish each quoted side at its own gross payout, never at a favorite midpoint or opening price',async()=>{
+  const s=sample();
+  s.espnHeaders.age='23';
+  s.odds.pointSpread.away.close.odds='+145';
+  s.odds.pointSpread.home.close.odds='-170';
+  const f=await get(s);
+  const shared={provider:'ESPN / DraftKings',source:scoreboard,observedAt:new Date(now-23000).toISOString()};
+  assert.deepEqual(f.offers,[
+    {...shared,kind:'straight_up',team:'DAL',points:null,americanOdds:229,decimalOdds:3.29},
+    {...shared,kind:'straight_up',team:'PHI',points:null,americanOdds:-280,decimalOdds:1+100/280},
+    {...shared,kind:'spread',team:'DAL',points:7.5,americanOdds:145,decimalOdds:2.45},
+    {...shared,kind:'spread',team:'PHI',points:-7.5,americanOdds:-170,decimalOdds:1+100/170}
+  ]);
+  assert.equal(f.benchmark.homeProbability,.715);
+  assert.notEqual(f.benchmark.homeProbability,1/f.offers[1].decimalOdds);
+});
+test('absent, suspended, invalid or conflicting prices remove their own market as a pair',async()=>{
+  for(const change of [
+    o=>delete o.moneyline,o=>delete o.moneyline.home.close,
+    o=>o.moneyline.away.close.odds='OFF',o=>o.moneyline.home.close.odds='-99',
+    o=>o.moneyline.home.close.odds='-100001',o=>o.moneyline.home.close.odds='-130.5',
+    o=>o.moneyline.home.close.odds=+180,o=>o.moneyline.home.close.odds='+229',
+    o=>o.moneyline.home.close.odds='-102',o=>o.moneyline.home.close.line='-1.5',
+    o=>o.moneyline.away.close.available=false,o=>o.moneyline.suspended=true,
+    o=>o.moneyline.displayName='First half moneyline',o=>o.moneyline.draw={close:{odds:'+300'}},
+    o=>o.moneyline.home.close.link={tracking:{tags:{betSide:'away'}}},
+    o=>o.moneyline.home.close.link={tracking:{tags:{gameId:'999'}}},
+    o=>o.moneyline.home.close.link={tracking:{tags:{league:'nhl'}}}
+  ]){
+    const s=sample();change(s.odds);
+    const f=await get(s);
+    assert.deepEqual(f.offers.map(x=>x.kind),['spread','spread'],change.toString());
+    assert.equal(f.benchmark.homeProbability,.715);
+  }
+  for(const change of [
+    o=>delete o.pointSpread.home.close,o=>o.pointSpread.home.close.odds='OFF',
+    o=>o.pointSpread.away.close.line='+8.5',o=>o.pointSpread.home.close.odds='-9000',
+    o=>o.pointSpread.displayName='First half spread',o=>o.pointSpread.suspended=true
+  ]){
+    const s=sample();change(s.odds);
+    assert.deepEqual((await get(s)).offers.map(x=>x.kind),['straight_up','straight_up'],change.toString());
+  }
+});
+test('ESPN and Polymarket remain independent and stale offers cannot leak into the next batch',async()=>{
+  for(const change of [
+    s=>s.odds.provider.id='777',s=>s.odds.provider.name='Other',s=>s.odds.closed=true,
+    s=>s.odds.awayTeamOdds.team={id:'20'},s=>s.game.odds.push(s.odds),
+    s=>delete s.game.odds
+  ]){
+    const s=sample();change(s);
+    s.fixture.offers=[{kind:'straight_up',team:'PHI',decimalOdds:99}];
+    const f=await get(s);
+    assert.deepEqual(f.offers,[],change.toString());
+    assert.equal(f.benchmark.homeProbability,.715);
+    assert.equal(s.fixture.offers.length,1);
+  }
+  const s=sample();s.pmHeaders.age='240';
+  const f=await get(s);
+  assert.equal(f.offers.length,4);
+  assert.equal(f.benchmark,undefined);
 });

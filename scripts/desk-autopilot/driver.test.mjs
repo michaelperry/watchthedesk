@@ -201,3 +201,23 @@ test('a partial forecast run and a verified opening are distinct in the private 
  assert.match(report,/unverified_usage/);
  assert.doesNotMatch(report,/PRIVATE|bad\|text/);
 });
+
+test('settle can price an existing forecast and reconcile a prop with no paid call or replacement forecast',async()=>{
+ const old={day:yesterday,fixtureId:'prior',side:'no',marketId:'pm:1',tokenId:'111'};
+ const s=setup({mode:'settle',alterState(st){
+   if(st.day===day)st.picks=[{fixtureId:id(day),anchor:'claude',strategy:'independent-v2',winnerProbability:.56}];
+  },alterWrite(action,b,st){
+   if(action==='pending-paper')return {ok:true,positions:[old]};
+   if(action==='paper'){
+    assert.equal(b.quotes.length,1);assert.equal(b.quotes[0].identitySha256,'a'.repeat(64));
+    st.picks[0].paper={decision:'pass'};return {ok:true,picks:0,passes:1};
+   }
+   if(action==='grade-paper'){assert.equal(b.day,yesterday);assert.equal(b.results[0].fixtureId,'prior');return {ok:true,graded:1};}
+  }});
+ Object.assign(s.args.ops,{attachLines:async rows=>rows.map(f=>({...f,offers:[{americanOdds:-110}]})),
+  settleProps:async p=>p.map(({marketId,side,tokenId})=>({marketId,side,tokenId,outcome:'win',source:'https://gamma-api.polymarket.com/markets/1'}))});
+ const r=await runDriver(s.args);assert.equal(r.ok,true);
+ assert.ok(s.events.some(e=>e.stage==='paper'&&e.passes===1&&e.confirmed===1));
+ assert.ok(s.events.some(e=>e.stage==='paper_grades'&&e.graded===1));assert.equal(s.models.length,0);
+ assert.ok(!s.calls.some(c=>['claim','finish'].includes(c.action)));
+});

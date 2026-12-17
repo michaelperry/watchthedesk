@@ -1,5 +1,6 @@
 import {appendFileSync} from 'node:fs';
 import {enrichEvidence} from './picks/evidence.mjs';
+import {attachProps,settleProps} from './picks/prop-opportunity.mjs';
 import {attachLines} from './picks/lines.mjs';
 // Recurring Desk driver. Importing this file does not run a job.
 // The default mode performs only public reads, authenticated state reads and
@@ -22,7 +23,7 @@ const dayOK=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const clean=(x,otherwise='stage_failed')=>typeof x==='string'&&/^[a-z][a-z0-9_]{0,59}$/.test(x)?x:otherwise;
 const msg=e=>clean(e?.code);
-const actions=new Set(['state','slate','claim','finish','fail','hold','settle']);
+const actions=new Set(['state','slate','claim','finish','fail','hold','settle','pending-paper','grade-paper','paper']);
 const ok=x=>{if (x?.ok!==true) fail(clean(x?.code,'writer_rejected'));return x;};
 const fid=f=>f?.fixtureId??f?.id;
 const identity=p=>JSON.stringify([fid(p),p.anchor==='dot'?'openai':p.anchor]);
@@ -95,7 +96,7 @@ function mergePrior(published,privateRows,day) {
   }
   return [...m.values()];
 }
-const operations={discoverSlate,runPicks,enrichEvidence,attachLines,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
+const operations={discoverSlate,runPicks,enrichEvidence,attachLines,attachProps,settleProps,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
 export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer}={}) {
   const mode=env.DESK_MODE||'check';
   if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
@@ -166,6 +167,45 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     if (dayOf(now())!==day) fail('day_changed');
     return get(url,init);
   };
+  // Price only pregame forecasts with independent probabilities. An outage
+  // leaves the decision open for the next scheduled review. A pass is final.
+  async function priceBoard(date,after){
+    const open=after.picks.filter(p=>p.strategy==='independent-v2'&&!p.paper&&(p.winnerProbability||p.propMarketId));
+    const ids=new Set(open.map(fid));
+    const due=after.fixtures.filter(f=>ids.has(fid(f))&&f.state==='scheduled'&&f.identitySignature&&Date.parse(f.startsAt)>now()+120000);
+    if(!due.length)return;
+    const marketIds=[...new Set(open.map(p=>p.propMarketId).filter(Boolean))];
+    const [games,props]=await Promise.all([
+      active.attachLines(due,{now,fetchImpl:get}),
+      marketIds.length?active.attachProps(due,{get,clock:now,marketIds}):[]
+    ]);
+    const indexed=new Map(props.filter(f=>f.prop).map(f=>[fid(f),f.prop.quote]));
+    const quotes=games.map(f=>({fixtureId:fid(f),identitySha256:f.identitySha256,offers:f.offers??[],prop:indexed.get(fid(f))}))
+      .filter(x=>x.offers.length||x.prop);
+    if(!quotes.length||check){emit('paper',date,'checked',{quotes:quotes.length});return;}
+    const result=ok(await write('paper',{day:date,quotes}));
+    const stored=await state(date);
+    const previouslyOpen=new Set(open.map(identity));
+    const filed=stored.picks.filter(p=>previouslyOpen.has(identity(p))&&p.paper);
+    if(filed.length<result.picks+result.passes)fail('paper_readback_mismatch');
+    emit('paper',date,'verified',{quotes:quotes.length,priced:result.picks,passes:result.passes,confirmed:filed.length});
+  }
+  async function gradePaper(){
+    const {positions=[]}=ok(await write('pending-paper',{day}));
+    if(!positions.length)return;
+    const results=await active.settleProps(positions,{get,clock:now});
+    const dates=new Map();
+    for(const r of results){
+      const p=positions.find(p=>p.marketId===r.marketId&&p.side===r.side&&p.tokenId===r.tokenId);
+      if(!p||!dayOK(p.day)||p.day>day)continue;
+      if(!dates.has(p.day))dates.set(p.day,[]);
+      dates.get(p.day).push({...r,fixtureId:p.fixtureId});
+    }
+    for(const [d,batch] of dates){
+      const response=ok(await write('grade-paper',{day:d,results:batch}));
+      emit('paper_grades',d,'verified',{graded:response.graded});
+    }
+  }
   async function picks(date,source) {
     if (!source) fail('missing_slate');
     if (!published || !terminal) fail('missing_public_board');
@@ -190,14 +230,14 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const pendingIds=new Set(Object.values(live.available).flatMap(v=>Array.isArray(v)?v:[]));
     const due=fixtures.filter(f=>pendingIds.has(fid(f))&&f.espnEventId&&f.identitySignature);
     if (due.length && remainingPickCents>0) {
-      const config={now,fetchImpl:get};
+      const config={now,fetchImpl:get,get,clock:now};
       const optional=async(fn,base)=>{try{return await fn(base,config);}catch{return base;}};
-      const [research,markets,record]=await Promise.all([
-        optional(active.enrichEvidence,due),optional(active.attachLines,due),
+      const [research,markets,props,record]=await Promise.all([
+        optional(active.enrichEvidence,due),optional(active.attachLines,due),optional(active.attachProps,due),
         publicText('/api/desk-autopilot/forecast-record',get).then(JSON.parse).catch(()=>null)
       ]);
       const index=rows=>new Map(rows.map(f=>[fid(f),f]));
-      const a=index(research),b=index(markets);
+      const a=index(research),b=index(markets),c=index(props);
       let expanded=0,lines=0,benchmarks=0;
       fixtures=fixtures.map(f=>{
         const data=a.get(fid(f)),market=b.get(fid(f));
@@ -207,9 +247,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
         if(market.line)lines++;
         if(market.benchmark)benchmarks++;
         const feedback=record?.strategy==='independent-v2'?record.leagues?.[f.league]:undefined;
-        return {...f,facts,sources,evidenceAt,line:market.line,benchmark:market.benchmark,feedback};
+        return {...f,facts,sources,evidenceAt,prop:c.get(fid(f))?.prop,line:market.line,benchmark:market.benchmark,feedback};
       });
-      emit('forecast_inputs',date,'checked',{eligible:due.length,expanded,lines,benchmarks,history:record?.strategy==='independent-v2'});
+      emit('forecast_inputs',date,'checked',{eligible:due.length,expanded,lines,benchmarks,props:props.filter(f=>f.prop).length,history:record?.strategy==='independent-v2'});
     }
     const expected=[];let proposedCents=0,proposedSlots=0;
     const proxy=async(action,body)=>{
@@ -250,6 +290,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
       refreshBoard:check?undefined:refreshBoard,fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
     const after=await readback();
+    await guarded('paper',date,()=>priceBoard(date,after));
     const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
     const fields={expected:summary.expected,rounds:summary.rounds,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
       remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
@@ -321,6 +362,8 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     if (dayOf(now())===day && (check || hourOf(now())>=19)) await guarded('picks',tomorrow,async()=>picks(tomorrow,await nextTask));
   }
   await Promise.all([todayTask,nextTask,priorTask,doPicks&&forecasts(),doAstra&&guarded('astra',day,astra),
+    doSettle&&guarded('paper_grades',day,gradePaper),
+    mode==='settle'&&guarded('paper',day,async()=>priceBoard(day,(await todayTask).stored)),
     doSettle&&guarded('settlement_scan',day,settle)]);
   return {day,mode,stages,ok:!stages.some(s=>['error','incomplete','held','preflight_blocked','not_claimed','blocked'].includes(s.status))};
 }
@@ -342,6 +385,8 @@ export function runSummary({stages}) {
       if(Number.isSafeInteger(s.remainingPickCents))details.push(n(s.remainingPickCents)+' cents available for picks');
     }
     if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');
+    if(s.stage==='paper')details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' passes']));
+    if(s.stage==='paper_grades')details.push(n(s.graded)+' props graded');
     if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
     if(s.stage==='settle')details.push(n(s.graded)+' graded',n(s.pending)+' pending');
     const codes=[s.code,s.reason,...(Array.isArray(s.codes)?s.codes:[])].filter(Boolean).map(x=>clean(x));

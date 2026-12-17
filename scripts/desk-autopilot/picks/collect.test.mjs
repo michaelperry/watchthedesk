@@ -273,3 +273,22 @@ test('Grok reserves extra metered reasoning before dispatch and rejects overages
  await assert.rejects(batch(q.maxOutputTokens+1,q.maxCostMicros),/usage_exceeds_reservation/);
  assert.equal(calls,2);
 });
+
+test('priced player and spread opportunities ask for independent probabilities without revealing a quote',async()=>{
+ const prop={prompt:'Test Player, yes = points over 15.5. Recent scores 16, 12, 19, 23, 25. DNP resolves no.',
+  quote:{fixtureId:base.id,startsAt:base.startsAt,observedAt:pointLine.observedAt,marketId:'pm:31415',
+   player:'Test Player',operator:'gt',metric:'points',line:15.5,dnpOutcome:'no',options:[{side:'yes',tokenId:'282828',price:.4321}]}};
+ const answer=[...conditional,62,67],feedback={openai:{value:{byType:{underdog:{settled:50,roi:-.04},prop:{settled:12,roi:.11}}}}};
+ const out=await withRows([answer],{fixtures:[{...base,prop,feedback}],fetchImpl:async(_,req)=>{
+  const input=JSON.parse(req.body).input;
+  assert.match(input,/Test Player/);assert.match(input,/underdog -4% on 50/);
+  assert.doesNotMatch(input,/prop 11%|pm:31415|282828|0\.4321|DraftKings/);
+  return Response.json(bodyFor('openai',[answer]));
+ }});
+ const p=out.accepted[0];
+ assert.equal(p.propEstimate.probability,.67);assert.equal(p.propEstimate.tokenId,'282828');
+ assert.equal(p.condition.coverProbability,.62);assert.equal(p.winnerProbability,.66);
+ const skip=await withRows([[...conditional,150,85]]);
+ assert.equal(skip.accepted[0].propEstimate,undefined);
+ assert.equal(skip.accepted[0].condition.coverProbability,undefined);
+});

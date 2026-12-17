@@ -41,6 +41,11 @@ async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,of
  assert.ok(requests.every(([host,path,method])=>['site.api.espn.com','site.web.api.espn.com','gamma-api.polymarket.com','clob.polymarket.com'].includes(host)&&(method==='GET'||method==='POST'&&path==='/books')));
  return {...result,pm:result.markets.filter(x=>x.source==='Polymarket international'),espn:result.markets.filter(x=>x.source==='ESPN / DraftKings')};
 }
+test('intraday props above the $10 game ceiling never consume player research slots',async()=>{
+ const x=await run({intraday:{slot:T},updateBooks:books=>books.map(b=>({...b,min_order_size:'20'}))});
+ assert.equal(x.coverage.props.researchExclusions.no_intraday_fill,1);
+ assert.equal(x.coverage.props.requestedPlayers,0);assert.equal(x.coverage.props.researchRequests,0);
+});
 test('exact event, opposite sides, fee-adjusted visible depth and confirmed roster/game logs',async()=>{
  const x=await run();assert.equal(x.pm.length,3);assert.equal(x.espn.length,2);
  const winner=x.pm.find(m=>m.kind==='h2h'),line=x.pm.find(m=>m.kind==='spreads'),p=x.pm.find(m=>m.kind==='player_prop');

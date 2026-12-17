@@ -19,9 +19,9 @@ function market(i,kind='h2h',offset=8){
  if(kind==='player_prop'){
    const player='Avery Example '+i,metric='points';
    Object.assign(m,{id:'pm:'+i,marketId:String(i),source:'Polymarket international',sourceUrl:'https://polymarket.com/event/abc',
-     contractUrl:'https://gamma-api.polymarket.com/markets/'+i,question:player+': Points O/U 18.5',player,metric,operator:'gt',dnpOutcome:'No',
+     contractUrl:'https://gamma-api.polymarket.com/markets/'+i,fee:{rate:.04,exponent:1},question:player+': Points O/U 18.5',player,metric,operator:'gt',dnpOutcome:'No',
      outcomes:['Yes','No'].map((outcome,j)=>({outcome,side:outcome.toLowerCase(),tokenId:''+i+j,line:18.5,
-       minStake:2.57,maxStake:35.75,price:.50,feePerShare:.01,decimalPrice:1/.51,observedAt,sourceSeenAt}))});
+       minStake:2.57,maxStake:35.75,bid:.49,price:.50,feePerShare:.01,decimalPrice:1/.51,observedAt,sourceSeenAt}))});
    m.evidence.player={playerId:String(4000+i),team:home,availability:'not_listed',observedAt,
      samples:[21,24,22,13,21,19].map((value,k)=>({value,date:iso(t-(k+1)*86400000)})),
      sourceUrls:['https://www.espn.com/nba/player/gamelog/_/id/'+i]};
@@ -33,7 +33,7 @@ const prepare=(c=capture())=>prepareAstra(c,{day,now:t});
 const validSummary='Three different games with room for uncertainty in each estimate.';
 function picks(plan){
  return {decision:'allocate',summary:validSummary,positions:['h2h','spreads','player_prop'].map((kind,i)=>({
-   id:plan.choices.find(c=>c.market.kind===kind).id,stake:[40,30,30][i],probability:.55,
+   id:plan.choices.find(c=>c.market.kind===kind).id,stake:10,probability:[.70,.68,.8][i],
    reason:'The record and quoted probability leave a small margin.',risk:'A short sample can overstate this advantage.'
  }))};
 }
@@ -48,7 +48,7 @@ test('balanced slate, both sides, source facts, recent player logs and a conserv
  const c=capture(),plan=prepare(c);
  assert.deepEqual(plan.coverage,{fixtureCount:3,h2h:1,spreads:1,player_prop:1});
  assert.equal(plan.choices.length,6);
- assert.equal(plan.choices[0].minStake,3);assert.equal(plan.choices[0].maxStake,35);
+ assert.equal(plan.choices[0].minStake,3);assert.equal(plan.choices[0].maxStake,10);
  assert.match(plan.prompt,/21,24,22,13,21,19/);assert.match(plan.prompt,/19-7/);
  assert.match(plan.prompt,/not_listed does not confirm/);
  assert.ok(plan.maxCents<=100);assert.equal(plan.maxCents,Math.ceil((28*plan.maxInputTokens+40*3200)/10000));
@@ -76,8 +76,15 @@ test('one exact Responses call binds quote fields, settlement identity, raw rece
  assert.equal(receipt.requestSha256,sha(call.opts.body));assert.equal(receipt.receiptSha256,sha(response));
  assert.equal(Buffer.from(rawBase64,'base64').toString(),response);
  assert.equal(receipt.providerResponseId,'resp_mock123');assert.equal(receipt.costMicros,56000);
- assert.equal(edition.positions.length,3);assert.equal(edition.cash,0);assert.equal(edition.bankroll,100);
+ assert.equal(edition.positions.length,3);assert.equal(edition.cash,86);assert.equal(edition.bankroll,100);
+ assert.deepEqual(edition.positions.map(p=>p.stake),[5,4,5]);
+ assert.equal(edition.riskPolicy,'net-roi-v1');
+ assert.equal(body.text.format.schema.properties.positions.items.properties.stake.maximum,10);
+ assert.match(body.input,/1 to 4 singles/);assert.match(body.input,/quarter Kelly/);
  const p=edition.positions[2];
+ assert.ok(Math.abs(p.bidNet-.480004)<1e-8);
+ assert.ok(Math.abs(p.probability-.665)<=.0000011);
+ assert.match(p.risk,/DNP resolves to No/);
  assert.equal(p.side,'yes');assert.equal(p.tokenId,'30');assert.equal(p.game.fixtureId,p.fixtureId);
  assert.equal(p.playerInfo.playerId,'4003');assert.equal(p.operator,'gt');assert.equal(p.marketId,'pm:3');
  assert.equal(p.selection,'Avery Example 3 over 18.5 points');assert.equal(p.decimalPrice,1/.51);
@@ -102,7 +109,7 @@ test('sparse, injured, old or ambiguous players and mismatched teams, prices or 
    const c=capture();edit(c.markets[2]);assert.equal(prepare(c).coverage.player_prop,0);
  }
  const c=capture();c.markets.push(structuredClone(c.markets[2]));assert.equal(prepare(c).coverage.player_prop,0);
- assert.throws(()=>prepare({...c,markets:c.markets.slice(0,1)}),{code:'insufficient_fixtures'});
+ assert.equal(prepare({...c,markets:c.markets.slice(0,1)}).coverage.fixtureCount,1);
 });
 test('reject wrong day, expired pricing, stale quote, absent key and changed plans before dispatch',async()=>{
  assert.throws(()=>prepareAstra(capture(),{day:'2026-12-17',now:t}),{code:'invalid_day'});
@@ -120,19 +127,19 @@ test('reject wrong day, expired pricing, stale quote, absent key and changed pla
 test('fails closed for invented quotes, invalid allocation, stake limits, repeated games and weak evidence',async()=>{
  for(const [edit,code] of [
    [a=>a.positions[0].id='C999','unknown_choice'],[a=>a.positions[0].line=4,'invalid_plan'],
-   [a=>a.positions[0].stake=41,'invalid_allocation'],[a=>a.positions[2].stake=36,'invalid_stake'],
-   [a=>a.positions[2].stake=2,'invalid_stake'],[a=>a.positions[0].probability=.1,'invalid_probability'],
+   [a=>a.positions[0].stake=11,'invalid_stake'],[a=>a.positions[2].stake=36,'invalid_stake'],
+   [a=>a.positions[2].stake=2,'invalid_stake'],[a=>a.positions[0].probability=0,'invalid_probability'],
    [a=>a.positions[0].probability=1.2,'invalid_probability'],[a=>a.positions[0].id=a.positions[1].id,'duplicate_game'],
-   [a=>a.positions.length=1,'invalid_plan'],[a=>a.decision='pass','invalid_plan'],[a=>a.summary='Because','invalid_plan'],
+   [a=>a.positions.length=0,'invalid_plan'],[a=>a.decision='pass','invalid_plan'],[a=>a.summary='Because','invalid_plan'],
    [a=>a.positions[0].reason='Get rich at https://example.com','invalid_plan']
  ]){
    const p=prepare(),a=picks(p);edit(a);await assert.rejects(run(p,a),{code,dispatched:true});
  }
 });
-test('response may finish after a quote expires but never after the selected game starts',async()=>{
+test('an expired quote cannot fund a position and game start still rejects the answer',async()=>{
  let calls=0;
  const ok=await run(prepare(),undefined,{now:()=>calls++?t+110000:t});
- assert.equal(ok.edition.capturedAt,iso(t));assert.equal(ok.edition.publishedAt,iso(t+110000));
+ assert.equal(ok.edition.decision,'pass');assert.equal(ok.edition.cash,100);assert.equal(ok.edition.capturedAt,iso(t));assert.equal(ok.edition.publishedAt,iso(t+110000));
  calls=0;
  await assert.rejects(run(prepare(),undefined,{now:()=>calls++?t+8*3600000:t}),{code:'game_started',dispatched:true});
 });
@@ -168,6 +175,87 @@ test('verified reserve ideas carry a fair value but never count as opening stake
  const idea={id:extra.id,probability:.49,reason:'Recent scores support monitoring the total.',risk:'Minutes may change before this game.'};
  answer.watchlist=[idea,idea,{...idea,id:'bogus'},{...idea,id:answer.positions[2].id}];
  const {edition}=await run(plan,answer);assert.equal(edition.positions.length,3);
- assert.equal(edition.positions.reduce((n,p)=>n+p.stake,0),100);assert.equal(edition.watchlist.length,1);
- assert.equal(edition.watchlist[0].marketId,'pm:14');assert.equal(edition.watchlist[0].probability,.49);
+ assert.equal(edition.positions.reduce((n,p)=>n+p.stake,0),14);assert.equal(edition.watchlist.length,1);
+ assert.equal(edition.watchlist[0].marketId,'pm:14');assert.ok(edition.watchlist[0].probability<.49);assert.equal(edition.watchlist[0].stake,10);
+});
+
+function solo(plan,probability,id=plan.choices[0].id,stake=10){
+ return {decision:'allocate',summary:'This proposal has limited support from the available evidence.',
+  positions:[{id,probability,stake,reason:'The evidence supports this side after comparing both prices.',
+    risk:'The margin can vanish if the team performs below its recent level.'}],watchlist:[]};
+}
+test('one single is sufficient, the size cannot exceed the model ceiling or ten and cash stays uninvested',async()=>{
+ for(const [estimate,proposal,stake] of [[.7,10,5],[.7,2,2],[.999,10,10],[.61,10,1]]){
+   const plan=prepare({capturedAt:iso(t),markets:[market(1)]}),a=solo(plan,estimate,undefined,proposal);
+   const {edition:e}=await run(plan,a);
+   assert.equal(e.decision,'allocate');assert.equal(e.positions.length,1);
+   assert.equal(e.positions[0].stake,stake);assert.equal(e.cash,100-stake);
+   assert.equal(e.positions[0].bidNet,null);
+   const p=e.positions[0],ask=1/p.decimalPrice,adjusted=p.probability-.02-.005;
+   assert.ok(adjusted/ask-1>=.05);
+   assert.ok(stake<=25*(adjusted-ask)/(1-ask)+1e-9);
+ }
+});
+test('barely positive gross opinions cannot fund an opening, even if all four slots are free',async()=>{
+ for(const probability of [.1,.55,.59]){
+   const plan=prepare(),a=solo(plan,probability,plan.choices.find(c=>c.market.kind==='h2h').id);
+   a.watchlist=[{...a.positions[0],id:'mystery'}];
+   const {edition:e}=await run(plan,a);
+   assert.equal(e.riskPolicy,'net-roi-v1');assert.equal(e.decision,'pass');
+   assert.deepEqual(e.positions,[]);assert.deepEqual(e.watchlist,[]);assert.equal(e.cash,100);
+   assert.match(e.summary,/Holding all paper cash/);
+ }
+ const plan=prepare(),a=picks(plan);
+ a.positions[1].probability=.55;a.positions[2].probability=.61;
+ const {edition:e}=await run(plan,a);
+ assert.deepEqual(e.positions.map(p=>p.kind),['h2h']);assert.equal(e.cash,95);
+ assert.doesNotMatch(e.summary,/Three/);
+});
+test('an expensive favorite can fail the net hurdle while a cheaper underdog qualifies without a quota',async()=>{
+ const m=market(1);
+ Object.assign(m.outcomes[0],{decimalPrice:1.05,americanOdds:-2000});
+ Object.assign(m.outcomes[1],{decimalPrice:16,americanOdds:1500});
+ const first=prepare({capturedAt:iso(t),markets:[m]});
+ assert.equal((await run(first,solo(first,.999))).edition.decision,'pass');
+ const second=prepare({capturedAt:iso(t),markets:[m]});
+ const e=(await run(second,solo(second,.19,second.choices[1].id))).edition;
+ assert.equal(e.positions[0].side,'home');assert.equal(e.positions[0].stake,1);assert.equal(e.cash,99);
+});
+test('fee schedule, executable bid, cost identity, depth and discount are verified before funding',async()=>{
+ for(const edit of [m=>delete m.fee,m=>m.fee.exponent=2,m=>m.fee.rate=.08,m=>delete m.outcomes[0].bid,
+    m=>m.outcomes[0].bid=.5,m=>m.outcomes[0].bid=.38,m=>m.outcomes[0].bid='0.49',
+    m=>m.outcomes[1].feePerShare=0,m=>m.outcomes.forEach(o=>o.minStake=10.01)]){
+   const c=capture();edit(c.markets[2]);assert.equal(prepare(c).coverage.player_prop,0);
+ }
+ const c=capture();c.markets[2].outcomes[0].bid=.4;
+ const p=prepare(c);
+ assert.equal((await run(p,solo(p,.8))).edition.decision,'pass');
+ const thin=capture();thin.markets[2].outcomes[0].minStake=6;
+ const q=prepare(thin);
+ assert.equal((await run(q,solo(q,.8))).edition.decision,'pass');
+ const constrained=capture();constrained.markets[2].outcomes[0].maxStake=4.80;
+ const r=prepare(constrained);
+ assert.equal((await run(r,solo(r,.8,undefined,4))).edition.positions[0].stake,4);
+});
+test('a DNP cannot supply an edge and scarce or weak samples cap optimistic player forecasts',async()=>{
+ const propCheck=async(edit,side='yes',probability=.8)=>{
+   const c=capture(),prop=c.markets[2];edit(prop);
+   const plan=prepare(c),choice=plan.choices.find(x=>x.market.kind==='player_prop'&&x.outcome.side===side);
+   return (await run(plan,solo(plan,probability,choice.id))).edition;
+ };
+ const notListed=await propCheck(()=>{}),active=await propCheck(m=>m.evidence.player.availability='active');
+ assert.ok(notListed.positions[0].probability<active.positions[0].probability);
+ assert.match(notListed.positions[0].risk,/DNP resolves to No/);
+ const wrongSide=await propCheck(()=>{},'no',.99);
+ assert.equal(wrongSide.decision,'pass');
+ const yesDnp=await propCheck(m=>m.dnpOutcome='Yes');
+ assert.equal(yesDnp.positions[0].probability,.7);
+ assert.match(yesDnp.positions[0].risk,/DNP resolves to Yes/);
+ const lowSample=await propCheck(m=>m.evidence.player.samples.forEach(s=>s.value=15),'yes',.99);
+ assert.equal(lowSample.decision,'pass');
+});
+test('one duplicate game cannot be funded twice through different fixture aliases',async()=>{
+ const c=capture();c.markets[2].evidence.game.espnEventId=1001;
+ const p=prepare(c);
+ await assert.rejects(run(p,picks(p)),{code:'duplicate_game',dispatched:true});
 });

@@ -62,7 +62,7 @@ function normalize(datePT,fixtures) {
         !Array.isArray(f.sources) || !f.sources.length || f.sources.length > 20 || !f.sources.every(sourceOK))
       fail('invalid_fixture_evidence');
     return {fixtureId,away,home,league:f.league,startsAt:f.startsAt,facts:[...f.facts],sources:[...f.sources],
-      line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt};
+      line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop};
   });
 }
 export function planBatches({datePT,fixtures,now,missing=null}) {
@@ -195,7 +195,7 @@ function validateRows(provider,rows,receipt,text) {
     if (matches.length!==1) {reject('duplicate'); continue;}
     const row=matches[0], [,winner,awayScore,homeScore,reason,counterpoint,a,b]=row;
     if (row.length===3 && winner==='PASS' && validText(awayScore,5,220)) {reject('pass'); continue;}
-    if (row.length!==8 && row.length!==12) {reject('invalid_shape'); continue;}
+    if (![8,12,13,14].includes(row.length)) {reject('invalid_shape'); continue;}
     if (![awayScore,homeScore].every(v=>nonnegative(v)&&v<=leagues.get(league)) || awayScore===homeScore ||
         ((league.includes('basketball') || ['NBA','NBA Cup','NCAAM','NCAAB'].includes(league)) && Math.min(awayScore,homeScore)<1) ||
         (['NFL','NCAAF','NCAA football'].includes(league) && [awayScore,homeScore].includes(1))) {reject('invalid_score'); continue;}

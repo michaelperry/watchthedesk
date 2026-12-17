@@ -1,5 +1,5 @@
-// Only read fresh public sports data. Winner prices are benchmarks for scoring,
-// never evidence passed to the forecaster. No credential, trading or order API.
+// Public pregame snapshots. Midpoints remain separate from side-specific
+// sportsbook prices. No credentials, trading, order or account APIs.
 const sports = {
   nba: ['basketball/nba', 'basketball'], nhl: ['hockey/nhl', 'hockey'],
   nfl: ['football/nfl', 'football'], cbb: ['basketball/mens-college-basketball', 'basketball', 50],
@@ -50,16 +50,31 @@ function match(f, page, league) {
   if (home === away || (reversed ? !c.neutralSite : home !== String(f.homeTeamId) || away !== String(f.awayTeamId))) return;
   return {teams, reversed, competition:c, start, league};
 }
-function lineFor(game, page) {
+function listed(row) {
+  return row && row.suspended!==true && row.closed!==true && row.live!==true && row.available!==false;
+}
+function sportsbook(game) {
   const rows = list(game.competition.odds).filter(r => /^Draft ?Kings$/i.test(r?.provider?.name));
   if (rows.length !== 1) return;
-  const row = rows[0], points = {};
+  const row = rows[0];
+  if (row.provider.id != null && String(row.provider.id)!=='100') return;
+  if (!listed(row)) return;
+  if (['away','home'].some(side=>String(row[side+'TeamOdds']?.team?.id)!==String(game.teams[side].id))) return;
+  return row;
+}
+function american(quote) {
+  const raw=typeof quote?.odds==='string' ? quote.odds.replace('−','-') : '';
+  if (!/^[+-][1-9]\d{2,5}$/.test(raw) || Math.abs(Number(raw))>100000 || !listed(quote)) return;
+  return Number(raw);
+}
+function lineFor(game, page, row) {
+  if (!listed(row?.pointSpread) || (row.pointSpread.displayName!=null &&
+      !/^(spread|puck line|point spread)$/i.test(row.pointSpread.displayName))) return;
+  const points = {};
   for (const side of ['away','home']) {
     const entry = row[side+'TeamOdds'], q = row.pointSpread?.[side]?.close;
-    const line = String(q?.line ?? '').replace('−','-'), odds = String(q?.odds ?? '').replace('−','-');
-    if (String(entry?.team?.id) !== String(game.teams[side].id) ||
-        !/^[+-]\d{1,3}(?:\.\d+)?$/.test(line) || !/^[+-]\d{3,6}$/.test(odds) ||
-        Math.abs(Number(odds)) < 100 || Math.abs(Number(odds)) > 100000) return;
+    const line = String(q?.line ?? '').replace('−','-');
+    if (!/^[+-]\d{1,3}(?:\.\d+)?$/.test(line) || !american(q)) return;
     const n = Number(line);
     if (!n || !Number.isSafeInteger(n*2) || Math.abs(n) > (game.league === 'nhl' ? 10 : 100) ||
         (entry.favorite != null && entry.favorite !== (n < 0)) ||
@@ -69,6 +84,33 @@ function lineFor(game, page) {
   if (points.away !== -points.home || (row.spread != null && row.spread !== points.home)) return;
   return {homePoints:game.reversed ? points.away : points.home, provider:'ESPN / DraftKings',
     source:page.url,observedAt:page.observedAt};
+}
+// ESPN's "close" snapshot is the currently posted price on a scheduled game.
+// A missing or OFF side invalidates the pair. Never substitute the opener,
+// another market's quote, a midpoint, or an assumed standard spread price.
+function offeredPair(f, game, page, row, kind, line) {
+  const spread=kind==='spread', market=spread ? row?.pointSpread : row?.moneyline;
+  if (!listed(market) || (spread && !line) || market.draw != null || market.tie != null ||
+      (!spread && market.displayName!=null && !/^money ?line$/i.test(market.displayName)) ||
+      !f.awayCode || !f.homeCode || f.awayCode===f.homeCode) return [];
+  const pair=[];
+  for (const side of ['away','home']) {
+    const original=game.reversed ? (side==='home'?'away':'home') : side;
+    const quote=market[original]?.close, americanOdds=american(quote);
+    if (!americanOdds || (!spread && quote.line!=null)) return [];
+    const tags=quote.link?.tracking?.tags;
+    if (tags && ((tags.gameId!=null && String(tags.gameId)!==String(f.espnEventId)) ||
+        (tags.league!=null && tags.league!==sports[game.league][0].split('/')[1]) ||
+        (tags.betSide!=null && tags.betSide!=='none' && tags.betSide!==original))) return [];
+    // Gross payout per unit staked, including returned stake. The sportsbook
+    // margin is already embedded in these prices. No exchange fee or rebate.
+    const decimalOdds=americanOdds<0 ? 1+100/(-americanOdds) : 1+americanOdds/100;
+    pair.push({kind,team:f[side+'Code'],points:spread ? (side==='home'?line.homePoints:-line.homePoints) : null,
+      americanOdds,decimalOdds,provider:'ESPN / DraftKings',source:page.url,observedAt:page.observedAt});
+  }
+  // Same two-outcome plausibility bounds as the paper portfolio.
+  const implied=1/pair[0].decimalOdds+1/pair[1].decimalOdds;
+  return implied>=.999 && implied<=1.30 ? pair : [];
 }
 function sameTeam(team, espn, league) {
   if (!team || team.league !== league) return false;
@@ -159,7 +201,7 @@ async function inParallel(values,limit,fn) {
 }
 export async function attachLines(fixtures, {now=Date.now,fetchImpl=fetch}={}) {
   const clock = typeof now === 'function' ? now : () => now;
-  const result = fixtures.map(({line,benchmark,...f})=>f);
+  const result = fixtures.map(({line,benchmark,offers,...f})=>({...f,offers:[]}));
   const deadline=AbortSignal.timeout(15000), read=reader(fetchImpl,clock,deadline);
   const pages=new Map(), catalogs=new Map(), eligible=[], ids=new Map();
   for (const f of result) {
@@ -193,8 +235,9 @@ export async function attachLines(fixtures, {now=Date.now,fetchImpl=fetch}={}) {
     if (ids.get(key)!==1) continue;
     const page=pages.get(url), game=match(f,page,league);
     if (!game) continue;
-    const line=lineFor(game,page);
+    const row=sportsbook(game), line=lineFor(game,page,row);
     if (line) f.line=line;
+    f.offers.push(...offeredPair(f,game,page,row,'straight_up'),...offeredPair(f,game,page,row,'spread',line));
     const matched=contract(game,catalogs.get(league));
     if (matched) {
       const {slug}=matched;
@@ -208,9 +251,13 @@ export async function attachLines(fixtures, {now=Date.now,fetchImpl=fetch}={}) {
     if (mark) f.benchmark=mark;
   }
   const at=clock();
-  for (const f of result) for (const key of ['line','benchmark']) {
-    const when=Date.parse(f[key]?.observedAt);
-    if (!(when<=at && when>=at-maxAge && Date.parse(f.startsAt)>at+120000)) delete f[key];
+  for (const f of result) {
+    const fresh=entry=>{
+      const when=Date.parse(entry?.observedAt);
+      return when<=at && when>=at-maxAge && Date.parse(f.startsAt)>at+120000;
+    };
+    for (const key of ['line','benchmark']) if (!fresh(f[key])) delete f[key];
+    f.offers=f.offers.filter(fresh);
   }
   return result;
 }

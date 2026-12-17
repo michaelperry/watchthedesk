@@ -3,6 +3,7 @@
 // validation routines. Keep this file portable for the isolated Node runner.
 // Verified read-only Gamma discovery. No provider credentials or model calls.
 export const SPORTS_SERIES={nba:'10345',nfl:'12185',nhl:'10346'};
+export const MAX_PAPER_GAME_RISK=10;
 const PROP_TYPES=new Set(['points','rebounds','assists','threes','steals','blocks','passing_yards','rushing_yards','receiving_yards','receptions','passing_touchdowns','anytime_touchdowns','two_plus_touchdowns','longest_reception','first_touchdowns']);
 const asArray=value=>{if(Array.isArray(value))return value;try{const a=JSON.parse(value);return Array.isArray(a)?a:[]}catch{return []}};
 const norm=value=>String(value??'').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu,' ').toLowerCase().trim();
@@ -571,7 +572,7 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const candidatesForLogs=pricedProps.filter(m=>{
   if(intraday){
    if(excluded.has(m.id)||held.has(m.fixtureId)||heldEvents.has(eventIds.get(m.fixtureId))){count(reasons,'already_covered');return false;}
-   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.ceil(o.minStake)<=Math.min(35,Math.floor(o.maxStake)))){
+   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.ceil(o.minStake)<=Math.min(MAX_PAPER_GAME_RISK,Math.floor(o.maxStake)))){
     count(reasons,'no_intraday_fill');return false;
    }
   }

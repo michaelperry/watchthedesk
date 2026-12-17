@@ -43,7 +43,7 @@ test('one eligible contract per market, both sides screened, exact identity reta
  assert.equal(prop.selection,'Player 1 under 18.5 points');
  assert.equal(prop.side,'under');assert.equal(prop.tokenId,'11');
  assert.equal(prop.playerInfo.samples.length,12);assert.equal(p.evidence.player.samples.length,15);
- assert.equal(prop.stake,35);assert.equal(prop.probability,.642857);
+ assert.equal(prop.stake,10);assert.equal(prop.probability,.642857);
  assert.match(prop.reason,/Screen only.*12 of 12/);assert.match(prop.risk,/DNP resolves to Under/);
  assert.equal(spread.side,'home');assert.match(spread.reason,/66.7%/);
  assert.equal(spread.selection,'Home 3 +2.5');
@@ -59,13 +59,24 @@ test('one eligible contract per market, both sides screened, exact identity reta
 test('mismatched comparison lines never provide false evidence, and minimum/maximum stakes are enforced',()=>{
  const s=market(1,'spreads'),dk=reference(s);
  dk.outcomes[0].line=-4.5;dk.outcomes[1].line=4.5;
- s.outcomes[0].minStake=40;s.outcomes[1].maxStake=13.78;
+ s.outcomes[0].minStake=10.01;s.outcomes[1].maxStake=13.78;
  const {candidates}=scan([s,dk]);
  assert.equal(candidates.length,1);assert.equal(candidates[0].side,'home');
- assert.equal(candidates[0].stake,13);assert.equal(candidates[0].probability,.5);
+ assert.equal(candidates[0].stake,10);assert.equal(candidates[0].probability,.5);
  assert.doesNotMatch(candidates[0].reason,/DraftKings/);
  s.outcomes[1].maxStake=2.8;
  assert.equal(scan([s,dk]).eligible.spreads,0);
+});
+test('unaffordable minimums cannot crowd tradable markets out of the eight review slots',()=>{
+ const markets=Array.from({length:12},(_,i)=>market(100+i));
+ const first=new Set(scan(markets).candidates.map(p=>p.marketId));
+ assert.equal(first.size,8);
+ for(const m of markets)if(first.has(m.id))for(const o of m.outcomes)o.minStake=10.20;
+ const {eligible,candidates}=scan(markets);
+ assert.equal(eligible.h2h,4);assert.equal(candidates.length,4);
+ assert.ok(candidates.every(p=>!first.has(p.marketId)&&p.stake===10));
+ for(const o of markets[0].outcomes)o.minStake=10;
+ assert.ok(scan([markets[0]]).candidates.some(p=>p.stake===10));
 });
 test('verified history and both books are mandatory; duplicates, held games and ESPN-only lines are excluded',()=>{
  const a=market(1,'player_prop'),b=market(2,'player_prop'),c=market(3),d=market(4),e=market(5),f=market(6),g=market(7),h=market(8);
