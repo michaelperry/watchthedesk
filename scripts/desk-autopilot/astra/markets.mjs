@@ -463,7 +463,7 @@ function historyFor(row,fixture,players){
   samples,sourceUrls:p.sources.filter(s=>/^https:\/\/(?:site\.api|site\.web\.api|www)\.espn\.com\//.test(s))};
 }
 // Public read-only queries. The only POST is a CLOB bulk order-book lookup.
-export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72,research=true}={}){
+export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72,research=true,intraday=null}={}){
  if(!Array.isArray(fixtures)||!Number.isFinite(hours)||hours<=0||hours>168)throw Error('Expected fixtures and a 1–168 hour window.');
  const now=clock(),end=now+hours*3600000;
  const counters={events:0,requests:0,failedReads:0,incompleteLeagues:[],excluded:{},byKind:{}};
@@ -563,7 +563,18 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const verified=new Set(evidence.map(f=>f.fixtureId)),researchAt=clock();
  const reasons=diagnostics.researchExclusions={};
  diagnostics.verifiedLaterTriggers=0;
+ // Check the entire book, but spend the limited player-history lookups
+ // on contracts the intraday screen could actually use this quarter.
+ const held=new Set(intraday?.excludedFixtures??[]),excluded=new Set(intraday?.exclude??[]);
+ const heldEvents=new Set([...held].map(s=>String(s).match(/^(?:(?:[a-z]+-)?espn[:-])?(\d+)$/i)?.[1]).filter(Boolean));
+ const eventIds=new Map(evidence.map(g=>[g.fixtureId,String(g.espnEventId)]));
  const candidatesForLogs=pricedProps.filter(m=>{
+  if(intraday){
+   if(excluded.has(m.id)||held.has(m.fixtureId)||heldEvents.has(eventIds.get(m.fixtureId))){count(reasons,'already_covered');return false;}
+   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.ceil(o.minStake)<=Math.min(35,Math.floor(o.maxStake)))){
+    count(reasons,'no_intraday_fill');return false;
+   }
+  }
   if(!verified.has(m.fixtureId)){count(reasons,'missing_game');return false;}
   if(m.sourceTriggerDiffers&&!hasVerifiedPropTiming(m)){count(reasons,'unverified_resolution_trigger');return false;}
   if(Date.parse(m.expiresAt)<researchAt+52000){count(reasons,'near_expiry');return false;}

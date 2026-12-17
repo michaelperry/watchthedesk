@@ -17,7 +17,7 @@ const odds={provider:{name:'DraftKings'},homeTeamOdds:{team:competitors[0].team}
  pointSpread:{home:{close:{odds:'-110',line:'-3.5'}},away:{close:{odds:'-105',line:'+3.5'}}}};
 const espn={id:'902',date:f.startsAt,status:{type:{state:'pre',name:'STATUS_SCHEDULED'}},competitions:[{competitors,odds:[odds]}]};
 const responses=()=>({events:structuredClone(events),espn:structuredClone(espn)});
-async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,offline=false,age=false,snapshots=false}={}){
+async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,offline=false,age=false,snapshots=false,intraday=null}={}){
  const d=responses();change(d);const requests=[];
  const get=async(url,init={})=>{
   const u=new URL(url);requests.push([u.host,u.pathname,init.method||'GET']);
@@ -37,7 +37,7 @@ async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,of
   }
   throw Error('unexpected endpoint');
  };
- const result=await captureMarkets({fixtures,clock:()=>T,get});
+ const result=await captureMarkets({fixtures,clock:()=>T,get,intraday});
  assert.ok(requests.every(([host,path,method])=>['site.api.espn.com','site.web.api.espn.com','gamma-api.polymarket.com','clob.polymarket.com'].includes(host)&&(method==='GET'||method==='POST'&&path==='/books')));
  return {...result,pm:result.markets.filter(x=>x.source==='Polymarket international'),espn:result.markets.filter(x=>x.source==='ESPN / DraftKings')};
 }
@@ -219,4 +219,19 @@ test('Los Angeles aliases retain exact game identity and reject a different star
  const r=await collectPlayerResearch([fixture],[request,{...request,fixtureId:'other'},{...request,startsAt:iso(T+3610000)}],async()=>new Response('',{status:404}),T);
  assert.equal(r.coverage.matchedFixtures,1);assert.equal(r.coverage.failureCounts.fixture_not_matched,2);
  assert.equal(r.coverage.failureCounts.roster_unavailable,1);
+});
+
+test('intraday research skips held games and reserved markets before player lookups, while still checking both books',async()=>{
+ for(const intraday of [{excludedFixtures:['nba-espn-902']},{excludedFixtures:['game1']},{exclude:['pm:30']}]){
+  const r=await run({intraday});
+  assert.equal(r.coverage.props.books,1);
+  assert.equal(r.coverage.props.researchExclusions.already_covered,1);
+  assert.equal(r.coverage.props.requestedPlayers,0);
+  assert.equal(r.coverage.props.researchRequests,0);
+ }
+ const r=await run({intraday:{excludedFixtures:['nba-espn-903'],exclude:['pm:31']}});
+ assert.equal(r.coverage.props.requestedPlayers,1);
+ const stale=await run({intraday:{},updateBooks:b=>b.map(x=>({...x,timestamp:String(T-100000)}))});
+ assert.equal(stale.coverage.props.researchExclusions.no_intraday_fill,1);
+ assert.equal(stale.coverage.props.requestedPlayers,0);
 });

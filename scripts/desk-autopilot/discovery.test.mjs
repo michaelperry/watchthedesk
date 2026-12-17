@@ -31,7 +31,8 @@ test('four Pacific days run concurrently, use five leagues, and forward only the
   days.push(datePT);assert.deepEqual(leagues,['NBA','NFL','NHL','NCAAM','NCAAF']);
   await barrier;if(days[1]===datePT)throw Error('outage');
   return {fixtures:[{datePT}],reports:[{state:'ok'}]};
- },capture:async({fixtures:rows})=>{
+ },capture:async({fixtures:rows,intraday})=>{
+  assert.deepEqual(intraday,{slot,exclude:scan.exclude,excludedFixtures:scan.excludedFixtures});
   assert.equal(rows.length,3);return {markets,coverage:{requests:7,failedReads:2}};
  },prepare:(data,opts)=>{
   assert.equal(data.markets,markets);assert.deepEqual(opts,{slot,exclude:scan.exclude,excludedFixtures:scan.excludedFixtures,limit:8,now:clock()});

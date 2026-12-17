@@ -83,7 +83,7 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  }
  deadline.throwIfAborted();
  if(!fixtures.length)fail('no_fixtures');
- const book=await capture({fixtures,get:read,clock});
+ const book=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot}});
  deadline.throwIfAborted();
  const coverage=book?.coverage;
  // The reference scoreboard can still return prices when the book provider
