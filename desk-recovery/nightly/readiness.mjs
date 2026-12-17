@@ -1,8 +1,11 @@
 // Read-only readiness gate. It does not collect ballots or release anything.
 import {pathToFileURL} from 'node:url';
+import {fixtureSlot} from '../../public/desk-fixture-aliases.js';
 const KEY=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const OWNERS=['dot','grok','muse','claude','neon'];
 const PT=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+const hourPT=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit'});
+const fresh=(ts,now)=>Number.isFinite(ts)&&ts<=now+30000&&now-ts<=45*60000;
 export const dayAt=time=>PT.format(new Date(time));
 export const offsetDay=(day,offset)=>new Date(Date.parse(day+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
 export const upcomingDays=time=>[1,2].map(n=>offsetDay(dayAt(time),n));
@@ -25,7 +28,7 @@ function sourceUrl(value){
 function expectedFixtures(schedule,day,packet){
  const canonical=schedule.filter(g=>typeof g.startsAt==='string'&&Number.isFinite(Date.parse(g.startsAt))&&dayAt(g.startsAt)===day);
  const index=new Map(schedule.map(f=>[f.id,f])),seen=new Map(),conflicts=new Set();
- let liveAdded=0;
+ let liveAdded=0,aliases=0;
  if(packet!==undefined){
   if(packet?.day!==day || ![packet.fixtures,packet.picks,packet.finals].every(Array.isArray))
    throw Error('live_board_invalid_'+day);
@@ -47,28 +50,42 @@ function expectedFixtures(schedule,day,packet){
       known.awayCode!==f.awayCode||known.homeCode!==f.homeCode)conflicts.add(id);
     continue;
    }
-   if(!sourceUrl(f.source)||canonical.some(g=>g.league===f.league&&Date.parse(g.startsAt)===start&&
-      [g.awayCode,g.homeCode].some(code=>code===f.awayCode||code===f.homeCode))){conflicts.add(id);continue;}
-   canonical.push(f);liveAdded++;
+   const slot=fixtureSlot(f,canonical,packet);
+   if(!sourceUrl(f.source)||slot.conflict){conflicts.add(id);continue;}
+   if(slot.replace){
+    canonical[canonical.indexOf(slot.replace)]=f;
+    aliases++;
+   } else {canonical.push(f);liveAdded++;}
   }
  }
- return {canonical,conflicts,liveAdded};
+ return {canonical,conflicts,liveAdded,aliases};
 }
 export function assessNightly({schedule,board,now,postRollover=false,overlays}){
  const status=[];
  for(const day of targetDays(now,postRollover)){
-  const {canonical,conflicts,liveAdded}=expectedFixtures(schedule,day,overlays===undefined?undefined:overlays[day]??null);
+  const {canonical,conflicts,liveAdded,aliases}=expectedFixtures(schedule,day,overlays===undefined?undefined:overlays[day]??null);
   const invalid=new Set(canonical.filter(g=>!KEY.test(g.id)||!g.awayCode||!g.homeCode||g.awayCode===g.homeCode||!g.source).map(g=>g.id));
   for(const id of conflicts)invalid.add(id);
   const index=new Map();for(const row of canonical){if(index.has(row.id))invalid.add(row.id);index.set(row.id,row);}
-  const editions=(board?.days||[]).filter(v=>v.day===day),edition=editions[0],completeByAnchor=Object.fromEntries(OWNERS.map(a=>[a,0]));let complete=0,matched=0,mismatches=0,noPregame=0,eligible=0,dueMissing=0,unverified=0;
-  const conditions=new Map((overlays?.[day]?.fixtures??[]).map(f=>[f.id,f.forecastStatus]));
+  const editions=(board?.days||[]).filter(v=>v.day===day),edition=editions[0],completeByAnchor=Object.fromEntries(OWNERS.map(a=>[a,0]));
+  let complete=0,matched=0,mismatches=0,noPregame=0;
+  const live=overlays?.[day]?.fixtures??[];
+  // An absent or mismatched terminal row must not erase its missing picks.
+  const pending=new Set(live.filter(f=>f?.forecastStatus==='eligible' && Date.parse(f.startsAt)>now).map(f=>f.id));
+  const tracked=live.some(f=>f?.forecastStatus);
+  const due=!tracked || day===dayAt(now) || (day===offsetDay(dayAt(now),1) && Number(hourPT.format(now))>=19);
+  const eligible=tracked?pending.size:canonical.length;
+  const duePicks=due?eligible*OWNERS.length:0;
+  const unverified=live.filter(f=>f?.forecastStatus==='insufficient_evidence').length;
+  const stale=new Set(live.filter(f=>pending.has(f?.id)&&!fresh(Date.parse(f.observedAt),now)).map(f=>f.id));
+  const incompleteStale=new Set(stale);
   const games=new Map();for(const g of edition?.games||[]){if(games.has(g.id))invalid.add(g.id);games.set(g.id,g);}
   for(const [id,f] of index){
    if(invalid.has(id))continue;
    const row=games.get(id);if(!row)continue;
    if(row.away!==f.away||row.home!==f.home){mismatches++;continue;}
    matched++;
+   if(tracked&&!pending.has(id))continue;
    const valid=new Set();const picks=Array.isArray(row.picks)?row.picks:[];
    for(const a of OWNERS){
     const rs=picks.filter(p=>p.anchor===a);
@@ -77,17 +94,19 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
     if(!x||!Number.isFinite(t)||t>=start||t>now||![row.away,row.home].includes(x.team)||!Number.isInteger(x.awayScore)||!Number.isInteger(x.homeScore)||x.awayScore<0||x.homeScore<0||x.awayScore===x.homeScore||(x.awayScore>x.homeScore?row.away:row.home)!==x.team)continue;
     valid.add(a);completeByAnchor[a]++;
    }
-   const condition=conditions.get(id);
-   if(condition==='eligible'){eligible++;dueMissing+=OWNERS.length-valid.size;}
-   else if(condition==='insufficient_evidence')unverified++;
-   if(valid.size===OWNERS.length)complete++;
+   if(valid.size===OWNERS.length){complete++;incompleteStale.delete(id);}
    else if(Date.parse(f.startsAt)<=now)noPregame++;
   }
   const shapeOK=editions.length===1&&matched===canonical.length&&mismatches===0&&invalid.size===0&&games.size===index.size;
-  const gate=conflicts.size?'fixture_identity_gap':!canonical.length?'no_verified_schedule':!edition?'edition_not_exposed':!shapeOK?'fixture_identity_gap':complete!==canonical.length?'picks_incomplete':'complete';
-  status.push({day,gate,liveAdded,eligible,dueMissing,unverified,listedFixtures:canonical.length,eligibleFixtures:overlays?.[day]?.fixtures?.some(f=>f.forecastStatus)?eligible:canonical.length,liveMatchedFixtures:matched,expectedPicks:canonical.length*OWNERS.length,postedValidatedPicks:Object.values(completeByAnchor).reduce((a,b)=>a+b,0),fullCoverageFixtures:complete,completeByAnchor,invalidIds:invalid.size,mismatches,noPregame});
+  const postedValidatedPicks=Object.values(completeByAnchor).reduce((a,b)=>a+b,0);
+  const dueMissing=Math.max(0,duePicks-postedValidatedPicks);
+  const gate=conflicts.size?'fixture_identity_gap':!canonical.length?'no_verified_schedule':!edition?'edition_not_exposed':!shapeOK?'fixture_identity_gap':
+    !due?'not_due':dueMissing?'picks_incomplete':'complete';
+  status.push({day,gate,liveAdded,aliases,eligible,duePicks,dueMissing,unverified,staleEligible:stale.size,
+   staleIncompleteDue:due?incompleteStale.size:0,listedFixtures:canonical.length,eligibleFixtures:eligible,liveMatchedFixtures:matched,
+   expectedPicks:eligible*OWNERS.length,postedValidatedPicks,fullCoverageFixtures:complete,completeByAnchor,invalidIds:invalid.size,mismatches,noPregame});
  }
- return {checkedAt:new Date(now).toISOString(),status,complete:status.every(x=>x.gate==='complete'),note:'Counts describe the published board only, not hidden receipts or permission to spend. An absent schedule/edition never passes.'};
+ return {checkedAt:new Date(now).toISOString(),status,complete:status.every(x=>x.gate==='complete'||x.gate==='not_due'),note:'Counts describe the published board only, not hidden receipts or permission to spend. An absent schedule/edition never passes.'};
 }
 async function read(url,get=fetch){
  const r=await get(url,{method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
@@ -104,15 +123,14 @@ export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false
  // Private receipts and source ballots do not count until the terminal exposes them.
  const report=assessNightly({schedule:parseSchedule(a),board:JSON.parse(b),now,postRollover,overlays});
  if(!postRollover)return report;
- const ptHour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit'}).format(now));
+ const ptHour=Number(hourPT.format(now));
  const needsAstra=ptHour>=8;
- const healthyFeed=days.every(d=>{const packet=overlays[d];return Number.isFinite(packet.updatedAt)&&packet.updatedAt<=now+30000&&
-   now-packet.updatedAt<100*60000&&packet.reports?.length>0&&packet.reports.every(r=>r.state!=='unavailable')&&
+ const healthyFeed=days.every(d=>{const packet=overlays[d];return fresh(packet.updatedAt,now)&&packet.fixtures.length>0&&
+   packet.reports?.length>0&&packet.reports.every(r=>r.state!=='unavailable')&&
    packet.fixtures.every(f=>['eligible','insufficient_evidence','closed','locked'].includes(f.forecastStatus))});
- const verifiedSchedule=report.status.every(x=>['complete','picks_incomplete'].includes(x.gate));
+ const verifiedSchedule=report.status.every(x=>['complete','picks_incomplete','not_due'].includes(x.gate));
  report.scheduledCheck={healthyFeed,verifiedSchedule,needsAstra};
- report.ready=healthyFeed&&verifiedSchedule&&!report.status[0].dueMissing&&
-   (report.status[0].eligible>0||report.status[0].postedValidatedPicks>0);
+ report.ready=healthyFeed&&verifiedSchedule&&report.status.every(day=>!day.dueMissing&&!day.staleEligible);
  return report;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

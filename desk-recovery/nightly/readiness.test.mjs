@@ -71,3 +71,76 @@ test('a failed live source never silently falls back to a green static-only repo
   return Response.json(board);
  }}),/source_http_503/);
 });
+
+const frozenNHL={...scheduled,id:'nhl-2026020551',awayCode:'STL',away:'St. Louis Blues',homeCode:'BOS',home:'Boston Bruins'};
+const liveNHL={...frozenNHL,id:'nhl-espn-401892946',fixtureId:'nhl-espn-401892946',awayTeamId:'19',homeTeamId:'1',
+ sourceFixtureId:'401892946',espnEventId:'401892946',forecastStatus:'eligible',
+ source:'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=20261207&limit=500'};
+function aliasGate(fixtures, games) {
+ return assessNightly({schedule:[frozenNHL],now:afterMidnight,postRollover:true,
+   overlays:{[d1]:overlay(d1,fixtures),[d2]:overlay(d2,[])},board:{days:[{day:d1,games}]}}).status[0];
+}
+test('an unambiguous NHL placeholder uses the live ID once and retains every eligible obligation',()=>{
+ const game={id:liveNHL.id,away:liveNHL.away,home:liveNHL.home,picks:[]};
+ const result=aliasGate([liveNHL],[game]);
+ assert.equal(result.aliases,1);assert.equal(result.listedFixtures,1);
+ assert.equal(result.gate,'picks_incomplete');assert.equal(result.dueMissing,5);
+ for(const games of [[],[{...game,id:frozenNHL.id}],[game,game]]){
+  const stale=aliasGate([liveNHL],games);
+  assert.equal(stale.gate,'fixture_identity_gap');assert.equal(stale.dueMissing,5);
+ }
+});
+test('names, sources, orientation and multiple live IDs cannot override a schedule on one matching team',()=>{
+ for(const change of [{away:'Seattle Kraken'},{awayCode:'SEA'},{source:'https://example.org/feed'},
+   {awayTeamId:'1'},{order:'vs'},{espnEventId:'500'}]){
+  assert.equal(aliasGate([{...liveNHL,...change}],[]).aliases,0);
+ }
+ const second={...liveNHL,id:'nhl-espn-2',fixtureId:'nhl-espn-2',espnEventId:'2',sourceFixtureId:'2'};
+ for(const fixtures of [[liveNHL,second],[second,liveNHL]]){
+  const result=aliasGate(fixtures,[]);assert.equal(result.aliases,0);assert.equal(result.gate,'fixture_identity_gap');
+ }
+});
+test('next-day forecasts are first due at 19:00 Pacific, and missing matches still count',()=>{
+ const overlays=packets();
+ overlays[d2].fixtures[0].forecastStatus='eligible';
+ const board=dynamicBoard();board.days[1].games=[];
+ for(const [hour,expected] of [['02:59:59',0],['03:00:00',5]]){
+  const now=Date.parse('2026-12-08T'+hour+'Z');
+  const result=assessNightly({schedule:[scheduled],board,now,postRollover:true,overlays});
+  assert.equal(result.status[1].dueMissing,expected);
+ }
+});
+
+test('the cutoff excludes locked, closed and insufficient games and identifies stale incomplete obligations',()=>{
+ const overlays=packets(), visible=dynamicBoard();
+ const [active,ineligible]=overlays[d1].fixtures;
+ active.forecastStatus='eligible';active.observedAt=new Date(afterMidnight-46*60000).toISOString();
+ overlays[d2].fixtures[0].forecastStatus='eligible';overlays[d2].fixtures[0].observedAt=new Date(afterMidnight).toISOString();
+ visible.days[0].games[0].picks.pop();visible.days[1].games[0].picks=[];
+ for(const state of ['closed','locked','insufficient_evidence']){
+  ineligible.forecastStatus=state;
+  const [today,tomorrow]=inspect(overlays,visible).status;
+  assert.deepEqual([today.expectedPicks,today.postedValidatedPicks,today.dueMissing,today.staleEligible,today.staleIncompleteDue],[5,4,1,1,1]);
+  assert.deepEqual([tomorrow.gate,tomorrow.dueMissing,tomorrow.duePicks],['not_due',0,0]);
+ }
+});
+test('45-minute freshness applies separately to the latest board and each eligible matchup',async()=>{
+ const raw='const publishedFixtures = Object.freeze([\n'+JSON.stringify(scheduled)+',\n]);';
+ const run=async(boardAge,gameAge)=>{
+  const overlays=packets();
+  for(const packet of Object.values(overlays)){
+   packet.reports=[{state:'ok'}];packet.updatedAt=afterMidnight-boardAge;
+   for(const row of packet.fixtures){row.forecastStatus='eligible';row.observedAt=new Date(afterMidnight-gameAge).toISOString();}
+  }
+  return liveReadiness({now:afterMidnight,postRollover:true,get:async url=>{
+   if(url.endsWith('.js'))return new Response(raw);
+   if(url.endsWith('.json'))return Response.json(dynamicBoard());
+   return Response.json(overlays[new URL(url).searchParams.get('day')]);
+  }});
+ };
+ const max=45*60000;
+ assert.equal((await run(max,max)).ready,true);
+ assert.equal((await run(max+1,0)).scheduledCheck.healthyFeed,false);
+ const stale=await run(0,max+1);
+ assert.equal(stale.ready,false);assert.equal(stale.status[0].staleEligible,2);assert.equal(stale.status[0].staleIncompleteDue,0);
+});
