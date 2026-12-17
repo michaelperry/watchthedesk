@@ -131,6 +131,26 @@ async function publish(day,dir){
  }
  await probe(day,await info(day));
 }
+async function checkDelivery(day,dir){
+ const release=await info(day);
+ check(release.state==='published','Requires a released edition');
+ await probe(day,release);
+ const manifest=readJSON(dir+'manifest.json');
+ for(const name of [...names,...(manifest.extraHash?bonus:[])])
+  check(sha(readFileSync(dir+name))===manifest.files[name],'Changed artifact '+name);
+ const key=process.env.DESK_AUTOPILOT_SIGNING_KEY;
+ check(key?.length>=32,'Publisher unavailable');
+ // An empty manifest is invalid even on a fresh day. An authenticated request
+ // on an existing date must reach the immutable-release guard with no write.
+ const body='{}',time=String(Date.now()),digest=sha(body);
+ const message=['watchthedesk-morning-v1',time,day,'manifest.json',digest].join('\n');
+ const signature=createHmac('sha256',key).update(message).digest('hex');
+ const r=await fetch(home+'/api/morning-picks/upload?day='+day+'&name=manifest.json',{method:'POST',body,
+  redirect:'error',signal:AbortSignal.timeout(30000),headers:{'content-type':'application/octet-stream',
+  'x-show-time':time,'x-show-signature':signature,'x-show-sha256':digest}});
+ check(r.status===409&&(await r.json()).state==='exists','Cannot verify protected publisher. Status '+r.status);
+ console.log('Artifact hashes matched. Cloud signature accepted and duplicate blocked.');
+}
 async function main(){
  const cmd=process.argv[2],manual=process.env.GITHUB_EVENT_NAME==='workflow_dispatch'||process.env.GITHUB_ACTIONS!=='true';
  const day=date.format(Date.now()),dir=root+day+'/';
@@ -138,6 +158,7 @@ async function main(){
  if(cmd==='prepare')return prepare(day,dir,manual);
  if(cmd==='validate')return validate(day,dir);
  if(cmd==='publish')return publish(day,dir);
+ if(cmd==='check-delivery')return checkDelivery(day,dir);
  if(cmd==='verify')return probe(day,await info(day));
  throw Error('Expected prepare, validate, publish or verify');
 }

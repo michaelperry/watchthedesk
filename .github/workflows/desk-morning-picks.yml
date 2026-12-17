@@ -12,6 +12,10 @@ on:
         description: Render and decode today's episode without releasing anything
         type: boolean
         default: false
+      verify_delivery:
+        description: Test handoff and signed duplicate protection on a released edition
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -27,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      DESK_SHOW_SMOKE: ${{ inputs.smoke && '1' || '0' }}
+      DESK_SHOW_SMOKE: ${{ (inputs.smoke || inputs.verify_delivery) && '1' || '0' }}
     outputs:
       day: ${{ steps.source.outputs.day }}
       artifact: ${{ steps.files.outputs.artifact-id }}
@@ -126,4 +130,4 @@ jobs:
       - name: Sign the verified release and confirm playback URLs
         env:
           DESK_AUTOPILOT_SIGNING_KEY: ${{ secrets.DESK_AUTOPILOT_SIGNING_KEY }}
-        run: node scripts/desk-show/produce.mjs publish
+        run: node scripts/desk-show/produce.mjs ${{ inputs.verify_delivery && 'check-delivery' || 'publish' }}
