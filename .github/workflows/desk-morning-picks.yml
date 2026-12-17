@@ -1,0 +1,129 @@
+name: Desk Morning Picks and reels
+on:
+  schedule:
+    # Stage ahead of 9 AM Pacific. Later wakeups verify the release or recover it.
+    - cron: '3,22,46 8,9 * * *'
+      timezone: America/Los_Angeles
+    - cron: '3,22 10 * * *'
+      timezone: America/Los_Angeles
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: Render and decode today's episode without releasing anything
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: desk-morning-picks
+  cancel-in-progress: false
+jobs:
+  render:
+    if: >-
+      github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'michaelperry' &&
+        github.triggering_actor == 'michaelperry'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      DESK_SHOW_SMOKE: ${{ inputs.smoke && '1' || '0' }}
+    outputs:
+      day: ${{ steps.source.outputs.day }}
+      artifact: ${{ steps.files.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/desk-show/
+            /public/desk-stage.webp
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check today's release and freeze eligible forecasts
+        id: source
+        run: node --test scripts/desk-show/produce.test.mjs && node scripts/desk-show/produce.mjs prepare
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.source.outputs.ready == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install the pinned studio and local voices
+        if: steps.source.outputs.ready == 'true'
+        run: bash scripts/desk-show/setup-linux.sh
+      - name: Render and decode audio, video and captions
+        if: steps.source.outputs.ready == 'true'
+        env:
+          DESK_SHOW_DAY: ${{ steps.source.outputs.day }}
+        run: |
+          set -euo pipefail
+          [[ "$DESK_SHOW_DAY" == "$(TZ=America/Los_Angeles date +%F)" ]]
+          folder="scripts/desk-show/$DESK_SHOW_DAY"
+          python scripts/desk-show/render.py "$DESK_SHOW_DAY"
+          files=(story.json cut.json manifest.json episode.mp4 reel.mp4 poster.jpg reel.jpg episode.vtt reel.vtt)
+          if [[ -f "$folder/extra.json" ]]; then
+            timeout --kill-after=10s 180s python scripts/desk-show/render.py "$DESK_SHOW_DAY" --extra ||
+              echo '::warning::The Split did not finish. Checking the main episode and reel.'
+          fi
+          node scripts/desk-show/produce.mjs validate
+          if node -e 'process.exit(require("./"+process.argv[1]).extraHash ? 0 : 1)' "$folder/manifest.json"; then
+            files+=(extra.json extra.mp4 extra.vtt extra.jpg)
+          fi
+          mkdir "$RUNNER_TEMP/desk-release"
+          for file in "${files[@]}"; do
+            [[ -f "$folder/$file" && -s "$folder/$file" && ! -L "$folder/$file" ]]
+            cp "$folder/$file" "$RUNNER_TEMP/desk-release/"
+          done
+      - name: Pass only the public release files to the publisher
+        if: steps.source.outputs.ready == 'true' && !inputs.smoke
+        id: files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desk-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/desk-release/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  publish:
+    needs: render
+    if: needs.render.outputs.artifact != '' && !inputs.smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    environment: desk-ballots
+    env:
+      DESK_SHOW_DAY: ${{ needs.render.outputs.day }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/desk-show/produce.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.render.outputs.artifact }}
+          path: ${{ runner.temp }}/desk-release/
+          digest-mismatch: error
+      - name: Accept only this run's dated media and metadata
+        run: |
+          set -euo pipefail
+          [[ "$DESK_SHOW_DAY" == "$(TZ=America/Los_Angeles date +%F)" ]]
+          folder="scripts/desk-show/$DESK_SHOW_DAY"
+          mkdir "$folder"
+          for file in "$RUNNER_TEMP"/desk-release/*; do
+            [[ -f "$file" && ! -L "$file" && -s "$file" ]]
+            case "${file##*/}" in
+              story.json|cut.json|manifest.json|episode.mp4|reel.mp4|poster.jpg|reel.jpg|episode.vtt|reel.vtt|extra.json|extra.mp4|extra.vtt|extra.jpg)
+                cp "$file" "$folder/" ;;
+              *) exit 1 ;;
+            esac
+          done
+      - name: Sign the verified release and confirm playback URLs
+        env:
+          DESK_AUTOPILOT_SIGNING_KEY: ${{ secrets.DESK_AUTOPILOT_SIGNING_KEY }}
+        run: node scripts/desk-show/produce.mjs publish
