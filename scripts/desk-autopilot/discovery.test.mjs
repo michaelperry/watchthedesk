@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runDiscovery,scanOnce} from './discovery.mjs';
+import {runFeed,sample} from './feed.mjs';
+const endpoint='https://watchthedesk.com/api/desk-autopilot/price-feed';
+const secret='reserved_for_offline_discovery_tests_only';
+const slot=Date.parse('2026-12-17T06:45:00Z'), day='2026-12-16',clock=()=>slot+20_000;
+const scan={day,slot,exclude:['pm:old'],excludedFixtures:['nba-espn-old']};
+const fixtures=[{fixtureId:'nba-espn-1'}];
+const markets=[{id:'pm:123'}],candidate={fixtureId:'nba-espn-1',marketId:'pm:123'};
+const eligible={h2h:3,spreads:2,player_prop:7};
+const source={secret,clock,signal:new AbortController().signal,discover:async()=>({fixtures}),
+ capture:async()=>({markets}),prepare:()=>({eligible,candidates:[candidate]})};
+function transport(job=scan){
+ const requests=[];
+ const get=async(url,options)=>{
+  assert.equal(url,endpoint);assert.equal(options.method,'POST');assert.equal(options.redirect,'error');
+  assert.equal(options.credentials,'omit');assert.equal(options.cache,'no-store');
+  assert.equal(options.headers.authorization,'Bearer '+secret);
+  assert.ok(Buffer.byteLength(options.body)<=64000);assert.ok(!options.body.includes(secret));
+  const data=JSON.parse(options.body);requests.push(data);
+  return Response.json(data.action==='discovery'?{ok:true,scan:job}:{ok:true});
+ };
+ return {get,requests};
+}
+
+test('four Pacific days run concurrently, use five leagues, and forward only the vetted candidate packet',async()=>{
+ const {get,requests}=transport(),days=[];
+ let unblock;const barrier=new Promise(resolve=>{unblock=resolve;});
+ const run=scanOnce({...source,get,discover:async({datePT,leagues})=>{
+  days.push(datePT);assert.deepEqual(leagues,['NBA','NFL','NHL','NCAAM','NCAAF']);
+  await barrier;if(days[1]===datePT)throw Error('outage');
+  return {fixtures:[{datePT}],reports:[{state:'ok'}]};
+ },capture:async({fixtures:rows})=>{
+  assert.equal(rows.length,3);return {markets,coverage:{requests:7,failedReads:2}};
+ },prepare:(data,opts)=>{
+  assert.equal(data.markets,markets);assert.deepEqual(opts,{slot,exclude:scan.exclude,excludedFixtures:scan.excludedFixtures,limit:8,now:clock()});
+  return {eligible,candidates:[candidate]};
+ }});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(days,['2026-12-16','2026-12-17','2026-12-18','2026-12-19']);unblock();
+ const status=await run;
+ assert.deepEqual(requests,[{action:'discovery'},{action:'scan',day,slot,eligible,candidates:[candidate]}]);
+ assert.equal(status.partial,5);assert.equal(status.failedReads,2);
+ assert.equal(status.submitted,1);assert.doesNotMatch(JSON.stringify(status),/pm:123|nba-espn/);
+});
+
+test('idle, already acknowledged, wrong-day and stale slots never start market reads or replay a scan',async()=>{
+ for(const job of [null,scan,{...scan,slot:slot-900000},{...scan,day:'2026-12-17'},{...scan,exclude:null}]){
+  const {get,requests}=transport(job);
+  const work=scanOnce({...source,get,priorSlot:slot,discover:assert.fail,capture:assert.fail});
+  if(job===null||job===scan)assert.ok(['idle','already_sent'].includes((await work).state));
+  else await assert.rejects(work,/invalid_scan/);
+  assert.equal(requests.length,1);
+ }
+ const {get,requests}=transport();let t=clock();
+ await assert.rejects(scanOnce({...source,get,clock:()=>t,capture:async()=>{t+=900000;return {markets};}}),/expired_scan/);
+ assert.equal(requests.length,1);
+});
+
+test('production schedule reader coalesces duplicate scoreboards, isolates league errors and sends no credentials upstream',async()=>{
+ const {get:site,requests}=transport(),hits=new Set(),start='2026-12-17T20:00Z',id='401000101';
+ const status={type:{name:'STATUS_SCHEDULED',completed:false,state:'pre'}};
+ const competitor=(homeAway,id,displayName,abbreviation)=>({homeAway,team:{id,displayName,abbreviation},records:[{type:'total',summary:'14-5'}]});
+ const game={id,date:start,status,competitions:[{id,date:start,status,neutralSite:false,competitors:[
+  competitor('away','90','Golden State Warriors','GS'),competitor('home','91','New York Knicks','NY')]}]};
+ const get=async(url,init)=>{
+  if(url===endpoint)return site(url,init);
+  const u=new URL(url);assert.ok(!init.headers.authorization);assert.equal(init.credentials,'omit');assert.equal(init.redirect,'error');
+  assert.doesNotMatch(JSON.stringify(init),/reserved_for_offline/);
+  if(u.pathname==='/books')return Response.json([]);
+  assert.equal(u.hostname,'site.api.espn.com');assert.equal(init.method,'GET');
+  assert.ok(!hits.has(url));hits.add(url);
+  if(u.pathname.includes('/nhl/'))return new Response(null,{status:503});
+  return Response.json({events:u.pathname.includes('/nba/')&&u.searchParams.get('dates')==='20261217'?[game]:[]});
+ };
+ const result=await scanOnce({...source,get,discover:undefined,capture:async({fixtures:rows,get:read})=>{
+  assert.equal(rows.length,1);assert.equal(rows[0].fixtureId,'nba-espn-'+id);
+  await assert.rejects(read('https://unknown.example/book'),/invalid_public_read/);
+  await assert.rejects(read('https://clob.polymarket.com/order',{method:'POST'}),/invalid_public_read/);
+  await read('https://clob.polymarket.com/books',{method:'POST',headers:{authorization:secret},body:'[]'});
+  return {markets};
+ }});
+ assert.equal(hits.size,25);assert.equal(result.partial,4);assert.equal(requests.length,2);
+});
+
+test('complete schedule or market outages never turn into fabricated zero-count reports',async()=>{
+ for(const opts of [
+  {discover:async()=>{throw Error('offline');}},
+  {discover:async()=>({fixtures:[],reports:[{state:'unavailable'}]})},
+  {capture:async()=>({markets:[]})},
+  {capture:async()=>({markets,coverage:{requests:3,failedReads:3}})},
+  {capture:async()=>({markets:[{id:'espn:1:h2h'}],coverage:{requests:4,failedReads:2,excluded:{book_read_failed:2}}})},
+  {capture:async()=>({markets:[{id:'espn:1:h2h'}],coverage:{requests:4,failedReads:1,incompleteLeagues:['nba']}})},
+  {capture:async()=>({markets,coverage:{requests:4,failedReads:1,supportedFixtures:2,espnFixtures:0}})},
+  {prepare:()=>({eligible:{h2h:1},candidates:[]})},
+  {prepare:()=>({eligible,candidates:[{...candidate,marketId:'pm:old'}]})},
+  {prepare:()=>({eligible,candidates:[{...candidate,fixtureId:'nba-espn-old'}]})}
+ ]){
+  const {get,requests}=transport();await assert.rejects(scanOnce({...source,get,...opts}));assert.equal(requests.length,1);
+ }
+});
+
+test('the real screen forwards a verified market and can legitimately report zero after exclusion',async()=>{
+ const iso=ms=>new Date(clock()+ms).toISOString(),observedAt=iso(-2000),sourceSeenAt=iso(-5000);
+ const away='Away Team',home='Home Team',fixtureId='nba-espn-1',league='nba',startsAt=iso(3600000);
+ const game={fixtureId,league,espnEventId:'1',date:startsAt,source:'https://site.api.espn.com/scoreboard',observedAt,
+  teams:[{name:away,side:'away',id:'10',record:'15-8'},{name:home,side:'home',id:'11',record:'12-11'}]};
+ const market={id:'pm:123',fixtureId,league,startsAt,away,home,kind:'h2h',paperOnly:true,
+  source:'Polymarket international',sourceUrl:'https://polymarket.com/event/away-home',
+  contractUrl:'https://gamma-api.polymarket.com/markets/123',sourceSeenAt,expiresAt:iso(80000),
+  rules:'Full game including overtime.',question:'Away Team vs Home Team',evidence:{game},fee:{rate:.04,exponent:1},
+  outcomes:[away,home].map((outcome,i)=>({outcome,side:i?'home':'away',tokenId:String(30+i),line:null,
+   bid:.49,price:.5,feePerShare:.01,decimalPrice:1/.51,minStake:2.55,maxStake:58,observedAt,sourceSeenAt}))};
+ for(const exclude of [[],['pm:123']]){
+  const {get,requests}=transport({...scan,exclude});
+  await scanOnce({...source,get,prepare:undefined,capture:async()=>({markets:[market],capturedAt:iso(0)})});
+  assert.deepEqual(requests[1].eligible,{h2h:1-exclude.length,spreads:0,player_prop:0});
+  assert.deepEqual(requests[1].candidates.map(p=>p.marketId),exclude.length?[]:['pm:123']);
+ }
+});
+
+test('UTF-8 wire cap keeps complete candidates, preserves the real eligible counts and rejects a wholly oversized batch',async()=>{
+ const {get,requests}=transport();
+ const big={...candidate,reason:'🌍'.repeat(10000)};
+ const result=await scanOnce({...source,get,prepare:()=>({eligible,candidates:[big,{...big,marketId:'pm:2'}]})});
+ assert.deepEqual(requests[1].candidates,[big]);assert.equal(result.trimmed,1);
+ assert.deepEqual(requests[1].eligible,eligible);
+ await assert.rejects(scanOnce({...source,get,prepare:()=>({eligible,candidates:[{...big,reason:big.reason.repeat(2)}]})}),/feed_too_large/);
+ assert.equal(requests.length,3);
+});
+
+test('an outage backs off between polls, reacquires scope, sanitizes errors, and never logs remote content',async()=>{
+ const ctl=new AbortController(),log=[],delays=[];let reads=0;
+ await runDiscovery({secret,signal:ctl.signal,clock,log:s=>log.push(s),get:async()=>{
+  reads++;
+  if(reads===1)return new Response('private',{status:503});
+  if(reads<4)throw Error('gateway returned '+secret+' for private URL');
+  return Response.json({ok:true,scan:null,detail:'private'});
+ },sleep:async ms=>{delays.push(ms);if(delays.length===4)ctl.abort();}});
+ assert.equal(reads,4);assert.deepEqual(delays,[15000,30000,60000,30000]);
+ assert.match(log.join(' '),/feed_http_503/);assert.doesNotMatch(log.join(' '),/private|reserved_for_offline/);
+ await assert.rejects(scanOnce({...source,secret:'',get:assert.fail}),/feed_auth_unavailable/);
+});
+
+test('a slow discovery request cannot block 30-second price checks and both loops shut down on abort',async()=>{
+ const ctl=new AbortController();let checks=0,slow=0;
+ const get=async(url,opts)=>{assert.equal(url,endpoint);assert.equal(JSON.parse(opts.body).action,'contracts');checks++;return Response.json({ok:true,sets:[]});};
+ await runFeed({signal:ctl.signal,secret,get,clock,log:()=>{},
+  scan:async({signal})=>{slow++;await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));return {state:'idle'};},
+  sleep:async ms=>{assert.equal(ms,30000);if(checks>=3)ctl.abort();}});
+ assert.equal(checks,3);assert.equal(slow,1);
+});
+
+test('100-slot quote inventory is split below the 19-contract ceiling and reconstructed with nulls intact',async()=>{
+ const positions=Array.from({length:100},(_,i)=>i%7?{marketId:'pm:'+i,tokenId:String(i)}:null),batches=[];
+ let posted;
+ const get=async(url,opts)=>{
+  const data=JSON.parse(opts.body);
+  if(data.action==='contracts')return Response.json({ok:true,sets:[{day,positions}]});
+  posted=data.samples;return Response.json({ok:true,accepted:posted.filter(Boolean).length});
+ };
+ const read=async rows=>{batches.push(rows.length);return rows.map(p=>p?{index:Number(p.tokenId)}:null);};
+ const result=await sample({...source,get,read});
+ assert.deepEqual(batches,[19,19,19,19,19,5]);assert.equal(result.accepted,85);assert.equal(posted.length,100);
+ assert.ok(posted.every((p,i)=>positions[i]?p?.quote.index===i:p===null));
+ positions.push(candidate);
+ await assert.rejects(sample({...source,get,read}),/invalid_contracts/);
+});

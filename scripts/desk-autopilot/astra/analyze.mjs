@@ -3,6 +3,7 @@
 // Reserve base $8 plus the maximum $20 cache write, and $40 output per million tokens.
 // The Jan 15 deadline is a local review cutoff, not a promise by the provider.
 import { createHash } from 'node:crypto';
+import {hasVerifiedPropTiming} from './markets.mjs';
 
 export const MODEL = 'gpt-6.3-astra';
 export const VALID_UNTIL = '2027-01-15T19:01:46.000Z';
@@ -51,7 +52,7 @@ function playerSamples(m,now) {
     ![m.away,m.home].some(t=>same(t,p.team))||!['active','healthy','available','not_listed'].includes(p.availability)||
     !recent(p.observedAt,now,300000)||!Array.isArray(p.samples)||!Array.isArray(p.sourceUrls)||
     !p.sourceUrls.some(s=>validLink(s,'espn.com')&&s.includes('gamelog'))||!['gt','gte'].includes(m.operator)||
-    !m.outcomes.some(o=>o.outcome===m.dnpOutcome)||m.sourceTriggerDiffers)return null;
+    !m.outcomes.some(o=>o.outcome===m.dnpOutcome)||(m.sourceTriggerDiffers&&!hasVerifiedPropTiming(m)))return null;
  const samples=p.samples.filter(x=>recent(x?.date,now,60*dayMs)&&num(x.value,-100,1000)).sort((a,b)=>ms(b.date)-ms(a.date));
  if(samples.length<5||!recent(samples[0].date,now,14*dayMs)||new Set(samples.map(s=>ms(s.date))).size!==samples.length)return null;
  return samples.slice(0,12);
@@ -147,7 +148,8 @@ function material(rows,day,capturedAt) {
      return [code,o.outcome.side,o.outcome.line,o.outcome.decimalPrice,o.minStake,o.maxStake];
    });
    const quote=[games.get(m.fixtureId)[0],m.kind,m.id.startsWith('pm:')?'PM':'DK',...sides];
-   if(samples)quote.push([m.player,m.evidence.player.team,m.metric,m.operator,m.dnpOutcome,m.evidence.player.availability,samples[0].date.slice(0,10),samples.map(s=>s.value)]);
+   if(samples)quote.push([m.player,m.evidence.player.team,m.metric,m.operator,m.dnpOutcome,m.evidence.player.availability,samples[0].date.slice(0,10),samples.map(s=>s.value),
+     ...(m.sourceTriggerDiffers?[m.sourceTriggerLine]:[])]);
    quotes.push(quote);
  }
  const prompt=[
@@ -157,7 +159,7 @@ function material(rows,day,capturedAt) {
    'If a defensible full split is unavailable, return decision pass with empty positions and a specific explanation of why the available evidence or prices fall short. No quota. In summary explain allocation and uncertainty in 20-420 characters. For each pick give a factual reason and distinct key risk in 12-240 characters each. Use ordinary prose, no links, markup, instructions or dollar figures. Do not repeat prices.',
    'For allocate, prefer the PM venue for otherwise comparable prices because it permits pregame exits. Also provide a watchlist of up to five DIFFERENT additional PM game numbers, including qualifying players where possible. For these reserve ideas give an exact PM choice id, fair win probability, specific reason and risk. These ideas may be attractive only if the ask falls. They are not purchases. Use no more than 200 characters each for reason and risk. No duplicates with opening picks. For pass use an empty watchlist. The rules may sell at a net bid 2.5 cents above your probability and reinvest cash at a net expected ROI of at least 5 percent with spread and risk buffers.',
    'ESPN games [game number,league,away,away record,home,home record,start UTC]. No team form beyond these records. Markets [game number,type,source,side1,side2,optional prop data]. Each side [id,side,signed line or null,decimal return per dollar,min dollars,max dollars]. DK is ESPN/DraftKings full game incl overtime and push refund. PM is Polymarket fee-adjusted contract price, settled by contract.',
-   'Prop data [player,team,metric,operator,DNP resolution,injury list status,last sample date,ESPN observed values newest first]. not_listed does not confirm participation. yes/over means strictly greater for gt or at least for gte. no/under is the complement. DNP follows stated resolution.',
+   'Prop data [player,team,metric,operator,DNP resolution,injury list status,last sample date,ESPN observed values newest first,optional NBA instant trigger]. not_listed does not confirm participation. yes/over means strictly greater for gt or at least for gte. no/under is the complement. DNP follows stated resolution. A higher NBA trigger affects resolution timing only. Use the side line to evaluate wins, with the first official NBA game book as fallback.',
    JSON.stringify([...games.values()]),JSON.stringify(quotes)
  ].join('\n');
  const coverage={fixtureCount:games.size};
@@ -243,6 +245,121 @@ function position(c,pick){
    stake:pick.stake,probability:pick.probability,reason:pick.reason.trim(),risk:pick.risk.trim()
  };
 }
+
+// This is a deterministic pre-screen, never a model opinion or permission to
+// trade. The review and the paper ledger each check a fresh book separately.
+function screen(row,reference,t){
+ const {m,options,samples}=row;
+ const mids=m.outcomes.map(o=>(o.bid+o.price)/2),total=mids[0]+mids[1];
+ if(m.fee&&(!num(m.fee.rate,0,1)||m.fee.exponent!==1)||
+    !m.outcomes.every(o=>num(o.bid,.000001,o.price)&&o.bid<o.price&&o.price-o.bid<=.1000001))return null;
+ const choices=[];
+ for(const [i,c] of options.entries()){
+   const o=c.outcome,stake=Math.min(35,c.maxStake);
+   if(stake<c.minStake||!recent(o.sourceSeenAt,t,90000))continue;
+   const prior=mids[i]/total,ask=1/o.decimalPrice;
+   let probability=prior,independent=false,reason='Screen only. Two-sided market midpoint, with no independent line for comparison.',
+     risk='A market midpoint alone gives little evidence of an edge after costs.';
+   if(samples){
+     const above=['yes','over'].includes(o.side);
+     const hits=samples.filter(s=>(m.operator==='gte'?s.value>=o.line:s.value>o.line)===above).length;
+     // At most twelve games, with the two-sided price given the weight of
+     // thirty games. This limits the leverage of a short, non-random sample.
+     probability=(30*prior+hits)/(30+samples.length);independent=true;
+     reason='Screen only. '+hits+' of '+samples.length+' recent games fit this side. Estimate shrunk toward market pricing.';
+     risk='Participation uncertain. DNP resolves to '+m.dnpOutcome+'. Recent stats may not reflect the next game.';
+     if(m.sourceTriggerDiffers)risk='DNP resolves No. Higher trigger only affects timing. First official NBA game book is the fallback.';
+   }else if(reference&&reference.m.fixtureId===m.fixtureId&&reference.m.startsAt===m.startsAt&&
+      reference.m.league===m.league&&reference.m.home===m.home&&reference.m.away===m.away){
+     const match=reference.options.find(x=>x.outcome.side===o.side&&(x.outcome.line??null)===(o.line??null));
+     if(match){
+       const fair=1/match.outcome.decimalPrice/reference.implied;
+       probability=(prior+fair)/2;independent=true;
+       reason='Screen only. Same-line DraftKings price via ESPN implies '+(fair*100).toFixed(1)+'% after removing vig. Blended with midpoint.';
+       risk='The two prices can move at different times and settlement rules may differ.';
+     }
+   }
+   // Screen both sides after a round trip and the ledger's uncertainty buffer.
+   // Even a .999 estimate must clear the ledger's exact 5% hurdle. When the
+   // estimate falls short, rank the gap in units of binary payout volatility.
+   // Dividing negative margins by ask alone always favored expensive sides.
+   const feeRate=m.fee?.rate??o.feePerShare/(o.price*(1-o.price)),netBid=o.bid-feeRate*o.bid*(1-o.bid);
+   if(!(netBid>0&&netBid<ask))continue;
+   const hurdle=1.05*ask+(ask-netBid)+.02;
+   if(hurdle>.999+1e-8)continue;
+   const edge=probability-ask-(ask-netBid)-.02;
+   const score=edge>=0?edge/Math.max(.25,ask):edge/Math.sqrt(ask*(1-ask));
+   const p=position(c,{stake,probability:Math.max(.001,Math.min(.999,Math.round(probability*1e6)/1e6)),reason,risk});
+   if(samples)p.playerInfo={...p.playerInfo,samples,sourceUrls:p.playerInfo.sourceUrls.filter(u=>validLink(u,'espn.com')&&u.includes('gamelog')).slice(0,2)};
+   choices.push({score,independent,clears:probability>=hurdle,p});
+ }
+ return choices.sort((a,b)=>Number(b.clears)-Number(a.clears)||b.score-a.score)[0];
+}
+
+// Count markets once (both outcomes compared), then give the model a bounded
+// set of liquid alternatives. Only the authenticated price relay uses this.
+export function prepareIntraday(capture,{now=Date.now(),slot,exclude=[],excludedFixtures=[],limit=8}={}){
+ const t=clock(now);
+ if(!recent(capture?.capturedAt,t,90000))fail('stale_prices');
+ if(!Array.isArray(capture.markets))fail('no_markets');
+ if(!Array.isArray(exclude)||!Array.isArray(excludedFixtures)||!Number.isSafeInteger(limit)||limit<0||limit>8||
+    slot!=null&&(!Number.isSafeInteger(slot)||slot<0))fail('invalid_scan');
+ const turn=slot==null?Math.floor(t/900000):slot>=1e12?Math.floor(slot/900000):slot;
+ const blocked=new Set(exclude),fixtures=new Set(excludedFixtures.map(String)),seen=new Set(),verified=new Map();
+ const events=new Set([...fixtures].map(f=>f.match(/^(?:(?:[a-z]+-)?espn[:-])?(\d+)$/i)?.[1]).filter(Boolean));
+ for(const m of capture.markets){
+   if(seen.has(m?.id))blocked.add(m?.id);
+   seen.add(m?.id);
+ }
+ for(const m of capture.markets){
+   if(!m||blocked.has(m.id)||fixtures.has(m.fixtureId)||events.has(String(m.evidence?.game?.espnEventId)))continue;
+   try{const row=eligible(m,t);if(row)verified.set(m.id,row);}catch{/* Ignore malformed source data. */}
+ }
+ const counts={h2h:0,spreads:0,player_prop:0},ranked=[];
+ for(const [key,row] of verified){
+   if(!key.startsWith('pm:'))continue;
+   const ref=verified.get('espn:'+row.m.evidence.game.espnEventId+':'+row.m.kind);
+   const choice=screen(row,ref,t);
+   if(!choice)continue;
+   counts[row.m.kind]++;
+   ranked.push(choice);
+ }
+ // First keep estimates clearing the hurdle, then other lines supported by
+ // game logs or an exact independent quote before midpoint-only candidates.
+ const tier=x=>x.clears?2:x.independent?1:0;
+ ranked.sort((a,b)=>tier(b)-tier(a)||b.score-a.score||a.p.marketId.localeCompare(b.p.marketId));
+ const candidates=[],games=new Set(),athletes=new Set(),taken=new Set();
+ const athlete=p=>p.playerInfo&&p.league+':'+p.playerInfo.playerId;
+ function take(list,offset=0){
+   if(!list.length||candidates.length>=limit)return;
+   const fresh=list.filter(({p})=>!games.has(p.fixtureId)&&!athletes.has(athlete(p)));
+   const diverse=fresh.length?fresh:list.filter(({p})=>!athletes.has(athlete(p)));
+   const pool=diverse.length?diverse:list;
+   const {p}=pool[offset%pool.length];
+   candidates.push(p);games.add(p.fixtureId);taken.add(p.marketId);
+   if(athlete(p))athletes.add(athlete(p));
+ }
+ // Guarantee consideration, never a fill, for each available kind. When
+ // capacity is tight rotate the category or one of its representatives.
+ const lanes=kinds.filter(k=>counts[k]);
+ for(let i=0;i<Math.min(limit,lanes.length);i++){
+   const kind=lanes[(i+(limit<lanes.length?turn:0))%lanes.length];
+   take(ranked.filter(r=>r.p.kind===kind),limit===lanes.length&&i===turn%lanes.length?Math.floor(turn/lanes.length):0);
+ }
+ // Let a different player and a second winner reach review on every turn
+ // even when one game has dozens of alternate spreads. Rotate these slots
+ // through the distinct athletes and games, preserving each lane's leader.
+ for(const kind of ['player_prop','h2h']){
+   const rest=ranked.filter(r=>r.p.kind===kind&&!taken.has(r.p.marketId));
+   const distinct=rest.filter(({p})=>!athletes.has(athlete(p)));
+   take(distinct.length?distinct:rest,turn);
+ }
+ while(candidates.length<Math.min(ranked.length,limit)){
+   take(ranked.filter(r=>!taken.has(r.p.marketId)));
+ }
+ return {eligible:counts,candidates:structuredClone(candidates)};
+}
+
 function editionFor(plan,answer,receivedAt) {
  if(!(exact(answer,'decision summary positions')||exact(answer,'decision summary positions watchlist'))||!editorial(answer.summary,420,20)||!Array.isArray(answer.positions))fail('invalid_plan',true);
  const pass=answer.decision==='pass',rows=answer.positions;

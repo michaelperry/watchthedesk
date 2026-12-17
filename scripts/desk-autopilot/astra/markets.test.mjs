@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {captureMarkets,shortlistBooks,collectPlayerResearch} from './markets.mjs';
+import {captureMarkets,shortlistBooks,collectPlayerResearch,hasVerifiedPropTiming} from './markets.mjs';
 const T=Date.parse('2026-12-16T18:40:00Z'),iso=t=>new Date(t).toISOString();
 const f={id:'game1',league:'NBA',away:'West River Otters',home:'East Hill Hawks',startsAt:iso(T+18000000)};
 const base={active:true,closed:false,acceptingOrders:true,enableOrderBook:true,gameStartTime:f.startsAt,endDate:f.startsAt,
@@ -32,7 +32,8 @@ async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,of
   if(u.pathname.endsWith('/gamelog'))return Response.json({names:['points','minutes'],events:{'1':{gameDate:iso(T-86400000)},'2':{gameDate:iso(T+86400000)},'3':{gameDate:iso(T-172800000)}},seasonTypes:[{displayName:'Regular Season',categories:[{type:'event',events:[{eventId:'1',stats:[23,30]},{eventId:'2',stats:[99,35]},{eventId:'3',stats:[0,9]}]}]}]});
   if(u.pathname==='/books'){
    const books=JSON.parse(init.body).map(({token_id},i)=>({asset_id:token_id,timestamp:String(T-5000),min_order_size:'5',asks:[{price:i%2?'.51':'.52',size:'500'}],bids:[{price:'.49',size:'500'}]}));
-   return Response.json(updateBooks(books));
+   const result=updateBooks(books);
+   return result instanceof Response?result:Response.json(result);
   }
   throw Error('unexpected endpoint');
  };
@@ -84,8 +85,9 @@ test('book quota prioritizes distinct players in near games and keeps distant an
    kind:'player_prop',id:fixtureId+'p'+j,fixtureId,player:'Athlete '+(j<25?'Common':j),volume:j<25?500:100,
    hints:{bid:.5,ask:.52,liquidity:90},startsAt:iso(T+(i<9?8:48)*3600000)
  })));
- const deep=shortlistBooks([...teams,...props],fixtures,T,5000);
+ const deep=shortlistBooks([...teams,...props],fixtures,T,800);
  assert.equal(deep.length,800);assert.equal(new Set(deep.map(m=>m.id)).size,800);
+ assert.equal(shortlistBooks([...teams,...props],fixtures,T,5000).length,teams.length+props.length);
  const all=shortlistBooks([...teams,...props],fixtures,T);
  assert.equal(all.length,240);assert.equal(new Set(all.map(m=>m.id)).size,240);
  const shortlisted=all.filter(m=>m.kind==='player_prop');
@@ -95,6 +97,111 @@ test('book quota prioritizes distinct players in near games and keeps distant an
  assert.equal(new Set(all.filter(m=>m.kind!=='player_prop').map(m=>m.fixtureId+m.kind)).size,44);
  const illiquid=props.map(m=>({...m,volume:1e10,hints:{bid:0,ask:1,liquidity:0},id:m.id+'-thin'}));
  assert.ok(!shortlistBooks([...illiquid,...props,...teams],fixtures,T).some(m=>m.id.endsWith('-thin')));
+});
+function manyProps(n){
+ return d=>{
+  const original=d.events[1].markets[0];
+  d.events[1].markets=Array.from({length:n},(_,i)=>({...original,id:String(100000+i),
+   positionIds:[String(200000+2*i),String(200001+2*i)],bestBid:.48,bestAsk:.51}));
+ };
+}
+test('up to 4,000 complete market pairs per scan, including valid props outside the old 800-market limit',async()=>{
+ const sizes=[],tokens=new Set();
+ const got=await run({change:manyProps(4100),updateBooks:books=>{
+  sizes.push(books.length);
+  for(const book of books){
+   assert.ok(!tokens.has(book.asset_id));tokens.add(book.asset_id);
+   if(Number(book.asset_id)>=200000&&book.asset_id!=='202000'&&book.asset_id!=='202001')book.timestamp=String(T-310000);
+  }
+  return books;
+ }});
+ assert.equal(got.coverage.bookReads,16);assert.equal(sizes.length,16);
+ assert.ok(sizes.every(n=>n===500));assert.equal(tokens.size,8000);
+ assert.equal(got.coverage.excluded.discovery_shortlist,102);
+ assert.equal(got.coverage.props.books,3998);
+ assert.equal(got.coverage.props.bookExclusions.stale,3997);
+ assert.equal(got.coverage.props.requestedPlayers,1);
+ assert.deepEqual(got.pm.map(m=>m.id).sort(),['pm:10','pm:101000','pm:20']);
+ assert.equal(got.pm.find(m=>m.kind==='player_prop').evidence.player.playerId,'601');
+});
+test('oversized bulk requests split only on explicit 413, and a missing page cannot erase subsequent books',async()=>{
+ const sizes=[];
+ const split=await run({change:manyProps(350),updateBooks:books=>{
+  sizes.push(books.length);
+  if(books.length>100)return new Response('',{status:413});
+  return books;
+ }});
+ assert.equal(sizes[0],500);assert.ok(sizes.slice(1).every(n=>n<=100&&n%2===0));
+ assert.equal(split.coverage.bookReads,9);assert.equal(split.coverage.excluded.book_batch_size_rejected,1);
+ assert.equal(split.coverage.props.priced,350);assert.equal(split.pm.length,352);
+ const attempts=[];
+ const partial=await run({change:manyProps(300),updateBooks:books=>{
+  attempts.push(books.length);if(attempts.length===1)throw Error('transient timeout');
+  return books;
+ }});
+ assert.deepEqual(attempts,[500,104]);assert.equal(partial.coverage.excluded.book_read_failed,1);
+ assert.equal(partial.coverage.props.priced,52);assert.equal(partial.coverage.props.bookExclusions.missing,248);
+});
+test('declared market condition must match both book sides, and suspended props stay out',async()=>{
+ const condition='0x'+'ab'.repeat(32);
+ const change=d=>{d.events[1].markets[0].conditionId=condition;};
+ for(const market of [undefined,'0x'+'cd'.repeat(32),condition]){
+  const result=await run({change,updateBooks:books=>books.map(b=>({...b,market:b.asset_id==='300'?market:condition}))});
+  assert.equal(result.coverage.props.priced,Number(market===condition));
+  if(market!==condition)assert.equal(result.coverage.props.bookExclusions.condition_mismatch,1);
+ }
+ const halted=await run({change:d=>{d.events[1].markets[0].suspended=true;}});
+ assert.equal(halted.coverage.props.books,0);assert.equal(halted.coverage.excluded.closed_or_live,1);
+});
+test('a marginal quote may be displayed, but does not consume a game-log slot past the analysis cutoff',async()=>{
+ const result=await run({updateBooks:books=>books.map(b=>({...b,timestamp:String(T-260000)}))});
+ assert.equal(result.coverage.props.priced,1);assert.equal(result.coverage.props.requestedPlayers,0);
+ assert.equal(result.coverage.props.researchExclusions.near_expiry,1);
+ assert.equal(result.coverage.props.researchRequests,0);assert.equal(result.coverage.playerMarketsWithHistory,0);
+});
+function nbaTrigger(d){
+ const p=d.events[1].markets[0];
+ p.outcomes=['Yes','No'];
+ p.description=[
+  'In the upcoming NBA game between Otters and Hawks, originally scheduled for Wednesday, December 16, 2026 at 6:40 PM ET (as of creation of the first market related to the event):',
+  'This market will resolve to "Yes" if Test Player scores more than 20.5 points during the game.',
+  'This market will resolve to "No" if Test Player scores 20.5 points or fewer during the game.',
+  'The entire game including all overtime periods will be considered.',
+  "If this market's outcome was definitively determined under its rules by the listed resolution sources before abandonment, that outcome will stand. Otherwise, the following no-result provisions apply. If the game is canceled, does not start by Friday, December 18, 2026, 11:59 PM ET, or is abandoned with no official result by that time, this market will resolve 50-50.",
+  'If the player is listed as inactive or otherwise does not take the court at any point, the market will resolve "No".',
+  'The resolution source will be the earlier of (1) Test Player scoring more than 23.5 points during the game, based on the official NBA.com box score, and (2) the first official game book released by the NBA after the game concludes. Stat corrections after resolution is triggered will not count.'
+ ].join('\n\n');
+ return p;
+}
+test('an exact higher immediate NBA trigger preserves the actual winning threshold and official final-game fallback',async()=>{
+ const result=await run({change:nbaTrigger});
+ const row=result.pm.find(m=>m.kind==='player_prop');
+ assert.ok(hasVerifiedPropTiming(row));assert.equal(row.sourceTriggerDiffers,true);assert.equal(row.sourceTriggerLine,23.5);
+ assert.deepEqual(row.outcomes.map(o=>[o.side,o.line]),[['yes',20.5],['no',20.5]]);
+ assert.equal(result.coverage.props.verifiedLaterTriggers,1);
+ assert.equal(result.coverage.props.requestedPlayers,1);assert.equal(row.evidence.player.playerId,'601');
+ for(const changed of [{sourceTriggerLine:24.5},{league:'nfl'},{player:'Other Player'},{dnpOutcome:'Yes'},
+   {metric:'rebounds'},{away:'South Otters Club'},{question:'Test Player: Points O/U 21.5'},
+   {source:'ESPN / DraftKings'},{contractUrl:'https://gamma-api.polymarket.com/markets/99'},
+   {startsAt:iso(Date.parse(f.startsAt)+60000)},{outcomes:row.outcomes.map(x=>({...x,line:23.5}))}]){
+  assert.equal(hasVerifiedPropTiming({...row,...changed}),false);
+ }
+});
+test('higher source trigger exceptions cannot admit a different metric, source, player, date or extra rule',async()=>{
+ for(const [before,after] of [
+  ['23.5 points','23.5 rebounds'],['Test Player scoring','Another Player scoring'],
+  ['NBA.com box score','third-party box score'],['official game book','estimated game book'],
+  ['Otters and Hawks','Bears and Hawks'],['6:40 PM','6:41 PM'],['scores 20.5 points','scores 20.5 assists'],
+  ['will not count.','will not count. A tie will resolve Yes.'],['all overtime periods','no overtime periods']
+ ]){
+  const result=await run({change:d=>{const p=nbaTrigger(d);p.description=p.description.replace(before,after);}});
+  assert.equal(result.coverage.props.researchExclusions.unverified_resolution_trigger,1,before);
+  assert.equal(result.coverage.playerMarketsWithHistory,0);assert.equal(result.coverage.props.researchRequests,0);
+ }
+ for(const [before,after] of [['23.5 points','19.5 points'],['scores 20.5 points','scores 21.5 points']]){
+  const r=await run({change:d=>{const p=nbaTrigger(d);p.description=p.description.replace(before,after);}});
+  assert.equal(r.coverage.props.books,0);assert.equal(r.coverage.props.researched,0);
+ }
 });
 test('multiple priced props share one player-game research slot and one log read',async()=>{
  const x=await run({change:d=>{

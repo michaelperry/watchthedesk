@@ -175,7 +175,7 @@ const matched=(teams,f)=>Array.isArray(teams)&&teams.length===2&&teams.every(t=>
 const safeId=v=>typeof v==='string'&&/^[a-z0-9:_-]{1,160}$/i.test(v);
 const supported=['moneyline','spreads',...PROP_TYPES];
 const propUnits={
- points:/\bpoints?\b/i,rebounds:/\brebounds?\b/i,assists:/\bassists?\b/i,threes:/\b(3[- ]point|three[- ]point|threes?)\b/i,
+ points:/\bpoints?\b/i,rebounds:/\brebounds?\b/i,assists:/\bassists?\b/i,threes:/\b((?:3|three)[- ]point(?:ers?)?|threes?)\b/i,
  steals:/\bsteals?\b/i,blocks:/\bblocks?\b/i,passing_yards:/\bpass(?:ing)? yards?\b/i,
  rushing_yards:/\brush(?:ing)? yards?\b/i,receiving_yards:/\breceiv(?:ing|er) yards?\b/i,
  receptions:/\breceptions?\b/i,passing_touchdowns:/\bpass(?:ing)? (?:touchdowns?|tds?)\b/i,
@@ -185,6 +185,41 @@ const propUnits={
 const fixedPath={...SPORTS,nhl:'hockey/nhl',ncaam:'basketball/mens-college-basketball',ncaaf:'football/college-football'};
 const dateKey=at=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',dateStyle:'short'}).format(at).replaceAll('-','');
 const cleanText=(v,n)=>typeof v==='string'&&v.length<=n&&v.trim()&&!/[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v);
+const nbaStart=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',weekday:'long',
+ month:'long',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true});
+const nbaTerms={
+ points:['Points','points','points'],rebounds:['Rebounds','total rebounds','rebounds'],
+ assists:['Assists','assists','assists'],threes:['3-Pointers Made','three-pointers made','three-pointers made'],
+ steals:['Steals','steals','steals'],blocks:['Blocks','blocks','blocks']
+};
+// In this exact NBA template the first two clauses determine the winner.
+// A higher instant trigger can only occur after Yes wins. If it never occurs,
+// the first official game book still decides the original Yes/No threshold.
+// Keep both lines distinct, and grade only a resolved Polymarket payout.
+export function hasVerifiedPropTiming(m){
+ if(m?.kind!=='player_prop'||m.league!=='nba'||m.source!=='Polymarket international'||
+    !/^pm:\d+$/.test(m.id)||m.contractUrl!=='https://gamma-api.polymarket.com/markets/'+m.id.slice(3)||
+    !m.sourceTriggerDiffers||m.operator!=='gt'||m.dnpOutcome!=='No'||!Object.hasOwn(nbaTerms,m.metric)||
+    !cleanText(m.rules,3500)||!cleanText(m.player,100)||!Number.isFinite(Date.parse(m.startsAt))||
+    !Array.isArray(m.outcomes)||m.outcomes.length!==2)return false;
+ const line=m.outcomes[0]?.line,trigger=m.sourceTriggerLine;
+ if(!Number.isFinite(line)||line<0||line%1!==.5||!Number.isFinite(trigger)||trigger<=line||trigger%1!==.5||
+    !['Yes','No'].every(label=>m.outcomes.some(o=>o?.outcome===label&&o.side===label.toLowerCase()&&o.line===line)))return false;
+ const [label,positiveUnit,unit]=nbaTerms[m.metric],player=m.player;
+ if(m.question!==player+': '+label+' O/U '+line)return false;
+ const clauses=m.rules.trim().split(/\r?\n\s*\r?\n/).map(x=>x.replace(/\s+/g,' ').trim());
+ if(clauses.length!==7)return false;
+ const [intro,yes,no,scope,cancellation,dnp,source]=clauses;
+ const game=intro.match(/^In the upcoming NBA game between (.{1,80}?) and (.{1,80}?), originally scheduled for (.+) ET \(as of creation of the first market related to the event\):$/);
+ if(!game||!matched([game[1],game[2]],m)||game[3]!==nbaStart.format(Date.parse(m.startsAt)).replace(/\s+/g,' '))return false;
+ const verb=m.metric==='points'?'scores':'records',progress=m.metric==='points'?'scoring':'recording';
+ return yes==='This market will resolve to "Yes" if '+player+' '+verb+' more than '+line+' '+positiveUnit+' during the game.'&&
+  no==='This market will resolve to "No" if '+player+' '+verb+' '+line+' '+unit+' or fewer during the game.'&&
+  scope==='The entire game including all overtime periods will be considered.'&&
+  /^If this market's outcome was definitively determined under its rules by the listed resolution sources before abandonment, that outcome will stand\. Otherwise, the following no-result provisions apply\. If the game is canceled, does not start by [A-Za-z]+, [A-Za-z]+ \d{1,2}, \d{4}, 11:59 PM ET, or is abandoned with no official result by that time, this market will resolve 50-50\.$/.test(cancellation)&&
+  dnp==='If the player is listed as inactive or otherwise does not take the court at any point, the market will resolve "No".'&&
+  source==='The resolution source will be the earlier of (1) '+player+' '+progress+' more than '+trigger+' '+unit+' during the game, based on the official NBA.com box score, and (2) the first official game book released by the NBA after the game concludes. Stat corrections after resolution is triggered will not count.';
+}
 const count=(obj,k)=>obj[k]=(obj[k]||0)+1;
 const countBy=(rows,get)=>{const v=Object.create(null);for(const row of rows)count(v,get(row));return v;};
 const getTeamNames=event=>{
@@ -223,7 +258,9 @@ function selections(m,f,prop){
 function parseMarket(m,e,teams,league,fixtures,now,end,skip){
  if(!m||!supported.includes(m.sportsMarketType))return null;
  if(!safeId(String(m.id||''))||!cleanText(m.question,350)||!cleanText(m.description,3500))return skip('incomplete_contract');
- if(m.active!==true||m.closed!==false||m.acceptingOrders!==true||m.enableOrderBook!==true||e.closed||e.live||e.ended)return skip('closed_or_live');
+ if(m.active!==true||m.closed!==false||m.acceptingOrders!==true||m.enableOrderBook!==true||
+   [m,e].some(x=>x.closed||x.live||x.ended||x.suspended||x.paused||x.postponed||x.canceled||x.cancelled||x.resolved))return skip('closed_or_live');
+ if(m.conditionId!=null&&!/^0x[a-f0-9]{64}$/i.test(m.conditionId))return skip('invalid_condition');
  const kickoff=Date.parse(m.gameStartTime||m.eventStartTime||e.startTime),closes=Date.parse(m.endDate||e.endDate);
  if(!(kickoff>now+180000&&kickoff<=end&&closes>now))return skip('outside_window');
  const matches=fixtures.filter(f=>f.league===league&&Date.parse(f.startsAt)===kickoff&&matched(teams,f));
@@ -246,8 +283,8 @@ function parseMarket(m,e,teams,league,fixtures,now,end,skip){
   sourceTriggerLine:prop?.sourceTriggerLine??null,sourceTriggerDiffers:prop?.timingDifference===true,
   outcomes:outcomes.map((o,i)=>({...o,tokenId:tokens[i]})),fee:{rate:fee.rate,exponent:fee.exponent},
   // Gamma data below is for discovery ranking only. Never substitute it for a verified order book.
-  closes,volume:Math.max(0,num(m.volume24hr)||0,num(m.volume24hrClob)||0),
-  hints:{bid:num(m.bestBid),ask:num(m.bestAsk),liquidity:Math.max(0,num(m.liquidityNum)||0,num(m.liquidityClob)||0)}};
+  closes,condition:m.conditionId,volume:Math.max(0,num(m.volume24hr)||0,num(m.volume24hrClob)||0),
+  hints:{bid:num(m.bestBid),ask:num(m.bestAsk),updated:Date.parse(m.updatedAt),liquidity:Math.max(0,num(m.liquidityNum)||0,num(m.liquidityClob)||0)}};
 }
 async function discovery(league,fixtures,now,end,read,diagnostics){
  const events=[],seen=new Set(),names=new Map(),rows=[];
@@ -382,8 +419,9 @@ function tieredPlayers(rows,now,verified,max,onePerPlayer=false){
   const fair=h?(h.ask!=null&&h.bid!=null?(h.ask+h.bid)/2:.5):book[0].price;
   const thin=spread!=null&&(!(spread>0)||spread>.1000001||fair<.08||fair>.92);
   const depth=h?(h.liquidity||0):Math.min(...book.map(o=>o.maxStake));
-  const strength=Math.log1p(m.volume||0)+Math.log1p(depth)*.45-Math.abs(fair-.5)*2-(spread??.03)*4;
-  return {tier:(!verified.has(m.fixtureId)||m.sourceTriggerDiffers?8:0)+(thin?4:0)+
+  const recent=h?.updated<=now&&h.updated>now-300000;
+  const strength=(recent?2:0)+Math.log1p(m.volume||0)+Math.log1p(depth)*.45-Math.abs(fair-.5)*2-(spread??.03)*4;
+  return {tier:(!verified.has(m.fixtureId)||(m.sourceTriggerDiffers&&!hasVerifiedPropTiming(m))?8:0)+(thin?4:0)+
       (Date.parse(m.startsAt)>now+86400000?2:0),strength};
  };
  const ranked=rows.map(m=>({m,...priority(m)})).sort((a,b)=>a.tier-b.tier||b.strength-a.strength||a.m.id.localeCompare(b.m.id));
@@ -399,15 +437,18 @@ function tieredPlayers(rows,now,verified,max,onePerPlayer=false){
  const order=[...soon.slice(0,n),...later.slice(0,max-n),...soon.slice(n),...later.slice(max-n),...rest];
  return (onePerPlayer?distinct(order,playerKey):order).slice(0,max);
 }
+// https://docs.polymarket.com/market-data/prices-order-books.md#fetch-multiple-order-books
+// A pair is indivisible. Request up to 500 outcome IDs, at most sixteen reads.
+const PAIRS_PER_READ=250, MAX_BOOK_READS=16, MAX_MARKETS=PAIRS_PER_READ*MAX_BOOK_READS;
 export function shortlistBooks(candidates,evidence,now,capacity=240){
- const budget=Math.min(800,Math.max(240,Math.floor(capacity)));
+ const budget=Math.min(MAX_MARKETS,Math.max(240,Math.floor(capacity)));
  const fixtures=new Set(evidence.map(g=>g.fixtureId));
  const teams=candidates.filter(m=>m.kind!=='player_prop').sort((a,b)=>b.volume-a.volume||a.id.localeCompare(b.id));
  const teamKey=m=>m.fixtureId+':'+m.kind;
- const team=interleave(teams,teamKey,240);
+ const team=interleave(teams,teamKey,budget);
  // Cover each game/type first, then use the remaining lookups on players
  // before spending them on secondary spreads. At most 16 bulk reads.
- const reserved=Math.min(team.length,Math.max(48,new Set(teams.map(teamKey)).size));
+ const reserved=Math.min(team.length,Math.max(48,new Set(teams.map(teamKey)).size,Math.floor(budget*.10)));
  const props=tieredPlayers(candidates.filter(m=>m.kind==='player_prop'),now,fixtures,Math.max(0,budget-reserved));
  return [...team.slice(0,reserved),...props,...team.slice(reserved)].slice(0,budget);
 }
@@ -449,25 +490,21 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
   tokenCount=countBy(all.flatMap(m=>m.outcomes),o=>o.tokenId);
  let candidates=all.filter(m=>idCount[m.id]===1&&m.outcomes.every(o=>tokenCount[o.tokenId]===1));
  counters.excluded.duplicate_or_ambiguous=all.length-candidates.length;
- const ranked=shortlistBooks(candidates,evidence,now,800);
+ const ranked=shortlistBooks(candidates,evidence,now,MAX_MARKETS);
  const diagnostics=counters.props={discovered:candidates.filter(m=>m.kind==='player_prop').length,
-  books:ranked.filter(m=>m.kind==='player_prop').length,bookExclusions:{},researchFailures:{}};
+  books:0,bookExclusions:{},researchFailures:{}};
  if(candidates.length>ranked.length)counters.excluded.discovery_shortlist=candidates.length-ranked.length;
- const tokens=ranked.flatMap(m=>m.outcomes.map(o=>o.tokenId)),books=new Map();
- const bulk=limiter(2);
- await Promise.all(Array.from({length:Math.ceil(tokens.length/100)},(_,index)=>bulk(async()=>{
-  const i=index*100;
-  const part=tokens.slice(i,i+100);
-  const data=await read('https://clob.polymarket.com/books',{method:'POST',body:JSON.stringify(part.map(token_id=>({token_id})))});
-  const readAt=clock();
-  if(!Array.isArray(data)){count(counters.excluded,'book_read_failed');return;}
-  for(const b of data){
-   const id=b?.asset_id??b?.assetId;
-   if(typeof id==='string'&&part.includes(id))books.set(id,books.has(id)?null:{...b,readAt});
+ const priced=[];
+ function pricePair({closes,volume,hints,condition,...m},books,quoteTime){
+  if(m.kind==='player_prop')diagnostics.books++;
+  if(condition&&m.outcomes.some(o=>{
+   const book=books.get(o.tokenId);
+   return book&&String(book.market).toLowerCase()!==condition.toLowerCase();
+  })){
+   count(counters.excluded,'book_condition_mismatch');
+   if(m.kind==='player_prop')count(diagnostics.bookExclusions,'condition_mismatch');
+   return;
   }
- })));
- const quoteTime=clock(),priced=[];
- for(const {closes,volume,hints,...m} of ranked){
   const outcomes=m.outcomes.map(o=>pricedOutcome(o,books.get(o.tokenId),m.fee,quoteTime));
   if(outcomes.some(x=>!x)||outcomes[0].price+outcomes[1].price<.999999||outcomes[0].price+outcomes[1].price>1.2){
    if(m.kind==='player_prop'){
@@ -477,18 +514,63 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
       (!checked.book?.bookStateAt||Date.parse(checked.book.bookStateAt)<quoteTime-300000?'stale':
         checked.book.bid===null||checked.book.spread>.100000001?'thin':'insufficient_depth_or_invalid'));
    }
-   count(counters.excluded,'missing_or_invalid_pair');continue;
+   count(counters.excluded,'missing_or_invalid_pair');return;
   }
   const seen=Math.min(...outcomes.map(o=>Date.parse(o.sourceSeenAt)));
   const expiry=Math.min(closes,Date.parse(m.startsAt)-180000,seen+300000,...outcomes.map(o=>Date.parse(o.observedAt)+120000));
-  if(!(expiry>quoteTime)){count(counters.excluded,'expired');continue;}
+  if(!(expiry>quoteTime)){count(counters.excluded,'expired');return;}
   priced.push({...m,sourceSeenAt:iso(seen),expiresAt:iso(expiry),outcomes,paperOnly:true});
  }
+ // Price and discard each raw response in its own batch. Holding thousands of
+ // full order books until the slowest request finishes wastes memory and time.
+ let reads=0,offset=0,batchSize=PAIRS_PER_READ;
+ async function checkBatch(batch){
+  const ids=new Set(batch.flatMap(m=>m.outcomes.map(o=>o.tokenId)));
+  reads++;
+  const response=await request('https://clob.polymarket.com/books',{method:'POST',
+   body:JSON.stringify([...ids].map(token_id=>({token_id})))}).catch(()=>null);
+  // A proxy with a smaller body limit may reject the first large request.
+  // Only split an explicit size rejection. Never repeat a transport timeout.
+  if(reads===1&&response?.status===413&&batch.length>50)return false;
+  const data=response?.ok?await response.json().catch(()=>null):null;
+  const readAt=clock(),books=new Map();
+  if(!Array.isArray(data))count(counters.excluded,'book_read_failed');
+  else for(const b of data){
+   const id=b?.asset_id??b?.assetId;
+   if(ids.has(id))books.set(id,books.has(id)?null:{...b,readAt});
+  }
+  for(const m of batch)pricePair(m,books,readAt);
+  return true;
+ }
+ if(ranked.length){
+  const first=ranked.slice(0,batchSize);
+  if(await checkBatch(first))offset=first.length;
+  else {batchSize=50;count(counters.excluded,'book_batch_size_rejected');}
+ }
+ async function lane(){
+  while(offset<ranked.length&&reads<MAX_BOOK_READS&&!deadline.aborted){
+   const batch=ranked.slice(offset,offset+batchSize);
+   offset+=batch.length;
+   await checkBatch(batch);
+  }
+ }
+ await Promise.all([lane(),lane()]);
+ counters.bookReads=reads;
+ counters.checkedByKind=countBy(ranked.slice(0,offset),m=>m.kind);
+ if(offset<ranked.length)counters.excluded.book_read_limit=ranked.length-offset;
  // Wait for both book sides before spending any read capacity on game logs.
  const pricedProps=priced.filter(m=>m.kind==='player_prop');
  const verified=new Set(evidence.map(f=>f.fixtureId)),researchAt=clock();
- const candidatesForLogs=pricedProps.filter(m=>verified.has(m.fixtureId)&&!m.sourceTriggerDiffers&&
-  Date.parse(m.expiresAt)>=researchAt+30000&&m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(99,Math.floor(o.maxStake))));
+ const reasons=diagnostics.researchExclusions={};
+ diagnostics.verifiedLaterTriggers=0;
+ const candidatesForLogs=pricedProps.filter(m=>{
+  if(!verified.has(m.fixtureId)){count(reasons,'missing_game');return false;}
+  if(m.sourceTriggerDiffers&&!hasVerifiedPropTiming(m)){count(reasons,'unverified_resolution_trigger');return false;}
+  if(Date.parse(m.expiresAt)<researchAt+52000){count(reasons,'near_expiry');return false;}
+  if(!m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(99,Math.floor(o.maxStake)))){count(reasons,'no_whole_dollar_fill');return false;}
+  if(m.sourceTriggerDiffers)diagnostics.verifiedLaterTriggers++;
+  return true;
+ });
  const props=tieredPlayers(candidatesForLogs,researchAt,verified,24,true)
   .map(m=>({playerName:m.player,stat:m.metric,marketId:m.marketId,fixtureId:m.fixtureId,league:m.league,teamNames:[m.away,m.home],startsAt:m.startsAt}));
  const {players,coverage}=research&&props.length?await collectPlayerResearch(evidence,props,request,clock()).catch(()=>({players:[],coverage:{failureCounts:{research_unavailable:1}}})):{players:[]};
