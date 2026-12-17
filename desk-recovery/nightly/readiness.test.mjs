@@ -144,3 +144,11 @@ test('45-minute freshness applies separately to the latest board and each eligib
  const stale=await run(0,max+1);
  assert.equal(stale.ready,false);assert.equal(stale.status[0].staleEligible,2);assert.equal(stale.status[0].staleIncompleteDue,0);
 });
+
+test('morning opening is due by 06:30 Pacific in both standard and daylight time',async()=>{
+ const {openingDue}=await import('./readiness.mjs');
+ for(const instant of ['2026-12-17T14:30:00Z','2027-06-17T13:30:00Z']){
+  assert.equal(openingDue(Date.parse(instant)-1),false);
+  assert.equal(openingDue(Date.parse(instant)),true);
+ }
+});

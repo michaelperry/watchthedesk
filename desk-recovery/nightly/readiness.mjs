@@ -5,6 +5,8 @@ const KEY=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const OWNERS=['dot','grok','muse','claude','neon'];
 const PT=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const hourPT=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit'});
+const minutePT=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',minute:'2-digit'});
+export const openingDue=now=>Number(hourPT.format(now))*60+Number(minutePT.format(now))>=390;
 const fresh=(ts,now)=>Number.isFinite(ts)&&ts<=now+30000&&now-ts<=45*60000;
 export const dayAt=time=>PT.format(new Date(time));
 export const offsetDay=(day,offset)=>new Date(Date.parse(day+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
@@ -123,8 +125,7 @@ export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false
  // Private receipts and source ballots do not count until the terminal exposes them.
  const report=assessNightly({schedule:parseSchedule(a),board:JSON.parse(b),now,postRollover,overlays});
  if(!postRollover)return report;
- const ptHour=Number(hourPT.format(now));
- const needsAstra=ptHour>=8;
+ const needsAstra=openingDue(now);
  const healthyFeed=days.every(d=>{const packet=overlays[d];return fresh(packet.updatedAt,now)&&packet.fixtures.length>0&&
    packet.reports?.length>0&&packet.reports.every(r=>r.state!=='unavailable')&&
    packet.fixtures.every(f=>['eligible','insufficient_evidence','closed','locked'].includes(f.forecastStatus))});
@@ -139,10 +140,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    const date=value.status[0].day,origin='https://watchthedesk.com/api/desk-autopilot/';
    const [edition,ledger]=await Promise.all(['astra','trades'].map(async endpoint=>JSON.parse(await read(origin+endpoint+'?day='+date))));
    const published=edition.day===date&&edition.state==='published'&&edition.edition?.model==='gpt-6.3-astra';
-   const journal=ledger.day===date&&ledger.state==='published'&&ledger.snapshot?.day===date&&
-     Date.now()-Date.parse(ledger.snapshot.asOf)<10*60000;
+   const pass=published&&edition.edition.decision==='pass'&&edition.edition.positions?.length===0;
+   const age=Date.now()-Date.parse(ledger.snapshot?.asOf);
+   const journal=ledger.day===date&&ledger.state==='published'&&ledger.snapshot?.day===date&&age>=-30000&&age<10*60000;
+   value.scheduledCheck.documentedPass=pass;
    value.scheduledCheck.astra=published;value.scheduledCheck.tradeJournal=journal;
-   value.ready=value.ready&&published&&journal;
+   value.ready=value.ready&&published&&(pass||journal);
   }
   console.log(JSON.stringify(value));if(!(value.ready??value.complete))process.exitCode=2;
  }).catch(error=>{console.error(/^(canonical_fixture_|source_http_|source_size_limit|schedule_changed_|live_board_invalid_)/.test(error?.message)?error.message:'nightly_sources_unavailable');process.exitCode=3;});

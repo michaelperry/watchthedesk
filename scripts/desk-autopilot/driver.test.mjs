@@ -186,3 +186,16 @@ test('only unclaimed games get evidence and line research, with one independent 
  assert.ok(picks.every(p=>p.inputFacts.length===3&&p.offeredLine.homePoints===6.5&&p.benchmark.homeProbability===.52&&p.call.kind==='straight_up'));
  assert.equal(ctx.storage.get(day).fixtures[0].facts.length,2);
 });
+
+test('a partial forecast run and a verified opening are distinct in the private Actions summary',async()=>{
+ const {runSummary}=await import('./driver.mjs');
+ const report=runSummary({stages:[
+  {stage:'astra',day,status:'verified',positions:4,summary:'PRIVATE'},
+  {stage:'picks',day,status:'incomplete',expected:135,alreadyFiled:118,confirmed:8,remaining:9,
+    byAnchor:{neon:{blocked:8}},codes:['unverified_usage','bad|text\nPRIVATE'],remainingPickCents:405}
+ ]});
+ assert.match(report,/astra \| verified \| 4 simulated positions/);
+ assert.match(report,/9 missing of 135, neon blocked 8, 405 cents/);
+ assert.match(report,/unverified_usage/);
+ assert.doesNotMatch(report,/PRIVATE|bad\|text/);
+});

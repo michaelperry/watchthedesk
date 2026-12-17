@@ -1,3 +1,4 @@
+import {appendFileSync} from 'node:fs';
 import {enrichEvidence} from './picks/evidence.mjs';
 import {attachLines} from './picks/lines.mjs';
 // Recurring Desk driver. Importing this file does not run a job.
@@ -310,7 +311,34 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     doSettle&&guarded('settlement_scan',day,settle)]);
   return {day,mode,stages,ok:!stages.some(s=>['error','incomplete','held','preflight_blocked','not_claimed','blocked'].includes(s.status))};
 }
+// Report each component independently. Never put provider replies, account
+// details or user-controlled market text into an Actions summary.
+export function runSummary({stages}) {
+  const n=x=>Number.isSafeInteger(x)&&x>=0?x:'?';
+  const lines=['## Watchthedesk results','','| Pacific date | Component | Status | Details |','| --- | --- | --- | --- |'];
+  for(const s of stages){
+    const details=[];
+    if(s.stage==='picks'||s.stage==='pick_preflight'){
+      details.push(n(s.alreadyFiled)+' already filed',n(s.confirmed)+' added',n(s.remaining)+' missing of '+n(s.expected));
+      for(const name of ['openai','grok','muse','claude','neon']){
+        const blocked=s.byAnchor?.[name]?.blocked;
+        if(blocked>0)details.push(name+' blocked '+n(blocked));
+      }
+      if(Number.isSafeInteger(s.remainingPickCents))details.push(n(s.remainingPickCents)+' cents available for picks');
+    }
+    if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');
+    if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
+    if(s.stage==='settle')details.push(n(s.graded)+' graded',n(s.pending)+' pending');
+    const codes=[s.code,s.reason,...(Array.isArray(s.codes)?s.codes:[])].filter(Boolean).map(x=>clean(x));
+    lines.push('| '+[dayOK(s.day)?s.day:'unknown',clean(s.stage),clean(s.status),[...details,...codes].join(', ')||'—'].join(' | ')+' |');
+  }
+  return lines.join('\n')+'\n';
+}
 if (process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  runDriver().then(result=>{if(!result.ok)process.exitCode=2;})
+  runDriver().then(result=>{
+    if(!result.ok)process.exitCode=2;
+    if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY,runSummary(result));
+  })
     .catch(e=>{console.error(JSON.stringify({stage:'driver',status:'error',code:msg(e)}));process.exitCode=1;});
 }
