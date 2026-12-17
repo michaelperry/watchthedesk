@@ -114,11 +114,12 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   // Gemini's cap covers both thinking and the visible scorecards. Reserve
   // the entire larger limit before sending even a single-game repair.
   const outputLimit = provider==='grok'?4096:provider==='neon'?3072+768*rows.length:800+rows.length*400;
-  // Leave additional billing headroom for the Grok reasoning envelope.
-  const maxOutputTokens=outputLimit+(provider==='grok'?1024:0);
+  // Reserve additional headroom for Grok reasoning without increasing the
+  // generation request or the shared day cap. Reject usage beyond this quote.
+  const maxOutputTokens=outputLimit+(provider==='grok'?8192:0);
   const body = JSON.stringify(request(provider,model,input,outputLimit));
   // Reserve one input token per UTF-8 wire byte plus conservative framing overhead.
-  const maxInputTokens = Buffer.byteLength(body)+Math.max(rate.overheadTokens ?? 512,provider==='grok'?4096:512);
+  const maxInputTokens = Buffer.byteLength(body)+Math.max(rate.overheadTokens ?? 512,provider==='grok'?8192:512);
   const maxCostMicros = charge(rate,maxInputTokens,maxOutputTokens);
   if (!positive(maxCostMicros)) fail('unverified_pricing');
   const quote = {provider,model,maxCostMicros,maxInputTokens,maxOutputTokens,requestSha256:sha(body)};

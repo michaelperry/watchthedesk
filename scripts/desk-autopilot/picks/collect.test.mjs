@@ -21,7 +21,7 @@ const bodyFor=(provider,rows=[row])=>{
   return {...raw,status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]};
 };
 const opts=(provider='openai',changes={})=>({provider,fixtures,datePT,now,pricing,apiKey:'fixture-test-only',
-  maxCostMicros:100_000,fetchImpl:async()=>Response.json(bodyFor(provider)),...changes});
+  maxCostMicros:provider==='grok'?200_000:100_000,fetchImpl:async()=>Response.json(bodyFor(provider)),...changes});
 const withRows=(rows,changes={})=>collectBatch(opts('openai',{fetchImpl:async()=>Response.json(bodyFor('openai',rows)),...changes}));
 
 test('five independent jobs per group of four, Pacific midnight, only missing pairs, no late dispatch',()=>{
@@ -255,4 +255,21 @@ test('feedback is agent and league specific and never uses thin samples',async()
  }});
  assert.equal((await collectBatch(conf)).accepted.length,1);
  }
+});
+
+test('Grok reserves extra metered reasoning before dispatch and rejects overages without retrying',async()=>{
+ let calls=0;
+ const conf=opts('grok'),q=quoteBatch(conf);
+ const batch=(tokens,reservation)=>collectBatch({...conf,maxCostMicros:reservation,fetchImpl:async(_,init)=>{
+  calls++;
+  assert.equal(JSON.parse(init.body).max_output_tokens,4096);
+  return Response.json({...bodyFor('grok'),usage:{input_tokens:270,output_tokens:800,total_tokens:270+tokens}});
+ }});
+ await assert.rejects(batch(6000,q.maxCostMicros-1),/reservation_too_small/);
+ assert.equal(calls,0);
+ const result=await batch(6000,q.maxCostMicros);
+ assert.equal(result.receipt.outputTokens,6000);
+ assert.ok(result.receipt.costMicros<=q.maxCostMicros);
+ await assert.rejects(batch(q.maxOutputTokens+1,q.maxCostMicros),/usage_exceeds_reservation/);
+ assert.equal(calls,2);
 });
