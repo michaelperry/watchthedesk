@@ -153,3 +153,24 @@ test('a missing key or unresolved paid claim cannot be reported as a healthy run
     assert.equal(b.models.length,0);
   }
 });
+
+test('only unclaimed games get evidence and line research, with one independent model request per anchor',async()=>{
+ const ctx=setup({mode:'picks',at:noon}),real=ctx.args.ops.discoverSlate;
+ const seen=[];
+ ctx.args.ops.discoverSlate=async o=>{
+   const saved=await real(o);
+   for(const f of saved.fixtures)f.espnEventId='123456';
+   return saved;
+ };
+ ctx.args.ops.enrichEvidence=async rows=>{seen.push('evidence');return rows.map(f=>({...f,facts:[...f.facts,'Away schedule is stronger.']}))};
+ ctx.args.ops.attachLines=async rows=>{seen.push('lines');return rows.map(f=>({...f,
+   line:{provider:'ESPN / DraftKings',source:'https://site.api.espn.com/scoreboard',homePoints:6.5,observedAt:new Date(noon-1000).toISOString()},
+   benchmark:{provider:'Polymarket US',source:'https://polymarket.us/sports/abc',homeProbability:.52,observedAt:new Date(noon-1000).toISOString()}
+ }))};
+ const r=await runDriver(ctx.args);
+ assert.equal(r.ok,true);assert.deepEqual(seen,['evidence','lines']);assert.equal(ctx.models.length,5);
+ const picks=ctx.storage.get(day).picks;
+ assert.equal(picks.length,5);
+ assert.ok(picks.every(p=>p.inputFacts.length===3&&p.offeredLine.homePoints===6.5&&p.benchmark.homeProbability===.52&&p.call.kind==='straight_up'));
+ assert.equal(ctx.storage.get(day).fixtures[0].facts.length,2);
+});

@@ -1,3 +1,5 @@
+import {enrichEvidence} from './picks/evidence.mjs';
+import {attachLines} from './picks/lines.mjs';
 // Recurring Desk driver. Importing this file does not run a job.
 // The default mode performs only public reads, authenticated state reads and
 // schedule updates. A durable server claim is required for every model call.
@@ -92,7 +94,7 @@ function mergePrior(published,privateRows,day) {
   }
   return [...m.values()];
 }
-const operations={discoverSlate,runPicks,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
+const operations={discoverSlate,runPicks,enrichEvidence,attachLines,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
 export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer}={}) {
   const mode=env.DESK_MODE||'check';
   if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
@@ -169,7 +171,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const editions=terminal.filter(d=>d.day===date);
     if (editions.length>1 || (editions.length && !Array.isArray(editions[0].games)) ||
         (!editions.length && published.some(f=>dayOf(Date.parse(f.startsAt))===date))) fail('terminal_day_missing');
-    const fixtures=source.slate.fixtures;
+    let fixtures=source.slate.fixtures;
     if (!fixtures.length) {emit('picks',date,'no_eligible_games');return;}
     // Refresh the live cap and slot allowlist after earlier work, especially
     // tomorrow's preparation, which spends from today's Pacific budget.
@@ -181,6 +183,32 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       const today=await state(day);
       if (!Number.isSafeInteger(today.remainingPickCents)||today.remainingPickCents<0) fail('missing_current_budget');
       remainingPickCents=Math.min(remainingPickCents,today.remainingPickCents);
+    }
+    // Attach research only to unclaimed, eligible pairs. The signed schedule
+    // and the independent paper portfolio never inherit these additions.
+    const pendingIds=new Set(Object.values(live.available).flatMap(v=>Array.isArray(v)?v:[]));
+    const due=fixtures.filter(f=>pendingIds.has(fid(f))&&f.espnEventId&&f.identitySignature);
+    if (due.length && remainingPickCents>0) {
+      const config={now,fetchImpl:get};
+      const optional=async(fn,base)=>{try{return await fn(base,config);}catch{return base;}};
+      const [research,markets,record]=await Promise.all([
+        optional(active.enrichEvidence,due),optional(active.attachLines,due),
+        publicText('/api/desk-autopilot/forecast-record',get).then(JSON.parse).catch(()=>null)
+      ]);
+      const index=rows=>new Map(rows.map(f=>[fid(f),f]));
+      const a=index(research),b=index(markets);
+      let expanded=0,lines=0,benchmarks=0;
+      fixtures=fixtures.map(f=>{
+        const data=a.get(fid(f)),market=b.get(fid(f));
+        if(!data||!market||data.identitySha256!==f.identitySha256||market.identitySha256!==f.identitySha256)return f;
+        const {facts,sources,evidenceAt}=data;
+        if(facts.length>f.facts.length)expanded++;
+        if(market.line)lines++;
+        if(market.benchmark)benchmarks++;
+        const feedback=record?.strategy==='independent-v2'?record.leagues?.[f.league]:undefined;
+        return {...f,facts,sources,evidenceAt,line:market.line,benchmark:market.benchmark,feedback};
+      });
+      emit('forecast_inputs',date,'checked',{eligible:due.length,expanded,lines,benchmarks,history:record?.strategy==='independent-v2'});
     }
     const expected=[];let proposedCents=0,proposedSlots=0;
     const proxy=async(action,body)=>{
@@ -200,11 +228,11 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const after=await state(date),filed=new Map(after.picks.map(p=>[identity(p),p]));
     for (const row of expected) {
       const saved=filed.get(identity(row));
-      if (!saved || ['winner','awayScore','homeScore','receivedAt'].some(k=>saved[k]!=null && row[k]!==saved[k])) fail('pick_readback_mismatch');
+      if (!saved || (row.call && ['kind','team','points'].some(k=>row.call[k]!==saved.call?.[k])) || ['winner','awayScore','homeScore','receivedAt'].some(k=>saved[k]!=null && row[k]!==saved[k])) fail('pick_readback_mismatch');
     }
     const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
     const fields={expected:summary.expected,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
-      remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,byAnchor:summary.byProvider,codes};
+      remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,codes};
     if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',{...fields,proposedCents,proposedSlots});
     else emit('picks',date,summary.complete?'verified':'incomplete',fields);
   }

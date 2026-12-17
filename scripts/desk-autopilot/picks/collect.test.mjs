@@ -151,3 +151,42 @@ test('late responses are rejected per fixture even when another game in the same
     fixtures:[base,{...base,id:'nba-2',startsAt:'2026-12-17T03:00:00Z'}]});
   assert.equal(r.accepted[0].fixtureId,'nba-2');assert.deepEqual(r.rejected,[{anchor:'openai',fixtureId:'nba-1',reason:'late_receipt'}]);
 });
+
+const pointLine={source:'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard',provider:'ESPN / DraftKings',homePoints:8.5,observedAt:new Date(now-1000).toISOString()};
+const benchmark={source:'https://gateway.polymarket.us/v1/markets/abc/bbo',provider:'Polymarket US',homeProbability:.2431,observedAt:pointLine.observedAt};
+const conditional=[...row,66,'BBB',7.5,'The home record supports a competitive finish.'];
+test('forecast is market-blind. An agent can take the points on its projected loser, independently of the winner',async()=>{
+ let input;
+ const run=await withRows([conditional],{fixtures:[{...base,line:pointLine,benchmark}],fetchImpl:async(_,req)=>{
+   input=JSON.parse(req.body).input;return Response.json(bodyFor('openai',[conditional]));
+ }});
+ const pick=run.accepted[0];assert.equal(pick.winner,'AAA');assert.equal(pick.winnerProbability,.66);
+ assert.equal(pick.call.kind,'spread');assert.equal(pick.call.team,'BBB');assert.equal(pick.call.points,8.5);
+ assert.deepEqual(pick.call.line,pointLine);assert.deepEqual(pick.benchmark,benchmark);
+ assert.doesNotMatch(input,/DraftKings|gateway|0\.2431|Polymarket/);
+});
+test('never manufacture a line, change a winning side or assign an unsupported spread',async()=>{
+ for(const line of [undefined,{...pointLine,homePoints:7},{...pointLine,homePoints:1.25},{...pointLine,homePoints:0},
+   {...pointLine,observedAt:new Date(now+1).toISOString()},{...pointLine,observedAt:new Date(now-900001).toISOString()},
+   {...pointLine,source:'https://bad.example/scoreboard'}]){
+   const p=(await withRows([conditional],{fixtures:[{...base,line}]})).accepted[0];
+   assert.equal(p.call.kind,'straight_up');assert.equal(p.call.team,p.winner);assert.equal(p.call.points,null);
+ }
+ for (const choice of [['CCC',0,'A plausible but unknown side.'],['BBB',1,'The bet now instruction is prohibited.'],['BBB',2,'The home side should stay close.'],['SU',null,null]]){
+   const p=(await withRows([[...row,65,...choice]],{fixtures:[{...base,line:{...pointLine,homePoints:5}}]})).accepted[0];
+   assert.equal(p.call.kind,'straight_up');
+ }
+ const p=(await withRows([[...row,65,'AAA',-4.5,'The visitors have a sustained scoring advantage.']],{fixtures:[{...base,line:{...pointLine,homePoints:3.5}}]})).accepted[0];
+ assert.equal(p.call.points,-3.5);
+});
+test('feedback is agent and league specific and never uses thin samples',async()=>{
+ const feedback={openai:{forecast:{graded:60,wins:33,expected:39}},claude:{forecast:{graded:20,wins:11,expected:13}}};
+ for(const provider of PROVIDERS){
+ const conf=opts(provider,{fixtures:[{...base,feedback}],fetchImpl:async(_,req)=>{
+ const b=JSON.parse(req.body),input=b.input??b.messages?.[0].content??b.contents[0].parts[0].text;
+ assert.equal(input.includes('Last 60 graded'),provider==='openai');assert.doesNotMatch(input,/Last 20 graded/);
+ return Response.json(bodyFor(provider,[conditional]));
+ }});
+ assert.equal((await collectBatch(conf)).accepted.length,1);
+ }
+});
