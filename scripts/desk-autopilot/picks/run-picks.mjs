@@ -1,9 +1,9 @@
-// Single-wave coordinator. A successful durable claim is the only path to a POST.
+// A successful durable claim is the only path to a POST.
 // The writer additionally owns cross-process slot locks and the shared day cap.
 import {createHash} from 'node:crypto';
 import {PROVIDERS,KEYS,MODELS,planBatches,quoteBatch,collectBatch} from './collect.mjs';
 
-const CAP=900; // cents, preserving $1 of the $10 daily allocation for Astra
+const CAP=900; // cents for forecasts, separate from the $11 Astra allocation
 const WIDTH=3;
 const time=now=>typeof now==='function'?now():now;
 const who=p=>p==='dot'?'openai':p;
@@ -128,7 +128,7 @@ function allocate(rows,day,rates,at,cap) {
   return selected;
 }
 const safeCode=(code,fallback)=>typeof code==='string'&&/^[a-z0-9_]{1,60}$/.test(code)?code:fallback;
-export async function runPicks({day,fixtures,board,pricing,write,now=Date.now,env=process.env,fetchImpl=fetch}) {
+export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,now=Date.now,env=process.env,fetchImpl=fetch}) {
   const at=time(now);
   if (typeof write!=='function' || !Array.isArray(fixtures) || fixtures.length>500 || !Number.isSafeInteger(at) ||
       !Array.isArray(board?.picks) || !Array.isArray(board?.games) || !/^\d{4}-\d\d-\d\d$/.test(day) ||
@@ -173,14 +173,6 @@ export async function runPicks({day,fixtures,board,pricing,write,now=Date.now,en
   }
   for (const [provider,code] of Object.entries(configs))
     if (byProvider[provider].blocked) summary.issues.push({provider,code});
-  const queue=allocate(rows,day,rates,at,limit);
-  // Only the writer can allow a second attempt for a rejected slot.
-  for (const job of queue) if (Array.isArray(board.repair) && board.repair.includes(job.key)) job.key+=':repair';
-  const cost=queue.reduce((n,j)=>n+j.maxCents,0);
-  if (cost>limit) throw Error('planner_budget_overrun');
-  const selected=queue.reduce((n,j)=>n+j.slots.length,0);
-  const candidates=rows.reduce((n,r)=>n+r.allowed.length,0);
-  if (selected<candidates) summary.issues.push({code:'budget',unplanned:candidates-selected});
   let stop=false;
   const disabled=new Set();
   async function execute(job) {
@@ -233,16 +225,45 @@ export async function runPicks({day,fixtures,board,pricing,write,now=Date.now,en
     summary.accepted+=report.accepted;stats.accepted+=report.accepted;
     summary.rejected+=report.rejected;stats.rejected+=report.rejected;
   }
-  while (queue.length && !stop) {
-    const used=new Set(),wave=[];
-    for (let i=0;i<queue.length && wave.length<WIDTH;) {
-      const p=queue[i].batch.provider;
-      if (used.has(p)) {i++;continue;}
-      used.add(p);wave.push(queue.splice(i,1)[0]);
+  // Once a round settles, only the signed writer can release unused money.
+  // Never reconsider an attempted pair, even if a partial answer reopens it.
+  let pending=rows, balance=limit, current=board;
+  summary.rounds=0;
+  for (;;) {
+    const queue=allocate(pending,day,rates,time(now),balance);
+    if (queue.reduce((n,j)=>n+j.maxCents,0)>balance) throw Error('planner_budget_overrun');
+    const planned=new Set();
+    for (const job of queue) {
+      if (Array.isArray(current.repair) && current.repair.includes(job.key)) job.key+=':repair';
+      for (const id of job.slots) planned.add(pair(job.batch.provider,id));
     }
-    await Promise.all(wave.map(execute));
+    pending=pending.map(r=>({...r,allowed:r.allowed.filter(p=>!planned.has(pair(p,r.f.fixtureId)))}))
+      .filter(r=>r.allowed.length);
+    if (!queue.length) break;
+    summary.rounds++;
+    const before=summary.accepted;
+    while (queue.length && !stop) {
+      const used=new Set(),wave=[];
+      for (let i=0;i<queue.length && wave.length<WIDTH;) {
+        const p=queue[i].batch.provider;
+        if (used.has(p)) {i++;continue;}
+        used.add(p);wave.push(queue.splice(i,1)[0]);
+      }
+      await Promise.all(wave.map(execute));
+    }
+    if (stop) {summary.issues.push({code:'dispatch_stopped',unclaimedBatches:queue.length});break;}
+    if (!pending.length || !refreshBoard || summary.rounds>=3 || summary.accepted===before) break;
+    current=await refreshBoard();
+    if (current?.day!==day || !Number.isSafeInteger(current.remainingPickCents) ||
+        current.remainingPickCents<0 || !current.available || !Array.isArray(current.picks))
+      throw Error('invalid_refreshed_board');
+    balance=Math.min(balance,current.remainingPickCents);
+    const permitted=availability(current), existing=filed({...current,games:board.games});
+    pending=pending.map(r=>({...r,allowed:r.allowed.filter(p=>!disabled.has(p) &&
+      permitted(p,r.f.fixtureId) && !existing.has(pair(p,r.f.fixtureId)))})).filter(r=>r.allowed.length);
+    if (!balance || !pending.length) break;
   }
-  if (stop) summary.issues.push({code:'dispatch_stopped',unclaimedBatches:queue.length});
+  if (pending.length) summary.issues.push({code:'budget',unplanned:pending.reduce((n,r)=>n+r.allowed.length,0)});
   summary.remaining=summary.expected-summary.alreadyFiled-summary.accepted;
   summary.complete=summary.expected>0 && summary.remaining===0 && summary.jobs.every(j=>j.status==='complete');
   summary.ok=summary.complete;

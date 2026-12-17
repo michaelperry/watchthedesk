@@ -230,16 +230,28 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       const id=aliases.get(fid(g));
       return id?{...g,id,fixtureId:id}:g;
     });
+    async function readback(){
+      const after=await state(date),filed=new Map(after.picks.map(p=>[identity(p),p]));
+      for (const row of expected) {
+        const saved=filed.get(identity(row));
+        if (!saved || (row.call && ['kind','team','points'].some(k=>row.call[k]!==saved.call?.[k])) || ['winner','awayScore','homeScore','receivedAt'].some(k=>saved[k]!=null && row[k]!==saved[k])) fail('pick_readback_mismatch');
+      }
+      return after;
+    }
+    async function refreshBoard(){
+      if (dayOf(now())!==day) fail('day_changed');
+      const fresh=await readback();
+      if (date===day) return fresh;
+      const today=await state(day);
+      if (![today.remainingPickCents,fresh.remainingPickCents].every(Number.isSafeInteger)) fail('missing_current_budget');
+      return {...fresh,remainingPickCents:Math.min(fresh.remainingPickCents,today.remainingPickCents)};
+    }
     const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
       available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
-      fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
-    const after=await state(date),filed=new Map(after.picks.map(p=>[identity(p),p]));
-    for (const row of expected) {
-      const saved=filed.get(identity(row));
-      if (!saved || (row.call && ['kind','team','points'].some(k=>row.call[k]!==saved.call?.[k])) || ['winner','awayScore','homeScore','receivedAt'].some(k=>saved[k]!=null && row[k]!==saved[k])) fail('pick_readback_mismatch');
-    }
+      refreshBoard:check?undefined:refreshBoard,fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
+    const after=await readback();
     const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
-    const fields={expected:summary.expected,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
+    const fields={expected:summary.expected,rounds:summary.rounds,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
       remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
     if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',{...fields,proposedCents,proposedSlots});
     else emit('picks',date,summary.complete?'verified':'incomplete',fields);
@@ -320,6 +332,7 @@ export function runSummary({stages}) {
     const details=[];
     if(s.stage==='picks'||s.stage==='pick_preflight'){
       details.push(n(s.alreadyFiled)+' already filed',n(s.confirmed)+' added',n(s.remaining)+' missing of '+n(s.expected));
+      if(s.rounds>1)details.push(n(s.rounds)+' funding rounds');
       for(const name of ['openai','grok','muse','claude','neon']){
         const blocked=s.byAnchor?.[name]?.blocked;
         if(blocked>0)details.push(name+' blocked '+n(blocked));

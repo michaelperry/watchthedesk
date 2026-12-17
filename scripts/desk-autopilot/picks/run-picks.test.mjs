@@ -153,3 +153,70 @@ test('no false success for an empty slate and no dispatch for duplicate or misma
   await assert.rejects(()=>runPicks({...s.args,board:{day:'wrong',games:[],picks:[]}}),/invalid_run_inputs/);
   await assert.rejects(()=>runPicks({...s.args,board:{games:[],picks:[],remainingPickCents:-1}}),/remaining_budget/);
 });
+
+function limitedSlate(count,options={}){
+  const board={picks:[],games:[],remainingPickCents:10,day,
+    available:Object.fromEntries(PROVIDERS.map(p=>[p,slate(count).map(f=>f.id)]))};
+  const s=setup({count,board,refreshBoard:async()=>({...board,remainingPickCents:9}),...options});
+  return s;
+}
+test('confirmed savings fund only untouched pairs in the same run, for at most three rounds',async()=>{
+  const s=limitedSlate(8),r=await runPicks(s.args);
+  assert.equal(r.rounds,2);assert.equal(r.accepted,40);assert.equal(r.complete,true);
+  assert.equal(r.issues.some(i=>i.code==='budget'),false);
+  assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,40);
+  const big=limitedSlate(20),limited=await runPicks(big.args);
+  assert.equal(limited.rounds,3);assert.equal(limited.complete,false);
+  assert.ok(limited.issues.some(i=>i.code==='budget'&&i.unplanned>0));
+});
+test('a fresh balance and allowlist constrain subsequent rounds, with no speculative credit',async()=>{
+  for (const update of [{remainingPickCents:0},{available:{}},{picks:slate(8).flatMap(f=>PROVIDERS.map(p=>all(p,f.id)))}]){
+    const s=limitedSlate(8);
+    const r=await runPicks({...s.args,refreshBoard:async()=>({...s.args.board,...update})});
+    assert.equal(r.rounds,1);assert.equal(r.accepted,20);
+  }
+  const bad=limitedSlate(8,{refreshBoard:async()=>({day,picks:[],remainingPickCents:NaN})});
+  await assert.rejects(()=>runPicks(bad.args),/invalid_refreshed_board/);
+  assert.equal(bad.calls.length,5);
+});
+test('funding rounds never retry a failed provider, a partial answer or an unknown completion',async()=>{
+  const s=limitedSlate(8,{respond:async p=>p==='neon'?new Response('',{status:402}):null,
+    modifyRows:(p,rows)=>p==='grok'?rows.slice(0,1):rows});
+  const r=await runPicks(s.args);
+  assert.equal(r.rounds,2);assert.equal(s.calls.filter(c=>c.provider==='neon').length,1);
+  const ids=s.calls.flatMap(c=>c.ids.map(id=>c.provider+id));
+  assert.equal(new Set(ids).size,ids.length);assert.ok(r.rejected>0);
+  const unknown=limitedSlate(8,{writer:async(a,b)=>{if(a==='finish'&&b.provider==='grok')throw Error('lost')},
+    refreshBoard:async()=>assert.fail('cannot replan after lost acknowledgment')});
+  const u=await runPicks(unknown.args);assert.equal(u.rounds,1);assert.ok(u.issues.some(i=>i.code==='dispatch_stopped'));
+});
+
+test('a 57-game slate clears in bounded rounds when signed receipts release enough balance',async()=>{
+  const {PRICES}=await import('./prices.mjs');
+  const s=limitedSlate(57,{pricing:PRICES,now:Date.parse('2026-12-16T21:30:00Z')});
+  s.args.board.remainingPickCents=733;
+  let micros=7330000,refreshes=0;
+  const reserved=new Map();
+  const write=s.args.write;
+  s.args.write=async(a,b)=>{
+    if(a==='claim'){
+      assert.ok(b.maxCents*10000<=micros);
+      reserved.set(b.key,b.maxCents*10000);micros-=b.maxCents*10000;
+    }
+    if(a==='finish'){
+      const bound=reserved.get(b.key);
+      assert.ok(b.receipt.costMicros<=bound);
+      micros+=bound-b.receipt.costMicros;reserved.delete(b.key);
+    }
+    return write(a,b);
+  };
+  s.args.refreshBoard=async()=>{
+    assert.equal(reserved.size,0);refreshes++;
+    const picks=s.writes.filter(w=>w.action==='finish').flatMap(w=>w.body.accepted);
+    return {...s.args.board,picks,remainingPickCents:Math.floor(micros/10000)};
+  };
+  const r=await runPicks(s.args);
+  assert.equal(r.accepted,285);assert.equal(r.complete,true);assert.ok(micros>=0);
+  assert.ok(refreshes>=1&&refreshes<=2);
+  assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,285);
+});
