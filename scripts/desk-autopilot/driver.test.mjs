@@ -94,6 +94,8 @@ test('missing mode defaults to check, with no claim, hold, grade or provider cal
   assert.equal(r.mode,'check');assert.equal(r.ok,true);assert.equal(s.models.length,0);
   assert.ok(s.calls.every(c=>['state','slate'].includes(c.action)));
   assert.equal(s.events.find(e=>e.stage==='pick_preflight'&&e.day===day).proposedSlots,5);
+  const plan=s.events.find(e=>e.stage==='pick_preflight'&&e.day===day);
+  assert.equal(plan.initiallyEmpty,1);assert.equal(plan.plannedFirstPicks,1);
   assert.equal(s.captures[0].hours,72);assert.equal(s.captures[0].ids.length,4);
   assert.ok(s.calls.filter(c=>c.action==='slate').every(c=>[yesterday,day,tomorrow].includes(c.day)));
 });

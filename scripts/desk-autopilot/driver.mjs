@@ -253,7 +253,8 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
     const fields={expected:summary.expected,rounds:summary.rounds,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
       remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
-    if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',{...fields,proposedCents,proposedSlots});
+    if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',
+      {...fields,proposedCents,proposedSlots,initiallyEmpty:summary.initiallyEmpty,plannedFirstPicks:summary.plannedFirstPicks});
     else emit('picks',date,summary.complete?'verified':'incomplete',fields);
   }
   async function astra() {
@@ -333,6 +334,7 @@ export function runSummary({stages}) {
     if(s.stage==='picks'||s.stage==='pick_preflight'){
       details.push(n(s.alreadyFiled)+' already filed',n(s.confirmed)+' added',n(s.remaining)+' missing of '+n(s.expected));
       if(s.rounds>1)details.push(n(s.rounds)+' funding rounds');
+      if(s.stage==='pick_preflight' && s.initiallyEmpty>0)details.push(n(s.plannedFirstPicks)+' of '+n(s.initiallyEmpty)+' empty games targeted');
       for(const name of ['openai','grok','muse','claude','neon']){
         const blocked=s.byAnchor?.[name]?.blocked;
         if(blocked>0)details.push(name+' blocked '+n(blocked));

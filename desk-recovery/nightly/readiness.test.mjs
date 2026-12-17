@@ -152,3 +152,30 @@ test('morning opening is due by 06:30 Pacific in both standard and daylight time
   assert.equal(openingDue(Date.parse(instant)),true);
  }
 });
+
+test('the fallback distinguishes empty games from partial coverage and excludes tomorrow before prep',()=>{
+ const overlays=packets();
+ for(const packet of Object.values(overlays))for(const row of packet.fixtures)row.forecastStatus='eligible';
+ const published=dynamicBoard();
+ published.days[0].games[0].picks.pop();
+ published.days[0].games[1].picks=[];
+ published.days[1].games[0].picks=[];
+ const [today,tomorrow]=inspect(overlays,published).status;
+ assert.deepEqual(today.coverageByCount,[1,0,0,0,1,0]);
+ assert.equal(today.dueWithoutPicks,1);assert.equal(today.dueMissing,6);
+ assert.equal(today.earliestUncoveredStart,new Date(extra.startsAt).toISOString());
+ assert.equal(tomorrow.dueWithoutPicks,0);assert.equal(tomorrow.earliestUncoveredStart,null);
+ assert.deepEqual(tomorrow.coverageByCount,[0,0,0,0,0,0]);
+});
+test('a missing terminal row, conflicting matchup, duplicate anchor or late forecast never clears a blank game',()=>{
+ const overlays=packets();
+ overlays[d1].fixtures[0].forecastStatus='eligible';overlays[d1].fixtures[1].forecastStatus='locked';
+ for(const change of [games=>games.shift(),games=>{games[0].home='Other'},
+   games=>{games[0].picks=[games[0].picks[0],games[0].picks[0]]},
+   games=>{for(const pick of games[0].picks)pick.forecast.receivedAt=f.startsAt}]){
+   const published=dynamicBoard();change(published.days[0].games);
+   const check=inspect(overlays,published).status[0];
+   assert.equal(check.dueWithoutPicks,1);
+   assert.deepEqual(check.coverageByCount,[1,0,0,0,0,0]);
+ }
+});

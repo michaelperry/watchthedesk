@@ -78,6 +78,10 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
   const due=!tracked || day===dayAt(now) || (day===offsetDay(dayAt(now),1) && Number(hourPT.format(now))>=19);
   const eligible=tracked?pending.size:canonical.length;
   const duePicks=due?eligible*OWNERS.length:0;
+  // Start with every due game uncovered, including missing or conflicting
+  // terminal rows. Only a validated, visible pregame forecast can clear it.
+  const uncovered=new Set(due?(tracked?pending:index.keys()):[]);
+  const coverageByCount=Array(OWNERS.length+1).fill(0);
   const unverified=live.filter(f=>f?.forecastStatus==='insufficient_evidence').length;
   const stale=new Set(live.filter(f=>pending.has(f?.id)&&!fresh(Date.parse(f.observedAt),now)).map(f=>f.id));
   const incompleteStale=new Set(stale);
@@ -96,15 +100,19 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
     if(!x||!Number.isFinite(t)||t>=start||t>now||![row.away,row.home].includes(x.team)||!Number.isInteger(x.awayScore)||!Number.isInteger(x.homeScore)||x.awayScore<0||x.homeScore<0||x.awayScore===x.homeScore||(x.awayScore>x.homeScore?row.away:row.home)!==x.team)continue;
     valid.add(a);completeByAnchor[a]++;
    }
+   if(valid.size && uncovered.delete(id))coverageByCount[valid.size]++;
    if(valid.size===OWNERS.length){complete++;incompleteStale.delete(id);}
    else if(Date.parse(f.startsAt)<=now)noPregame++;
   }
   const shapeOK=editions.length===1&&matched===canonical.length&&mismatches===0&&invalid.size===0&&games.size===index.size;
   const postedValidatedPicks=Object.values(completeByAnchor).reduce((a,b)=>a+b,0);
   const dueMissing=Math.max(0,duePicks-postedValidatedPicks);
+  coverageByCount[0]=uncovered.size;
+  const earliest=[...uncovered].map(id=>Date.parse(index.get(id)?.startsAt)).filter(Number.isFinite).sort((a,b)=>a-b)[0];
   const gate=conflicts.size?'fixture_identity_gap':!canonical.length?'no_verified_schedule':!edition?'edition_not_exposed':!shapeOK?'fixture_identity_gap':
     !due?'not_due':dueMissing?'picks_incomplete':'complete';
   status.push({day,gate,liveAdded,aliases,eligible,duePicks,dueMissing,unverified,staleEligible:stale.size,
+   dueWithoutPicks:uncovered.size,coverageByCount,earliestUncoveredStart:earliest==null?null:new Date(earliest).toISOString(),
    staleIncompleteDue:due?incompleteStale.size:0,listedFixtures:canonical.length,eligibleFixtures:eligible,liveMatchedFixtures:matched,
    expectedPicks:eligible*OWNERS.length,postedValidatedPicks,fullCoverageFixtures:complete,completeByAnchor,invalidIds:invalid.size,mismatches,noPregame});
  }

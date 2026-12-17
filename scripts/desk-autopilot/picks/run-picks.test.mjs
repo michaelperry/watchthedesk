@@ -83,14 +83,18 @@ test('explicit allowlists are exclusive and blank or invalid lists authorize not
     assert.equal((await runPicks(s.args)).status,'blocked');assert.equal(s.writes.length,0);
   }
 });
-test('budget prioritizes five-agent coverage and assigns exact cents rather than spending on one agent first',async()=>{
+test('when five forecasts cannot fit, cover all blank games before finishing partial games',async()=>{
   const expensive=Object.fromEntries(PROVIDERS.map(p=>[p,{...pricing[p],requestMicros:p==='grok'?1_775_000:1_790_000}]));
   const s=setup({count:12,pricing:expensive}),r=await runPicks(s.args);
   assert.equal(r.reservedCents,900);assert.equal(r.claimed,5);assert.equal(r.accepted,20);assert.equal(r.status,'partial');
-  assert.ok(PROVIDERS.every(p=>r.byProvider[p].accepted===4&&r.byProvider[p].reservedCents===180));
+  assert.equal(new Set(s.calls.flatMap(c=>c.ids)).size,12);
+  assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,20);
+  assert.equal(r.initiallyEmpty,12);assert.equal(r.plannedFirstPicks,12);
+  assert.ok(s.calls.every(c=>c.claim.maxCents===180));
   const small=setup({count:3,board:{picks:PROVIDERS.slice(1).map(p=>all(p,'game-1')),games:[],remainingPickCents:1}});
   const z=await runPicks(small.args);
-  assert.equal(z.claimed,1);assert.equal(z.reservedCents,1);assert.deepEqual(small.calls[0].ids,['game-1']);
+  assert.equal(z.claimed,1);assert.equal(z.reservedCents,1);assert.deepEqual(small.calls[0].ids,['game-2','game-3']);
+  assert.equal(z.plannedFirstPicks,2);
   const zero=setup({board:{picks:[],games:[],remainingPickCents:0}});
   assert.equal((await runPicks(zero.args)).status,'blocked');assert.equal(zero.writes.length,0);
 });
@@ -173,11 +177,12 @@ test('a fresh balance and allowlist constrain subsequent rounds, with no specula
   for (const update of [{remainingPickCents:0},{available:{}},{picks:slate(8).flatMap(f=>PROVIDERS.map(p=>all(p,f.id)))}]){
     const s=limitedSlate(8);
     const r=await runPicks({...s.args,refreshBoard:async()=>({...s.args.board,...update})});
-    assert.equal(r.rounds,1);assert.equal(r.accepted,20);
+    assert.equal(r.rounds,1);assert.equal(r.accepted,32);
+    assert.equal(r.plannedFirstPicks,8);assert.ok(r.reservedCents<=10);
   }
   const bad=limitedSlate(8,{refreshBoard:async()=>({day,picks:[],remainingPickCents:NaN})});
   await assert.rejects(()=>runPicks(bad.args),/invalid_refreshed_board/);
-  assert.equal(bad.calls.length,5);
+  assert.equal(bad.calls.length,8);
 });
 test('funding rounds never retry a failed provider, a partial answer or an unknown completion',async()=>{
   const s=limitedSlate(8,{respond:async p=>p==='neon'?new Response('',{status:402}):null,
@@ -212,6 +217,7 @@ test('a 57-game slate clears in bounded rounds when signed receipts release enou
   };
   s.args.refreshBoard=async()=>{
     assert.equal(reserved.size,0);refreshes++;
+    if(refreshes===1)assert.equal(new Set(s.calls.flatMap(c=>c.ids)).size,57);
     const picks=s.writes.filter(w=>w.action==='finish').flatMap(w=>w.body.accepted);
     return {...s.args.board,picks,remainingPickCents:Math.floor(micros/10000)};
   };
@@ -219,4 +225,28 @@ test('a 57-game slate clears in bounded rounds when signed receipts release enou
   assert.equal(r.accepted,285);assert.equal(r.complete,true);assert.ok(micros>=0);
   assert.ok(refreshes>=1&&refreshes<=2);
   assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,285);
+});
+
+test('an empty game with a single authorized anchor takes priority over the last missing slot elsewhere',async()=>{
+  const board={picks:PROVIDERS.slice(1).map(p=>all(p,'game-1')),games:[],remainingPickCents:1,
+    available:{openai:['game-1'],muse:['game-2']}};
+  const s=setup({count:2,board}),r=await runPicks(s.args);
+  assert.deepEqual(s.calls.map(c=>[c.provider,c.ids]),[['muse',['game-2']]]);
+  assert.equal(r.initiallyEmpty,1);assert.equal(r.plannedFirstPicks,1);assert.equal(r.complete,false);
+});
+test('a first provider returning no usable rows permits a different anchor only after a fresh readback',async()=>{
+  const board={day,picks:[],games:[],remainingPickCents:1,available:{muse:['game-1'],openai:['game-1']}};
+  let reads=0,first;
+  const s=setup({board,modifyRows:(p,rows)=>{first??=p;return p===first?[]:rows;},
+    refreshBoard:async()=>{reads++;return board;}});
+  const r=await runPicks(s.args);
+  assert.equal(reads,1);assert.equal(r.rounds,2);
+  assert.equal(r.accepted,1);assert.equal(r.rejected,1);assert.equal(r.plannedFirstPicks,1);
+  assert.equal(new Set(s.calls.map(c=>c.provider)).size,2);
+});
+test('a locked empty game cannot trigger an unapproved fallback or be counted as planned',async()=>{
+  const s=setup({count:2,board:{picks:[],games:[],available:{muse:['game-1']},remainingPickCents:1}});
+  const r=await runPicks(s.args);
+  assert.equal(r.initiallyEmpty,2);assert.equal(r.plannedFirstPicks,1);
+  assert.deepEqual(s.calls.map(c=>c.ids),[['game-1']]);
 });

@@ -89,7 +89,7 @@ function jobsFor(rows,day,pricing,at) {
 // Optimize whole-game coverage before allocating any residual budget to games
 // where another agent is unavailable. Each option prices every missing provider
 // for a prefix of at most four fixtures. Earlier starts break coverage ties.
-function allocate(rows,day,rates,at,cap) {
+function allocateGroups(rows,day,rates,at,cap) {
   const full=rows.filter(r=>r.allowed.length===r.missing.length)
     .sort((a,b)=>a.missing.length-b.missing.length||order(a.f,b.f));
   const partial=rows.filter(r=>r.allowed.length!==r.missing.length)
@@ -127,6 +127,39 @@ function allocate(rows,day,rates,at,cap) {
   }
   return selected;
 }
+// Preserve normal batches when every empty game is already in the plan.
+// On tight days, reserve a first opportunity for each uncovered game before
+// filling more anchors. Actual group prices, not per-game estimates, set cost.
+function allocate(rows,day,rates,at,cap) {
+  const standard=allocateGroups(rows,day,rates,at,cap);
+  const targeted=new Set(standard.flatMap(j=>j.slots));
+  const blank=rows.filter(r=>r.missing.length===PROVIDERS.length);
+  if (!cap || blank.every(r=>targeted.has(r.f.fixtureId))) return standard;
+  const first=blank.map(r=>{
+    const agent=r.allowed.reduce((a,b)=>r.costs[b]<r.costs[a]?b:a);
+    return {...r,allowed:[agent],missing:[agent]};
+  });
+  const base=allocateGroups(first,day,rates,at,cap);
+  const chosen=new Map(base.flatMap(j=>j.slots.map(id=>[id,j.batch.provider])));
+  const rest=rows.map(r=>{
+    const agent=chosen.get(r.f.fixtureId);
+    return {...r,allowed:r.allowed.filter(p=>p!==agent),missing:r.missing.filter(p=>p!==agent)};
+  }).filter(r=>r.allowed.length);
+  let left=cap-base.reduce((sum,j)=>sum+j.maxCents,0);
+  const extras=allocateGroups(rest,day,rates,at,left);
+  const selected=new Set(extras.flatMap(j=>j.slots.map(id=>pair(j.batch.provider,id))));
+  left-=extras.reduce((sum,j)=>sum+j.maxCents,0);
+  // A full five-anchor group may no longer fit. Use any smaller, independently
+  // priced batches still affordable, without reserving a pair twice.
+  const unused=rest.map(r=>({...r,allowed:r.allowed.filter(p=>!selected.has(pair(p,r.f.fixtureId)))}))
+    .filter(r=>r.allowed.length);
+  if (left && unused.length) {
+    const jobs=jobsFor(unused,day,rates,at).sort((a,b)=>a.maxCents*b.slots.length-b.maxCents*a.slots.length ||
+      order(a.batch.fixtures[0],b.batch.fixtures[0]));
+    for (const job of jobs) if (job.maxCents<=left) {extras.push(job);left-=job.maxCents;}
+  }
+  return [...base,...extras];
+}
 const safeCode=(code,fallback)=>typeof code==='string'&&/^[a-z0-9_]{1,60}$/.test(code)?code:fallback;
 export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,now=Date.now,env=process.env,fetchImpl=fetch}) {
   const at=time(now);
@@ -156,20 +189,20 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
       const first=planBatches({datePT:day,fixtures:[f],now:at})[0];
       if (first && (f.state==null || f.state==='scheduled')) fixture=first.fixtures[0];
     } catch {}
-    const missing=[],allowed=[];
+    const missing=[],allowed=[],costs={};
     for (const p of PROVIDERS) {
       if (prior.has(pair(p,id))) {summary.alreadyFiled++;byProvider[p].alreadyFiled++;continue;}
       missing.push(p);
       if (!fixture || !available(p,id)) {byProvider[p].blocked++;continue;}
       if (!configs[p]) {
-        try {quoteBatch({datePT:day,provider:p,fixtures:[fixture],pricing:rates[p],now:at});}
+        try {costs[p]=quoteBatch({datePT:day,provider:p,fixtures:[fixture],pricing:rates[p],now:at}).maxCostMicros;}
         catch {configs[p]='unverified_pricing';}
       }
       if (configs[p]) {byProvider[p].blocked++;continue;}
       allowed.push(p);
     }
     if (!fixture && missing.length) summary.issues.push({fixtureId:id,code:'ineligible_or_invalid_fixture'});
-    if (allowed.length) rows.push({f:fixture,allowed,missing});
+    if (allowed.length) rows.push({f:fixture,allowed,missing,costs});
   }
   for (const [provider,code] of Object.entries(configs))
     if (byProvider[provider].blocked) summary.issues.push({provider,code});
@@ -227,6 +260,9 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
   }
   // Once a round settles, only the signed writer can release unused money.
   // Never reconsider an attempted pair, even if a partial answer reopens it.
+  const empty=new Set([...ids].filter(id=>!PROVIDERS.some(p=>prior.has(pair(p,id)))));
+  const targeted=new Set();
+  summary.initiallyEmpty=empty.size;
   let pending=rows, balance=limit, current=board;
   summary.rounds=0;
   for (;;) {
@@ -235,13 +271,16 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
     const planned=new Set();
     for (const job of queue) {
       if (Array.isArray(current.repair) && current.repair.includes(job.key)) job.key+=':repair';
-      for (const id of job.slots) planned.add(pair(job.batch.provider,id));
+      for (const id of job.slots) {
+        planned.add(pair(job.batch.provider,id));
+        if (empty.has(id)) targeted.add(id);
+      }
     }
     pending=pending.map(r=>({...r,allowed:r.allowed.filter(p=>!planned.has(pair(p,r.f.fixtureId)))}))
       .filter(r=>r.allowed.length);
     if (!queue.length) break;
     summary.rounds++;
-    const before=summary.accepted;
+    const before=summary.claimed;
     while (queue.length && !stop) {
       const used=new Set(),wave=[];
       for (let i=0;i<queue.length && wave.length<WIDTH;) {
@@ -252,18 +291,20 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
       await Promise.all(wave.map(execute));
     }
     if (stop) {summary.issues.push({code:'dispatch_stopped',unclaimedBatches:queue.length});break;}
-    if (!pending.length || !refreshBoard || summary.rounds>=3 || summary.accepted===before) break;
+    if (!pending.length || !refreshBoard || summary.rounds>=3 || summary.claimed===before) break;
     current=await refreshBoard();
     if (current?.day!==day || !Number.isSafeInteger(current.remainingPickCents) ||
         current.remainingPickCents<0 || !current.available || !Array.isArray(current.picks))
       throw Error('invalid_refreshed_board');
     balance=Math.min(balance,current.remainingPickCents);
     const permitted=availability(current), existing=filed({...current,games:board.games});
-    pending=pending.map(r=>({...r,allowed:r.allowed.filter(p=>!disabled.has(p) &&
+    pending=pending.map(r=>({...r,missing:r.missing.filter(p=>!existing.has(pair(p,r.f.fixtureId))),
+      allowed:r.allowed.filter(p=>!disabled.has(p) &&
       permitted(p,r.f.fixtureId) && !existing.has(pair(p,r.f.fixtureId)))})).filter(r=>r.allowed.length);
     if (!balance || !pending.length) break;
   }
   if (pending.length) summary.issues.push({code:'budget',unplanned:pending.reduce((n,r)=>n+r.allowed.length,0)});
+  summary.plannedFirstPicks=targeted.size;
   summary.remaining=summary.expected-summary.alreadyFiled-summary.accepted;
   summary.complete=summary.expected>0 && summary.remaining===0 && summary.jobs.every(j=>j.status==='complete');
   summary.ok=summary.complete;
