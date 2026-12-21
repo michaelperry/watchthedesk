@@ -1,5 +1,6 @@
 // A historical slate can settle after its Pacific publication day. Read the
 // latest committed ledger, without refreshing quotes or starting a review.
+import {ACTIVE,OPEN_SLOTS} from '../scripts/desk-autopilot/astra/policy.mjs';
 const pacific = new Intl.DateTimeFormat('en-CA', {
   timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'
 });
@@ -51,7 +52,7 @@ function summarize({day,snapshot,result},now) {
     if(p.status==='open'&&p.costBasis>0){openCount++;openCost+=p.costBasis;}
     else if(p.status!=='watching'||p.costBasis!==0)return;
   }
-  if(openings!==s.initialCount||openCount>4||!same(pnl,s.realizedPnl)||
+  if(openings!==s.initialCount||openCount>(s.strategy===ACTIVE?OPEN_SLOTS:4)||!same(pnl,s.realizedPnl)||
      !same(s.cash+openCost,s.bankroll+s.realizedPnl))return;
   return {day,bankroll:s.bankroll,cash:s.cash,openCost:Math.round(openCost*1e8)/1e8,
     realizedPnl:s.realizedPnl,openCount,tradeCount,asOf:s.asOf};

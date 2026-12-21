@@ -65,6 +65,8 @@ test('mismatched comparison lines never provide false evidence, and minimum/maxi
  assert.equal(candidates[0].stake,10);assert.equal(candidates[0].probability,.5);
  assert.doesNotMatch(candidates[0].reason,/DraftKings/);
  s.outcomes[1].maxStake=2.8;
+ assert.equal(scan([s,dk]).candidates[0].stake,2.8,'a minimum lot can fit between whole dollars');
+ s.outcomes[1].maxStake=2.54;
  assert.equal(scan([s,dk]).eligible.spreads,0);
 });
 test('unaffordable minimums cannot crowd tradable markets out of the eight review slots',()=>{
@@ -130,7 +132,7 @@ test('skip impossible net returns, stale sides and normalized aliases of games a
  const m=market(123),[a,b]=m.outcomes;
  function reprice(o,price){
   const fee=.04*price*(1-price);
-  Object.assign(o,{price,bid:price-.01,decimalPrice:1/(price+fee),feePerShare:fee});
+  Object.assign(o,{price,bid:price-.01,decimalPrice:1/(price+fee),feePerShare:fee,minStake:Math.ceil(500*(price+fee))/100});
  }
  reprice(a,.96);reprice(b,.05);
  assert.equal(scan([m]).candidates[0].side,'home');
@@ -142,7 +144,7 @@ test('exact matching evidence beats midpoint-only ties and a large favorite rece
  const favorite=market(1),balanced=market(2),supported=market(3);
  for(const [j,o] of favorite.outcomes.entries()){
   const price=j?.16:.85,fee=.04*price*(1-price);
-  Object.assign(o,{price,bid:price-.01,decimalPrice:1/(price+fee),feePerShare:fee});
+  Object.assign(o,{price,bid:price-.01,decimalPrice:1/(price+fee),feePerShare:fee,minStake:Math.ceil(500*(price+fee))/100});
  }
  assert.equal(scan([favorite,balanced],{slot:0,limit:1}).candidates[0].marketId,balanced.id);
  assert.equal(scan([favorite,balanced,supported,reference(supported)],{slot:0,limit:1}).candidates[0].marketId,supported.id);

@@ -422,3 +422,26 @@ test('watchlist counts expire at kickoff and settled positions retain exact reso
  assert.equal(find(v.root,'link').find(n=>n.textContent==='Verify result').href,source);
  v.stop();
 });
+
+test('active book shows turnover, closed ROI and market breakdown even with more than four open contracts',async()=>{
+ const data=report(),s=data.snapshot;
+ Object.assign(s,{strategy:'active-v2',cash:52,equity:101,unrealizedPnl:-1,realizedPnl:2,positions:[],events:[]});
+ for(let i=0;i<6;i++){
+   const p={...position,index:i,kind:i?'totals':'player_prop',marketId:'pm:'+i,fixtureId:'game'+i,
+     selection:'Selection '+i,costBasis:10,shares:20,entryPrice:.50,marketValue:9.8,markPrice:.49};
+   s.positions.push(p);
+   s.events.push({...first,type:'BUY',index:i,id:day+'-'+(i+1),marketId:p.marketId,fixtureId:p.fixtureId,selection:p.selection,price:.5,amount:10,shares:20});
+ }
+ Object.assign(s.positions[0],{status:'sold',shares:0,marketValue:0,realizedPnl:2});
+ s.events.push({...s.events[0],id:day+'-7',type:'SELL',amount:12,price:.6,pnl:2});
+ const v=view(data);await flush();
+ const [summary]=find(v.root,'summary');
+ assert.match(summary.textContent,/Day P&L \+\$1.00 \+1.00% return/);
+ assert.match(summary.textContent,/49% deployed \$60.00 in buys \$12.00 returned \+20.00% closed ROI/);
+ assert.match(summary.textContent,/Game totals \$50.00 \$50.00 \$0.00 — — Player props \$10.00 \$0.00 \$12.00 \+\$2.00 \+20.00%/);
+ assert.match(v.root.textContent,/Up to 20 open positions/);
+ assert.equal(find(v.root,'performance-detail')[0].hidden,true);
+ choose(v,'returns');assert.equal(find(v.root,'performance-detail')[0].hidden,false);
+ await v.tick();assert.equal(find(v.root,'performance-detail')[0].hidden,false);
+ v.stop();
+});

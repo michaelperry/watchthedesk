@@ -145,3 +145,16 @@ test('transient source failures leave only affected markets pending and do not m
  assert.deepEqual(edition,prior);assert.equal(x.results[0].marketId,market.marketId);
  assert.equal(x.pending[0].reason,'espn_unavailable');
 });
+
+test('totals settle on the exact full-game condition and outcome only',async()=>{
+ const question='Otters vs. Hawks: O/U 207.5';
+ const rules='This market will resolve to "Over" if the Otters and Hawks combine to score 208 or more points in this game. If the combined total is less than 208, this market will resolve to "Under".';
+ const total={...h2h,marketId:market.marketId,contractUrl:market.contractUrl,kind:'totals',side:'under',line:207.5,
+   tokenId:'101',question,rules};
+ const grade=(p,patch={})=>run([p],d=>Object.assign(d.gamma,{sportsMarketType:'totals',description:rules,question,line:207.5},patch));
+ assert.equal((await grade(total)).results[0].result,'loss');
+ assert.equal((await grade({...total,tokenId:'100',side:'over'})).results[0].result,'win');
+ for(const change of [{line:206.5},{description:rules+' Modified'},{sportsMarketType:'points'},
+   {clobTokenIds:['101','100']},{outcomes:['Under','Over']},{outcomePrices:[.5,.5]},{closed:false}])
+   assert.equal((await grade(total,change)).results.length,0);
+});

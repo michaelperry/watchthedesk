@@ -1,5 +1,7 @@
 // Fresh research is a private part of the same versioned paper book. Slots
 // with a fill are permanent. Only never-funded suggestions can be recycled.
+import {ACTIVE,GAME_CAP,gameKey,exposureKey} from '../scripts/desk-autopilot/astra/policy.mjs';
+import {totalLine} from '../scripts/desk-autopilot/astra/totals.mjs';
 import {watchRow} from './portfolio.mjs';
 import {timing} from './trade-reviews.mjs';
 import {winnerSignals} from './trade-forecasts.mjs';
@@ -23,23 +25,34 @@ export async function funded(db,day){
  const offset=s.positions.length-s.scanPool.length;
  return s.scanPool.filter((_,i)=>s.positions[offset+i].filledShares>0);
 }
+// Already published v1 openings keep every receipt. Only subsequent
+// managed decisions start using the new policy, on the next accepted scan.
+const active=e=>e.riskPolicy===ACTIVE||e.riskPolicy==='net-roi-v1';
 function exclusions(e,s){
  const fixed=base(e),all=[...fixed,...(s.scanPool??[])],exclude=[],excludedFixtures=new Set();
+ const occupied=new Set(),basis=new Map();
  for(const [i,p] of all.entries()){
   const filled=s.positions[i]?.filledShares>0;
   if(i<fixed.length||filled)exclude.push(p.marketId);
+  if(filled&&active(e)){
+   if(s.positions[i].status!=='open')continue;
+   occupied.add(exposureKey(p));
+   const key=gameKey(p);
+   basis.set(key,(basis.get(key)??0)+s.positions[i].costBasis);
+   if(basis.get(key)<GAME_CAP-1e-8)continue;
+  }
   if(filled){
    excludedFixtures.add(p.fixtureId);
    if(p.game?.espnEventId)excludedFixtures.add(p.league+'-espn-'+p.game.espnEventId);
   }
  }
- return {exclude,excludedFixtures:[...excludedFixtures]};
+ return {exclude,excludedFixtures:[...excludedFixtures],...(active(e)?{occupied:[...occupied],totals:true}:{})};
 }
 function valid(p,at){
  const g=p?.game,player=p?.playerInfo,start=Date.parse(p?.startsAt);
  if(!p||!/^pm:\d{1,24}$/.test(p.marketId)||!/^\d{1,100}$/.test(p.tokenId)||
     p.contractUrl!=='https://gamma-api.polymarket.com/markets/'+p.marketId.slice(3)||
-    p.source!=='Polymarket international'||!pmLink(p.sourceUrl)||!kinds.includes(p.kind)||
+    p.source!=='Polymarket international'||!pmLink(p.sourceUrl)||!(kinds.includes(p.kind)||p.kind==='totals')||
     !['nba','nfl','nhl','ncaam','ncaaf'].includes(p.league)||!numeric(g?.espnEventId)||
     p.fixtureId!==p.league+'-espn-'+g.espnEventId||g.fixtureId!==p.fixtureId||g.league!==p.league||
     !espn(g.source)||!recent(g.observedAt,at,330000)||Date.parse(g.date)!==start||
@@ -52,7 +65,9 @@ function valid(p,at){
     !Number.isFinite(p.decimalPrice)||p.decimalPrice<=1||p.decimalPrice>1001||
     Math.abs(1/p.decimalPrice-p.price-p.feePerShare)>1e-7||
     !Number.isFinite(p.probability)||p.probability<=0||p.probability>=1||
-    !Number.isFinite(p.stake)||p.stake<1||p.stake>35)return false;
+    !Number.isFinite(p.stake)||p.stake<.01||p.stake>35)return false;
+ if(p.kind==='totals')return ['over','under'].includes(p.side)&&Number.isFinite(p.line)&&
+   totalLine(p.question,p.rules,p.line,p.away,p.home)===p.line;
  if(p.kind!=='player_prop')return ['home','away'].includes(p.side)&&
    (p.kind==='h2h'?p.line==null:Number.isFinite(p.line)&&Math.abs(p.line)<=200&&Number.isInteger(2*p.line));
  const samples=player?.samples;
@@ -68,11 +83,12 @@ function valid(p,at){
 }
 function roll(s,e,data,at,blocked){
  const {eligible,candidates,slot}=data;
- if(!Array.isArray(candidates)||candidates.length>scanLimit||!kinds.every(k=>Number.isSafeInteger(eligible?.[k])&&
+ const offered=active(e)&&eligible?.totals!=null?[...kinds,'totals']:kinds;
+ if(!Array.isArray(candidates)||candidates.length>scanLimit||!offered.every(k=>Number.isSafeInteger(eligible?.[k])&&
    eligible[k]<=50000&&eligible[k]>=candidates.filter(p=>p?.kind===k).length))return null;
  const byMarket=new Map(),tokens=new Set();
  for(const p of candidates){
-   if(!valid(p,at)||blocked.exclude.includes(p.marketId)||blocked.excludedFixtures.includes(p.fixtureId)||
+   if(!valid(p,at)||!offered.includes(p.kind)||blocked.exclude.includes(p.marketId)||blocked.excludedFixtures.includes(p.fixtureId)||
       byMarket.has(p.marketId)||tokens.has(p.tokenId))return null;
    byMarket.set(p.marketId,p);tokens.add(p.tokenId);
  }
@@ -99,7 +115,7 @@ function roll(s,e,data,at,blocked){
  while(pool.length&&rows.at(-1).retired){pool.pop();rows.pop();}
  if(rows.length>100)return null;
  s.scanPool=pool;
- s.marketScan={slot,at:new Date(at).toISOString(),eligible:Object.fromEntries(kinds.map(k=>[k,eligible[k]])),
+ s.marketScan={slot,at:new Date(at).toISOString(),...(active(e)?{strategy:ACTIVE}:{}),eligible:Object.fromEntries(offered.map(k=>[k,eligible[k]])),
    entries:pool.flatMap((p,i)=>order.has(p.marketId)?[{index:offset+i,kind:p.kind}]:[])};
  return s;
 }

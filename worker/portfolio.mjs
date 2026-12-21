@@ -1,5 +1,7 @@
 // Pure paper accounting. No network, custody, orders, or changes to the edition.
 // A share pays $1 on a win. The published decimal return already includes fees.
+import {ACTIVE,OPENING_SLOTS,OPEN_SLOTS,MAX_SHARES,activeBook,activeLimit,activeRoi,gameKey,remainingRisk} from '../scripts/desk-autopilot/astra/policy.mjs';
+export {gameKey};
 export const QUOTE_TTL_MS=90_000;
 export const REVIEW_TTL_MS=180_000;
 const EPS=1e-8, MAX_OPEN=4;
@@ -30,20 +32,21 @@ export function entryThreshold(q,basis=0){
   const required=2*q.askCost-q.bidNet+.02+edge;
   return required>.999?null:Math.ceil(required*1e6-1e-8)/1e6;
 }
-export function openingRiskLimit(p){
+export function openingRiskLimit(p,policy){
   if(!p||!Number.isFinite(p.decimalPrice)||p.decimalPrice<=1||p.decimalPrice>1001)return 0;
   const ask=1/p.decimalPrice;
   const pm=/^pm:\d+$/.test(p.marketId)&&!/^ESPN/i.test(p.source??'');
   const dk=/^espn:\d+:(?:h2h|spreads)$/.test(p.marketId)&&p.source==='ESPN / DraftKings'&&p.bidNet==null;
   if(!pm&&!dk||pm&&!(Number.isFinite(p.bidNet)&&p.bidNet>0&&p.bidNet<ask))return 0;
+  if(policy===ACTIVE)return Math.floor(activeLimit(p.probability,ask,pm?p.bidNet:ask-.005));
   return Math.floor(riskTarget(p.probability,ask,pm?ask-p.bidNet:.005)+1e-9);
 }
 export function validOpeningRisk(e){
-  if(e?.riskPolicy!=='net-roi-v1'||e.bankroll!==100||!Array.isArray(e.positions)||
+  if(!['net-roi-v1',ACTIVE].includes(e?.riskPolicy)||e.bankroll!==100||!Array.isArray(e.positions)||
     !Number.isSafeInteger(e.cash)||e.cash<0||e.cash>100)return false;
   if(e.decision==='pass')return e.positions.length===0&&e.cash===100;
-  return e.decision==='allocate'&&e.positions.length>0&&e.positions.length<=MAX_OPEN&&
-    e.positions.every(p=>Number.isSafeInteger(p?.stake)&&p.stake>0&&p.stake<=openingRiskLimit(p))&&
+  return e.decision==='allocate'&&e.positions.length>0&&e.positions.length<=(e.riskPolicy===ACTIVE?OPENING_SLOTS:MAX_OPEN)&&
+    e.positions.every(p=>Number.isSafeInteger(p?.stake)&&p.stake>0&&p.stake<=openingRiskLimit(p,e.riskPolicy))&&
     e.positions.reduce((sum,p)=>sum+p.stake,e.cash)===100;
 }
 const pacific=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -70,11 +73,6 @@ function quoteState(p,q,now) {
   if(now-at>QUOTE_TTL_MS || at<time(p.quoteAt)) return 'stale';
   const size=p.status==='open'?p.shares:q.minSize;
   return size+EPS<q.minSize || q.bidSize+EPS<size || (p.status==='watching'&&q.askSize+EPS<size)?'thin':'fresh';
-}
-// Older daily fixtures can use a local ID while live discovery uses ESPN's.
-export function gameKey(p){
- const event=p?.game?.espnEventId,league=p?.league;
- return league&&/^\d+$/.test(String(event))?String(league).toLowerCase()+'-espn-'+event:p.fixtureId;
 }
 function identity(p,i) {
   valid(p&&typeof p.fixtureId==='string'&&p.fixtureId&&typeof p.marketId==='string'&&p.marketId&&
@@ -131,7 +129,7 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
   // Previously published full-allocation books retain their opening stakes.
   // Versioned openings can keep cash or fund just one well-supported position.
   const allocation=edition.riskPolicy==null?(count?Math.abs(opening-100)<EPS:edition.decision==='pass'):validOpeningRisk(edition);
-  valid(count<=MAX_OPEN && all.length<=100 && allocation&&
+  valid(count<=(edition.riskPolicy===ACTIVE?OPENING_SLOTS:MAX_OPEN) && all.length<=100 && allocation&&
     new Set(originals.map(gameKey)).size===count && new Set(all.map(p=>p.marketId)).size===all.length,
     'invalid_allocation');
   const ids=all.map(identity);
@@ -144,12 +142,16 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
   const state=prev?structuredClone(prev):{version:1,day:edition.day,bankroll:100,publishedAt:edition.publishedAt,
     initialCount:count,cash:100,realizedPnl:0,events:[],positions:all.map(watchRow)};
   const rows=state.positions;
+  const activePolicy=activeBook(edition,state);
+  if(activePolicy)state.strategy=ACTIVE;
+  // Old instructions keep the entry rules under which they were issued.
+  const activeReview=activePolicy&&managed&&review?.strategy===ACTIVE;
   const decisions=managed ? consumeReview(state,review,now) : null;
   function record(p,type,price,amount,pnl,reason,at,bookAt=null,shares=p.filledShares) {
     const decision=(type==='BUY'||type==='SELL')&&decisions?.get(p.index);
     state.events.push({id:state.day+'-'+(state.events.length+1),type,index:p.index,at,bookAt,selection:p.selection,
       fixtureId:p.fixtureId,marketId:p.marketId,shares,price,amount,pnl,reason,
-      ...(decision?{reviewId:state.lastReviewId,reviewAt:state.lastReviewAt,probability:decision.probability,limit:decision.limit}:{})});
+      ...(decision?{...(activeReview?{strategy:ACTIVE}:{}),reviewId:state.lastReviewId,reviewAt:state.lastReviewAt,probability:decision.probability,limit:decision.limit}:{})});
   }
   function enter(p,cost,price,type,reason,at,bookAt) {
     const shares=round(cost/price);
@@ -181,7 +183,7 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
     // Newly discovered contracts are not part of the public opening edition.
     // Project their matchup without copying the private research or token.
     if(text(source.league,12)&&text(source.home,120)&&text(source.away,120)&&
-       ['h2h','spreads','player_prop'].includes(source.kind)){
+       ['h2h','spreads','totals','player_prop'].includes(source.kind)){
       Object.assign(p,{league:source.league,kind:source.kind,away:source.away,home:source.home});
     }
     if(p.status==='sold'||p.status==='settled'||p.retired)continue;
@@ -200,7 +202,8 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
     const decision=decisions?.get(p.index);
     if(decision && time(p.startsAt)>now) Object.assign(p,{latestProbability:decision.probability,
       latestAction:decision.action,latestReason:decision.reason,latestReviewAt:state.lastReviewAt,latestReviewId:state.lastReviewId});
-    const status=quoteState(p,q,now), at=time(q?.at), prior=time(p.quoteAt);
+    const mismatch=q&&(q.marketId!=null&&q.marketId!==p.marketId||q.tokenId!=null&&q.tokenId!==source.tokenId);
+    const status=mismatch?'invalid':quoteState(p,q,now), at=time(q?.at), prior=time(p.quoteAt);
     p.quoteStatus=status;p.markPrice=null;p.marketValue=p.status==='open'?null:0;
     if(['fresh','thin'].includes(status) || (status==='stale'&&(!Number.isFinite(prior)||at>prior))) p.quoteAt=q.at;
     if(status!=='fresh')continue;
@@ -226,8 +229,8 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
     const first=p.status==='watching' && p.index>=count && (managed||at>published);
     if(canBuy && (first||add) && (!p.discovered||managed)) {
       const probability=managed?decision.probability:p.probability;
-      const roi=entryRoi(probability,q.askCost,q.bidNet);
-      const target=tradeRiskLimit(probability,q.askCost,q.bidNet);
+      const roi=(activeReview?activeRoi:entryRoi)(probability,q.askCost,q.bidNet);
+      const target=(activeReview?activeLimit:tradeRiskLimit)(probability,q.askCost,q.bidNet);
       // Recompute on the actual executable book. Neither a cached estimate nor
       // an earlier review can authorize more exposure after a quote changes.
       if(target>p.costBasis)buys.push({p,q,roi,add,decision,target});
@@ -237,11 +240,12 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
   let active=rows.filter(p=>p.status==='open').length;
   for (const {p,q,roi,add,decision,target} of buys.sort((a,b)=>b.roi-a.roi||a.p.index-b.p.index)) {
     if(state.cash<.01)break;
-    if(!add && (active>=MAX_OPEN||used.has(gameKey(all[p.index]))))continue;
-    // Opening stakes stay frozen. All subsequent entries together must stay
-    // inside the per-game cap and the watchlist's advisory maximum, if any.
-    const cap=p.index<count?target:Math.min(target,p.stake);
-    const depth=Math.min(q.askSize,q.bidSize)-p.shares;
+    if(!add&&(activeReview?active>=OPEN_SLOTS:active>=MAX_OPEN||used.has(gameKey(all[p.index]))))continue;
+    // Recalculate after each sale and higher-ranked fill, including other
+    // contracts for this event. The signed opening stake stays immutable.
+    const room=activeReview?remainingRisk(all[p.index],rows,all,p.index):Infinity;
+    const cap=Math.min(target,room,p.index<count?Infinity:p.stake);
+    const depth=Math.min(q.askSize-(activeReview?0:p.shares),q.bidSize-p.shares,activeReview?MAX_SHARES-p.shares:Infinity);
     const max=Math.min(state.cash,cap-p.costBasis,depth*q.askCost,managed?decision.amount:Infinity);
     const amount=Math.floor(max*100+EPS)/100;
     if(amount<=0||amount/q.askCost+EPS<q.minSize)continue;
