@@ -64,7 +64,7 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
       assert.ok(Object.values(req.headers).some(v=>v.includes('fixture-test-only')));
       assert.ok(!req.body.includes('fixture-test-only'));
       const b=JSON.parse(req.body);
-      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?4096:provider==='neon'?3840:1200);
+      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?4096:provider==='neon'?3840:provider==='muse'?2560:1200);
       assert.ok(req.body.includes('counterpoint'));
       assert.ok(req.body.includes('nba-1'));
       assert.ok(!req.body.includes('example.org'));
@@ -88,6 +88,26 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
   assert.deepEqual(result.accepted[0].sources,base.sources);
   assert.deepEqual(result.accepted[0].factIndices,[0,1]);
   assert.ok(!JSON.stringify(result).includes('fixture-test-only'));
+});
+test('Grok can finish after 75 seconds only with a price card covering the full timeout',async()=>{
+  const valid=opts('grok',{timeoutMs:150_000});
+  assert.equal((await collectBatch(valid)).accepted.length,1);
+  await assert.rejects(collectBatch({...valid,timeoutMs:150_001}),/invalid_runtime/);
+  await assert.rejects(collectBatch({...valid,pricing:{...pricing.grok,validUntil:new Date(now+140_000).toISOString()}}),/unverified_pricing/);
+  await assert.rejects(collectBatch(opts('openai',{timeoutMs:75_001})),/invalid_runtime/);
+});
+test('a longer Muse scorecard still requires an exact reservation and a complete response',async()=>{
+  const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));
+  const config=opts('muse',{fixtures:games});
+  const q=quoteBatch(config);
+  assert.equal(q.maxOutputTokens,4096);
+  const raw=bodyFor('muse',games.map(f=>row.with(0,f.id)));
+  raw.usage.output_tokens=3100;
+  const result=await collectBatch({...config,...q,fetchImpl:async()=>Response.json(raw)});
+  assert.equal(result.accepted.length,4);
+  const incomplete=await collectBatch({...config,...q,fetchImpl:async()=>Response.json({...raw,status:'incomplete'})});
+  assert.equal(incomplete.accepted.length,0);
+  assert.ok(incomplete.rejected.every(r=>r.reason==='incomplete_response'));
 });
 test('Neon reserves its full combined thinking and answer ceiling before dispatch',async()=>{
   const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));
@@ -178,7 +198,7 @@ test('fail closed before dispatch for stale, missing or mismatched prices, caps,
   let n=0;
   const o=opts('muse',{fetchImpl:async()=>{n++;}});
   const q=quoteBatch(o),p=pricing.muse;
-  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(1200*9.25)+500);
+  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(2560*9.25)+500);
   for (const change of [{pricing:undefined},{pricing:{...p,model:'other'}},{pricing:{...p,validUntil:'2026-12-16T15:00:10Z'}},
     {pricing:{...p,verifiedAt:'2026-12-17T01:00:00Z'}},{pricing:{...p,inputUsdPerMillion:0}},
     {pricing:{...p,outputUsdPerMillion:Infinity}},{pricing:{...p,requestMicros:-1}},{apiKey:''},
@@ -190,7 +210,7 @@ test('fail closed before dispatch for stale, missing or mismatched prices, caps,
 });
 test('native identity, receipt ID, and numeric usage are mandatory; over-reservation usage is flagged',async()=>{
   for (const change of [{model:'wrong'},{id:''},{usage:{}},{usage:{input_tokens:-1,output_tokens:30}},
-    {usage:{input_tokens:10,output_tokens:1,total_tokens:3}},{usage:{input_tokens:10,output_tokens:1201}}]) {
+    {usage:{input_tokens:10,output_tokens:1,total_tokens:3}},{usage:{input_tokens:10,output_tokens:2561}}]) {
     await assert.rejects(()=>collectBatch(opts('muse',{fetchImpl:async()=>Response.json({...bodyFor('muse'),...change})})),
       e=>e.dispatched===true && Boolean(e.receipt?.receiptSha256));
   }

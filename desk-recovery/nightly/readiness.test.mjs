@@ -19,7 +19,7 @@ const inspect=(overlays=packets(),published=dynamicBoard())=>assessNightly({sche
  now:afterMidnight,postRollover:true,overlays});
 
 test('post-rollover gate merges overlapping fixtures once and covers a fully dynamic day after the snapshot ends',async()=>{
- const raw='const publishedFixtures = Object.freeze([\n'+JSON.stringify(scheduled)+',\n]);';
+ const raw='"use strict";const publishedSources=Object.freeze({});const publishedFixtures=Object.freeze(['+JSON.stringify(scheduled)+']);';
  const reads=[];
  const result=await liveReadiness({now:afterMidnight,postRollover:true,get:async (url,options)=>{
   const u=new URL(url);reads.push(u.pathname+u.search);assert.equal(options.method,'GET');

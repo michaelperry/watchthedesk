@@ -21,7 +21,10 @@ const leagues = new Map([
   ['NBA',240], ['NBA Cup',240], ['NFL',120], ['NHL',30], ['NCAAM',240], ['NCAAB',240],
   ['NCAAF',160], ['NCAA men’s basketball',240], ["NCAA men's basketball",240], ['NCAA football',160]
 ]);
-const LIMIT = 4, MAX_BYTES = 5400, MAX_RAW = 512 * 1024, TIMEOUT = 75_000, LEAD = 120_000;
+const LIMIT = 4, MAX_BYTES = 5400, MAX_RAW = 512 * 1024, LEAD = 120_000;
+// An ambiguous timeout locks every slot in the request. Give Grok's slower
+// reasoning calls time to finish, bounded by the pregame and pricing windows.
+const transportLimit = provider => provider==='grok' ? 150_000 : 75_000;
 const pacific = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const stamp = ms => new Date(ms).toISOString();
@@ -95,7 +98,7 @@ function request(provider,model,input,n) {
 function rates(provider,pricing,t) {
   const p = pricing?.[provider] ?? pricing;
   if (!p || p.model !== MODELS[provider] || ![p.inputUsdPerMillion,p.outputUsdPerMillion].every(v=>Number.isFinite(v) && v>0) ||
-      !(utc(p.verifiedAt)<=t && utc(p.validUntil)>t+TIMEOUT) || !nonnegative(p.requestMicros ?? 0) ||
+      !(utc(p.verifiedAt)<=t && utc(p.validUntil)>t+transportLimit(provider)) || !nonnegative(p.requestMicros ?? 0) ||
       !positive(p.overheadTokens ?? 512) || (p.overheadTokens ?? 512)<512) fail('unverified_pricing');
   return {...p};
 }
@@ -111,9 +114,10 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   if (rows.length > LIMIT || rows.some(f=>utc(f.startsAt)<=t+LEAD)) fail('ineligible_batch');
   const rate = rates(provider,pricing,t), model=MODELS[provider], input=prompt(rows,provider);
   if (Buffer.byteLength(input)>MAX_BYTES) fail('batch_too_large');
-  // Gemini's cap covers both thinking and the visible scorecards. Reserve
-  // the entire larger limit before sending even a single-game repair.
-  const outputLimit = provider==='grok'?4096:provider==='neon'?3072+768*rows.length:800+rows.length*400;
+  // Leave room for reasoning and all 15 forecast fields. Reserve the entire
+  // limit before dispatch, including for a single-game repair.
+  const outputLimit = provider==='grok'?4096:provider==='neon'?3072+768*rows.length:
+    provider==='muse'?2048+512*rows.length:800+rows.length*400;
   // Reserve additional headroom for Grok reasoning without increasing the
   // generation request or the shared day cap. Reject usage beyond this quote.
   const maxOutputTokens=outputLimit+(provider==='grok'?8192:0);
@@ -255,15 +259,16 @@ async function postOnce(fetchImpl,provider,apiKey,body,timeoutMs) {
 }
 
 export async function collectBatch(options) {
-  const {provider,now,maxCostMicros,fetchImpl=globalThis.fetch,saveRawReceipt,timeoutMs=TIMEOUT}=options;
+  const {provider,now,maxCostMicros,fetchImpl=globalThis.fetch,saveRawReceipt,timeoutMs=transportLimit(provider)}=options;
   const {t,quote,body,rows,rate}=prepare(options);
   const apiKey=options.apiKey ?? process.env[KEYS[provider]];
   if (!positive(maxCostMicros) || maxCostMicros<quote.maxCostMicros) fail('reservation_too_small');
   if (options.requestSha256!=null && options.requestSha256!==quote.requestSha256) fail('request_changed');
   if (typeof apiKey!=='string' || !apiKey.trim() || /\s/.test(apiKey)) fail('missing_environment_key');
-  if (!positive(timeoutMs) || timeoutMs>TIMEOUT || typeof fetchImpl!=='function' ||
+  if (!positive(timeoutMs) || timeoutMs>transportLimit(provider) || typeof fetchImpl!=='function' ||
       (saveRawReceipt!=null && typeof saveRawReceipt!=='function')) fail('invalid_runtime');
-  const {bytes,headers}=await postOnce(fetchImpl,provider,apiKey,body,timeoutMs);
+  const pregameMs=Math.min(...rows.map(f=>utc(f.startsAt)))-t-15_000;
+  const {bytes,headers}=await postOnce(fetchImpl,provider,apiKey,body,Math.min(timeoutMs,pregameMs));
   const end=clock(now);
   if (end<t) fail('clock_reversed',true);
   const meta={...quote,startedAt:stamp(t),receivedAt:stamp(end),receiptSha256:sha(bytes),

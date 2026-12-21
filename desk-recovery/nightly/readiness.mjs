@@ -1,6 +1,8 @@
 // Read-only readiness gate. It does not collect ballots or release anything.
 import {pathToFileURL} from 'node:url';
 import {fixtureSlot} from '../../public/desk-fixture-aliases.js';
+import {parseSchedule} from '../../scripts/desk-autopilot/schedule.mjs';
+export {parseSchedule};
 const KEY=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const OWNERS=['dot','grok','muse','claude','neon'];
 const PT=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -11,13 +13,6 @@ const fresh=(ts,now)=>Number.isFinite(ts)&&ts<=now+30000&&now-ts<=45*60000;
 export const dayAt=time=>PT.format(new Date(time));
 export const offsetDay=(day,offset)=>new Date(Date.parse(day+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
 export const upcomingDays=time=>[1,2].map(n=>offsetDay(dayAt(time),n));
-export function parseSchedule(body){
- const start='const publishedFixtures = Object.freeze(',index=body.indexOf(start);
- if(index<0)throw Error('canonical_fixture_literal_missing');
- const jsonStart=index+start.length,tail=body.slice(jsonStart),match=/^\[([\s\S]*?)\n\]\);/.exec(tail);
- if(!match)throw Error('canonical_fixture_literal_invalid');
- const rows=JSON.parse(match[0].slice(0,-2).replace(/,\s*\]$/, '\n]'));if(!Array.isArray(rows))throw Error('canonical_fixture_shape_invalid');return rows;
-}
 const targetDays=(now,postRollover)=>postRollover?[dayAt(now),offsetDay(dayAt(now),1)]:upcomingDays(now);
 const leagues=new Set(['NBA','NBA Cup','NHL','NFL','NCAA football','NCAA men’s basketball']);
 const label=x=>typeof x==='string' && x.trim() && x.length<=1000 && !/[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(x);
@@ -156,5 +151,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
    value.ready=value.ready&&published&&(pass||journal);
   }
   console.log(JSON.stringify(value));if(!(value.ready??value.complete))process.exitCode=2;
- }).catch(error=>{console.error(/^(canonical_fixture_|source_http_|source_size_limit|schedule_changed_|live_board_invalid_)/.test(error?.message)?error.message:'nightly_sources_unavailable');process.exitCode=3;});
+ }).catch(error=>{console.error(/^(invalid_schedule$|source_http_|source_size_limit|schedule_changed_|live_board_invalid_)/.test(error?.message)?error.message:'nightly_sources_unavailable');process.exitCode=3;});
 }

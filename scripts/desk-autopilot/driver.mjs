@@ -13,6 +13,8 @@ import {PRICES} from './picks/prices.mjs';
 import {captureMarkets} from './astra/markets.mjs';
 import {prepareAstra,analyzeAstra} from './astra/analyze.mjs';
 import {gradeEdition} from './astra/settle.mjs';
+import {parseSchedule} from './schedule.mjs';
+export {parseSchedule};
 
 const origin='https://watchthedesk.com';
 const dateFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -72,15 +74,6 @@ export function createWriter({key,get=fetch,now=Date.now,sleep=ms=>new Promise(r
     }
   };
 }
-export function parseSchedule(source) {
-  const literal=/const publishedFixtures\s*=\s*Object\.freeze\((\[[\s\S]*?\n\])\);/.exec(source);
-  if (!literal) fail('invalid_schedule');
-  let data;
-  try{data=JSON.parse(literal[1].replace(/,\s*\]$/,']'));}catch{fail('invalid_schedule');}
-  if (!Array.isArray(data)||!data.length||data.some(f=>typeof f?.id!=='string'||!f.id||!Number.isFinite(Date.parse(f.startsAt)))||
-      new Set(data.map(f=>f.id)).size!==data.length) fail('invalid_schedule');
-  return data;
-}
 async function publicText(path,get) {
   const response=await get(origin+path,{method:'GET',redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
   if (!response.ok) fail('public_read_failed');
@@ -100,7 +93,7 @@ const operations={discoverSlate,runPicks,enrichEvidence,attachLines,attachProps,
 export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer}={}) {
   const mode=env.DESK_MODE||'check';
   if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
-  const active={...operations,...ops}, day=dayOf(now()),tomorrow=shift(day,1),yesterday=shift(day,-1);
+  const started=now(),active={...operations,...ops},day=dayOf(started),tomorrow=shift(day,1),yesterday=shift(day,-1);
   const check=mode==='check', doPicks=check||mode==='all'||mode==='picks',
     doAstra=check||mode==='all'||mode==='astra', doSettle=mode==='all'||mode==='settle';
   const secret=env.DESK_AUTOPILOT_SIGNING_KEY, identityKey=secret;
@@ -288,6 +281,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     }
     const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
       available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
+      // The 28-minute job must finish in-flight receipts and read them back.
+      // Both Pacific dates share this cutoff. Unclaimed work stays available.
+      claimDeadline:started+23*60_000,
       refreshBoard:check?undefined:refreshBoard,fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
     const after=await readback();
     await guarded('paper',date,()=>priceBoard(date,after));

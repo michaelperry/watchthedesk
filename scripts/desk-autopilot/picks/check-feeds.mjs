@@ -4,16 +4,11 @@ import {discoverSlate} from './fixtures.mjs';
 import {planBatches} from './collect.mjs';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {parseSchedule} from '../schedule.mjs';
 
 const [datePT,dir,schedulePath]=process.argv.slice(2);
 if (!/^\d{4}-\d\d-\d\d$/.test(datePT)) throw Error('Pass a Pacific day formatted YYYY-MM-DD.');
-const existing=[];
-if (schedulePath) {
-  const body=readFileSync(schedulePath,'utf8');
-  const literal=/const publishedFixtures = Object\.freeze\((\[[\s\S]*?\n\])\);/.exec(body);
-  if (!literal) throw Error('Canonical schedule unavailable');
-  existing.push(...JSON.parse(literal[1].replace(/,\s*\]$/,']')));
-}
+const existing=schedulePath?parseSchedule(readFileSync(schedulePath,'utf8')):[];
 const fromDisk=async url=>{
   const u=new URL(url),slug=u.pathname.split('/').at(-2);
   const league=({'mens-college-basketball':'NCAAM','college-football':'NCAAF'})[slug]??slug.toUpperCase();

@@ -100,7 +100,9 @@ test('missing mode defaults to check, with no claim, hold, grade or provider cal
   assert.ok(s.calls.filter(c=>c.action==='slate').every(c=>[yesterday,day,tomorrow].includes(c.day)));
 });
 test('normal run persists every forecast and Astra once, settles a prior edition and verifies readback',async()=>{
-  const s=setup({mode:'all'}),r=await runDriver(s.args);
+  const compact='"use strict";const publishedSources=Object.freeze({});const publishedFixtures=Object.freeze('+
+    JSON.stringify([fixture(day),fixture(tomorrow)])+');';
+  const s=setup({mode:'all',servePublic:url=>url.endsWith('desk-schedule.js')?new Response(compact):null}),r=await runDriver(s.args);
   assert.equal(r.ok,true);assert.equal(s.models.length,6);assert.equal(s.storage.get(day).picks.length,5);
   assert.equal(s.storage.get(day).astraState,'published');assert.equal(s.storage.get(yesterday).results[0].result,'win');
   const claim=s.calls.find(c=>c.action==='claim'&&c.kind==='astra');
