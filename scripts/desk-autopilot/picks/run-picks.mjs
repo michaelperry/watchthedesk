@@ -84,7 +84,7 @@ function jobsFor(rows,day,pricing,at) {
     const quote=quoteBatch({...batch,pricing:pricing[batch.provider],now:at});
     const slots=batch.fixtures.map(f=>f.fixtureId).sort();
     const first=batch.fixtures[0],p=batch.provider;
-    const suffix=first.single.includes(p)?':score:single':first.scoreOnly.includes(p)?':score':'';
+    const suffix=first.single.includes(p)?(p==='grok'?':score:single:json':':score:single'):first.scoreOnly.includes(p)?':score':'';
     return {batch,quote,slots,key:claimKey(day,p,slots)+suffix,maxCents:Math.ceil(quote.maxCostMicros/10000)};
   });
 }

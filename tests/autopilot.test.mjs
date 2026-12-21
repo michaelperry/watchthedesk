@@ -303,14 +303,14 @@ test('an expired Grok timeout allows a separately funded single game exactly onc
   await slate([f,g],{at:at-1000});
   const solo=game=>{
     const x=claim('grok',[game],10);
-    return {...x,key:x.key+':score:single',requestSha256:sha('winner first '+game.id)};
+    return {...x,key:x.key+':score:single:json',requestSha256:sha('winner first '+game.id)};
   };
   const a=solo(f),b=solo(g);
   assert.equal((await post('claim',a,{at:at-1})).code,'duplicate');
   const fresh=await state(day,at);
   assert.deepEqual(fresh.single.grok,[f.id,g.id]);
   assert.equal(fresh.remainingPickCents,560);
-  for(const bad of [{...a,requestSha256:c.requestSha256},{...a,key:a.key+':repair'},
+  for(const bad of [{...a,requestSha256:c.requestSha256},{...a,key:a.key+':repair'},{...a,key:a.key.slice(0,-5)},
     {...a,slots:c.slots},{...a,key:c.key+':score'},{...a,key:c.key+':repair'}])
     assert.equal((await post('claim',bad,{at})).code,'duplicate');
   assert.equal((await post('claim',{...a,maxCents:561},{at})).code,'budget');
@@ -334,6 +334,41 @@ test('an expired Grok timeout allows a separately funded single game exactly onc
   assert.deepEqual({...original},{state:'failed',code:'provider_timeout',max_cents:20});
   const pub=await call('board?day='+day,null,{method:'GET',auth:false,at:later});
   assert.doesNotMatch(pub.text,/provider_timeout|:score:single|no_response|request_hash/);
+});
+
+test('only sealed free-form Grok format or citation rejections after a timeout can migrate to structured output once',async t=>{
+  const {post,state,slate,sql}=setup(t),fs=[1,2,3,4,5,6].map(n=>fixture(n));
+  const at=now+1000000,later=at+5000;
+  const old=fs.map(f=>claim('grok',[f],10));
+  await slate(fs);
+  for(const [i,c] of old.entries()){
+    assert.ok((await post('claim',c)).claimed);
+    assert.ok((await post('fail',{...ref(c),code:'provider_timeout'},{at:now+75000})).ok);
+    const legacy={...c,key:c.key+':score:single',requestSha256:sha('old '+i)};
+    sql.prepare("INSERT INTO desk_auto_jobs(job_key,day,spend_day,kind,provider,slots,request_hash,max_cents,created,state) VALUES(?,?,?,?,?,?,?,?,?,'claimed')")
+      .run(legacy.key,day,day,'picks','grok',JSON.stringify(c.slots),legacy.requestSha256,10,at);
+    const result=finish(legacy,[],at+1000);
+    result.rejected=[{fixtureId:fs[i].id,anchor:'grok',reason:['invalid_evidence','invalid_response','pass','winner_mismatch','invalid_response','invalid_evidence'][i]}];
+    assert.ok((await post('finish',result,{at:at+2000})).ok);
+    if(i===4)sql.prepare("UPDATE desk_auto_jobs SET sealed=NULL WHERE job_key=?").run(legacy.key);
+    if(i===5)sql.prepare("UPDATE desk_auto_jobs SET receipt='{}' WHERE job_key=?").run(legacy.key);
+  }
+  assert.deepEqual((await state(day,later)).single.grok,[]);
+  await slate(fs.map(f=>({...f,observedAt:iso(later)})),{at:later});
+  const before=await state(day,later);
+  assert.deepEqual(before.single.grok,[fs[0].id,fs[1].id]);
+  assert.deepEqual(before.available.grok,before.single.grok);
+  const c={...old[0],key:old[0].key+':score:single:json',requestSha256:sha('structured')};
+  assert.equal((await post('claim',{...c,requestSha256:sha('old 0')},{at:later})).code,'duplicate');
+  const race=await Promise.all([1,2].map(()=>post('claim',c,{at:later})));
+  assert.equal(race.filter(r=>r.claimed).length,1);
+  const result=finish(c,[],later+1000);
+  result.rejected=[{fixtureId:fs[0].id,anchor:'grok',reason:'invalid_evidence'}];
+  assert.ok((await post('finish',result,{at:later+2000})).ok);
+  const end=later+5000;
+  await slate(fs.map(f=>({...f,observedAt:iso(end)})),{at:end});
+  assert.deepEqual((await state(day,end)).available.grok,[fs[1].id]);
+  assert.equal((await post('claim',{...c,key:c.key+':again',requestSha256:sha('again')},{at:end})).code,'duplicate');
 });
 
 test('transport ambiguity, unverified receipts, in-flight jobs and ordinary passes never qualify for a single forecast',async t=>{

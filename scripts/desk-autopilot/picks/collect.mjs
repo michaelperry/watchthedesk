@@ -96,10 +96,28 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
   }
   return plan.sort((a,b)=>a.slot-b.slot || PROVIDERS.indexOf(a.provider)-PROVIDERS.indexOf(b.provider));
 }
-function request(provider,model,input,n) {
+// Grok Responses supports draft 2020-12 tuples. Each branch names a real
+// reason fact and limits the counterpoint to different evidence. The local
+// validator still checks the complete response, including the score order.
+function grokScoreFormat({fixtureId,away,home,league,facts}) {
+  const tuple=(...prefixItems)=>({type:'array',prefixItems,minItems:prefixItems.length,maxItems:prefixItems.length});
+  const id={const:fixtureId},team={type:'string',enum:[away,home]};
+  const score={type:'integer',minimum:0,maximum:leagues.get(league)};
+  const explanation={type:'string',minLength:12,maxLength:150};
+  const normalized=facts.map(s=>s.trim().toLowerCase());
+  const predictions=normalized.map((fact,i)=>tuple(id,team,score,team,score,explanation,explanation,
+    {const:i},{type:'integer',enum:normalized.flatMap((s,j)=>s===fact?[]:[j])},
+    {type:'integer',minimum:50,maximum:99}));
+  const pass=tuple(id,{const:'PASS'},{type:'string',minLength:5,maxLength:220});
+  return {type:'json_schema',name:'pregame_score',schema:tuple({anyOf:[...predictions,pass]})};
+}
+function request(provider,model,input,n,rows) {
   if (provider === 'claude') return {model,max_tokens:n,thinking:{type:'adaptive'},output_config:{effort:'low'},messages:[{role:'user',content:input}]};
   if (provider === 'neon') return {contents:[{parts:[{text:input}]}],generationConfig:{maxOutputTokens:n,thinkingConfig:{thinkingLevel:'LOW'},responseMimeType:'application/json'}};
-  return {model,max_output_tokens:n,reasoning:{effort:'low'},input,store:false,...(provider==='openai'?{service_tier:'default'}:{})};
+  const body={model,max_output_tokens:n,reasoning:{effort:'low'},input,store:false};
+  if (provider==='openai') body.service_tier='default';
+  if (provider==='grok' && format(rows[0],provider)==='single') body.text={format:grokScoreFormat(rows[0])};
+  return body;
 }
 function rates(provider,pricing,t) {
   const p = pricing?.[provider] ?? pricing;
@@ -128,7 +146,7 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   // Reserve additional headroom for Grok reasoning without increasing the
   // generation request or the shared day cap. Reject usage beyond this quote.
   const maxOutputTokens=outputLimit+(provider==='grok'?8192:0);
-  const body = JSON.stringify(request(provider,model,input,outputLimit));
+  const body = JSON.stringify(request(provider,model,input,outputLimit,rows));
   // Reserve one input token per UTF-8 wire byte plus conservative framing overhead.
   const maxInputTokens = Buffer.byteLength(body)+Math.max(rate.overheadTokens ?? 512,provider==='grok'?8192:512);
   const maxCostMicros = charge(rate,maxInputTokens,maxOutputTokens);

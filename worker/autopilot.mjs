@@ -30,7 +30,11 @@ function seal(raw,key,claim){
 const q=(db,s,...args)=>db.prepare(s).bind(...args);
 const all=async(db,s,...args)=>(await q(db,s,...args).all()).results;
 const dayRow=(db,d)=>q(db,'SELECT * FROM desk_auto_days WHERE day=?',d).first();
-const jobs=(db,d)=>all(db,'SELECT job_key,provider,state,slots,accepted,rejected,code,created,completed,result,spend_day,request_hash,(receipt IS NULL AND sealed IS NULL) AS no_response FROM desk_auto_jobs WHERE day=? AND kind=?',d,'picks');
+const jobs=(db,d)=>all(db,`SELECT job_key,provider,state,slots,accepted,rejected,code,created,completed,result,spend_day,request_hash,
+ (receipt IS NULL AND sealed IS NULL) AS no_response,
+ CASE WHEN length(sealed)>0 AND json_valid(receipt) THEN
+   json_extract(receipt,'$.requestSha256')=request_hash AND length(json_extract(receipt,'$.receiptSha256'))=64
+ END AS sealed_response FROM desk_auto_jobs WHERE day=? AND kind=?`,d,'picks');
 function omit(x,keys){return Object.fromEntries(Object.entries(x).filter(([k])=>!keys.includes(k)))}
 export async function readBoard(db,day,privateData=false){
  const [row,claims]=await Promise.all([dayRow(db,day),jobs(db,day)]);
@@ -71,6 +75,7 @@ const recoverable=new Set(['omitted','duplicate','invalid_response','invalid_sha
 const meteredFailure=j=>j.provider==='grok'&&j.state==='failed'&&j.code==='usage_exceeds_reservation';
 const receiptWindow=15*60_000;
 const singleSuffix=':score:single';
+const grokSingleSuffix=singleSuffix+':json';
 const attempts=(claims,p,id)=>claims.filter(j=>j.provider===p&&parse(j.slots).includes(id));
 function hasBowlForm(f){
  return f.collegeEvidence==='bowl'&&['NCAAF','NCAA football'].includes(f.league)&&
@@ -86,6 +91,17 @@ function allowSingle(existing,f,day,today,now){
     parse(j.accepted).some(p=>p.fixtureId===f.id)))return false;
  const [last,...earlier]=[...existing].sort((a,b)=>b.completed-a.completed);
  const reason=j=>j.state==='published'&&parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason;
+ // Grok's old free-form single could return broken JSON or cite the same
+ // evidence twice. Only a sealed rejection after an expired timeout can
+ // migrate to the structured format. Never repeat a structured request.
+ if(existing.some(j=>j.job_key.endsWith(singleSuffix))){
+   const timeout=earlier[0];
+   return last.provider==='grok'&&last.job_key.endsWith(singleSuffix)&&last.sealed_response===1&&
+     ['invalid_response','invalid_evidence'].includes(reason(last))&&
+     timeout?.state==='failed'&&timeout.code==='provider_timeout'&&timeout.no_response===1&&
+     timeout.created<last.created-receiptWindow&&timeout.completed<=last.created&&
+     earlier.slice(1).every(j=>j.completed<=timeout.created&&recoverable.has(reason(j)));
+ }
  if(last.provider==='grok'&&last.state==='failed'&&last.code==='provider_timeout'){
    return last.no_response===1&&last.created<now-receiptWindow&&earlier.length<=1&&
      earlier.every(j=>j.completed<=last.created&&recoverable.has(reason(j)));
@@ -99,8 +115,9 @@ function allowSingle(existing,f,day,today,now){
 }
 function eligibility(existing,f,day,today,now){
  if(!existing.length)return 'standard';
- if(existing.some(j=>j.job_key.endsWith(singleSuffix)))return;
+ if(existing.some(j=>j.job_key.endsWith(grokSingleSuffix)))return;
  if(allowSingle(existing,f,day,today,now))return 'single';
+ if(existing.some(j=>j.job_key.endsWith(singleSuffix)))return;
  if(existing.length===1&&meteredFailure(existing[0]))return 'standard';
  if(existing.length>2||existing.some(j=>j.state!=='published'||parse(j.accepted).some(p=>p.fixtureId===f.id)))return;
  const reasons=existing.map(j=>parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason);
@@ -204,7 +221,8 @@ async function claim(db,b,now){
     const prior=attempts(current,provider,slot),mode=eligibility(prior,f,day,today,now);
     if(embedded(day,slot,provider)||!mode||mode==='review'&&(!key.endsWith(':score')||prior.some(j=>j.request_hash===requestSha256)))return fail('duplicate');
     if(mode==='single'){
-      if(slots.length!==1||key!=='picks:'+day+':'+provider+':'+sha(stringify([day,provider,slots]))+singleSuffix||
+      const suffix=provider==='grok'?grokSingleSuffix:singleSuffix;
+      if(slots.length!==1||key!=='picks:'+day+':'+provider+':'+sha(stringify([day,provider,slots]))+suffix||
          prior.some(j=>j.request_hash===requestSha256))return fail('duplicate');
     }else if(key.includes(singleSuffix))return fail('ineligible');
     if(f.collegeEvidence&&!key.includes(':score'))return fail('ineligible');

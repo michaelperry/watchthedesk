@@ -146,6 +146,34 @@ test('one-game assessments are isolated and verify both named teams, the winner,
     assert.equal((await get([home,home.with(0,'extra')])).accepted.length,0);
   }
 });
+test('Grok single-game schema binds IDs, real distinct evidence, a pass option and charged request bytes',async()=>{
+  const game={...base,single:['grok'],facts:[...base.facts,base.facts[0].toUpperCase()]};
+  const config=opts('grok',{fixtures:[game]}),quote=quoteBatch(config);
+  let body;
+  const answer=await collectBatch({...config,...quote,fetchImpl:async(_,r)=>{
+    body=r.body;return Response.json(bodyFor('grok',[['nba-1','PASS','Missing evidence.']]));
+  }});
+  assert.equal(answer.rejected[0].reason,'pass');
+  assert.equal(quote.requestSha256,createHash('sha256').update(body).digest('hex'));
+  assert.equal(quote.maxInputTokens,Buffer.byteLength(body)+8192);
+  const format=JSON.parse(body).text.format;
+  assert.equal(format.type,'json_schema');assert.equal(format.schema.maxItems,1);
+  const variants=format.schema.prefixItems[0].anyOf;
+  assert.equal(variants.at(-1).prefixItems[1].const,'PASS');
+  const branches=variants.slice(0,-1);
+  assert.deepEqual(branches.map(r=>r.prefixItems[7].const),[0,1,2]);
+  assert.deepEqual(branches.map(r=>r.prefixItems[8].enum),[[1],[0,2],[1]]);
+  for(const r of branches){
+    assert.equal(r.minItems,10);assert.equal(r.maxItems,10);
+    assert.equal(r.prefixItems[0].const,game.id);assert.deepEqual(r.prefixItems[1].enum,['AAA','BBB']);
+  }
+  for(const [p,f] of [['grok',base],['openai',{...game,single:['openai']}]]){
+    await collectBatch(opts(p,{fixtures:[f],fetchImpl:async(_,r)=>{
+      assert.equal(JSON.parse(r.body).text,undefined);
+      return Response.json(bodyFor(p));
+    }}));
+  }
+});
 test('a longer Muse scorecard still requires an exact reservation and a complete response',async()=>{
   const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));
   const config=opts('muse',{fixtures:games});
