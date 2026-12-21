@@ -1,0 +1,49 @@
+/* Episode library uses the same ink, green and type as the main board. */
+.ep-index > header,.ep-index > main{width:min(1140px,calc(100% - 64px));margin-inline:auto}
+.ep-index nav,.ep-index footer{display:flex;align-items:center;gap:clamp(14px,3vw,32px);flex-wrap:wrap;font-size:.9rem}
+.ep-index nav{border-bottom:1px solid var(--line);min-height:64px}
+.ep-index nav a{padding-block:12px;text-decoration:none}
+.ep-index .ep-brand{margin-right:auto;font-weight:bold;white-space:nowrap}
+.ep-brand .icon{color:var(--accent);border-color:var(--accent)}
+.ep-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:clamp(20px,3.5vw,40px) 0 8px}
+.ep-heading h1,.ep-watch h2{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:700;text-wrap:balance}
+.ep-heading h1{font-size:clamp(2.1rem,5vw,3.8rem);line-height:1.08;letter-spacing:-.055em;margin:0}
+.ep-heading>span,.ep-watch time,.ep-art span{font:400 .78rem/1.35 "IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+.ep-heading>span,.ep-watch time{color:var(--dim)}
+.ep-grid{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 24px;margin:22px 0 44px;padding:0}
+.ep-grid li,.ep-caption{min-width:0}
+.ep-watch{display:flex;flex-direction:column;gap:12px;height:100%;text-decoration:none}
+.ep-watch:focus-visible{outline:2px solid var(--accent);outline-offset:5px}
+.ep-art{position:relative;aspect-ratio:16/9;background:#161616;overflow:hidden}
+.ep-art img{display:block;width:100%;height:100%;object-fit:cover}
+.ep-art span{position:absolute;right:8px;bottom:8px;padding:3px 6px;background:#000e;color:#fff}
+.ep-watch time{display:block}
+.ep-watch h2{font-size:clamp(1.1rem,1.6vw,1.32rem);line-height:1.2;letter-spacing:-.022em;overflow-wrap:anywhere;margin:5px 0 7px}
+.ep-action{display:inline-flex;align-items:center;gap:7px;color:var(--accent);font-size:.81rem;line-height:1.4}
+.ep-action span{font:500 1.05rem/1 system-ui,sans-serif}
+.ep-index a:hover,.ep-watch:focus-visible h2,.ep-receipt a:hover{color:var(--accent)}
+.ep-watch:is(:hover,:focus-visible) .ep-art{outline:2px solid var(--accent);outline-offset:-2px}
+.ep-index footer{padding:0 0 48px}
+.ep-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin:1.8rem 0 2.6rem}
+.ep-receipt{min-width:0;padding:20px;background:#131612;border-top:2px solid var(--accent);line-height:1.5}
+.ep-receipt > span{font-size:.77rem;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+.ep-receipt h3{font-size:clamp(1rem,2.25vw,1.55rem);line-height:1.25;letter-spacing:-.04em;margin:8px 0 0}
+.ep-receipt p{font-size:.9rem;margin:6px 0}
+.ep-receipt p:first-of-type{margin-top:16px;color:#bbb}
+.ep-receipt small{display:block;margin-top:14px;color:#ccc}
+body:not(.ep-index) main > h1{font-size:clamp(1.7rem,5.6vw,3.7rem);line-height:1.1;letter-spacing:-.065em;margin:14px 0 20px;overflow-wrap:anywhere}
+body:not(.ep-index) main > p,body:not(.ep-index) main > ul{line-height:1.6;overflow-wrap:anywhere}
+body:not(.ep-index) nav a[href="/episodes"]{color:var(--accent)}
+@media(max-width:880px){.ep-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 18px}}
+@media(max-width:570px){
+ .ep-index > header,.ep-index > main{width:calc(100% - 32px)}
+ .ep-grid{grid-template-columns:1fr;gap:0;margin:14px 0 28px}
+ .ep-grid li{border-bottom:1px solid var(--line)}
+ .ep-index nav,.ep-index footer{font-size:.78rem;gap:12px}
+ .ep-watch{display:grid;grid-template-columns:37% minmax(0,1fr);align-items:center;gap:14px;padding:14px 0}
+ .ep-watch h2{font-size:1.03rem;line-height:1.22;margin:4px 0}
+ .ep-art span{right:4px;bottom:4px;font-size:.68rem;padding:2px 4px}
+ .ep-watch time,.ep-action{font-size:.73rem}
+ .ep-receipt{padding:16px}
+ body:not(.ep-index) main > nav{font-size:.82rem;row-gap:8px;column-gap:14px}
+}

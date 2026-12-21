@@ -34,7 +34,7 @@ async function run(request,env,now,action){
    for(const r of result.results??[])for(const q of JSON.parse(r.payload)){
     const key=q.fixtureId+':'+q.kind;
     if(!rows.has(key))rows.set(key,{fixtureId:q.fixtureId,startsAt:q.startsAt,sourceSeenAt:q.sourceSeenAt,kind:q.kind,
-      bookmaker:q.bookmaker, outcomes:q.outcomes.map(o=>({outcome:o.outcome,line:o.line,profitOnTen:Math.round((o.decimalPrice-1)*1000)/100})),status:now>=Date.parse(q.startsAt)?'pregame_history':now-Date.parse(q.sourceSeenAt)>5*60000?'snapshot':'recent'});
+      bookmaker:q.bookmaker, publishedAt:new Date(r.published).toISOString(), outcomes:q.outcomes.map(o=>({outcome:o.outcome,side:o.side,decimalPrice:o.decimalPrice,line:o.line,profitOnTen:Math.round((o.decimalPrice-1)*1000)/100})),status:now>=Date.parse(q.startsAt)?'pregame_history':now-Date.parse(q.sourceSeenAt)>5*60000?'snapshot':'recent'});
    }
    return json({state:rows.size?'available':'unavailable',source:'The Odds API',quotes:[...rows.values()]});
   }
@@ -50,13 +50,26 @@ async function run(request,env,now,action){
    await db.prepare(schema).run();
    const lease=crypto.randomUUID();
    const r=await db.prepare('INSERT OR IGNORE INTO desk_sportsbook_daily(day,lease,credits) VALUES(?,?,?) RETURNING lease').bind(today,lease,cap).first();
-   return r?json({lease:r.lease},201):json({state:'already_reserved'},409);
+   if(r)return json({lease:r.lease},201);
+   // A timed-out upstream call may already have consumed credits. Do not
+   // issue a second lease merely because the first response was lost.
+   const prior=await db.prepare('SELECT published FROM desk_sportsbook_daily WHERE day=?').bind(today).first();
+   return json({state:'already_reserved',published:!!prior?.published,
+    code:prior?.published?'snapshot_already_published':'reconcile_credit_usage'},409);
   }
   if(!/^[a-f0-9-]{36}$/.test(payload.lease??'')||!Array.isArray(payload.rows)||!payload.rows.length||payload.rows.length>220)return json({},400);
-  const clean=payload.rows.map(x=>validRow(x,now));
+  const prior=await db.prepare('SELECT published,payload FROM desk_sportsbook_daily WHERE day=? AND lease=?').bind(today,payload.lease).first();
+  if(!prior)return json({state:'no_open_reservation'},409);
+  // A successful replay returns the original timestamp and never makes an
+  // old snapshot look current. Different prices require a new authorization.
+  const clean=payload.rows.map(x=>validRow(x,prior.published??now));
   if(clean.some(x=>!x)||new Set(clean.map(x=>x.fixtureId+':'+x.kind)).size!==clean.length)return json({},422);
-  const r=await db.prepare('UPDATE desk_sportsbook_daily SET published=?,payload=? WHERE day=? AND lease=? AND published IS NULL RETURNING day').bind(now,JSON.stringify(clean),today,payload.lease).first();
-  return r?json({state:'published',count:clean.length},201):json({state:'no_open_reservation'},409);
+  const serialized=JSON.stringify(clean);
+  if(prior.published!=null)return prior.payload===serialized?json({state:'published',count:clean.length,reused:true,publishedAt:new Date(prior.published).toISOString()},201):json({state:'snapshot_conflict'},409);
+  const r=await db.prepare('UPDATE desk_sportsbook_daily SET published=?,payload=? WHERE day=? AND lease=? AND published IS NULL RETURNING day').bind(now,serialized,today,payload.lease).first();
+  if(r)return json({state:'published',count:clean.length},201);
+  const saved=await db.prepare('SELECT published,payload FROM desk_sportsbook_daily WHERE day=? AND lease=?').bind(today,payload.lease).first();
+  return saved?.published&&saved.payload===serialized?json({state:'published',count:clean.length,reused:true,publishedAt:new Date(saved.published).toISOString()},201):json({state:'snapshot_conflict'},409);
  }catch(e){return action==='read'?json({state:'unavailable',quotes:[]}):json({state:'not_saved'},503);}
 }
 export function sportsbookRoute(request,env,now=Date.now()){
@@ -65,3 +78,4 @@ export function sportsbookRoute(request,env,now=Date.now()){
  if(p===prefix+'/reserve')return run(request,env,now,'reserve');
  if(p===prefix+'/publish')return run(request,env,now,'publish');
 }
+

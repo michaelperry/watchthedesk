@@ -29,8 +29,13 @@ const render=(selectedPacificDay,ballots,hasNeon=false)=>{
   return target.textContent;
 };
 test('coverage explicitly separates a missing date from a verified partial slate',()=>{
-  assert.match(render('2026-12-18',[]),/No verified schedule has been published/);
-  assert.match(render('2026-12-17',Array.from({length:5},()=>({}))),/0 of 25 Anchor winner picks published.*Partial verified schedule/);
+  assert.match(render('2030-01-01',[]),/No verified schedule has been published/);
+  for (const [date,count] of [['2026-12-17',26],['2026-12-18',55]]) {
+    const rows=fixtures.filter(f=>day(f.startsAt)===date);
+    assert.equal(rows.length,count);
+    assert.equal(new Set(rows.map(f=>f.id)).size,count);
+    assert.match(render(date,rows.map(()=>({}))),new RegExp('0 of '+(count*5)+' Anchor winner picks published.*Partial verified schedule'));
+  }
   assert.match(render(days[0],[{}]),/0 of 5 Anchor winner picks published.*Partial verified schedule/);
 });
 test('4/5 is incomplete, the fifth response makes it complete',()=>{

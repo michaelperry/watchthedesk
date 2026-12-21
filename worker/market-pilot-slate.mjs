@@ -24,6 +24,26 @@ export const marketDays=Object.freeze({
     "parts": 2,
     "end": "2026-12-04T08:00:00Z",
     "bucket": "pilot-2026-12-03"
+  },
+  "2026-12-04": {
+    "parts": 2,
+    "end": "2026-12-05T08:00:00Z",
+    "bucket": "pilot-2026-12-04"
+  },
+  "2026-12-05": {
+    "parts": 2,
+    "end": "2026-12-06T08:00:00Z",
+    "bucket": "pilot-2026-12-05"
+  },
+  "2026-12-08": {
+    "parts": 3,
+    "end": "2026-12-09T08:00:00Z",
+    "bucket": "pilot-2026-12-08"
+  },
+  "2026-12-09": {
+    "parts": 2,
+    "end": "2026-12-10T08:00:00Z",
+    "bucket": "pilot-2026-12-09"
   }
 });
 export const slate=Object.freeze({
@@ -2256,8 +2276,9 @@ export const slate=Object.freeze({
     "awayName": "Binghamton",
     "homeName": "Le Moyne",
     "team": "Le Moyne",
-    "cents": 56.0,
-    "observedAt": "2026-12-02T13:58:51.833Z"
+    "cents": 54.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6648948": {
     "away": "CALBAP",
@@ -2268,8 +2289,9 @@ export const slate=Object.freeze({
     "awayName": "California Baptist",
     "homeName": "UC San Diego",
     "team": "UC San Diego",
-    "cents": 82.5,
-    "observedAt": "2026-12-02T13:58:55.784Z"
+    "cents": 88.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6655015": {
     "away": "E WASH",
@@ -2280,8 +2302,9 @@ export const slate=Object.freeze({
     "awayName": "Eastern Wash.",
     "homeName": "Portland St.",
     "team": "Portland St.",
-    "cents": 71.5,
-    "observedAt": "2026-12-02T13:58:55.784Z"
+    "cents": 67.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6655975": {
     "away": "GRAMB",
@@ -2292,8 +2315,9 @@ export const slate=Object.freeze({
     "awayName": "Grambling",
     "homeName": "Howard",
     "team": "Howard",
-    "cents": 79.5,
-    "observedAt": "2026-12-02T13:58:51.834Z"
+    "cents": 80.5,
+    "observedAt": "2026-12-03T14:11:08.190Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6649754": {
     "away": "JMU",
@@ -2304,8 +2328,9 @@ export const slate=Object.freeze({
     "awayName": "James Madison",
     "homeName": "Elon",
     "team": "James Madison",
-    "cents": 61.5,
-    "observedAt": "2026-12-02T13:58:51.833Z"
+    "cents": 56.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6654313": {
     "away": "MO ST",
@@ -2316,8 +2341,9 @@ export const slate=Object.freeze({
     "awayName": "Missouri St.",
     "homeName": "Arkansas St.",
     "team": "Arkansas St.",
-    "cents": 83.5,
-    "observedAt": "2026-12-02T13:58:51.833Z"
+    "cents": 83,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6653516": {
     "away": "PRINCE",
@@ -2328,8 +2354,9 @@ export const slate=Object.freeze({
     "awayName": "Princeton",
     "homeName": "Vermont",
     "team": "Princeton",
-    "cents": 53.5,
-    "observedAt": "2026-12-02T13:58:51.832Z"
+    "cents": 55,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6651992": {
     "away": "SO DAK",
@@ -2339,9 +2366,10 @@ export const slate=Object.freeze({
     "market": "aec-cbb-sdak-nfl-2026-12-03",
     "awayName": "South Dakota",
     "homeName": "North Florida",
-    "team": "South Dakota",
-    "cents": 52.5,
-    "observedAt": "2026-12-02T13:58:51.833Z"
+    "team": "North Florida",
+    "cents": 54.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6655275": {
     "away": "UC DAV",
@@ -2353,7 +2381,8 @@ export const slate=Object.freeze({
     "homeName": "North Dakota St.",
     "team": "North Dakota St.",
     "cents": 63.5,
-    "observedAt": "2026-12-02T14:00:42.494Z"
+    "observedAt": "2026-12-03T14:11:13.238Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6654401": {
     "away": "UC RIV",
@@ -2364,8 +2393,9 @@ export const slate=Object.freeze({
     "awayName": "UC Riverside",
     "homeName": "UC Irvine",
     "team": "UC Irvine",
-    "cents": 82.5,
-    "observedAt": "2026-12-02T13:58:55.784Z"
+    "cents": 81.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6655861": {
     "away": "UTRGV",
@@ -2375,9 +2405,10 @@ export const slate=Object.freeze({
     "market": "aec-cbb-utrgv-nichls-2026-12-03",
     "awayName": "UTRGV",
     "homeName": "Nicholls",
-    "team": "Nicholls",
-    "cents": 51.0,
-    "observedAt": "2026-12-02T13:58:51.834Z"
+    "team": "UTRGV",
+    "cents": 53.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6652431": {
     "away": "WEB ST",
@@ -2388,8 +2419,9 @@ export const slate=Object.freeze({
     "awayName": "Weber St.",
     "homeName": "Utah Tech",
     "team": "Utah Tech",
-    "cents": 70.5,
-    "observedAt": "2026-12-02T13:58:51.834Z"
+    "cents": 67.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-03"
   },
   "ncaam-ncaa-6652737": {
     "away": "W ILL",
@@ -2412,8 +2444,9 @@ export const slate=Object.freeze({
     "awayName": "Cleveland Cavaliers",
     "homeName": "Chicago Bulls",
     "team": "Cleveland Cavaliers",
-    "cents": 60.5,
-    "observedAt": "2026-12-02T13:58:34.410Z"
+    "cents": 59.5,
+    "observedAt": "2026-12-03T14:10:53.410Z",
+    "day": "2026-12-03"
   },
   "0022600336": {
     "away": "IND",
@@ -2450,8 +2483,9 @@ export const slate=Object.freeze({
     "awayName": "Utah Jazz",
     "homeName": "Portland Trail Blazers",
     "team": "Portland Trail Blazers",
-    "cents": 79.0,
-    "observedAt": "2026-12-02T13:58:34.410Z"
+    "cents": 77.5,
+    "observedAt": "2026-12-03T14:09:15.620Z",
+    "day": "2026-12-03"
   },
   "0022600337": {
     "away": "WAS",
@@ -2463,7 +2497,8 @@ export const slate=Object.freeze({
     "homeName": "Miami Heat",
     "team": "Miami Heat",
     "cents": 79.5,
-    "observedAt": "2026-12-02T13:58:34.410Z"
+    "observedAt": "2026-12-03T14:10:53.410Z",
+    "day": "2026-12-03"
   },
   "nfl-2026-13-kc-lar": {
     "away": "KC",
@@ -2474,8 +2509,9 @@ export const slate=Object.freeze({
     "awayName": "Kansas City Chiefs",
     "homeName": "Los Angeles Rams",
     "team": "Kansas City Chiefs",
-    "cents": 55.1,
-    "observedAt": "2026-12-02T13:58:41.514Z"
+    "cents": 52.6,
+    "observedAt": "2026-12-03T14:09:16.080Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020455": {
     "away": "BUF",
@@ -2486,8 +2522,9 @@ export const slate=Object.freeze({
     "awayName": "Buffalo Sabres",
     "homeName": "Calgary Flames",
     "team": "Buffalo Sabres",
-    "cents": 56.5,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 59.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020453": {
     "away": "CBJ",
@@ -2498,8 +2535,9 @@ export const slate=Object.freeze({
     "awayName": "Columbus Blue Jackets",
     "homeName": "Carolina Hurricanes",
     "team": "Carolina Hurricanes",
-    "cents": 74.5,
-    "observedAt": "2026-12-02T13:58:41.301Z"
+    "cents": 73.5,
+    "observedAt": "2026-12-03T14:11:08.266Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020454": {
     "away": "CHI",
@@ -2510,8 +2548,9 @@ export const slate=Object.freeze({
     "awayName": "Chicago Blackhawks",
     "homeName": "Nashville Predators",
     "team": "Nashville Predators",
-    "cents": 67.5,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 65.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020450": {
     "away": "COL",
@@ -2522,8 +2561,9 @@ export const slate=Object.freeze({
     "awayName": "Colorado Avalanche",
     "homeName": "Detroit Red Wings",
     "team": "Colorado Avalanche",
-    "cents": 60.5,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 57.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020457": {
     "away": "DAL",
@@ -2534,8 +2574,9 @@ export const slate=Object.freeze({
     "awayName": "Dallas Stars",
     "homeName": "Seattle Kraken",
     "team": "Dallas Stars",
-    "cents": 65.0,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 64.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020448": {
     "away": "FLA",
@@ -2547,7 +2588,8 @@ export const slate=Object.freeze({
     "homeName": "Toronto Maple Leafs",
     "team": "Florida Panthers",
     "cents": 58.5,
-    "observedAt": "2026-12-02T13:58:41.301Z"
+    "observedAt": "2026-12-03T14:10:41.252Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020459": {
     "away": "MIN",
@@ -2558,8 +2600,9 @@ export const slate=Object.freeze({
     "awayName": "Minnesota Wild",
     "homeName": "Los Angeles Kings",
     "team": "Minnesota Wild",
-    "cents": 55.0,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 56.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020449": {
     "away": "NJD",
@@ -2570,8 +2613,9 @@ export const slate=Object.freeze({
     "awayName": "New Jersey Devils",
     "homeName": "Ottawa Senators",
     "team": "Ottawa Senators",
-    "cents": 51.5,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 55.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020452": {
     "away": "NYI",
@@ -2581,9 +2625,10 @@ export const slate=Object.freeze({
     "market": "aec-nhl-nyi-phi-2026-12-03",
     "awayName": "New York Islanders",
     "homeName": "Philadelphia Flyers",
-    "team": "New York Islanders",
+    "team": "Philadelphia Flyers",
     "cents": 50.5,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020451": {
     "away": "SJS",
@@ -2594,8 +2639,9 @@ export const slate=Object.freeze({
     "awayName": "San Jose Sharks",
     "homeName": "New York Rangers",
     "team": "New York Rangers",
-    "cents": 61.0,
-    "observedAt": "2026-12-02T13:58:41.301Z"
+    "cents": 61.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020458": {
     "away": "UTA",
@@ -2606,8 +2652,9 @@ export const slate=Object.freeze({
     "awayName": "Utah Mammoth",
     "homeName": "Vegas Golden Knights",
     "team": "Vegas Golden Knights",
-    "cents": 63.0,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 62.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
   },
   "nhl-2026020456": {
     "away": "WSH",
@@ -2618,8 +2665,1179 @@ export const slate=Object.freeze({
     "awayName": "Washington Capitals",
     "homeName": "Edmonton Oilers",
     "team": "Edmonton Oilers",
-    "cents": 54.5,
-    "observedAt": "2026-12-02T13:58:41.302Z"
+    "cents": 53.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-03"
+  },
+  "ncaam-ncaa-6652804": {
+    "away": "BRAD",
+    "home": "NO TEX",
+    "startsAt": "2026-12-05T01:00:00Z",
+    "path": "/sports/cbb/cbb-bradly-ntx-2026-12-04",
+    "market": "aec-cbb-bradly-ntx-2026-12-04",
+    "awayName": "Bradley",
+    "homeName": "North Texas",
+    "team": "North Texas",
+    "cents": 80,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6652594": {
+    "away": "BROWN",
+    "home": "BRYANT",
+    "startsAt": "2026-12-04T23:00:00Z",
+    "path": "/sports/cbb/cbb-brown-bryant-2026-12-04",
+    "market": "aec-cbb-brown-bryant-2026-12-04",
+    "awayName": "Brown",
+    "homeName": "Bryant",
+    "team": "Bryant",
+    "cents": 64,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6652937": {
+    "away": "COLUMB",
+    "home": "NEWHAV",
+    "startsAt": "2026-12-04T23:00:00Z",
+    "path": "/sports/cbb/cbb-colmb-nhvn-2026-12-04",
+    "market": "aec-cbb-colmb-nhvn-2026-12-04",
+    "awayName": "Columbia",
+    "homeName": "New Haven",
+    "team": "Columbia",
+    "cents": 76.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6652708": {
+    "away": "FL A&M",
+    "home": "NORFLK",
+    "startsAt": "2026-12-05T01:30:00Z",
+    "path": "/sports/cbb/cbb-flam-norfst-2026-12-04",
+    "market": "aec-cbb-flam-norfst-2026-12-04",
+    "awayName": "Florida A&M",
+    "homeName": "Norfolk St.",
+    "team": "Norfolk St.",
+    "cents": 67,
+    "observedAt": "2026-12-03T14:09:38.072Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6654944": {
+    "away": "HARV",
+    "home": "DUKE",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-harvrd-duke-2026-12-04",
+    "market": "aec-cbb-harvrd-duke-2026-12-04",
+    "awayName": "Harvard",
+    "homeName": "Duke",
+    "team": "Duke",
+    "cents": 98.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6653621": {
+    "away": "KAN ST",
+    "home": "SETON",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-kanst-seton-2026-12-04",
+    "market": "aec-cbb-kanst-seton-2026-12-04",
+    "awayName": "Kansas St.",
+    "homeName": "Seton Hall",
+    "team": "Seton Hall",
+    "cents": 80,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6655400": {
+    "away": "LAFAYE",
+    "home": "FDU",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-lafay-fairdk-2026-12-04",
+    "market": "aec-cbb-lafay-fairdk-2026-12-04",
+    "awayName": "Lafayette",
+    "homeName": "FDU",
+    "team": "Lafayette",
+    "cents": 51.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6653131": {
+    "away": "MANHAT",
+    "home": "FAIR",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-manh-fair-2026-12-04",
+    "market": "aec-cbb-manh-fair-2026-12-04",
+    "awayName": "Manhattan",
+    "homeName": "Fairfield",
+    "team": "Fairfield",
+    "cents": 78,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6654855": {
+    "away": "MERMCK",
+    "home": "SIENA",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-merri-siena-2026-12-04",
+    "market": "aec-cbb-merri-siena-2026-12-04",
+    "awayName": "Merrimack",
+    "homeName": "Siena",
+    "team": "Siena",
+    "cents": 62.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6653828": {
+    "away": "MTSTMY",
+    "home": "NIAGRA",
+    "startsAt": "2026-12-04T23:30:00Z",
+    "path": "/sports/cbb/cbb-mstm-niagra-2026-12-04",
+    "market": "aec-cbb-mstm-niagra-2026-12-04",
+    "awayName": "Mount St. Mary's",
+    "homeName": "Niagara",
+    "team": "Niagara",
+    "cents": 57.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6654793": {
+    "away": "QUINN",
+    "home": "IONA",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-quin-iona-2026-12-04",
+    "market": "aec-cbb-quin-iona-2026-12-04",
+    "awayName": "Quinnipiac",
+    "homeName": "Iona",
+    "team": "Iona",
+    "cents": 61,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6650507": {
+    "away": "RIDER",
+    "home": "CANISI",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-rider-cans-2026-12-04",
+    "market": "aec-cbb-rider-cans-2026-12-04",
+    "awayName": "Rider",
+    "homeName": "Canisius",
+    "team": "Canisius",
+    "cents": 60.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6654874": {
+    "away": "SACHRT",
+    "home": "MARIST",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-sacred-marist-2026-12-04",
+    "market": "aec-cbb-sacred-marist-2026-12-04",
+    "awayName": "Sacred Heart",
+    "homeName": "Marist",
+    "team": "Marist",
+    "cents": 68.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6655637": {
+    "away": "SAMHOU",
+    "home": "RICE",
+    "startsAt": "2026-12-05T01:00:00Z",
+    "path": "/sports/cbb/cbb-smho-rice-2026-12-04",
+    "market": "aec-cbb-smho-rice-2026-12-04",
+    "awayName": "Sam Houston",
+    "homeName": "Rice",
+    "team": "Sam Houston",
+    "cents": 50.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6651362": {
+    "away": "UCONN",
+    "home": "ILL",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-uconn-ill-2026-12-04",
+    "market": "aec-cbb-uconn-ill-2026-12-04",
+    "awayName": "UConn",
+    "homeName": "Illinois",
+    "team": "Illinois",
+    "cents": 64.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "ncaam-ncaa-6650825": {
+    "away": "WAGNER",
+    "home": "HIGHPT",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cbb/cbb-wag-hpnt-2026-12-04",
+    "market": "aec-cbb-wag-hpnt-2026-12-04",
+    "awayName": "Wagner",
+    "homeName": "High Point",
+    "team": "High Point",
+    "cents": 97.5,
+    "observedAt": "2026-12-03T14:09:15.664Z",
+    "day": "2026-12-04"
+  },
+  "fbs-ncaa-6679554": {
+    "away": "JAX ST",
+    "home": "LIBRTY",
+    "startsAt": "2026-12-04T23:00:00Z",
+    "path": "/sports/cfb/cfb-jaxst-librty-2026-12-04",
+    "market": "aec-cfb-jaxst-librty-2026-12-04",
+    "awayName": "Jacksonville St.",
+    "homeName": "Liberty",
+    "team": "Liberty",
+    "cents": 82.8,
+    "observedAt": "2026-12-03T14:11:08.194Z",
+    "day": "2026-12-04"
+  },
+  "fbs-ncaa-6679610": {
+    "away": "LATECH",
+    "home": "GA SOU",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/cfb/cfb-loutch-gas-2026-12-04",
+    "market": "aec-cfb-loutch-gas-2026-12-04",
+    "awayName": "Louisiana Tech",
+    "homeName": "Ga. Southern",
+    "team": "Ga. Southern",
+    "cents": 59.3,
+    "observedAt": "2026-12-03T14:09:15.424Z",
+    "day": "2026-12-04"
+  },
+  "fbs-ncaa-6679616": {
+    "away": "ND ST",
+    "home": "N MEX",
+    "startsAt": "2026-12-05T02:00:00Z",
+    "path": "/sports/cfb/cfb-ndkst-nmx-2026-12-04",
+    "market": "aec-cfb-ndkst-nmx-2026-12-04",
+    "awayName": "North Dakota St.",
+    "homeName": "New Mexico",
+    "team": "New Mexico",
+    "cents": 71.3,
+    "observedAt": "2026-12-03T14:11:13.238Z",
+    "day": "2026-12-04"
+  },
+  "fbs-ncaa-6679553": {
+    "away": "SDSU",
+    "home": "BOISE",
+    "startsAt": "2026-12-05T01:00:00Z",
+    "path": "/sports/cfb/cfb-sdst-boise-2026-12-04",
+    "market": "aec-cfb-sdst-boise-2026-12-04",
+    "awayName": "San Diego St.",
+    "homeName": "Boise St.",
+    "team": "Boise St.",
+    "cents": 87.3,
+    "observedAt": "2026-12-03T14:09:15.424Z",
+    "day": "2026-12-04"
+  },
+  "fbs-ncaa-6679615": {
+    "away": "TXTECH",
+    "home": "UTAH",
+    "startsAt": "2026-12-05T01:00:00Z",
+    "path": "/sports/cfb/cfb-txtech-utah-2026-12-04",
+    "market": "aec-cfb-txtech-utah-2026-12-04",
+    "awayName": "Texas Tech",
+    "homeName": "Utah",
+    "team": "Utah",
+    "cents": 56.3,
+    "observedAt": "2026-12-03T14:09:15.424Z",
+    "day": "2026-12-04"
+  },
+  "0022601202": {
+    "away": "PHI",
+    "home": "ATL",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/nba/nba-phi-atl-2026-12-04",
+    "market": "aec-nba-phi-atl-2026-12-04",
+    "awayName": "Philadelphia 76ers",
+    "homeName": "Atlanta Hawks",
+    "team": "Philadelphia 76ers",
+    "cents": 55.5,
+    "observedAt": "2026-12-03T14:09:15.620Z",
+    "day": "2026-12-04"
+  },
+  "0022601203": {
+    "away": "SAS",
+    "home": "DAL",
+    "startsAt": "2026-12-05T02:30:00Z",
+    "path": "/sports/nba/nba-sa-dal-2026-12-04",
+    "market": "aec-nba-sa-dal-2026-12-04",
+    "awayName": "San Antonio Spurs",
+    "homeName": "Dallas Mavericks",
+    "team": "San Antonio Spurs",
+    "cents": 74.5,
+    "observedAt": "2026-12-03T14:10:50.198Z",
+    "day": "2026-12-04"
+  },
+  "nhl-2026020462": {
+    "away": "BUF",
+    "home": "VAN",
+    "startsAt": "2026-12-05T02:00:00Z",
+    "path": "/sports/nhl/nhl-buf-van-2026-12-04",
+    "market": "aec-nhl-buf-van-2026-12-04",
+    "awayName": "Buffalo Sabres",
+    "homeName": "Vancouver Canucks",
+    "team": "Buffalo Sabres",
+    "cents": 63.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-04"
+  },
+  "nhl-2026020461": {
+    "away": "CHI",
+    "home": "STL",
+    "startsAt": "2026-12-05T01:00:00Z",
+    "path": "/sports/nhl/nhl-chi-stl-2026-12-04",
+    "market": "aec-nhl-chi-stl-2026-12-04",
+    "awayName": "Chicago Blackhawks",
+    "homeName": "St. Louis Blues",
+    "team": "St. Louis Blues",
+    "cents": 68.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-04"
+  },
+  "nhl-2026020463": {
+    "away": "SEA",
+    "home": "ANA",
+    "startsAt": "2026-12-05T03:00:00Z",
+    "path": "/sports/nhl/nhl-sea-ana-2026-12-04",
+    "market": "aec-nhl-sea-ana-2026-12-04",
+    "awayName": "Seattle Kraken",
+    "homeName": "Anaheim Ducks",
+    "team": "Anaheim Ducks",
+    "cents": 63,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-04"
+  },
+  "nhl-2026020460": {
+    "away": "SJS",
+    "home": "NYI",
+    "startsAt": "2026-12-05T00:00:00Z",
+    "path": "/sports/nhl/nhl-sj-nyi-2026-12-04",
+    "market": "aec-nhl-sj-nyi-2026-12-04",
+    "awayName": "San Jose Sharks",
+    "homeName": "New York Islanders",
+    "team": "New York Islanders",
+    "cents": 59.5,
+    "observedAt": "2026-12-03T14:09:16.180Z",
+    "day": "2026-12-04"
+  },
+  "fbs-ncaa-6679620": {
+    "away": "NO TEX",
+    "home": "UTSA",
+    "startsAt": "2026-12-06T01:00:00Z",
+    "path": "/sports/cfb/cfb-ntx-utsa-2026-12-05",
+    "market": "aec-cfb-ntx-utsa-2026-12-05",
+    "awayName": "North Texas",
+    "homeName": "UTSA",
+    "team": "UTSA",
+    "cents": 65.5,
+    "observedAt": "2026-12-04T14:12:47.797Z",
+    "day": "2026-12-05"
+  },
+  "fbs-ncaa-6679617": {
+    "away": "TOLEDO",
+    "home": "BUFF",
+    "startsAt": "2026-12-05T17:00:00Z",
+    "path": "/sports/cfb/cfb-toledo-buf-2026-12-05",
+    "market": "aec-cfb-toledo-buf-2026-12-05",
+    "awayName": "Toledo",
+    "homeName": "Buffalo",
+    "team": "Toledo",
+    "cents": 73.3,
+    "observedAt": "2026-12-04T14:12:47.797Z",
+    "day": "2026-12-05"
+  },
+  "fbs-ncaa-6679618": {
+    "away": "TEXAS",
+    "home": "UGA",
+    "startsAt": "2026-12-05T21:00:00Z",
+    "path": "/sports/cfb/cfb-tx-ga-2026-12-05",
+    "market": "aec-cfb-tx-ga-2026-12-05",
+    "awayName": "Texas",
+    "homeName": "Georgia",
+    "team": "Georgia",
+    "cents": 74.8,
+    "observedAt": "2026-12-04T14:12:47.797Z",
+    "day": "2026-12-05"
+  },
+  "fbs-ncaa-6679555": {
+    "away": "WAKE",
+    "home": "MIA FL",
+    "startsAt": "2026-12-05T17:00:00Z",
+    "path": "/sports/cfb/cfb-wake-mia-2026-12-05",
+    "market": "aec-cfb-wake-mia-2026-12-05",
+    "awayName": "Wake Forest",
+    "homeName": "Miami (FL)",
+    "team": "Miami (FL)",
+    "cents": 58.3,
+    "observedAt": "2026-12-04T14:12:47.797Z",
+    "day": "2026-12-05"
+  },
+  "0022601201": {
+    "away": "BOS",
+    "home": "DET",
+    "startsAt": "2026-12-06T00:30:00Z",
+    "path": "/sports/nba/nba-bos-det-2026-12-05",
+    "market": "aec-nba-bos-det-2026-12-05",
+    "awayName": "Boston Celtics",
+    "homeName": "Detroit Pistons",
+    "team": "Boston Celtics",
+    "cents": 58.5,
+    "observedAt": "2026-12-04T14:12:34.493Z",
+    "day": "2026-12-05"
+  },
+  "0022601204": {
+    "away": "MEM",
+    "home": "POR",
+    "startsAt": "2026-12-06T03:00:00Z",
+    "path": "/sports/nba/nba-mem-por-2026-12-05",
+    "market": "aec-nba-mem-por-2026-12-05",
+    "awayName": "Memphis Grizzlies",
+    "homeName": "Portland Trail Blazers",
+    "team": "Portland Trail Blazers",
+    "cents": 64,
+    "observedAt": "2026-12-04T14:12:34.493Z",
+    "day": "2026-12-05"
+  },
+  "0022601229": {
+    "away": "BOS",
+    "home": "ATL",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/nba/nba-bos-atl-2026-12-08",
+    "market": "aec-nba-bos-atl-2026-12-08",
+    "awayName": "Boston Celtics",
+    "homeName": "Atlanta Hawks",
+    "team": "Boston Celtics",
+    "cents": 64.5,
+    "observedAt": "2026-12-08T13:39:54.091Z",
+    "day": "2026-12-08"
+  },
+  "0022601230": {
+    "away": "SAS",
+    "home": "MEM",
+    "startsAt": "2026-12-09T02:30:00Z",
+    "path": "/sports/nba/nba-sa-mem-2026-12-08",
+    "market": "aec-nba-sa-mem-2026-12-08",
+    "awayName": "San Antonio Spurs",
+    "homeName": "Memphis Grizzlies",
+    "team": "San Antonio Spurs",
+    "cents": 75.5,
+    "observedAt": "2026-12-08T13:39:54.092Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6649037": {
+    "away": "LOY MD",
+    "home": "MANHAT",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-loymd-manh-2026-12-08",
+    "market": "aec-cbb-loymd-manh-2026-12-08",
+    "awayName": "Loyola Maryland",
+    "homeName": "Manhattan",
+    "team": "Manhattan",
+    "cents": 67.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6649820": {
+    "away": "NW ST",
+    "home": "GCANYN",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-nwst-gcan-2026-12-08",
+    "market": "aec-cbb-nwst-gcan-2026-12-08",
+    "awayName": "Northwestern St.",
+    "homeName": "Grand Canyon",
+    "team": "Grand Canyon",
+    "cents": 98.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6650330": {
+    "away": "OAK",
+    "home": "ARK",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-oak-ark-2026-12-08",
+    "market": "aec-cbb-oak-ark-2026-12-08",
+    "awayName": "Oakland",
+    "homeName": "Arkansas",
+    "team": "Arkansas",
+    "cents": 98.5,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6650485": {
+    "away": "BELMNT",
+    "home": "UAB",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-belm-uab-2026-12-08",
+    "market": "aec-cbb-belm-uab-2026-12-08",
+    "awayName": "Belmont",
+    "homeName": "UAB",
+    "team": "UAB",
+    "cents": 72.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6650649": {
+    "away": "BRYANT",
+    "home": "UK",
+    "startsAt": "2026-12-09T00:30:00Z",
+    "path": "/sports/cbb/cbb-bryant-uk-2026-12-08",
+    "market": "aec-cbb-bryant-uk-2026-12-08",
+    "awayName": "Bryant",
+    "homeName": "Kentucky",
+    "team": "Kentucky",
+    "cents": 98.0,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6650683": {
+    "away": "ALA ST",
+    "home": "TCU",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-alast-tcu-2026-12-08",
+    "market": "aec-cbb-alast-tcu-2026-12-08",
+    "awayName": "Alabama St.",
+    "homeName": "TCU",
+    "team": null,
+    "cents": null,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6650935": {
+    "away": "JACKST",
+    "home": "TEXAS",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-jackst-tx-2026-12-08",
+    "market": "aec-cbb-jackst-tx-2026-12-08",
+    "awayName": "Jackson St.",
+    "homeName": "Texas",
+    "team": null,
+    "cents": null,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6651155": {
+    "away": "UTSA",
+    "home": "SMU",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-utsa-smu-2026-12-08",
+    "market": "aec-cbb-utsa-smu-2026-12-08",
+    "awayName": "UTSA",
+    "homeName": "SMU",
+    "team": "SMU",
+    "cents": 95.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6651258": {
+    "away": "PRESBY",
+    "home": "ETSU",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-presb-etnst-2026-12-08",
+    "market": "aec-cbb-presb-etnst-2026-12-08",
+    "awayName": "Presbyterian",
+    "homeName": "ETSU",
+    "team": "ETSU",
+    "cents": 70.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6651298": {
+    "away": "LASALL",
+    "home": "MONMTH",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-lasal-monm-2026-12-08",
+    "market": "aec-cbb-lasal-monm-2026-12-08",
+    "awayName": "La Salle",
+    "homeName": "Monmouth",
+    "team": "La Salle",
+    "cents": 52.5,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6651542": {
+    "away": "HAMPTN",
+    "home": "WAKE",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-hamp-wake-2026-12-08",
+    "market": "aec-cbb-hamp-wake-2026-12-08",
+    "awayName": "Hampton",
+    "homeName": "Wake Forest",
+    "team": "Wake Forest",
+    "cents": 97.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6651786": {
+    "away": "MILWKE",
+    "home": "SDAKST",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-wbd-sdkst-2026-12-08",
+    "market": "aec-cbb-wbd-sdkst-2026-12-08",
+    "awayName": "Milwaukee",
+    "homeName": "South Dakota St.",
+    "team": "South Dakota St.",
+    "cents": 69.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6651998": {
+    "away": "SO DAK",
+    "home": "MONT",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-sdak-mont-2026-12-08",
+    "market": "aec-cbb-sdak-mont-2026-12-08",
+    "awayName": "South Dakota",
+    "homeName": "Montana",
+    "team": "Montana",
+    "cents": 62.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652332": {
+    "away": "E ILL",
+    "home": "KC",
+    "startsAt": "2026-12-09T23:30:00Z",
+    "path": "/sports/cbb/cbb-eill-umkc-2026-12-09",
+    "market": "aec-cbb-eill-umkc-2026-12-09",
+    "awayName": "Eastern Ill.",
+    "homeName": "Kansas City",
+    "team": "Kansas City",
+    "cents": 82.5,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-09"
+  },
+  "ncaam-ncaa-6652405": {
+    "away": "EVANS",
+    "home": "BALLST",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-evans-ballst-2026-12-08",
+    "market": "aec-cbb-evans-ballst-2026-12-08",
+    "awayName": "Evansville",
+    "homeName": "Ball St.",
+    "team": "Ball St.",
+    "cents": 57.5,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652465": {
+    "away": "WVU",
+    "home": "PITT",
+    "startsAt": "2026-12-09T23:00:00Z",
+    "path": "/sports/cbb/cbb-wvir-pitt-2026-12-09",
+    "market": "aec-cbb-wvir-pitt-2026-12-09",
+    "awayName": "West Virginia",
+    "homeName": "Pittsburgh",
+    "team": "Pittsburgh",
+    "cents": 54.0,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-09"
+  },
+  "ncaam-ncaa-6652580": {
+    "away": "USC",
+    "home": "USD",
+    "startsAt": "2026-12-09T02:30:00Z",
+    "path": "/sports/cbb/cbb-usc-sd-2026-12-08",
+    "market": "aec-cbb-usc-sd-2026-12-08",
+    "awayName": "Southern California",
+    "homeName": "San Diego",
+    "team": "Southern California",
+    "cents": 84.5,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652623": {
+    "away": "IUINDY",
+    "home": "KAN ST",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-iupui-kanst-2026-12-08",
+    "market": "aec-cbb-iupui-kanst-2026-12-08",
+    "awayName": "IU Indy",
+    "homeName": "Kansas St.",
+    "team": "Kansas St.",
+    "cents": 93.0,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652651": {
+    "away": "WAGNER",
+    "home": "STJOHN",
+    "startsAt": "2026-12-08T23:30:00Z",
+    "path": "/sports/cbb/cbb-wag-stjohn-2026-12-08",
+    "market": "aec-cbb-wag-stjohn-2026-12-08",
+    "awayName": "Wagner",
+    "homeName": "St. John's (NY)",
+    "team": null,
+    "cents": null,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652714": {
+    "away": "FAIR",
+    "home": "PROV",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-fair-prov-2026-12-08",
+    "market": "aec-cbb-fair-prov-2026-12-08",
+    "awayName": "Fairfield",
+    "homeName": "Providence",
+    "team": "Providence",
+    "cents": 97.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652809": {
+    "away": "GRNBAY",
+    "home": "BRAD",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-gb-bradly-2026-12-08",
+    "market": "aec-cbb-gb-bradly-2026-12-08",
+    "awayName": "Green Bay",
+    "homeName": "Bradley",
+    "team": "Bradley",
+    "cents": 52.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652823": {
+    "away": "BECOOK",
+    "home": "UVA",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-bcook-vir-2026-12-08",
+    "market": "aec-cbb-bcook-vir-2026-12-08",
+    "awayName": "Bethune-Cookman",
+    "homeName": "Virginia",
+    "team": null,
+    "cents": null,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652938": {
+    "away": "HOFSTR",
+    "home": "COLUMB",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-hofst-colmb-2026-12-08",
+    "market": "aec-cbb-hofst-colmb-2026-12-08",
+    "awayName": "Hofstra",
+    "homeName": "Columbia",
+    "team": "Columbia",
+    "cents": 67.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6652985": {
+    "away": "LIU",
+    "home": "N DAME",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-liub-nd-2026-12-08",
+    "market": "aec-cbb-liub-nd-2026-12-08",
+    "awayName": "LIU",
+    "homeName": "Notre Dame",
+    "team": "Notre Dame",
+    "cents": 98.5,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6653120": {
+    "away": "BUCKNL",
+    "home": "UMBC",
+    "startsAt": "2026-12-08T23:00:00Z",
+    "path": "/sports/cbb/cbb-buck-umbc-2026-12-08",
+    "market": "aec-cbb-buck-umbc-2026-12-08",
+    "awayName": "Bucknell",
+    "homeName": "UMBC",
+    "team": "UMBC",
+    "cents": 63.5,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6653283": {
+    "away": "COLGAT",
+    "home": "SYR",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-colg-syra-2026-12-08",
+    "market": "aec-cbb-colg-syra-2026-12-08",
+    "awayName": "Colgate",
+    "homeName": "Syracuse",
+    "team": "Syracuse",
+    "cents": 90.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6653334": {
+    "away": "NEB",
+    "home": "PENNST",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-nebr-pennst-2026-12-08",
+    "market": "aec-cbb-nebr-pennst-2026-12-08",
+    "awayName": "Nebraska",
+    "homeName": "Penn St.",
+    "team": "Nebraska",
+    "cents": 77.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6653737": {
+    "away": "MERCER",
+    "home": "AZ ST",
+    "startsAt": "2026-12-09T03:00:00Z",
+    "path": "/sports/cbb/cbb-merc-arzst-2026-12-08",
+    "market": "aec-cbb-merc-arzst-2026-12-08",
+    "awayName": "Mercer",
+    "homeName": "Arizona St.",
+    "team": "Arizona St.",
+    "cents": 95.5,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6653903": {
+    "away": "ILL",
+    "home": "MINN",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-ill-minnst-2026-12-08",
+    "market": "aec-cbb-ill-minnst-2026-12-08",
+    "awayName": "Illinois",
+    "homeName": "Minnesota",
+    "team": "Illinois",
+    "cents": 84.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6653996": {
+    "away": "BINGHA",
+    "home": "DEL ST",
+    "startsAt": "2026-12-09T00:30:00Z",
+    "path": "/sports/cbb/cbb-bing-delst-2026-12-08",
+    "market": "aec-cbb-bing-delst-2026-12-08",
+    "awayName": "Binghamton",
+    "homeName": "Delaware St.",
+    "team": "Binghamton",
+    "cents": 51.5,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6654040": {
+    "away": "MICH",
+    "home": "RUTGER",
+    "startsAt": "2026-12-09T23:30:00Z",
+    "path": "/sports/cbb/cbb-mich-rutger-2026-12-09",
+    "market": "aec-cbb-mich-rutger-2026-12-09",
+    "awayName": "Michigan",
+    "homeName": "Rutgers",
+    "team": "Michigan",
+    "cents": 63.0,
+    "observedAt": "2026-12-08T13:39:54.083Z",
+    "day": "2026-12-09"
+  },
+  "ncaam-ncaa-6654640": {
+    "away": "WASHST",
+    "home": "WEB ST",
+    "startsAt": "2026-12-09T19:00:00Z",
+    "path": "/sports/cbb/cbb-washst-webst-2026-12-09",
+    "market": "aec-cbb-washst-webst-2026-12-09",
+    "awayName": "Washington St.",
+    "homeName": "Weber St.",
+    "team": "Washington St.",
+    "cents": 72.5,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-09"
+  },
+  "ncaam-ncaa-6654945": {
+    "away": "UGA",
+    "home": "DUKE",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-ga-duke-2026-12-08",
+    "market": "aec-cbb-ga-duke-2026-12-08",
+    "awayName": "Georgia",
+    "homeName": "Duke",
+    "team": "Duke",
+    "cents": 86.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655099": {
+    "away": "PURDUE",
+    "home": "WISC",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-pur-wisc-2026-12-08",
+    "market": "aec-cbb-pur-wisc-2026-12-08",
+    "awayName": "Purdue",
+    "homeName": "Wisconsin",
+    "team": "Wisconsin",
+    "cents": 56.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655277": {
+    "away": "ND ST",
+    "home": "IDAHO",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-ndkst-idaho-2026-12-08",
+    "market": "aec-cbb-ndkst-idaho-2026-12-08",
+    "awayName": "North Dakota St.",
+    "homeName": "Idaho",
+    "team": "Idaho",
+    "cents": 50.5,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655325": {
+    "away": "UTRGV",
+    "home": "TX ST",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/cbb/cbb-utrgv-txst-2026-12-08",
+    "market": "aec-cbb-utrgv-txst-2026-12-08",
+    "awayName": "UTRGV",
+    "homeName": "Texas St.",
+    "team": "Texas St.",
+    "cents": 90.0,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655540": {
+    "away": "OMAHA",
+    "home": "TXTECH",
+    "startsAt": "2026-12-09T00:30:00Z",
+    "path": "/sports/cbb/cbb-neom-txtech-2026-12-08",
+    "market": "aec-cbb-neom-txtech-2026-12-08",
+    "awayName": "Omaha",
+    "homeName": "Texas Tech",
+    "team": null,
+    "cents": null,
+    "observedAt": "2026-12-08T13:39:54.080Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655691": {
+    "away": "MAINE",
+    "home": "DEPAUL",
+    "startsAt": "2026-12-09T02:00:00Z",
+    "path": "/sports/cbb/cbb-maine-depaul-2026-12-08",
+    "market": "aec-cbb-maine-depaul-2026-12-08",
+    "awayName": "Maine",
+    "homeName": "DePaul",
+    "team": null,
+    "cents": null,
+    "observedAt": "2026-12-08T13:39:54.081Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655734": {
+    "away": "ALBANY",
+    "home": "CORN",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/cbb/cbb-albny-cornel-2026-12-08",
+    "market": "aec-cbb-albny-cornel-2026-12-08",
+    "awayName": "UAlbany",
+    "homeName": "Cornell",
+    "team": "Cornell",
+    "cents": 83.5,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655767": {
+    "away": "DENVER",
+    "home": "KC",
+    "startsAt": "2026-12-08T23:30:00Z",
+    "path": "/sports/cbb/cbb-den-umkc-2026-12-08",
+    "market": "aec-cbb-den-umkc-2026-12-08",
+    "awayName": "Denver",
+    "homeName": "Kansas City",
+    "team": "Kansas City",
+    "cents": 56.5,
+    "observedAt": "2026-12-08T13:39:54.079Z",
+    "day": "2026-12-08"
+  },
+  "ncaam-ncaa-6655770": {
+    "away": "DENVER",
+    "home": "SAMHOU",
+    "startsAt": "2026-12-09T21:00:00Z",
+    "path": "/sports/cbb/cbb-den-smho-2026-12-09",
+    "market": "aec-cbb-den-smho-2026-12-09",
+    "awayName": "Denver",
+    "homeName": "Sam Houston",
+    "team": "Sam Houston",
+    "cents": 69.0,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-09"
+  },
+  "ncaam-ncaa-6655914": {
+    "away": "S UTAH",
+    "home": "WASH",
+    "startsAt": "2026-12-09T03:00:00Z",
+    "path": "/sports/cbb/cbb-sutah-wash-2026-12-08",
+    "market": "aec-cbb-sutah-wash-2026-12-08",
+    "awayName": "Southern Utah",
+    "homeName": "Washington",
+    "team": "Washington",
+    "cents": 96.0,
+    "observedAt": "2026-12-08T13:39:54.082Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020486": {
+    "away": "VGK",
+    "home": "MTL",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/nhl/nhl-veg-mon-2026-12-08",
+    "market": "aec-nhl-veg-mon-2026-12-08",
+    "awayName": "Vegas Golden Knights",
+    "homeName": "Montréal Canadiens",
+    "team": "Vegas Golden Knights",
+    "cents": 50.5,
+    "observedAt": "2026-12-08T13:39:54.066Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020487": {
+    "away": "ANA",
+    "home": "OTT",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/nhl/nhl-ana-ott-2026-12-08",
+    "market": "aec-nhl-ana-ott-2026-12-08",
+    "awayName": "Anaheim Ducks",
+    "homeName": "Ottawa Senators",
+    "team": "Ottawa Senators",
+    "cents": 63.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020488": {
+    "away": "BOS",
+    "home": "FLA",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/nhl/nhl-bos-fla-2026-12-08",
+    "market": "aec-nhl-bos-fla-2026-12-08",
+    "awayName": "Boston Bruins",
+    "homeName": "Florida Panthers",
+    "team": "Florida Panthers",
+    "cents": 58.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020489": {
+    "away": "CHI",
+    "home": "PIT",
+    "startsAt": "2026-12-09T00:30:00Z",
+    "path": "/sports/nhl/nhl-chi-pit-2026-12-08",
+    "market": "aec-nhl-chi-pit-2026-12-08",
+    "awayName": "Chicago Blackhawks",
+    "homeName": "Pittsburgh Penguins",
+    "team": "Pittsburgh Penguins",
+    "cents": 66.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020490": {
+    "away": "NYR",
+    "home": "CAR",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/nhl/nhl-nyr-car-2026-12-08",
+    "market": "aec-nhl-nyr-car-2026-12-08",
+    "awayName": "New York Rangers",
+    "homeName": "Carolina Hurricanes",
+    "team": "Carolina Hurricanes",
+    "cents": 76.5,
+    "observedAt": "2026-12-08T13:39:54.066Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020491": {
+    "away": "COL",
+    "home": "STL",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/nhl/nhl-col-stl-2026-12-08",
+    "market": "aec-nhl-col-stl-2026-12-08",
+    "awayName": "Colorado Avalanche",
+    "homeName": "St. Louis Blues",
+    "team": "Colorado Avalanche",
+    "cents": 51.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020492": {
+    "away": "PHI",
+    "home": "WPG",
+    "startsAt": "2026-12-09T00:00:00Z",
+    "path": "/sports/nhl/nhl-phi-wpg-2026-12-08",
+    "market": "aec-nhl-phi-wpg-2026-12-08",
+    "awayName": "Philadelphia Flyers",
+    "homeName": "Winnipeg Jets",
+    "team": "Winnipeg Jets",
+    "cents": 55.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020493": {
+    "away": "NSH",
+    "home": "CGY",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/nhl/nhl-nas-cgy-2026-12-08",
+    "market": "aec-nhl-nas-cgy-2026-12-08",
+    "awayName": "Nashville Predators",
+    "homeName": "Calgary Flames",
+    "team": "Nashville Predators",
+    "cents": 57.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020494": {
+    "away": "EDM",
+    "home": "MIN",
+    "startsAt": "2026-12-09T01:00:00Z",
+    "path": "/sports/nhl/nhl-edm-min-2026-12-08",
+    "market": "aec-nhl-edm-min-2026-12-08",
+    "awayName": "Edmonton Oilers",
+    "homeName": "Minnesota Wild",
+    "team": "Minnesota Wild",
+    "cents": 59.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020495": {
+    "away": "SEA",
+    "home": "SJS",
+    "startsAt": "2026-12-09T03:00:00Z",
+    "path": "/sports/nhl/nhl-sea-sj-2026-12-08",
+    "market": "aec-nhl-sea-sj-2026-12-08",
+    "awayName": "Seattle Kraken",
+    "homeName": "San Jose Sharks",
+    "team": "San Jose Sharks",
+    "cents": 56.5,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-08"
+  },
+  "nhl-2026020496": {
+    "away": "DET",
+    "home": "NJD",
+    "startsAt": "2026-12-10T00:00:00Z",
+    "path": "/sports/nhl/nhl-det-nj-2026-12-09",
+    "market": "aec-nhl-det-nj-2026-12-09",
+    "awayName": "Detroit Red Wings",
+    "homeName": "New Jersey Devils",
+    "team": "New Jersey Devils",
+    "cents": 66.0,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-09"
+  },
+  "nhl-2026020497": {
+    "away": "TOR",
+    "home": "DAL",
+    "startsAt": "2026-12-10T00:30:00Z",
+    "path": "/sports/nhl/nhl-tor-dal-2026-12-09",
+    "market": "aec-nhl-tor-dal-2026-12-09",
+    "awayName": "Toronto Maple Leafs",
+    "homeName": "Dallas Stars",
+    "team": "Dallas Stars",
+    "cents": 67.0,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-09"
+  },
+  "nhl-2026020498": {
+    "away": "SJS",
+    "home": "LAK",
+    "startsAt": "2026-12-10T02:30:00Z",
+    "path": "/sports/nhl/nhl-sj-la-2026-12-09",
+    "market": "aec-nhl-sj-la-2026-12-09",
+    "awayName": "San Jose Sharks",
+    "homeName": "Los Angeles Kings",
+    "team": "Los Angeles Kings",
+    "cents": 65.0,
+    "observedAt": "2026-12-08T13:39:54.067Z",
+    "day": "2026-12-09"
   }
 });
 export const marketSubject=id=>id==="nfl-espn-401873091"?"sea-sf-nov29":id;

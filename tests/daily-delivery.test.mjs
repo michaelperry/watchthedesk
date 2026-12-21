@@ -11,7 +11,7 @@ async function signed(f,event){const raw=JSON.stringify({livemode:false,api_vers
 
 test('unconfigured service truthfully saves separate encrypted interests without sending, charging or subscribing',async()=>{const f=fixture({configured:false});try{const status=await(await f.route('status',{method:'GET'})).json();assert.equal(status.plan.amount,1000);assert.equal(status.capabilities.checkout,false);assert.equal(status.sms.available,false);for(const body of [{channel:'email',email:'reader@example.com',consent:true},{channel:'sms',phone:'+14155550123',consent:true}]){const r=await f.route('start',{body});assert.equal(r.status,202);assert.equal((await r.json()).state,'saved_interest');}await f.drain();assert.equal(f.calls.all.length,0);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM desk_delivery_contacts').get().n,2);assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM desk_delivery_contacts WHERE verified_at IS NOT NULL OR enabled=1").get().n,0);const wire=JSON.stringify(f.sqlite.prepare('SELECT * FROM desk_delivery_contacts').all());assert.ok(!wire.includes('reader@example.com'));assert.ok(!wire.includes('+14155550123'));assert.equal((await f.route('checkout',{body:{plan:'daily-email'}})).status,503);}finally{f.sqlite.close();}});
 
-test('signup requires explicit scoped consent and same-origin, with SMS remaining interest-only even when email is configured',async()=>{const f=fixture();try{for(const body of [{channel:'email',email:'reader@example.com',consent:false},{channel:'sms',phone:'4155550123',consent:true},{channel:'email',email:'reader@example.com',phone:'+14155550123',consent:true},{channel:'email',email:'reader@example.com',consent:true,newsletter:true}])assert.equal((await f.route('start',{body})).status,400);assert.equal((await f.route('start',{body:{channel:'email',email:'reader@example.com',consent:true},origin:'https://evil.example'})).status,403);assert.equal((await f.route('start',{body:{channel:'sms',phone:'+14155550123',consent:true}})).status,202);await f.drain();assert.equal(f.calls.all.length,0);assert.equal(f.sqlite.prepare('SELECT consent_version FROM desk_delivery_contacts').get().consent_version,'desk-daily-sms-interest-v1');}finally{f.sqlite.close();}});
+test('signup requires explicit scoped consent and same-origin, with SMS remaining interest-only even when email is configured',async()=>{const f=fixture();try{for(const body of [{channel:'email',email:'reader@example.com',consent:false},{channel:'sms',phone:'4155550123',consent:false},{channel:'email',email:'reader@example.com',phone:'+14155550123',consent:true},{channel:'email',email:'reader@example.com',consent:true,newsletter:true}])assert.equal((await f.route('start',{body})).status,400);assert.equal((await f.route('start',{body:{channel:'email',email:'reader@example.com',consent:true},origin:'https://evil.example'})).status,403);assert.equal((await f.route('start',{body:{channel:'sms',phone:'+14155550123',consent:true}})).status,202);await f.drain();assert.equal(f.calls.all.length,0);assert.equal(f.sqlite.prepare('SELECT consent_version FROM desk_delivery_contacts').get().consent_version,'desk-daily-sms-interest-v1');}finally{f.sqlite.close();}});
 
 test('confirmation GET is inert, POST is single-use, and sessions/CSRF protect checkout and preferences',async()=>{const f=fixture();try{await f.route('start',{body:{channel:'email',email:'reader@example.com',consent:true}});await f.drain();const token=f.calls.emails[0].body.text.match(/confirm\?t=([a-f0-9]{64})/)[1];assert.equal((await f.route('confirm',{method:'GET',query:'?t='+token})).status,200);assert.equal(f.sqlite.prepare('SELECT verified_at FROM desk_delivery_contacts').get().verified_at,null);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM desk_delivery_sessions').get().n,0);const r=await f.route('confirm',{body:{token}});assert.equal(r.status,200);assert.match(r.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Lax/);f.cookie=r.headers.get('set-cookie').split(';')[0];assert.equal((await f.route('confirm',{body:{token}})).status,400);assert.equal((await f.route('checkout',{body:{plan:'daily-email'}})).status,403);assert.equal(f.calls.stripe.length,0);const status=await(await f.route('status',{method:'GET'})).json();assert.equal(status.member.verifiedEmail,true);assert.equal(status.member.subscribed,false);assert.match(status.csrfToken,/^[a-f0-9]{64}$/);assert.ok(!JSON.stringify(status).includes('reader@example.com'));assert.equal((await f.route('preferences',{body:{emailEnabled:false},headers:{'X-Desk-CSRF':status.csrfToken}})).status,200);}finally{f.sqlite.close();}});
 
@@ -48,3 +48,109 @@ test('emailed allocations include finite portfolio/payoff details and retries ke
 function enableDelivery(f){const configured=fixture();for(const [name,value]of Object.entries(configured.env))if(name!=='DB')f.env[name]=value;configured.sqlite.close();}
 test('saved off-service interest receives exactly one launch confirmation after checkout opens, without a paid subscription',async()=>{const f=fixture({configured:false});try{await f.route('start',{body:{channel:'email',email:'future@example.com',consent:true}});await f.drain();assert.equal(f.calls.emails.length,0);enableDelivery(f);f.env.DESK_SCENARIO_DAILY_ENABLED='0';assert.equal((await f.drain()).activated,0);assert.equal(f.calls.emails.length,0);f.env.DESK_SCENARIO_DAILY_ENABLED='1';const results=await Promise.all([f.drain(),f.drain()]);assert.equal(results.reduce((sum,r)=>sum+(r.activated||0),0),1);assert.equal(f.calls.emails.length,1);assert.match(f.calls.emails[0].body.text,/does not start a paid subscription or charge/);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM desk_daily_delivery_outbox').get().n,1);assert.equal(f.sqlite.prepare('SELECT verified_at FROM desk_delivery_contacts').get().verified_at,null);assert.equal(f.sqlite.prepare('SELECT billing_status FROM desk_delivery_members').get().billing_status,'none');assert.equal(f.calls.stripe.length,0);assert.equal((await f.drain()).activated,0);assert.equal(f.calls.emails.length,1);}finally{f.sqlite.close();}});
 test('launch activation respects opt-outs, suppression, current consent scope and the twenty-contact tick bound',async()=>{const f=fixture({configured:false});try{for(let i=0;i<24;i++)await f.route('start',{body:{channel:'email',email:'future'+i+'@example.com',consent:true}});await f.route('start',{body:{channel:'sms',phone:'+14155550123',consent:true}});const ids=f.sqlite.prepare("SELECT id FROM desk_delivery_contacts WHERE channel='email' ORDER BY rowid").all();f.sqlite.prepare('UPDATE desk_delivery_contacts SET opted_out_at=? WHERE id=?').run(f.now,ids[0].id);f.sqlite.prepare('UPDATE desk_delivery_contacts SET suppressed_at=? WHERE id=?').run(f.now,ids[1].id);f.sqlite.prepare("UPDATE desk_delivery_contacts SET consent_version='older-scope' WHERE id=?").run(ids[2].id);enableDelivery(f);assert.equal((await f.drain()).activated,20);assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM desk_daily_delivery_outbox WHERE kind='confirm'").get().n,20);const pending=f.sqlite.prepare("SELECT contact_id FROM desk_daily_delivery_outbox WHERE kind='confirm' AND state='pending' LIMIT 1").get();assert.ok(pending);f.sqlite.prepare('UPDATE desk_delivery_contacts SET opted_out_at=? WHERE id=?').run(f.now,pending.contact_id);assert.equal((await f.drain()).activated,1);assert.equal(f.sqlite.prepare("SELECT state FROM desk_daily_delivery_outbox WHERE contact_id=? AND kind='confirm'").get(pending.contact_id).state,'canceled');assert.equal((await f.drain()).activated,0);for(const id of ids.slice(0,3))assert.equal(f.sqlite.prepare('SELECT last_confirmation FROM desk_delivery_contacts WHERE id=?').get(id.id).last_confirmation,null);assert.equal(f.sqlite.prepare("SELECT last_confirmation FROM desk_delivery_contacts WHERE channel='sms'").get().last_confirmation,null);assert.equal(f.calls.stripe.length,0);}finally{f.sqlite.close();}});
+
+test('explicit report waitlist never starts checkout or verification, even if mail becomes available',async()=>{
+ const f=fixture();try{
+  const headers={'X-Desk-Intent':'waitlist'};
+  for(const state of ['0','1']){
+   f.env.DESK_SCENARIO_DAILY_ENABLED=state;
+   const answer=await f.route('start',{headers,body:{channel:'email',email:' Reader+updates@Example.com ',consent:true}});
+   assert.equal(answer.status,202);
+   assert.deepEqual(await answer.json(),{state:'saved_interest',channel:'email'});
+  }
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_members').get().n,1);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_contacts').get().n,1);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_daily_delivery_outbox').get().n,0);
+  const contact=f.sqlite.prepare('SELECT * FROM desk_delivery_contacts').get();
+  assert.equal(contact.enabled,0);assert.equal(contact.last_confirmation,null);assert.equal(contact.verified_at,null);
+  assert.equal(f.sqlite.prepare('SELECT billing_status FROM desk_delivery_members').get().billing_status,'none');
+  assert.deepEqual(f.calls.all,[]);
+ }finally{f.sqlite.close();}
+});
+
+test('concurrent report waitlist requests are atomic, deduplicated and do not disclose prior signups',async()=>{
+ const f=fixture({configured:false});try{
+  f.sqlite.exec('PRAGMA foreign_keys=ON');
+  const send=email=>f.route('start',{headers:{'X-Desk-Intent':'waitlist'},body:{channel:'email',email,consent:true}});
+  const answers=await Promise.all(Array.from({length:6},(_,i)=>send(i%2?'Reader@example.com':' reader@EXAMPLE.com ')));
+  for(const answer of answers){
+   assert.equal(answer.status,202);assert.deepEqual(await answer.json(),{state:'saved_interest',channel:'email'});
+  }
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_contacts').get().n,1);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_members').get().n,1);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_contacts c JOIN desk_delivery_members m ON c.member_id=m.id').get().n,1);
+  assert.deepEqual(f.calls.all,[]);
+ }finally{f.sqlite.close();}
+});
+
+test('null and cross-site origins, malformed contact details and a storage failure never produce a receipt',async()=>{
+ const f=fixture({configured:false});try{
+  const body={channel:'email',email:'reader@example.com',consent:true},headers={'X-Desk-Intent':'waitlist'};
+  for(const origin of ['null','https://elsewhere.example'])assert.equal((await f.route('start',{origin,body,headers})).status,403);
+  assert.equal((await f.route('start',{body,headers:{...headers,'Sec-Fetch-Site':'cross-site'}})).status,403);
+  for(const email of ['bad@x','a..b@example.org','.abc@example.org','reader@x-.example','abc @example.net']){
+   assert.equal((await f.route('start',{headers,body:{...body,email}})).status,400);
+  }
+  f.sqlite.exec("CREATE TRIGGER waitlist_error BEFORE INSERT ON desk_delivery_contacts BEGIN SELECT RAISE(ABORT, 'unit-private-error'); END;");
+  const fail=await f.route('start',{headers,body});assert.equal(fail.status,503);
+  assert.doesNotMatch(await fail.text(),/unit-private-error|saved_interest|reader@example/);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_members').get().n,0);
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_contacts').get().n,0);
+  assert.deepEqual(f.calls.all,[]);
+ }finally{f.sqlite.close();}
+});
+
+test('daily confirmation and unsubscribe forms handle no-referrer only with same-origin proof and valid tokens', async () => {
+  const f = fixture();
+  try {
+    const use = async (action, token) => {
+      const page = await f.route(action, { method:'GET', query:'?t=' + token });
+      assert.equal(page.headers.get('Referrer-Policy'), 'no-referrer');
+      const post = (origin, site, value = token) => dailyDeliveryRoute(new Request(BASE + PATH + '/' + action, {
+        method:'POST', headers:{ Origin:origin, ...(site && { 'Sec-Fetch-Site':site }) },
+        body:new URLSearchParams({ token:value }),
+      }), f.env, f.now, f.get);
+      for (const site of [undefined, 'none', 'same-site', 'cross-site']) {
+        assert.equal((await post('null', site)).status, 403);
+      }
+      assert.equal((await post('https://other.invalid', 'same-origin')).status, 403);
+      assert.equal((await post('null', 'same-origin', 'invalid')).status, 400);
+      assert.equal((await post('null', 'same-origin')).status, action === 'confirm' ? 303 : 200);
+    };
+    await f.route('start', { body:{channel:'email',email:'native@example.invalid',consent:true} });
+    await f.drain();
+    await use('confirm', f.calls.emails[0].body.text.match(/confirm\?t=([a-f0-9]{64})/)[1]);
+    assert.equal(f.sqlite.prepare('SELECT enabled FROM desk_delivery_contacts').get().enabled, 1);
+    pay(f);
+    await enqueueDailyDelivery(f.env, f.edition, f.now);
+    f.now = Date.parse('2026-12-07T14:30:00Z');
+    await f.drain();
+    await use('unsubscribe', f.calls.emails[1].body.text.match(/unsubscribe\?t=([a-f0-9]{64})/)[1]);
+    assert.equal(f.sqlite.prepare('SELECT enabled FROM desk_delivery_contacts').get().enabled, 0);
+    assert.equal(f.sqlite.prepare('SELECT billing_status FROM desk_delivery_members').get().billing_status, 'active');
+  } finally { f.sqlite.close(); }
+});
+
+test('phone interest deduplicates US formats, preserves international numbers and rejects malformed input',async()=>{
+ const f=fixture();
+ try{
+  const save=phone=>f.route('start',{headers:{'X-Desk-Intent':'waitlist'},body:{channel:'sms',consent:true,phone}});
+  for(const phone of [null,4155550123,'','415555012','0000000000','415-155-0100','+1415555012','+00123456789','++14155550123','(415 555-0123','4155550123 x5','+4477009001234567','442079460958']){
+   assert.equal((await save(phone)).status,400,String(phone));
+  }
+  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM desk_delivery_contacts').get().n,0);
+  for(const phone of ['4155550123','1 (415) 555-0123','+1 415.555.0123','+14155550123','+44 7700 900123','+447700900123']){
+   const response=await save(phone);
+   assert.equal(response.status,202,phone);
+   assert.deepEqual(await response.json(),{state:'saved_interest',channel:'sms'});
+  }
+  const contacts=f.sqlite.prepare('SELECT channel,enabled,member_id,consent_version,address FROM desk_delivery_contacts').all();
+  assert.equal(contacts.length,2);
+  for(const c of contacts){
+   assert.equal(c.channel,'sms');assert.equal(c.enabled,0);assert.equal(c.member_id,null);
+   assert.equal(c.consent_version,'desk-daily-sms-interest-v1');
+   assert.doesNotMatch(c.address,/4155550123|447700900123/);
+  }
+  await f.drain();assert.equal(f.calls.all.length,0);
+ }finally{f.sqlite.close();}
+});

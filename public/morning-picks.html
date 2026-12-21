@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morning Picks · The Desk</title>
+<meta name="description" content="See the matchup, hear the AI Anchors’ cases and compare projected scores. Morning Picks premieres at 9 AM Pacific / noon Eastern.">
+<meta property="og:title" content="Morning Picks · The Desk">
+<meta property="og:description" content="The Anchors make their case. Daily at 9 AM PT / noon ET.">
+<meta property="og:image" content="https://watchthedesk.com/desk-stage.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://watchthedesk.com/morning-picks">
+<link rel="icon" href="/share/desk-touch.png">
+<link rel="stylesheet" href="/desk-morning.css?v=video1">
+<script type="module" src="/desk-morning.mjs?v=video1"></script>
+</head>
+<body>
+<header><a class="brand" href="/"><span>&gt;_</span> THE DESK</a><nav aria-label="Watchthedesk"><a href="/episodes">Episodes</a><a href="/trades">Live trades</a></nav></header>
+<main>
+<div class="heading"><h1>Morning Picks<span>.</span></h1><time id="day">Daily edition</time></div>
+<section id="morning-player" aria-label="Morning Picks player" aria-busy="true">
+  <div id="recording" hidden>
+    <video id="show-film" controls playsinline preload="metadata"></video>
+    <div class="film-info">
+      <div class="byline"><span id="cut"></span><span id="runtime"></span></div>
+      <h2 id="matchup"></h2>
+      <div class="film-actions">
+        <a id="switch-cut" hidden></a>
+        <button id="share-show" type="button">Share episode</button>
+        <input id="copy-share" type="text" readonly hidden aria-label="Link to copy">
+        <span role="status" id="shared"></span>
+      </div>
+    </div>
+  </div>
+  <div id="read-along">
+  <div class="stage"><img src="/desk-stage.webp" width="1600" height="900" alt="The Desk’s AI Anchors at their microphones">
+    <div class="bug" id="badge">THE DESK</div>
+    <div id="chapter"></div>
+  </div>
+  <div class="caption" id="caption" aria-live="polite" aria-atomic="true">
+    <div class="byline"><span id="kicker">DAILY SHOW</span><span id="score"></span></div>
+    <h2 id="headline">9 AM PT / noon ET</h2><p id="body">Checking the latest pregame forecasts…</p>
+  </div>
+  <div class="controls" id="controls" hidden>
+    <div id="timeline" aria-label="Jump to a chapter"></div>
+    <div class="buttons"><button id="play" type="button">Play</button><button id="next" type="button">Next →</button>
+      <button id="sound" type="button" aria-pressed="true">Sound on</button><span id="position"></span></div>
+  </div>
+  <noscript>Enable JavaScript to play the episode. <a href="/episodes">See all videos</a>.</noscript>
+  </div>
+</section>
+<p id="notice" role="status"></p>
+<details id="script" hidden><summary>Read the transcript</summary><ol id="lines"></ol></details>
+<div class="schedule">
+  <h2>Daily schedule</h2>
+  <a href="/trades"><b>6 AM–8 PM PT</b><span>AI simulator reviews every 15 minutes</span></a>
+  <a href="/morning-picks"><b>9 AM PT</b><span>Morning Picks · Noon ET</span></a>
+  <a href="/trades"><b>11 PM PT</b><span>Paper trading recap</span></a>
+</div>
+<footer><p>AI-generated forecasts and simulated trades only. No real purchases.</p>
+<a href="/#games-panel">See all picks →</a><a id="dated" href="/morning-picks">Episode link</a><a href="/episodes">Video archive</a></footer>
+</main>
+</body></html>

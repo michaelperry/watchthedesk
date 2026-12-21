@@ -232,7 +232,7 @@ test('latest fetched pregame mark survives kickoff, a cache write for other game
   assert.equal(calls,before);
 });
 
-for(const day of ['2026-12-01','2026-12-02','2026-12-03'])
+for(const day of ['2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05'])
 test(day+' exact matches are separately tracked, partitioned, and freeze at kickoff',async()=>{
   const {readFileSync}=await import('node:fs');
   const {runInNewContext}=await import('node:vm');
@@ -244,7 +244,7 @@ test(day+' exact matches are separately tracked, partitioned, and freeze at kick
   assert.equal(JSON.stringify(w.window.deskMarketDays),JSON.stringify(marketDays));
   const fixtures=runInNewContext(read('desk-schedule.js')+'\n;publishedFixtures',{});
   const matches=fixtures.filter(f=>(w.window.deskMarketQuotes[f.id]?.day??w.window.deskMarketQuotes[f.id]?.path.slice(-10))===day);
-  assert.ok(matches.length>=(day==="2026-12-03"?25:60));
+  assert.ok(matches.length>=(day==="2026-12-05"?6:day>="2026-12-03"?25:60));
   for(const f of matches){
     const q=slate[f.id];
     assert.deepEqual(JSON.parse(JSON.stringify(w.window.deskMarketQuotes[f.id])),q);

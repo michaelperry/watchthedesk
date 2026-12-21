@@ -47,7 +47,7 @@ private raw quote/response provenance plus an editorial pregame cutoff.
 Use the existing league-final reconciliation; its actual coverage is separate.
 No live feed, new agent call, historical backfill, or deployment is included.
 
-`node --test tests/*.test.mjs` covers empty production data, local fixture-only
+`npm test` covers empty production data, local fixture-only
 records/archival rendering, signs, grading, and invalid quote/receipt rejection.
 
 ## Editorial preference inside existing pick notes
