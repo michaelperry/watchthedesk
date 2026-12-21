@@ -86,7 +86,7 @@ function schedule(data,id,d,at) {
        !['home','away'].includes(own.homeAway)||other.homeAway!==(own.homeAway==='away'?'home':'away'))continue;
     const status=c.status?.type, opp=String(other.team.id);
     const pre=status?.state==='pre'&&status.completed===false&&status.name==='STATUS_SCHEDULED';
-    const row={key,t,opp,pre,neutral:c.neutralSite===true,side:own.homeAway};
+    const row={key,t,opp,pre,neutral:c.neutralSite===true,side:own.homeAway,phase:e.seasonType?.type};
     events.set(key,row);
     if(t>=at||e.seasonType?.type!==2||status?.state!=='post'||status.completed!==true||
        !['STATUS_FINAL','STATUS_FINAL_OVERTIME','STATUS_FINAL_SHOOTOUT'].includes(status.name))continue;
@@ -97,6 +97,50 @@ function schedule(data,id,d,at) {
     games.push({...row,pf,pa,margin:pf-pa});
   }
   return {season:data.season?.year,events,games:games.sort((a,b)=>b.t-a.t)};
+}
+// A bowl feed can contain just the upcoming bowl. Request the regular
+// season explicitly and reconcile the final scores with the scoreboard.
+function seasonScoring(games,team) {
+  const n=games.length,w=games.filter(g=>g.pf>g.pa).length;
+  if(n<2||!team.records.includes('overall '+w+'-'+(n-w)))return;
+  const recent=games.slice(0,5);
+  return n+' regular-season finals, '+(sum(games,'pf')/n).toFixed(1)+' scored and '+
+    (sum(games,'pa')/n).toFixed(1)+' allowed per game, last '+recent.length+' mean margin '+signed(sum(recent,'margin')/recent.length);
+}
+// Only the scoreboard can establish the game. Team schedules can add facts
+// to that exact fixture, never create or change an identity or kickoff.
+export async function collegeEvidence({f,a,h,year,kind},{fetchImpl,now,deadline}) {
+  const d=definitions.get(f.league),bowl=kind==='bowl';
+  if(!d||year!==seasonFor(d,f)||d.league!==(bowl?23:41))return;
+  const sources=[a,h].map(team=>d.base+'/teams/'+team.teamId+'/schedule'+
+    (bowl?'?season='+year+'&seasontype=2':''));
+  const data=await Promise.all(sources.map(url=>read(url,fetchImpl,now,deadline)));
+  const at=clock(now),facts=[];
+  if(!(date(f.startsAt)>at+120000))return;
+  for(const [i,team] of [a,h].entries()){
+    const raw=data[i],s=schedule(raw,team.teamId,d,at);
+    if(!s||s.season!==year||raw.team.abbreviation!==team.abbr)return;
+    if(!bowl){
+      const target=s.events.get(f.espnEventId);
+      if(!target?.pre||target.phase!==2||target.t!==date(f.startsAt)||target.opp!==(i?a:h).teamId||
+         target.neutral||target.side!==sides[i])return;
+      // ESPN men's basketball group 50 is Division I, 51 is Non-NCAA
+      // Division I. Do not infer a division or a 0-0 record from absence.
+      const group=raw.team.groups;
+      if(i===0){
+        if(group?.id!=='51'||group.parent?.id!=='52'||group.isConference!==false||raw.team.recordSummary)return;
+        const game=s.games[0];
+        facts.push('ESPN lists this opponent outside Division I. Overall record unavailable'+
+          (game?'. Latest ESPN-tracked final '+new Date(game.t).toISOString().slice(0,10)+': '+game.pf+'-'+game.pa:''));
+        continue;
+      }
+      if(group?.parent?.id!=='50'||group.isConference!==true)return;
+    }
+    const form=seasonScoring(s.games,team);
+    if(!form||!team.records.includes('overall '+raw.team.recordSummary))return;
+    facts.push((bowl?'':'Division I, ')+form);
+  }
+  return {facts,sources};
 }
 function profile(f,side,d,table,history) {
   const id=String(f[side+'TeamId']),opponent=String(f[side==='home'?'awayTeamId':'homeTeamId']);

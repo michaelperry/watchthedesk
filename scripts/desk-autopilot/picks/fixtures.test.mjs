@@ -30,6 +30,69 @@ const getFor=(events,other=[],extra={})=>async(url,opt)=>{
   return Response.json({events:url.includes('dates=20261216')?events:other,...extra});
 };
 const discover=(events,extra={})=>discoverSlate({datePT,now,identityKey,leagues:['NBA'],fetchImpl:getFor(events),...extra});
+function collegeFeeds(bowl=false){
+  const year=bowl?2026:2027;
+  const game=event({away:'VIS',home:'HST',aRecord:bowl?'1-1':null,hRecord:'1-1',neutral:bowl});
+  game.season={year,type:bowl?3:2,slug:bowl?'post-season':'regular-season'};
+  const teams={};
+  for(const c of game.competitions[0].competitors)c.id=c.team.id;
+  for(const c of game.competitions[0].competitors){
+    const target=structuredClone(game);
+    target.seasonType={type:game.season.type};
+    const prior=[0,1].map(i=>{
+      const e=event({away:'VIS',home:'HST',id:String(i+10),state:'final',start:'2026-12-1'+i+'T18:00Z'});
+      e.season={year};e.seasonType={type:2};
+      for(const t of e.competitions[0].competitors){
+        t.id=t.team.id;t.score={value:(t.homeAway==='home')===!!i?30:20};
+      }
+      return e;
+    });
+    const lower=!bowl&&c.homeAway==='away';
+    teams[c.id]={status:'success',season:{year},timestamp:new Date(now).toISOString(),
+      team:{...c.team,recordSummary:lower?undefined:'1-1',groups:lower?{id:'51',parent:{id:'52'},isConference:false}:
+        {id:'5',parent:{id:'50'},isConference:true}},events:bowl?prior:lower?[target]:[...prior,target]};
+  }
+  const urls=[];
+  const run=()=>discover([],{leagues:[bowl?'NCAAF':'NCAAM'],fetchImpl:async url=>{
+    const id=url.match(/teams\/(\d+)\/schedule/)?.[1];
+    if(!id)return Response.json({events:url.includes('20261216')?[game]:[]});
+    urls.push(url);
+    return Response.json(teams[id]);
+  }});
+  return {run,teams,game,urls};
+}
+test('postseason college football requests regular-season finals for both teams and checks their records',async()=>{
+  const {run,teams,urls}=collegeFeeds(true);
+  const [f]=(await run()).fixtures;
+  assert.equal(f.collegeEvidence,'bowl');assert.equal(f.sources.length,3);
+  assert.equal(urls.length,2);assert.ok(urls.every(u=>u.endsWith('/schedule?season=2026&seasontype=2')));
+  assert.match(f.facts[0],/2 regular-season finals, 25.0 scored and 25.0 allowed/);
+  assert.ok(verifyFixtureIdentity(f,identityKey));
+  teams['90'].events[0].seasonType.type=3;
+  const [old]=(await run()).fixtures;
+  assert.equal(old.collegeEvidence,undefined);assert.equal(old.sources.length,1);
+  assert.equal(old.identitySignature,f.identitySignature);
+});
+test('interdivision coverage confirms both schedules, the host record and the visiting division without inventing a record',async()=>{
+  const {run}=collegeFeeds(),s=await run(),[f]=s.fixtures;
+  assert.equal(f.collegeEvidence,'interdivision');assert.equal(s.scheduled[0],f);
+  assert.match(f.facts[0],/outside Division I. Overall record unavailable/);assert.doesNotMatch(f.facts[0],/0-0/);
+  assert.match(f.facts[1],/Division I, 2 regular-season finals/);assert.equal(f.sources.length,3);
+  for(const mutate of [
+    (a,h)=>a.team.groups.id='50',(a,h)=>h.team.groups.parent.id='51',
+    (a,h)=>h.team.recordSummary='2-0',(a,h)=>a.team.id='999',
+    (a,h)=>a.season.year=2026,(a,h)=>a.timestamp='2026-12-14T02:00:00Z',
+    (a,h)=>a.events[0].date='2026-12-17T02:00Z',(a,h)=>h.events.pop(),
+    (a,h)=>a.events[0].competitions[0].status.type.name='STATUS_CANCELED',
+    (a,h)=>h.events[0].competitions[0].competitors[0].score.value=999
+  ]){
+    const sample=collegeFeeds();mutate(sample.teams['90'],sample.teams['91']);
+    const no=await sample.run();assert.equal(no.fixtures.length,0);assert.equal(no.rejected[0].reason,'insufficient_evidence');
+  }
+  const cancel=collegeFeeds();
+  cancel.game.status.type={name:'STATUS_CANCELED',state:'post',completed:false};
+  assert.equal((await cancel.run()).fixtures.length,0);assert.equal(cancel.urls.length,0);
+});
 test('new slate supplies auditable facts and stable ESPN IDs for each of the five agents',async()=>{
   const s=await discover([event()]);
   assert.equal(s.complete,true);assert.equal(s.reports[0].state,'ok');

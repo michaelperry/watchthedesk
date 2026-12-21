@@ -27,6 +27,8 @@ Persist the original pregame `scheduled` rows privately, including all IDs, team
 
 Only `fixtures` contains pregame rows with usable evidence from both teams. A listed game can lack an eligible forecast input. `finals` requires a completed, valid score with the exact previously signed pregame identity. The signature binds the fixture, not the truth of the upstream score. The caller is responsible for official cross-checks, any grading delay, prior pick receipts, final corrections and idempotent settlement. A tied NFL result has a null winner.
 
+For bowl games, the reader requests each team's regular season explicitly and cross-checks the completed scores against its record. For men's basketball, a visitor outside Division I may have no ESPN overall record. Both current team schedules must confirm the exact matchup and start, the two division classifications must agree with the matchup, and the host's verified finals must reconcile to its record. The visitor's record stays unknown. Any individual tracked result is labeled separately.
+
 ## Durable forecast runner
 
 Use `runPicks({day, fixtures, board, pricing, write})` with the Pacific date, the eligible rows from discovery, and an authenticated writer. The board contains `picks` (stored rows) and `games` (terminal rows). Include `available` as a provider-to-fixture-ID array map when there are existing locks or prior claims. The runner treats an explicitly empty or malformed allowlist as unavailable. The server must enforce the locks atomically regardless of the client view.
@@ -36,6 +38,8 @@ The runner excludes previously filed forecasts, checks model credentials and ver
 The driver stops starting new forecast requests 23 minutes into the 28-minute job. In-flight requests can finish and their receipts are checked before exit. Unclaimed slots remain available to the next scheduled run. A slow provider occupies only its own slot in the three-request pool.
 
 The preflight reports planned first picks separately from total forecasts. Only validated forecasts on the public terminal count toward the readiness gate. Its `coverageByCount` array counts due games with zero through five published picks, and `dueWithoutPicks` identifies how many are still blank. A missing or conflicting terminal row cannot count as coverage.
+
+The private writer can request a shorter straight-up forecast for up to two games per call. It requires a winner, score, confidence, two cited facts and a counterargument. This format applies to the supplemental college inputs and Muse repairs. Once on game day, the writer can also authorize a distinct score request for an overnight bowl pass with newly verified season results, or two unusable overnight Muse answers including a truncation. A previous score request precludes that review. The original receipt and charge stay intact. Pending requests, timeouts, published forecasts and ordinary passes stay locked. The Actions summary reports games with any picks separately from the count of individual missing forecasts.
 
 In paid mode the driver can plan up to three rounds. Before each additional round it verifies every published answer and reads the current spend-day balance and available slots from the writer. Only unattempted pairs can enter a later round. Incomplete or uncertain receipts retain their full reservations. The sum of gross reservations across rounds can exceed the starting balance because completed calls release unused funds. Check mode previews just the first round and issues no model calls.
 

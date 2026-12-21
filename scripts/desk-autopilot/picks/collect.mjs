@@ -65,6 +65,7 @@ function normalize(datePT,fixtures) {
         !Array.isArray(f.sources) || !f.sources.length || f.sources.length > 20 || !f.sources.every(sourceOK))
       fail('invalid_fixture_evidence');
     return {fixtureId,away,home,league:f.league,startsAt:f.startsAt,facts:[...f.facts],sources:[...f.sources],
+      scoreOnly:Array.isArray(f.scoreOnly)?PROVIDERS.filter(p=>f.scoreOnly.includes(p)):[],
       line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop};
   });
 }
@@ -83,7 +84,9 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
     for (const f of upcoming) {
       if (wanted && !wanted.has(f.fixtureId)) continue;
       if (Buffer.byteLength(prompt([f],provider)) > MAX_BYTES) fail('fixture_too_large');
-      if (batch.length === LIMIT || Buffer.byteLength(prompt([...batch,f],provider)) > MAX_BYTES) push();
+      const score=f.scoreOnly.includes(provider);
+      if (batch.length && (batch[0].scoreOnly.includes(provider)!==score || batch.length===(score?2:LIMIT) ||
+          Buffer.byteLength(prompt([...batch,f],provider)) > MAX_BYTES)) push();
       batch.push(f);
     }
     if (batch.length) push();
@@ -111,13 +114,14 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   const t = clock(now);
   if (!PROVIDERS.includes(provider)) fail('unknown_provider');
   const rows = normalize(datePT,fixtures);
-  if (rows.length > LIMIT || rows.some(f=>utc(f.startsAt)<=t+LEAD)) fail('ineligible_batch');
+  const score=rows[0].scoreOnly.includes(provider);
+  if (rows.length > (score?2:LIMIT) || rows.some(f=>utc(f.startsAt)<=t+LEAD||f.scoreOnly.includes(provider)!==score)) fail('ineligible_batch');
   const rate = rates(provider,pricing,t), model=MODELS[provider], input=prompt(rows,provider);
   if (Buffer.byteLength(input)>MAX_BYTES) fail('batch_too_large');
   // Leave room for reasoning and all 15 forecast fields. Reserve the entire
   // limit before dispatch, including for a single-game repair.
   const outputLimit = provider==='grok'?4096:provider==='neon'?3072+768*rows.length:
-    provider==='muse'?2048+512*rows.length:800+rows.length*400;
+    provider==='muse'?(score?6144:2048+512*rows.length):800+rows.length*400;
   // Reserve additional headroom for Grok reasoning without increasing the
   // generation request or the shared day cap. Reject usage beyond this quote.
   const maxOutputTokens=outputLimit+(provider==='grok'?8192:0);
@@ -199,7 +203,8 @@ function validateRows(provider,rows,receipt,text) {
     if (matches.length!==1) {reject('duplicate'); continue;}
     const row=[...matches[0]], [,winner,awayScore,homeScore,reason,counterpoint,a,b]=row;
     if (row.length===3 && winner==='PASS' && validText(awayScore,5,220)) {reject('pass'); continue;}
-    if (![8,12,13,14,15].includes(row.length)) {reject('invalid_shape'); continue;}
+    if (f.scoreOnly.includes(provider)?row.length!==9||!Number.isInteger(row[8])||row[8]<50||row[8]>99:
+        ![8,12,13,14,15].includes(row.length)) {reject('invalid_shape'); continue;}
     if (![awayScore,homeScore].every(v=>nonnegative(v)&&v<=leagues.get(league)) || awayScore===homeScore ||
         ((league.includes('basketball') || ['NBA','NBA Cup','NCAAM','NCAAB'].includes(league)) && Math.min(awayScore,homeScore)<1) ||
         (['NFL','NCAAF','NCAA football'].includes(league) && [awayScore,homeScore].includes(1))) {reject('invalid_score'); continue;}

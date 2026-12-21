@@ -109,6 +109,25 @@ test('a longer Muse scorecard still requires an exact reservation and a complete
   assert.equal(incomplete.accepted.length,0);
   assert.ok(incomplete.rejected.every(r=>r.reason==='incomplete_response'));
 });
+test('score-only requests are isolated, fully priced and still require scores, distinct evidence and confidence',async()=>{
+  const games=[1,2,3,4].map(n=>({...base,id:'nba-'+n,scoreOnly:n<4?['muse']:[]}));
+  const batches=planBatches({datePT,now,fixtures:games});
+  assert.deepEqual(batches.filter(x=>x.provider==='muse').map(x=>x.fixtures.length),[2,1,1]);
+  assert.deepEqual(batches.filter(x=>x.provider==='openai').map(x=>x.fixtures.length),[4]);
+  const cfg=opts('muse',{fixtures:games.slice(0,1)}),quote=quoteBatch(cfg);
+  assert.equal(quote.maxOutputTokens,6144);assert.notEqual(quote.requestSha256,quoteBatch(opts('muse')).requestSha256);
+  assert.throws(()=>quoteBatch({...cfg,fixtures:[games[0],games[3]]}),/ineligible_batch/);
+  const get=async answer=>collectBatch({...cfg,...quote,fetchImpl:async(_,r)=>{
+    const {input,max_output_tokens}=JSON.parse(r.body);
+    assert.equal(max_output_tokens,6144);assert.doesNotMatch(input,/spreadTeamOrSU|propPct/);
+    return Response.json(bodyFor('muse',[answer]));
+  }});
+  const good=[...row,59],result=await get(good);
+  assert.equal(result.accepted[0].call.kind,'straight_up');assert.equal(result.accepted[0].winnerProbability,.59);
+  for(const [answer,reason] of [[good.with(7,0),'invalid_evidence'],[good.with(8,100),'invalid_shape'],
+      [good.with(1,'BBB'),'winner_mismatch'],[['nba-1','PASS','Insufficient evidence.'],'pass']])
+    assert.equal((await get(answer)).rejected[0].reason,reason);
+});
 test('Neon reserves its full combined thinking and answer ceiling before dispatch',async()=>{
   const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));
   let calls=0;

@@ -423,6 +423,71 @@ test('a partial receipt reopens omitted slots once and never reopens a filed pic
   assert.notEqual((await post('claim',{...retry,key:retry.key+':again'},{at:now+4500})).claimed,true);
 });
 
+test('overnight passes require fresh bowl form, a new receipt and a single atomic pregame review',async t=>{
+  const {post,slate,state,call}=setup(t);
+  const prep=Date.parse('2026-12-16T04:00Z');
+  const f=signed({...fixture(),league:'NCAA football',observedAt:iso(prep)});
+  await slate([f],{at:prep});
+  const c=claim('openai',[f]),pass=finish(c,[],prep+1000);
+  pass.rejected=[{anchor:c.provider,fixtureId:f.id,reason:'pass'}];
+  assert.ok((await post('claim',c,{at:prep})).claimed);
+  assert.ok((await post('finish',pass,{at:prep+2000})).ok);
+  const timeout=claim('grok',[f]);
+  assert.ok((await post('claim',timeout,{at:prep})).claimed);
+  assert.ok((await post('fail',{...ref(timeout),code:'provider_timeout'},{at:prep+80000})).ok);
+  f.observedAt=iso(now);
+  await slate([f]);
+  assert.deepEqual((await state()).available.openai,[]);
+  f.collegeEvidence='bowl';
+  f.facts=f.facts.map(x=>x+' Verified regular-season scoring.');
+  f.sources.push(...[f.awayTeamId,f.homeTeamId].map(id=>'https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+id+'/schedule?season=2026&seasontype=2'));
+  await slate([f]);
+  const before=await state();
+  assert.deepEqual(before.scoreOnly.openai,[f.id]);assert.deepEqual(before.available.grok,[]);
+  assert.equal((await post('claim',{...timeout,key:timeout.key+':score',requestSha256:sha('new')})).code,'duplicate');
+  assert.equal((await post('claim',{...c,key:c.key+':score'})).code,'duplicate');
+  const review={...c,key:c.key+':score',requestSha256:sha('new packet')};
+  assert.equal((await post('claim',{...review,key:c.key+':other'})).code,'duplicate');
+  const race=await Promise.all([review,{...review,key:c.key+':rebatch:score'}].map(b=>post('claim',b)));
+  assert.equal(race.filter(x=>x.claimed).length,1);
+  const chosen=race[0].claimed?review:{...review,key:c.key+':rebatch:score'};
+  const result=finish(chosen,[f]),pick=result.accepted[0];
+  assert.equal((await post('finish',result,{at:now+2000})).code,'invalid_pick');
+  Object.assign(pick,{strategy:'independent-v2',winnerProbability:.55,league:f.league,inputFacts:f.facts,
+    call:{kind:'straight_up',team:f.awayCode,points:null,reason:pick.reason}});
+  assert.equal((await post('finish',result,{at:now+2000})).ok,true);
+  assert.equal((await post('finish',result,{at:now+3000})).ok,true);
+  const after=await state(day,now+4000);
+  assert.deepEqual(after.available.openai,[]);assert.equal(after.picks.length,1);
+  assert.equal(after.remainingPickCents,before.remainingPickCents-review.maxCents);
+  const pub=await call('board?day='+day,null,{method:'GET',auth:false,at:now+5000});
+  assert.doesNotMatch(pub.text,/scoreOnly|collegeEvidence|request_hash|inputFacts|:score/);
+});
+
+test('only exhausted overnight Muse truncations can receive one compact review, even if it fails',async t=>{
+  const {post,slate,state}=setup(t),prep=Date.parse('2026-12-16T04:00Z');
+  const f={...fixture(),observedAt:iso(prep)},c=claim('muse',[f]);
+  const reject=async(b,at,reason)=>{
+    const result=finish(b,[],at+1000);
+    result.rejected=[{anchor:'muse',fixtureId:f.id,reason}];
+    assert.ok((await post('claim',b,{at})).claimed);
+    assert.ok((await post('finish',result,{at:at+2000})).ok);
+  };
+  await slate([f],{at:prep});
+  await reject(c,prep,'winner_mismatch');
+  assert.deepEqual((await state(day,prep+2500)).scoreOnly.muse,[f.id]);
+  await reject({...c,key:c.key+':repair'},prep+3000,'incomplete_response');
+  assert.deepEqual((await state(day,prep+6000)).available.muse,[]);
+  assert.deepEqual((await state()).available.muse,[]);
+  await slate([fixture()]);
+  assert.deepEqual((await state()).scoreOnly.muse,[f.id]);
+  const review={...c,key:c.key+':score',requestSha256:sha('compact')};
+  assert.equal((await post('claim',{...review,maxCents:601})).code,'budget');
+  await reject(review,now,'incomplete_response');
+  assert.deepEqual((await state(day,now+3000)).available.muse,[]);
+  assert.equal((await post('claim',{...review,key:c.key+':again:score'},{at:now+3000})).code,'duplicate');
+});
+
 test('the 6am–8pm Pacific simulation window and 7pm next-day prep gate are enforced in storage',async t=>{
   const {post,state,slate}=setup(t);
   const future='2026-12-17',f=fixture(1,1),beforePrep=Date.parse('2026-12-17T02:59:59Z');

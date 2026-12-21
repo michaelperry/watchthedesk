@@ -46,6 +46,15 @@ function setup({count=1,respond,writer,modifyRows,...overrides}={}) {
   }
   return {writes,calls,stats,args:{day,fixtures:slate(count),board:{picks:[],games:[]},pricing,env,now,write,fetchImpl,...overrides}};
 }
+test('a score request uses its own key and never widens the writer allowlist or replaces a published forecast',async()=>{
+  const s=setup({count:3,board:{picks:[all('muse','game-2')],games:[],available:{muse:['game-1','game-2']},
+    scoreOnly:{muse:['game-1','game-2','game-3'],grok:['game-1']}},
+    modifyRows:(_,rows)=>rows.map(r=>[...r,58])});
+  const result=await runPicks(s.args);
+  assert.equal(result.accepted,1);assert.equal(s.calls.length,1);
+  assert.equal(s.calls[0].claim.key,claimKey(day,'muse',['game-1'])+':score');
+  assert.equal(s.writes.find(w=>w.action==='finish').body.accepted[0].winnerProbability,.58);
+});
 test('all five agents make one paid call per claimed batch with private receipt handoff, bounded concurrency and deterministic keys',async()=>{
   const s=setup({count:17}),r=await runPicks(s.args);
   assert.equal(r.complete,true);assert.equal(r.accepted,85);assert.equal(r.jobs.length,25);assert.equal(r.claimed,25);
@@ -258,6 +267,7 @@ test('an empty game with a single authorized anchor takes priority over the last
   const s=setup({count:2,board}),r=await runPicks(s.args);
   assert.deepEqual(s.calls.map(c=>[c.provider,c.ids]),[['muse',['game-2']]]);
   assert.equal(r.initiallyEmpty,1);assert.equal(r.plannedFirstPicks,1);assert.equal(r.complete,false);
+  assert.equal(r.gamesWithPicks,2);assert.equal(r.gamesWithoutPicks,0);
 });
 test('a first provider returning no usable rows permits a different anchor only after a fresh readback',async()=>{
   const board={day,picks:[],games:[],remainingPickCents:1,available:{muse:['game-1'],openai:['game-1']}};
@@ -273,5 +283,6 @@ test('a locked empty game cannot trigger an unapproved fallback or be counted as
   const s=setup({count:2,board:{picks:[],games:[],available:{muse:['game-1']},remainingPickCents:1}});
   const r=await runPicks(s.args);
   assert.equal(r.initiallyEmpty,2);assert.equal(r.plannedFirstPicks,1);
+  assert.equal(r.gamesWithPicks,1);assert.equal(r.gamesWithoutPicks,1);
   assert.deepEqual(s.calls.map(c=>c.ids),[['game-1']]);
 });
