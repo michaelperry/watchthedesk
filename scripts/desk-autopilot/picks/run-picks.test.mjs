@@ -110,13 +110,13 @@ test('explicit allowlists are exclusive and blank or invalid lists authorize not
   }
 });
 test('when five forecasts cannot fit, cover all blank games before finishing partial games',async()=>{
-  const expensive=Object.fromEntries(PROVIDERS.map(p=>[p,{...pricing[p],requestMicros:p==='grok'?1_775_000:1_790_000}]));
+  const expensive=Object.fromEntries(PROVIDERS.map(p=>[p,{...pricing[p],requestMicros:p==='grok'?2_975_000:2_990_000}]));
   const s=setup({count:12,pricing:expensive}),r=await runPicks(s.args);
-  assert.equal(r.reservedCents,900);assert.equal(r.claimed,5);assert.equal(r.accepted,20);assert.equal(r.status,'partial');
+  assert.equal(r.reservedCents,1500);assert.equal(r.claimed,5);assert.equal(r.accepted,20);assert.equal(r.status,'partial');
   assert.equal(new Set(s.calls.flatMap(c=>c.ids)).size,12);
   assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,20);
   assert.equal(r.initiallyEmpty,12);assert.equal(r.plannedFirstPicks,12);
-  assert.ok(s.calls.every(c=>c.claim.maxCents===180));
+  assert.ok(s.calls.every(c=>c.claim.maxCents===300));
   const small=setup({count:3,board:{picks:PROVIDERS.slice(1).map(p=>all(p,'game-1')),games:[],remainingPickCents:1}});
   const z=await runPicks(small.args);
   assert.equal(z.claimed,1);assert.equal(z.reservedCents,1);assert.deepEqual(small.calls[0].ids,['game-2','game-3']);

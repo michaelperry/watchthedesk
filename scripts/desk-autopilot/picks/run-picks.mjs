@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto';
 import {PROVIDERS,KEYS,MODELS,planBatches,quoteBatch,collectBatch} from './collect.mjs';
 
-const CAP=900; // cents for forecasts, separate from the $11 Astra allocation
+const CAP=1500; // Daily forecast cents, separate from Astra.
 const WIDTH=3;
 const time=now=>typeof now==='function'?now():now;
 const who=p=>p==='dot'?'openai':p;

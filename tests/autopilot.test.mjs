@@ -792,6 +792,24 @@ test('conditional pick locks the source and handicap, grades separately and hide
  assert.doesNotMatch(api.text,/inputFacts|http|fixtureId|receiptSha/);
 });
 
+test('the $15 forecast cap counts prior reservations and protects the last cent across concurrent claims',async t=>{
+ const {post,state,slate}=setup(t),d='2026-12-21',at=now+5*86400000;
+ const f=fixture(1,5);f.observedAt=iso(at-3000);
+ await slate([f],{at,date:d});
+ const balance=async()=> (await state(d,at+3000)).remainingPickCents;
+ assert.equal(await balance(),1500);
+ assert.equal((await post('claim',claim('openai',[f],901,d),{at})).code,'invalid_claim');
+ assert.equal((await post('claim',claim('openai',[f],900,d),{at})).claimed,true);
+ assert.equal(await balance(),600);
+ assert.equal((await post('claim',claim('claude',[f],601,d),{at})).code,'budget');
+ assert.equal((await post('claim',claim('claude',[f],599,d),{at})).claimed,true);
+ assert.equal(await balance(),1);
+ const race=await Promise.all(['grok','muse'].map(p=>post('claim',claim(p,[f],1,d),{at:at+1000})));
+ assert.equal(race.filter(r=>r.claimed).length,1);
+ assert.equal(race.filter(r=>r.code==='budget').length,1);
+ assert.equal(await balance(),0);
+});
+
 test('a sealed, price-verified receipt releases only unused cents and concurrent claims share that balance',async t=>{
  const {sql,post,state,slate}=setup(t),d='2026-12-17',at=now+86400000;
  const f=fixture(1,1);f.observedAt=iso(at-3000);
