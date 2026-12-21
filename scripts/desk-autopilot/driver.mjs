@@ -286,7 +286,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       return {...fresh,remainingPickCents:Math.min(fresh.remainingPickCents,today.remainingPickCents)};
     }
     const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
-      available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
+      available:live.available,scoreOnly:live.scoreOnly,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
       // The 28-minute job must finish in-flight receipts and read them back.
       // Both Pacific dates share this cutoff. Unclaimed work stays available.
       claimDeadline:started+23*60_000,
@@ -295,6 +295,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     await guarded('paper',date,()=>priceBoard(date,after));
     const codes=[...new Set([...summary.issues,...summary.jobs].filter(x=>x.code).map(x=>clean(x.code)))].filter(c=>!check||c!=='duplicate');
     const fields={expected:summary.expected,rounds:summary.rounds,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
+      gamesWithPicks:summary.gamesWithPicks,gamesWithoutPicks:summary.gamesWithoutPicks,
       remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
     if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',
       {...fields,proposedCents,proposedSlots,initiallyEmpty:summary.initiallyEmpty,plannedFirstPicks:summary.plannedFirstPicks});
@@ -382,6 +383,8 @@ export function runSummary({stages}) {
   for(const s of stages){
     const details=[];
     if(s.stage==='picks'||s.stage==='pick_preflight'){
+      if(Number.isSafeInteger(s.gamesWithPicks)&&Number.isSafeInteger(s.gamesWithoutPicks))
+        details.push(n(s.gamesWithPicks)+' of '+n(s.gamesWithPicks+s.gamesWithoutPicks)+' games have picks');
       details.push(n(s.alreadyFiled)+' already filed',n(s.confirmed)+' added',n(s.remaining)+' missing of '+n(s.expected));
       if(s.rounds>1)details.push(n(s.rounds)+' funding rounds');
       if(s.stage==='pick_preflight' && s.initiallyEmpty>0)details.push(n(s.plannedFirstPicks)+' of '+n(s.initiallyEmpty)+' empty games targeted');

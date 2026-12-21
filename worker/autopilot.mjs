@@ -30,7 +30,7 @@ function seal(raw,key,claim){
 const q=(db,s,...args)=>db.prepare(s).bind(...args);
 const all=async(db,s,...args)=>(await q(db,s,...args).all()).results;
 const dayRow=(db,d)=>q(db,'SELECT * FROM desk_auto_days WHERE day=?',d).first();
-const jobs=(db,d)=>all(db,'SELECT job_key,provider,state,slots,accepted,rejected,code,created,result FROM desk_auto_jobs WHERE day=? AND kind=?',d,'picks');
+const jobs=(db,d)=>all(db,'SELECT job_key,provider,state,slots,accepted,rejected,code,created,result,spend_day,request_hash FROM desk_auto_jobs WHERE day=? AND kind=?',d,'picks');
 function omit(x,keys){return Object.fromEntries(Object.entries(x).filter(([k])=>!keys.includes(k)))}
 export async function readBoard(db,day,privateData=false){
  const [row,claims]=await Promise.all([dayRow(db,day),jobs(db,day)]);
@@ -44,7 +44,7 @@ export async function readBoard(db,day,privateData=false){
     ...(privateData&&p.propEstimate&&!paper?{propMarketId:p.propEstimate.marketId}:{}),...(paper?{paper}:{})};
   });
  });
- return {day,fixtures:privateData?fixtures:fixtures.map(f=>({...omit(f,['identitySignature','identitySha256','facts','sources']),forecastStatus:f.state!=='scheduled'?'closed':!f.identitySignature?'locked':f.facts?.length>=2?'eligible':'insufficient_evidence'})),finals:finals.map(f=>omit(f,['identitySignature','identitySha256'])),picks,reports:reports.map(r=>omit(r,['urls','errors'])),updatedAt:row?.updated??null,...(privateData?{claims,hold:row?.hold_code}:{})};
+ return {day,fixtures:privateData?fixtures:fixtures.map(f=>({...omit(f,['identitySignature','identitySha256','facts','sources','collegeEvidence']),forecastStatus:f.state!=='scheduled'?'closed':!f.identitySignature?'locked':f.facts?.length>=2?'eligible':'insufficient_evidence'})),finals:finals.map(f=>omit(f,['identitySignature','identitySha256'])),picks,reports:reports.map(r=>omit(r,['urls','errors'])),updatedAt:row?.updated??null,...(privateData?{claims,hold:row?.hold_code}:{})};
 }
 import {funded} from './trade-discovery.mjs';
 async function astra(db,day,priv=false){
@@ -69,9 +69,21 @@ const recoverable=new Set(['omitted','duplicate','invalid_response','invalid_sha
 // its full reservation. A separately funded, larger request may be made once.
 // Unknown acknowledgements, timeouts, explicit passes and accepted picks stay locked.
 const meteredFailure=j=>j.provider==='grok'&&j.state==='failed'&&j.code==='usage_exceeds_reservation';
-function allowed(claims,p,id){
- const existing=claims.filter(j=>j.provider===p&&parse(j.slots).includes(id));
- return !existing.length || existing.length===1&&(meteredFailure(existing[0])||existing[0].state==='published'&&parse(existing[0].rejected).some(r=>r.fixtureId===id&&recoverable.has(r.reason)));
+const attempts=(claims,p,id)=>claims.filter(j=>j.provider===p&&parse(j.slots).includes(id));
+function eligibility(existing,f,day,today){
+ if(!existing.length)return 'standard';
+ if(existing.length===1&&meteredFailure(existing[0]))return 'standard';
+ if(existing.length>2||existing.some(j=>j.state!=='published'||parse(j.accepted).some(p=>p.fixtureId===f.id)))return;
+ const reasons=existing.map(j=>parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason);
+ if(existing.length===1&&recoverable.has(reasons[0]))return 'repair';
+ // One game-day score forecast with a different prompt. Only completed
+ // overnight receipts qualify. Never retry a timeout or a prior score pass.
+ if(day!==today||existing.some(j=>j.spend_day!==plus(day,-1)||j.job_key.includes(':score')))return;
+ if(existing.length===2&&existing.every(j=>j.provider==='muse')&&reasons.every(r=>recoverable.has(r))&&
+    reasons.includes('incomplete_response'))return 'review';
+ if(f.collegeEvidence==='bowl'&&['NCAAF','NCAA football'].includes(f.league)&&
+    [f.awayTeamId,f.homeTeamId].every(team=>f.sources.some(s=>s.startsWith('https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+team+'/schedule?season=')&&s.endsWith('&seasontype=2')))&&
+    reasons.includes('pass')&&reasons.every(r=>r==='pass'||recoverable.has(r)))return 'review';
 }
 // Reserve $3 for the 25 legacy calls made before migration (run 49815839767).
 const pickBudget=now=>dayAt(now)==='2026-12-16'?600:900;
@@ -105,9 +117,19 @@ async function state(db,day,now){
  const [board,a,cost,unsettled]=await Promise.all([readBoard(db,day,true),astra(db,day,true),
  q(db,"SELECT "+reservedCents+" AS total FROM desk_auto_jobs WHERE spend_day=? AND kind='picks'",dayAt(now)).first(),
  all(db,"SELECT day FROM desk_auto_jobs WHERE kind='astra' AND state='published' AND day>=? AND json_array_length(result,'$.positions')+coalesce(json_array_length(result,'$.watchlist'),0)+coalesce((SELECT json_extract(t.snapshot,'$.scanFills') FROM desk_trade_books t WHERE t.day=desk_auto_jobs.day),0)>json_array_length(results) ORDER BY day DESC",plus(dayAt(now),-30))]);
- const available=Object.fromEntries(anchors.map(p=>[p,board.fixtures.filter(f=>f.state==='scheduled'&&hex(f.identitySignature)&&f.facts?.length>=2&&f.sources?.length&&Date.parse(f.observedAt)>now-1800000&&Date.parse(f.startsAt)>now+120000&&
-   !embedded(day,f.id,p)&&allowed(board.claims,p,f.id)).map(x=>x.id)]));
- return {ok:true,...omit(board,['claims','hold']),available,repair:board.claims.filter(j=>j.state==='published'||meteredFailure(j)).map(j=>j.job_key),remainingPickCents:Math.max(0,pickBudget(now)-cost.total),astraState:a.state,astraCode:a.code,edition:a.edition,results:a.results,unsettled:unsettled.map(x=>x.day)};
+ const byAnchor=()=>Object.fromEntries(anchors.map(p=>[p,[]]));
+ const available=byAnchor(),scoreOnly=byAnchor(),today=dayAt(now);
+ for(const f of board.fixtures){
+   if(!(f.state==='scheduled'&&hex(f.identitySignature)&&f.facts?.length>=2&&f.sources?.length&&Date.parse(f.observedAt)>now-1800000&&Date.parse(f.startsAt)>now+120000))continue;
+   for(const p of anchors){
+     if(embedded(day,f.id,p))continue;
+     const mode=eligibility(attempts(board.claims,p,f.id),f,day,today);
+     if(!mode)continue;
+     available[p].push(f.id);
+     if(mode==='review'||mode==='repair'&&p==='muse'||f.collegeEvidence)scoreOnly[p].push(f.id);
+   }
+ }
+ return {ok:true,...omit(board,['claims','hold']),available,scoreOnly,repair:board.claims.filter(j=>j.state==='published'||meteredFailure(j)).map(j=>j.job_key),remainingPickCents:Math.max(0,pickBudget(now)-cost.total),astraState:a.state,astraCode:a.code,edition:a.edition,results:a.results,unsettled:unsettled.map(x=>x.day)};
 }
 async function slate(db,b,now,secret){
  const {day,fixtures,finals,reports}=b;
@@ -133,6 +155,7 @@ async function slate(db,b,now,secret){
 }
 async function claim(db,b,now){
  const {kind,day,provider,slots,maxCents,key,requestSha256}=b,sim=kind==='astra',today=dayAt(now);
+ let overlaps=0;
  if(!hex(requestSha256)||!Array.isArray(slots)||!Number.isSafeInteger(maxCents)||maxCents<1||maxCents>(sim?100:900)||!safe(key,180))return fail('invalid_claim');
  if(sim){
    if(key!=='astra:'+today||day!==today||provider!=='astra'||slots.length||Number(hour.format(now))<6||Number(hour.format(now))>=20)return fail('locked');
@@ -144,14 +167,18 @@ async function claim(db,b,now){
    for(const slot of slots){
     const f=fixtures.find(g=>g.id===slot);
     if(!f||f.state!=='scheduled'||!f.sources?.length||!(f.facts?.length>=2)||!hex(f.identitySignature)||!(Date.parse(f.startsAt)>now+120000)||!(Date.parse(f.observedAt)>now-1800000))return fail('ineligible');
-    if(embedded(day,slot,provider)||!allowed(current,provider,slot))return fail('duplicate');
-    if(current.some(j=>meteredFailure(j)&&parse(j.slots).includes(slot))&&maxCents<4)return fail('insufficient_reservation');
+    const prior=attempts(current,provider,slot),mode=eligibility(prior,f,day,today);
+    if(embedded(day,slot,provider)||!mode||mode==='review'&&(!key.endsWith(':score')||prior.some(j=>j.request_hash===requestSha256)))return fail('duplicate');
+    if(f.collegeEvidence&&!key.includes(':score'))return fail('ineligible');
+    if(prior.some(meteredFailure)&&maxCents<4)return fail('insufficient_reservation');
+    overlaps+=prior.length;
    }
  }
- // All contenders share D1's serialized conditional insert. A previous claim
- // for any overlapping slot must be an explicit, once-repairable rejection.
+ // Eligible previous attempts are terminal and jobs are append-only. Compare
+ // the exact number of prior slot matches inside the serialized budget claim.
+ // Any racing insert (even in a different batch) adds at least one match.
  const cap=sim?100:pickBudget(now),slotJSON=stringify(slots);
- const r=await q(db,"INSERT OR IGNORE INTO desk_auto_jobs(job_key,day,spend_day,kind,provider,slots,request_hash,max_cents,created,state) SELECT ?,?,?,?,?,?,?,?,?,'claimed' WHERE (SELECT "+reservedCents+" FROM desk_auto_jobs WHERE spend_day=? AND kind=?)+?<=? AND NOT EXISTS (SELECT 1 FROM desk_auto_jobs j, json_each(j.slots) old, json_each(?) fresh WHERE j.day=? AND j.provider=? AND old.value=fresh.value AND NOT (j.provider='grok' AND j.state='failed' AND coalesce(j.code,'')='usage_exceeds_reservation') AND (j.state!='published' OR NOT EXISTS(SELECT 1 FROM json_each(j.rejected) rr WHERE json_extract(rr.value,'$.fixtureId')=fresh.value))) AND NOT EXISTS (SELECT 1 FROM desk_auto_jobs j, json_each(j.slots) old, json_each(?) fresh WHERE j.day=? AND j.provider=? AND old.value=fresh.value GROUP BY old.value HAVING COUNT(*)>=2) RETURNING job_key",key,day,today,kind,provider,slotJSON,requestSha256,maxCents,now,today,kind,maxCents,cap,slotJSON,day,provider,slotJSON,day,provider).first();
+ const r=await q(db,"INSERT OR IGNORE INTO desk_auto_jobs(job_key,day,spend_day,kind,provider,slots,request_hash,max_cents,created,state) SELECT ?,?,?,?,?,?,?,?,?,'claimed' WHERE (SELECT "+reservedCents+" FROM desk_auto_jobs WHERE spend_day=? AND kind=?)+?<=? AND (SELECT COUNT(*) FROM desk_auto_jobs j, json_each(j.slots) old, json_each(?) fresh WHERE j.day=? AND j.provider=? AND old.value=fresh.value)=? RETURNING job_key",key,day,today,kind,provider,slotJSON,requestSha256,maxCents,now,today,kind,maxCents,cap,slotJSON,day,provider,overlaps).first();
  if(r)return {ok:true,claimed:true};
  const old=await q(db,'SELECT job_key FROM desk_auto_jobs WHERE job_key=?',key).first();return fail(old?'duplicate':'budget');
 }
@@ -191,6 +218,8 @@ async function finish(db,b,now,secret,onAstraPublished){
        ![p.awayScore,p.homeScore].every(v=>Number.isInteger(v)&&v>=0&&v<=240)||p.awayScore===p.homeScore||
        p.winner!==(p.awayScore>p.homeScore?p.away:p.home)||!safe(p.reason)||!safe(p.counterpoint)||!p.sources?.every(url)||!validForecast(p,f)||!validEstimates(p)||
        !(Date.parse(p.receivedAt)<=now+30000&&Date.parse(p.receivedAt)>=j.created-30000&&Date.parse(f.startsAt)>now&&Date.parse(p.receivedAt)<Date.parse(f.startsAt)))return fail('invalid_pick');
+    if(key.includes(':score')&&(p.call?.kind!=='straight_up'||!p.winnerProbability||p.condition||p.propEstimate||
+       !f.facts?.every((v,i)=>p.inputFacts?.[i]===v)||!f.sources?.every(source=>p.sources.includes(source))))return fail('invalid_pick');
    }
  }
  const updated=await q(db,"UPDATE desk_auto_jobs SET accepted=?,rejected=?,receipt=?,sealed=?,result=?,completed=?,state='published' WHERE job_key=? AND state='claimed' RETURNING job_key",

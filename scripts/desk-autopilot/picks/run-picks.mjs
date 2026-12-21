@@ -83,7 +83,8 @@ function jobsFor(rows,day,pricing,at) {
   return batches.map(batch=>{
     const quote=quoteBatch({...batch,pricing:pricing[batch.provider],now:at});
     const slots=batch.fixtures.map(f=>f.fixtureId).sort();
-    return {batch,quote,slots,key:claimKey(day,batch.provider,slots),maxCents:Math.ceil(quote.maxCostMicros/10000)};
+    const score=batch.fixtures[0].scoreOnly.includes(batch.provider);
+    return {batch,quote,slots,key:claimKey(day,batch.provider,slots)+(score?':score':''),maxCents:Math.ceil(quote.maxCostMicros/10000)};
   });
 }
 // Optimize whole-game coverage before allocating any residual budget to games
@@ -186,7 +187,8 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
     ids.add(id);
     let fixture;
     try {
-      const first=planBatches({datePT:day,fixtures:[f],now:at})[0];
+      const scoreOnly=PROVIDERS.filter(p=>Array.isArray(board.scoreOnly?.[p])&&board.scoreOnly[p].includes(id));
+      const first=planBatches({datePT:day,fixtures:[{...f,scoreOnly}],now:at})[0];
       if (first && (f.state==null || f.state==='scheduled')) fixture=first.fixtures[0];
     } catch {}
     const missing=[],allowed=[],costs={};
@@ -248,6 +250,7 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
     if (done?.ok!==true) {
       report.status='finish_unconfirmed';report.code=safeCode(done?.code,'finish_denied'); stop=true;return;
     }
+    for(const pick of result.accepted)empty.delete(pick.fixtureId);
     report.accepted=result.accepted.length; report.rejected=result.rejected.length;
     report.status=result.complete?'complete':'partial';
     if (result.unexpectedRows) report.unexpectedRows=result.unexpectedRows;
@@ -312,6 +315,8 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
   }
   if (pending.length) summary.issues.push({code:'budget',unplanned:pending.reduce((n,r)=>n+r.allowed.length,0)});
   summary.plannedFirstPicks=targeted.size;
+  summary.gamesWithPicks=fixtures.length-empty.size;
+  summary.gamesWithoutPicks=empty.size;
   summary.remaining=summary.expected-summary.alreadyFiled-summary.accepted;
   summary.complete=summary.expected>0 && summary.remaining===0 && summary.jobs.every(j=>j.status==='complete');
   summary.ok=summary.complete;

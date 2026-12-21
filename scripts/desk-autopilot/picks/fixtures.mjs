@@ -1,5 +1,6 @@
 // Read-only ESPN schedule ingestion. No inference, publication or grading here.
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
+import {collegeEvidence} from './evidence.mjs';
 
 const sports=Object.freeze({
   NBA:['basketball/nba','NBA'], NHL:['hockey/nhl','NHL'], NFL:['football/nfl','NFL'],
@@ -137,7 +138,13 @@ function parseEvent(e,league,day,url) {
       (month>=11 || month<=4) && e.season?.year===season && e.season.type===2 && e.season.slug==='regular-season') {
     a.records.push(a.sample);h.records.push(h.sample);
   }
-  return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state:status(e,c),url};
+  let kind;
+  if(league==='NCAAF' && e.season?.type===3 && e.season.slug==='post-season')kind='bowl';
+  if(league==='NCAAM' && !a.records.length && h.records.length && c.neutralSite===false &&
+     e.season?.year===season && e.season.type===2 && e.season.slug==='regular-season' &&
+     c.competitors.every(t=>String(t.id)===String(t.team.id)))kind='interdivision';
+  return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state:status(e,c),url,
+    ...(kind?{kind,year:e.season.year}:{})};
 }
 async function page(league,day,get) {
   const url=href(league,day), limit=16*1024*1024;
@@ -267,6 +274,18 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
         occupied.set(key,r.espnEventId);
       }
     }
+    const extra=[];
+    function prepare(f,a,h,supplement){
+      if(supplement){
+        a.records.push(supplement.facts[0]);h.records.push(supplement.facts[1]);
+        f.sources.push(...supplement.sources);
+        f.collegeEvidence=supplement.kind;
+      }
+      if(!a.records.length||!h.records.length){reject('insufficient_evidence',f.espnEventId,f.id);return;}
+      f.facts=[f.awayCode+' ('+f.away+') '+a.records.join(', ')+'.',f.homeCode+' ('+f.home+') '+h.records.join(', ')+'.',
+        f.order==='vs'?'ESPN lists a neutral site.':f.homeCode+' is listed at home against '+f.awayCode+'.'];
+      fixtures.push(f); report.eligible++;
+    }
     for (const r of candidates.values()) {
       const eventId=r.espnEventId;
       if (ambiguous.has(eventId)) {reject('ambiguous_feed',eventId);continue;}
@@ -297,10 +316,21 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       if (r.state==='live') continue;
       if (r.state!=='scheduled') {reject(r.state,eventId,f.id);continue;}
       if (r.start<=observed+120000) {reject('pregame_closed',eventId,f.id);continue;}
-      if (!a.records.length || !h.records.length) {reject('insufficient_evidence',eventId,f.id);continue;}
-      f.facts=[f.awayCode+' ('+f.away+') '+a.records.join(', ')+'.',f.homeCode+' ('+f.home+') '+h.records.join(', ')+'.',
-        r.neutral?'ESPN lists a neutral site.':f.homeCode+' is listed at home against '+f.awayCode+'.'];
-      fixtures.push(f); report.eligible++;
+      if(r.kind && extra.length<48)extra.push({f,a,h,year:r.year,kind:r.kind});
+      else prepare(f,a,h);
+    }
+    // Four games at a time, two reads per game. A missing optional feed
+    // cannot prevent publication of other games or discard valid records.
+    if(extra.length){
+      const queue=extra.values(),deadline=AbortSignal.timeout(12000);
+      await Promise.all(Array.from({length:Math.min(4,extra.length)},async()=>{
+        for(const item of queue){
+          const {f,a,h,kind}=item;
+          const info=!deadline.aborted && await collegeEvidence(item,{fetchImpl,now,deadline}).catch(()=>null);
+          if(utc(f.startsAt)<=clock(now)+120000)reject('pregame_closed',f.espnEventId,f.id);
+          else prepare(f,a,h,info&&{...info,kind});
+        }
+      }));
     }
     for (const p of existing) {
       if (leagueOf(p.league)!==league || !Number.isFinite(utc(p.startsAt)) || pacific.format(utc(p.startsAt))!==datePT || seen.has(entryId(p))) continue;
