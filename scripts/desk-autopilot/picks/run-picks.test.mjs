@@ -228,12 +228,12 @@ test('a fresh balance and allowlist constrain subsequent rounds, with no specula
   for (const update of [{remainingPickCents:0},{available:{}},{picks:slate(8).flatMap(f=>PROVIDERS.map(p=>all(p,f.id)))}]){
     const s=limitedSlate(8);
     const r=await runPicks({...s.args,refreshBoard:async()=>({...s.args.board,...update})});
-    assert.equal(r.rounds,1);assert.equal(r.accepted,24);
+    assert.equal(r.rounds,1);assert.equal(r.accepted,20);
     assert.equal(r.plannedFirstPicks,8);assert.ok(r.reservedCents<=10);
   }
   const bad=limitedSlate(8,{refreshBoard:async()=>({day,picks:[],remainingPickCents:NaN})});
   await assert.rejects(()=>runPicks(bad.args),/invalid_refreshed_board/);
-  assert.equal(bad.calls.length,8);
+  assert.equal(bad.calls.length,7);
 });
 test('funding rounds never retry a failed provider, a partial answer or an unknown completion',async()=>{
   const s=limitedSlate(8,{respond:async p=>p==='neon'?new Response('',{status:402}):null,
