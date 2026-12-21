@@ -2,7 +2,12 @@
 // totals and any mismatch between the question, written payout and line.
 const normalize=s=>String(s??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
  .replace(/[.’'\-]/g,'').replace(/[^a-z0-9]+/g,' ').trim().replace(/^la /,'los angeles ');
-const match=(short,full)=>short.length>=3&&(short===full||full.endsWith(' '+short));
+// Some college markets label outcomes by school and identify teams by
+// mascot. Use exact known aliases rather than fuzzy prefixes.
+const schools=new Map([['app state mountaineers','appalachian state'],['middle tennessee blue raiders','middle tennessee'],
+ ['western michigan broncos','western michigan'],['texas state bobcats','texas state']]);
+export const schoolMatch=(label,team)=>schools.get(normalize(team))===normalize(label);
+const match=(short,full)=>schoolMatch(short,full)||short.length>=3&&(short===full||full.endsWith(' '+short));
 export function totalLine(question,rules,line,away,home){
  const m=String(question).match(/^(.+?) vs\.? (.+?): O\/U (\d{1,3}\.5)$/i);
  if(!m||!/^[0-9]{1,3}\.5$/.test(String(line))||Number(line)!==Number(m[3]))return null;

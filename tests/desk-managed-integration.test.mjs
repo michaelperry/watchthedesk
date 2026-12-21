@@ -827,3 +827,139 @@ test('a timed-out active review keeps its reservation and can use one fresh, bud
  assert.deepEqual(x.getReview(),first);
  assert.equal(x.one('SELECT sum(micros) total FROM desk_trade_reviews WHERE day=?',day).total,first.micros+34000);
 });
+
+async function inGame(t,{codes=['buy','sell'],at=now,started=at-900000}={}){
+ const x=setup(t),{reviewAndApply}=await routes();
+ const p=research(714,'h2h',at);
+ p.startsAt=p.game.date=iso(started);
+ p.game.inPlay=true;
+ p.game.teams.forEach((team,i)=>team.id=String(i+10));
+ const e={...x.edition,decision:'pass',riskPolicy:'active-v2',positions:[],cash:100};
+ x.run("UPDATE desk_auto_jobs SET result=? WHERE kind='astra'",JSON.stringify(e));
+ await x.refresh(at,[]);
+ assert.equal((await relay(x,{action:'discovery'},at)).scan.inPlay,true);
+ assert.equal((await relay(x,packet([p],at),at)).accepted,1);
+ const contracts=(await relay(x,{action:'contracts'},at)).sets;
+ assert.equal(contracts[0].positions[0].game.espnEventId,'714');
+ let calls=0;
+ const send=async(time,patch={},prices={})=>{
+   const live={eventId:'714',awayId:'10',homeId:'11',period:2,phase:'Play',away:43,home:38,
+     clock:'8:12',observedAt:iso(time-500),checkedAt:iso(time-600),...patch};
+   const quote={...books(time)[1],live,...prices};
+   const samples=[patch===null?null:{marketId:p.marketId,tokenId:p.tokenId,quote}];
+   const response=await relay(x,{action:'samples',day,samples},time);
+   assert.equal(response.status,200);
+   return response.accepted;
+ };
+ const step=time=>{
+   const clock=()=>time;
+   const review=(env,input)=>maybeReview(env,input,{clock,keyFor:async()=>key,run:async plan=>{
+     const action=codes[calls++];
+     assert.ok(action,'unexpected model call');
+     assert.match(JSON.parse(plan.body).input,/IN-PLAY/);
+     return {review:{id:plan.id,at:iso(time),summary:'Game clock and score checked against the order book.',actions:[
+       {index:0,action,probability:action==='buy'?.73:.35,amount:action==='buy'?10:null,limit:action==='buy'?.51:action==='sell'?.48:null,
+         reason:'The remaining time changes the value of this lead.'}]},costMicros:32000,inputTokens:1700,outputTokens:460};
+   }});
+   return reviewAndApply(x.env,{clock,review,playing:true,bookDay:day,quotes:async()=>assert.fail('direct pregame read'),notify:async()=>{}});
+ };
+ return {...x,p,e,send,step,calls:()=>calls};
+}
+
+test('in-play buy and score-triggered sale each need a later book, close exactly once and cannot settle again',async t=>{
+ const x=await inGame(t);
+ await x.send(now+1000);await x.step(now+1500);
+ assert.equal(x.calls(),1);
+ assert.equal(x.getBook().cash,100);
+ await x.refresh(now+9000,[]);
+ assert.equal(x.getBook().events.length,0,'a viewer cannot execute from the pre-decision quote');
+ await x.send(now+18000,{clock:'8:00'});
+ await x.step(now+18100);
+ const bought=x.getBook();
+ assert.equal(bought.cash,90);assert.equal(bought.positions[0].live.clock,'8:00');
+ assert.equal(bought.events[0].live.away,43);
+ const score={away:43,home:51,clock:'6:01'};
+ await x.send(now+30000,score);await x.step(now+30200);
+ assert.equal(x.calls(),1,'an early update only marks the holding');
+ await x.send(now+150000,score);
+ await Promise.all([x.step(now+150200),x.step(now+150200)]);
+ assert.equal(x.calls(),2);
+ assert.equal(x.getBook().events.length,1);
+ await x.send(now+160000,score);await x.step(now+160200);
+ const s=x.getBook(),summary=await liveView(x.DB,day,s,now+160300);
+ assert.deepEqual(s.events.map(e=>e.type),['BUY','SELL']);
+ assert.equal(s.cash,99.41176471);
+ assert.equal(summary.reviews[0].trigger,'in_play');
+ assert.equal(summary.reviews[0].actions[0].live.home,51);
+ const {auditLedger}=await import('../scripts/desk-autopilot/astra/ledger.mjs');
+ assert.equal(auditLedger(s,day,x.e).sold,1);
+ const result={marketId:x.p.marketId,fixtureId:x.p.fixtureId,result:'win',gradedAt:iso(now+300000),source:x.p.contractUrl};
+ x.run("UPDATE desk_auto_jobs SET results=? WHERE kind='astra'",JSON.stringify([result]));
+ await x.refresh(now+600000,[]);
+ assert.deepEqual(x.getBook().events,s.events);
+});
+for(const [reason,score,quote] of [
+ ['score changed',{away:46},{}],['period changed',{period:3},{}],['book suspended',null,{}],
+ ['reprice above limit',{}, {ask:.54,askCost:.55}],['quote expired',{}, {at:iso(now-70000)}],
+ ['stale game clock',{observedAt:iso(now-60000)},{}],['wrong team',{awayId:'99'},{}],
+ ['wrong game',{eventId:'715'},{}],['clock jumped',{clock:'6:00'},{}]
+])test('live proposal is consumed without a fill when '+reason,async t=>{
+ const x=await inGame(t);
+ await x.send(now+1000);await x.step(now+1200);
+ await x.send(now+12000,score,quote);
+ await x.step(now+13000);
+ const s=x.getBook();
+ assert.equal(s.events.length,0);assert.equal(s.cash,100);
+ assert.equal(s.reviewIds.length,1);
+ const publicView=await liveView(x.DB,day,s,now+13000);
+ assert.match(publicView.reviews[0].actions[0].missed,/score|period|clock|price|quote/);
+ await x.send(now+23000);await x.step(now+23200);
+ assert.equal(x.getBook().cash,100);assert.equal(x.calls(),1);
+});
+
+test('after 8 PM only confirmed live games can still enter, and next-day reviews can only exit',async t=>{
+ const x=await inGame(t,{at:nightly});
+ await x.send(nightly+1000);await x.step(nightly+1200);
+ assert.equal(x.calls(),1);
+ await x.send(nightly+12000);await x.step(nightly+12300);
+ assert.equal(x.getBook().cash,90);
+ await x.send(nextDay,{period:4,clock:'8:00',home:90,away:83});
+ await x.step(nextDay+200);
+ assert.equal(x.calls(),2);
+ await x.send(nextDay+12000,{period:4,clock:'7:58',home:90,away:83});
+ await x.step(nextDay+12200);
+ const s=x.getBook();
+ assert.deepEqual(s.events.map(e=>e.type),['BUY','SELL']);
+ assert.equal(s.day,day);assert.equal(s.cash,99.41176471);
+});
+
+test('watching the channel reads only committed receipts, withholding pending buys and expiring stale quotes',async t=>{
+ const {tradingNow}=await import('../worker/trade-watch.mjs');
+ const x=await inGame(t);
+ await x.send(now+1000);await x.step(now+1500);
+ const before=await tradingNow(x.DB,day,now+1600);
+ assert.equal(before.rows.length,0);assert.equal(before.cash,100);
+ await x.send(now+12000);await x.step(now+12300);
+ const s=x.getBook(),read=()=>tradingNow(x.DB,day,now+13000);
+ const [view]=await Promise.all([read(),read(),read()]);
+ assert.deepEqual(s,x.getBook());assert.equal(x.calls(),1);
+ assert.equal(view.rows.length,1);const [row]=view.rows;
+ assert.equal(view.cash,90);assert.equal(view.watching,true);
+ assert.equal(row.fill.amount,10);assert.equal(row.current.bid,.48);
+ assert.equal(row.live.away,43);assert.equal(row.fill.live.home,38);
+ assert.equal(row.marketId,x.p.marketId);
+ assert.doesNotMatch(JSON.stringify(view),/tokenId|playerInfo|scanPool|provider|rules/);
+ const stale=await tradingNow(x.DB,day,now+39000);
+ assert.equal(stale.rows[0].current,undefined);assert.equal(stale.equity,null);
+ assert.equal(stale.watching,false);assert.equal(stale.cash,90);
+});
+
+test('live passes explain the decision, suppress repeated spending on a quiet game, and react to a changed quote',async t=>{
+ const x=await inGame(t,{codes:['skip','skip']});
+ await x.send(now+1000);await x.step(now+1500);
+ assert.equal(x.getBook().positions[0].latestAction,'skip');
+ await x.send(now+150000);await x.step(now+150300);
+ assert.equal(x.calls(),1);
+ await x.send(now+170000,{},{ask:.54,askCost:.55});await x.step(now+170200);
+ assert.equal(x.calls(),2);assert.equal(x.getBook().cash,100);
+});

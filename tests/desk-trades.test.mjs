@@ -35,7 +35,7 @@ function view(data=report(),route){
     addEventListener:(k,h)=>{visible=h;},removeEventListener:(k,h)=>{if(h===visible)visible=null;}};
   class Clock extends Date{static now(){return t;}}
   runInNewContext(script,{window,document,URL,Date:Clock,AbortController,
-    setInterval(fn,ms){assert.equal(ms,30000);tick=fn;return fn;},clearInterval(){stopped=true;},
+    setInterval(fn,ms){assert.ok([10000,30000].includes(ms));calls.interval=ms;tick=fn;return fn;},clearInterval(){stopped=true;},
     setTimeout(fn,ms){timers.set(fn,ms);return fn;},clearTimeout(fn){timers.delete(fn);},
     fetch:async(url,opts)=>{calls.push({url,opts});return {ok:data!==null,json:async()=>structuredClone(data)};}});
   const stop=window.deskTrades.mount(root,day);
@@ -63,8 +63,8 @@ test('reads the selected daily snapshot, separates cash, realized, unrealized an
  assert.ok(root.textContent.includes('Quoted · '+localClock.format(new Date(date))));
  assert.ok(root.textContent.includes('Newest first · '+localClock.resolvedOptions().timeZone));
  const links=walk(root).filter(n=>n.tag==='a');
- assert.equal(links[0].href,'#desk-combo-root');assert.equal(links[1].href,'https://www.espn.com/game?gameId=1256');
- assert.equal(links[1].rel,'noopener noreferrer');v.stop();
+ assert.equal(links[0].href,'#desk-combo-root');assert.equal(links[1].href,'/desk?trades=1');assert.equal(links[2].href,'https://www.espn.com/game?gameId=1256');
+ assert.equal(links[2].rel,'noopener noreferrer');v.stop();
 });
 test('each quote expires at 90 seconds or at game start without waiting for another network read',async()=>{
  for(const boundary of [90001,12001]){
@@ -92,7 +92,7 @@ test('newest trade leads, history stays open on refresh, and a cash return is di
  Object.assign(x,{cash:115,realizedPnl:15,equity:115,unrealizedPnl:0});
  const v=view(r);await flush();
  assert.match(find(v.root,'event')[0].textContent,/Sold Otters to win \+\$60.00 cash.*Realized \+\$15.00.*Net bid/);
- assert.equal(walk(v.root).filter(n=>n.tag==='a').length,1);
+ assert.equal(walk(v.root).filter(n=>n.tag==='a'&&n.href!=='/desk?trades=1').length,1);
  find(v.root,'fill-button')[0].onclick();x.asOf=new Date(now+1).toISOString();v.set(r);await v.tick();
  assert.equal(find(v.root,'fill-button')[0]['aria-expanded'],'true');
  v.set(null);await v.tick();
@@ -478,5 +478,19 @@ test('one missing bid hides the portfolio mark but preserves returns for fully p
  assert.ok(text.includes('Game winners $45.00 $0.00 $45.00 +$4.00 +8.89% $0.00 — —'));
  assert.ok(text.includes('Spreads $10.00 $0.00 $10.00 Pending — $0.00 — —'));
  assert.ok(text.includes('All markets $55.00 $0.00 $55.00 Pending — $0.00 — —'));
+ v.stop();
+});
+
+test('in-play marks update every ten seconds and expire even when a request is still pending',async()=>{
+ const r=report();r.live={inPlay:1};
+ Object.assign(r.snapshot.positions[0],{startsAt:new Date(now-1800000).toISOString(),league:'nba',
+   live:{away:88,home:87,clock:'4:23',period:4,phase:'Play',observedAt:date,checkedAt:date}});
+ const v=view(r);await flush();
+ assert.equal(v.calls.interval,10000);
+ assert.match(v.root.textContent,/In play · 88–87 · Q4 4:23/);
+ assert.match(v.root.textContent,/Marked equity/);
+ const [fn,ms]=[...v.timers][0];assert.equal(ms,25001);
+ v.move(ms);fn();
+ assert.doesNotMatch(v.root.textContent,/Marked equity|In play · 88–87/);
  v.stop();
 });

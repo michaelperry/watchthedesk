@@ -1,5 +1,6 @@
 // Fresh research is a private part of the same versioned paper book. Slots
 // with a fill are permanent. Only never-funded suggestions can be recycled.
+import {inWindow} from '../scripts/desk-autopilot/astra/inplay.mjs';
 import {ACTIVE,GAME_CAP,gameKey,exposureKey} from '../scripts/desk-autopilot/astra/policy.mjs';
 import {totalLine} from '../scripts/desk-autopilot/astra/totals.mjs';
 import {watchRow} from './portfolio.mjs';
@@ -46,7 +47,7 @@ function exclusions(e,s){
    if(p.game?.espnEventId)excludedFixtures.add(p.league+'-espn-'+p.game.espnEventId);
   }
  }
- return {exclude,excludedFixtures:[...excludedFixtures],...(active(e)?{occupied:[...occupied],totals:true}:{})};
+ return {exclude,excludedFixtures:[...excludedFixtures],...(active(e)?{occupied:[...occupied],totals:true,inPlay:true}:{})};
 }
 function valid(p,at){
  const g=p?.game,player=p?.playerInfo,start=Date.parse(p?.startsAt);
@@ -58,7 +59,7 @@ function valid(p,at){
     !espn(g.source)||!recent(g.observedAt,at,330000)||Date.parse(g.date)!==start||
     !Array.isArray(g.teams)||g.teams.length!==2||!['home','away'].every(side=>
       g.teams.some(x=>x?.side===side&&/^\d{1,3}-\d{1,3}(?:-\d{1,3})?$/.test(x.record)))||
-    !(start>at+90000&&start<=at+72*3600000)||!recent(p.observedAt,at,95000)||!recent(p.sourceSeenAt,at,300000)||
+    !(g.inPlay===true?inWindow(start,at)&&g.teams.every(t=>numeric(t.id)):start>at+90000&&start<=at+72*3600000)||!recent(p.observedAt,at,95000)||!recent(p.sourceSeenAt,at,300000)||
     !field(p.selection,230)||!field(p.home,120)||!field(p.away,120)||!field(p.reason,240)||!field(p.risk,240)||
     !field(p.question,350)||!field(p.rules?.replace?.(/\s+/g,' '),3500)||p.result!=null||
     !Number.isFinite(p.price)||p.price<=0||p.price>=1||!Number.isFinite(p.feePerShare)||p.feePerShare<0||
@@ -88,7 +89,7 @@ function roll(s,e,data,at,blocked){
    eligible[k]<=50000&&eligible[k]>=candidates.filter(p=>p?.kind===k).length))return null;
  const byMarket=new Map(),tokens=new Set();
  for(const p of candidates){
-   if(!valid(p,at)||!offered.includes(p.kind)||blocked.exclude.includes(p.marketId)||blocked.excludedFixtures.includes(p.fixtureId)||
+   if(!valid(p,at)||p.game?.inPlay&&!blocked.inPlay||!offered.includes(p.kind)||blocked.exclude.includes(p.marketId)||blocked.excludedFixtures.includes(p.fixtureId)||
       byMarket.has(p.marketId)||tokens.has(p.tokenId))return null;
    byMarket.set(p.marketId,p);tokens.add(p.tokenId);
  }
@@ -120,11 +121,12 @@ function roll(s,e,data,at,blocked){
  return s;
 }
 export async function discovery(db,row,data,day,at){
- const {active,slot}=timing(day,at);
+ const {active:regular,slot,closed}=timing(day,at);
  const query=data.action==='discovery',none=query?{ok:true,scan:null}:{ok:false};
- if(!active||!row?.snapshot||row.day!==day)return none;
+ if(!regular&&!closed||!row?.snapshot||row.day!==day)return none;
  const s=JSON.parse(row.snapshot),e=JSON.parse(row.result);
  if(s.marketScan?.slot>=slot||s.day!==day||e.day!==day||s.publishedAt!==e.publishedAt)return none;
+ if(!regular&&(!active(e)||!closed||!query&&(!Array.isArray(data.candidates)||data.candidates.some(p=>!p?.game?.inPlay))))return none;
  const pending="SELECT 1 FROM desk_trade_reviews WHERE day=? AND (slot=? OR (state='claimed' AND created>=?) OR (state='ready' AND completed>=?))";
  const args=[day,slot,at-45000,at-180000];
  if(await sql(db,pending,...args).first())return none;
@@ -141,7 +143,7 @@ export async function discovery(db,row,data,day,at){
      }
    }
    const signals=await winnerSignals(db,day,at).catch(()=>[]);
-   return {ok:true,scan:{day,slot,...blocked,exclude:[...avoid],limit:scanLimit,signals}};
+   return {ok:true,scan:{day,slot,...blocked,...(!regular?{liveOnly:true}:{}),exclude:[...avoid],limit:scanLimit,signals}};
  }
  if(data.day!==day||data.slot!==slot||!roll(s,e,data,at,blocked))return none;
  // Quotes and fills publish under the same revision. An overlapping valuation

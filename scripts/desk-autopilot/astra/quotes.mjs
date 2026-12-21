@@ -1,6 +1,8 @@
-// Worker-compatible read-only market data for the Desk's pregame paper ledger.
+// Worker-compatible read-only market data for the Desk's paper ledger.
 // Only Gamma market details and the public bulk CLOB book query are used.
-import {totalIndex} from './totals.mjs';
+import {inWindow,gamePhase,liveScore,LIVE_TTL,LIVE_WINDOW} from './inplay.mjs';
+import {verifyGame,observeGame} from './settle.mjs';
+import {totalIndex,schoolMatch} from './totals.mjs';
 const gamma='https://gamma-api.polymarket.com/markets/';
 const clob='https://clob.polymarket.com/books';
 const maxAge=120000, bookAge=90000, maxContracts=19;
@@ -23,9 +25,12 @@ const norm=x=>typeof x==='string'?x.normalize('NFKD').replace(/[\u0300-\u036f]/g
  .replace(/[.’'\-]/g,'').replace(/[^a-z0-9]+/g,' ').trim().replace(/^la (clippers|lakers|rams|chargers|kings)$/,'los angeles $1'):'';
 const sameTeam=(x,y)=>!!norm(x)&&!!norm(y)&&(norm(x)===norm(y)||norm(x).endsWith(' '+norm(y))||norm(y).endsWith(' '+norm(x)));
 const marketId=p=>typeof p?.marketId==='string'&&/^pm:[0-9]{1,24}$/.test(p.marketId)?p.marketId.slice(3):null;
-function blocked(m){
- return !object(m)||['live','started','ended','suspended','closed','archived','paused','canceled','cancelled','postponed','resolved','isLive','isSuspended'].some(k=>m[k]===true)||
-  [m.status,m.gameStatus,m.state].some(s=>/(?:suspend|postpone|delay|cancel|^(?:live|started|ended|closed|final|resolved|paused|in[_ -]?progress)$)/i.test(String(s||'')));
+function blocked(m,playing=false){
+ const tags=[m?.status,m?.gameStatus,m?.state];
+ return !object(m)||['ended','suspended','closed','archived','paused','canceled','cancelled','postponed','resolved','isSuspended'].some(k=>m[k]===true)||
+   tags.some(s=>/suspend|postpone|delay|cancel|end(ed)?$|closed|final|resolved|paused/i.test(s||''))||
+   !playing&&(m.live===true||m.started===true||m.isLive===true||tags.some(s=>/^(live|started|in[_ -]?progress)$/i.test(s)))||
+   playing&&tags.some(s=>/^(scheduled|pre|pregame|not_started)$/i.test(s));
 }
 function outcomeIndex(p,m,outcomes){
  if(outcomes.length!==2||outcomes.some(s=>typeof s!=='string'||!s.trim())||outcomes[0]===outcomes[1])return -1;
@@ -42,7 +47,7 @@ function outcomeIndex(p,m,outcomes){
  if(!['away','home'].includes(p.side)||!['h2h','spreads'].includes(p.kind)||
    m.sportsMarketType!==(p.kind==='spreads'?'spreads':'moneyline'))return -1;
  const labels=outcomes.map(s=>s.replace(/\s+\(?[+-]\d+(?:\.\d+)?\)?$/,''));
- const indices=name=>labels.flatMap((s,i)=>sameTeam(s,name)?[i]:[]);
+ const indices=name=>labels.flatMap((s,i)=>(sameTeam(s,name)||p.league==='ncaaf'&&schoolMatch(s,name))?[i]:[]);
  const away=indices(p.away),home=indices(p.home);
  if(away.length!==1||home.length!==1||away[0]===home[0])return -1;
  const index=p.side==='away'?away[0]:home[0];
@@ -72,14 +77,16 @@ export function bindPublicPosition(p,m){
  return {...p,tokenId:tokens[i],contractUrl:gamma+id};
 }
 function verify(p,m,at){
- if(!bindPublicPosition(p,m)||blocked(m)||m.active!==true||m.closed!==false||m.enableOrderBook!==true||m.acceptingOrders!==true||
-   !(epoch(p.startsAt)>at)||!(epoch(m.endDate)>at)||array(m.events).some(blocked)||
+ const start=epoch(p.startsAt),playing=p.inPlay===true&&inWindow(start,at);
+ if(!bindPublicPosition(p,m)||blocked(m,playing)||m.active!==true||m.closed!==false||m.enableOrderBook!==true||m.acceptingOrders!==true||
+   (playing?!(epoch(m.endDate)>=start&&validHash(m.conditionId)):!(start>at&&epoch(m.endDate)>at))||
+   array(m.events).some(e=>blocked(e,playing))||
    (m.umaResolutionStatus&&/^(resolved|disputed|proposed)$/i.test(m.umaResolutionStatus))||
    (m.conditionId!=null&&!validHash(m.conditionId)))return null;
  const fee=m.feesEnabled===false?{rate:0,exponent:1}:m.feeSchedule;
  const rate=number(fee?.rate),exponent=number(fee?.exponent);
  if(!(rate>=0&&rate<=1&&exponent===1)||m.feesEnabled===true&&rate===0)return null;
- return {rate,condition:m.conditionId,end:epoch(m.endDate)};
+ return {rate,condition:m.conditionId,playing,end:playing?start+LIVE_WINDOW:epoch(m.endDate)};
 }
 function top(levels,buy){
  if(!Array.isArray(levels)||!levels.length)return null;
@@ -93,11 +100,11 @@ function top(levels,buy){
  return size<=Number.MAX_SAFE_INTEGER?{price,size}:null;
 }
 function quote(p,market,book,at){
- if(!market||!book||blocked(book)||epoch(p.startsAt)<=at||market.end<=at||
+ if(!market||!book||blocked(book,market.playing)||!market.playing&&epoch(p.startsAt)<=at||market.end<=at||
    (book.asset_id??book.assetId)!==p.tokenId||
    (market.condition&&String(book.market).toLowerCase()!==market.condition.toLowerCase()))return null;
  const stateAt=epoch(book.timestamp);
- if(!Number.isSafeInteger(stateAt)||stateAt>at||at-stateAt>bookAge)return null;
+ if(!Number.isSafeInteger(stateAt)||stateAt>at||at-stateAt>bookAge||market.playing&&(stateAt<epoch(p.startsAt)||at-stateAt>LIVE_TTL))return null;
  const minSize=number(book.min_order_size??book.minOrderSize);
  const entry=top(book.asks,true),exit=top(book.bids,false);
  if(!entry||!exit||!(minSize>0)||entry.size<minSize||exit.size<minSize||
@@ -109,28 +116,48 @@ function quote(p,market,book,at){
  if(!(bidNet>0&&askCost<1&&bidNet<askCost))return null;
  return {bid,ask,bidNet,askCost,bidSize:exit.size,askSize:entry.size,minSize,at:new Date(stateAt).toISOString()};
 }
-export async function getQuotes(positions,{now=Date.now,get=fetch,health={},activeBatch=false}={}){
+async function scoreFor(p,checkedAt,get,signal,clock,cache){
+ try{
+  const meta=verifyGame(p);
+  if(!meta)return;
+  if(!cache.has(meta.source))cache.set(meta.source,(async()=>{
+    const r=await get(meta.source,{credentials:'omit',redirect:'error',cache:'no-store',signal,headers:{Accept:'application/json'}});
+    const at=clock(),age=Number(r.headers?.get('age')??0),date=Date.parse(r.headers?.get('date'));
+    if(!r.ok||r.redirected||!(date>=at-LIVE_TTL&&date<=at+3000&&age>=0&&age*1000<=LIVE_TTL))return;
+    const observedAt=new Date(Math.min(date,at-age*1000)).toISOString();
+    return {data:await r.json(),observedAt};
+  })());
+  const value=await cache.get(meta.source);
+  const state=observeGame(p,value?.data);
+  if(!state)return;
+  return liveScore(p,{...state,phase:gamePhase(state.status),checkedAt:new Date(checkedAt).toISOString(),observedAt:value.observedAt},clock());
+ }catch{return;}
+}
+export async function getQuotes(positions,{now=Date.now,get=fetch,health={},activeBatch=false,scoreCache=new Map()}={}){
  if(!Array.isArray(positions))throw new TypeError('Expected an array of paper positions.');
  const clock=typeof now==='function'?now:()=>now,started=clock();
  const results=positions.map(()=>null),ids=new Set();
  if(!Number.isSafeInteger(started)||started<=0)return results;
  const eligible=positions.map(p=>{
   const id=marketId(p);
-  if(!id||p.result!=null||p.contractUrl!==gamma+id||!isToken(p.tokenId)||!(epoch(p.startsAt)>started)||
+  if(!id||p.result!=null||p.contractUrl!==gamma+id||!isToken(p.tokenId)||
+    !(p.inPlay===true?activeBatch&&inWindow(epoch(p.startsAt),started):epoch(p.startsAt)>started)||
     !ids.has(id)&&ids.size>=maxContracts)return null;
   ids.add(id);return id;
  });
  health.requested=ids.size;
  if(!ids.size)return results;
- const deadline=AbortSignal.timeout(10000);
+ const live=positions.some((p,i)=>eligible[i]&&p.inPlay);
+ const deadline=AbortSignal.timeout(live?7000:10000);
+ const observations=positions.map((p,i)=>eligible[i]&&p.inPlay?scoreFor(p,started,get,deadline,clock,scoreCache):null);
  async function read(url,body){
   try{
    const init={method:body?'POST':'GET',headers:{Accept:'application/json'},redirect:'manual',signal:deadline};
    if(body){init.body=JSON.stringify(body);init.headers['Content-Type']='application/json';}
-   const r=await get(url,init),at=clock(),date=r.headers?.get?.('date'),age=r.headers?.get?.('age');
+   const r=await get(url,init),at=clock(),date=r.headers?.get?.('date'),age=r.headers?.get?.('age'),fresh=live?LIVE_TTL:maxAge;
    health[body?'bookStatus':'metadataStatus']=r.status;
-   if(!r.ok||r.redirected||date!=null&&!(Date.parse(date)>=at-maxAge&&Date.parse(date)<=at+10000)||
-      age!=null&&!(number(age)>=0&&number(age)<=maxAge/1000))return null;
+   if(!r.ok||r.redirected||date!=null&&!(Date.parse(date)>=at-fresh&&Date.parse(date)<=at+10000)||
+      age!=null&&!(number(age)>=0&&number(age)<=fresh/1000))return null;
    return await r.json();
   }catch{health.readError=true;return null;}
  }
@@ -141,7 +168,9 @@ export async function getQuotes(positions,{now=Date.now,get=fetch,health={},acti
   const query=new URLSearchParams();
   for(const id of pending)query.append('id',id);
   query.set('closed','false');query.set('active','true');
-  query.set('end_date_min',new Date(Math.floor(started/60000)*60000).toISOString());
+  // Some sports markets use kickoff for endDate even when still trading.
+  // A live book also needs the exact condition and ESPN observation.
+  query.set('end_date_min',new Date(Math.floor((started-(live?LIVE_WINDOW:0))/60000)*60000).toISOString());
   const current=await read(gamma.slice(0,-1)+'?'+query);
   if(Array.isArray(current))for(const m of current){
    const key=String(m?.id);
@@ -164,7 +193,16 @@ export async function getQuotes(positions,{now=Date.now,get=fetch,health={},acti
   if(tokens.includes(token))byToken.set(token,byToken.has(token)?null:b);
  }
  health.books=byToken.size;
+ const scores=await Promise.all(observations);
  const end=clock();
  if(!Number.isSafeInteger(end)||end<started)return results;
- return positions.map((p,i)=>{try{return verified[i]?quote(p,verified[i],byToken.get(p.tokenId),end):null;}catch{return null;}});
+ return positions.map((p,i)=>{
+  try{
+    if(!verified[i])return null;
+    const q=quote(p,verified[i],byToken.get(p.tokenId),end);
+    if(!q||!verified[i].playing)return q;
+    const score=liveScore(p,scores[i],end);
+    return score?{...q,live:score}:null;
+  }catch{return null;}
+ });
 }

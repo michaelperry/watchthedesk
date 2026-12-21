@@ -4,6 +4,7 @@
 // https://developers.openai.com/api/docs/guides/prompt-caching
 import {QUOTE_TTL_MS,gameKey,entryRoi,entryThreshold,tradeRiskLimit,MIN_ENTRY_ROI} from './portfolio.mjs';
 
+import {tradableLive,LIVE_TTL} from '../scripts/desk-autopilot/astra/inplay.mjs';
 import {ACTIVE,OPEN_SLOTS,MAX_SHARES,GAME_CAP,activeBook,activeThreshold,activeRoi,activeLimit,exposureKey,remainingRisk} from '../scripts/desk-autopilot/astra/policy.mjs';
 
 const MODEL='gpt-6.3-astra', ENDPOINT='https://api.openai.com/v1/responses';
@@ -76,9 +77,10 @@ function candidates(edition,snapshot,quotes,t,signals,focus){
  const today=pt.format(t)===edition.day, list=[],passive=[];
  for(const [index,p] of rows.entries()){
    const source=all[index],q=quotes[index],open=p.status==='open';
+   const playing=diversified&&tradableLive(source,q,t);
    if(focus&&!open&&!focus.has(index))continue;
    if(p.retired||!['open','watching'].includes(p.status)||p.result!=null||source.result!=null||p.holdToFinal||
-      !/^pm:\d+$/.test(p.marketId)||/^ESPN/i.test(source.source??'')||!(time(p.startsAt)>t+TIMEOUT)||
+      !/^pm:\d+$/.test(p.marketId)||/^ESPN/i.test(source.source??'')||(!playing&&!(time(p.startsAt)>t+TIMEOUT))||!playing&&q?.live||
       !probability(p.probability))continue;
    if(!open&&(!today||index<initial||!diversified&&used.has(gameKey(source))))continue;
    if(!bookOK(q,p,t,time(edition.publishedAt))||q.marketId!=null&&q.marketId!==p.marketId||
@@ -96,7 +98,8 @@ function candidates(edition,snapshot,quotes,t,signals,focus){
    const buyMax=max>=min?max:0;
    if(!open&&!buyMax)continue;
    const signal=signals[index],required=buyMax?(diversified?activeThreshold(q,p.costBasis,cap):entryThreshold(q,p.costBasis)):null;
-   list.push({index,open,source,p,q,min,max:buyMax,signal,required,expiresAt:Math.min(time(p.startsAt)-1,time(q.at)+QUOTE_TTL_MS)});
+   list.push({index,open,source,p,q,min,max:buyMax,signal,required,playing,
+     expiresAt:playing?Math.min(time(q.at),time(playing.observedAt),time(playing.checkedAt))+LIVE_TTL:Math.min(time(p.startsAt)-1,time(q.at)+QUOTE_TTL_MS)});
  }
  // A sale can fund a new position in the same review. The ledger rechecks actual cash and depth.
  const exits=list.filter(c=>c.open),available=snapshot.cash+exits.reduce((sum,c)=>sum+c.q.bidNet*c.p.shares,0);
@@ -142,8 +145,13 @@ function rotate(active,focus,t){
  const overdue=c=>!c.p.latestReviewAt||t-time(c.p.latestReviewAt)>=1800000;
  const held=active.filter(c=>c.open).sort((a,b)=>Number(overdue(b))-Number(overdue(a))||Number(urgent(b))-Number(urgent(a))||
    (time(a.p.latestReviewAt)||0)-(time(b.p.latestReviewAt)||0)||a.index-b.index);
- const ideas=active.filter(c=>!c.open).sort((a,b)=>rank(b)-rank(a)||a.index-b.index);
+ const ideas=active.filter(c=>!c.open).sort((a,b)=>Number(!!b.playing)-Number(!!a.playing)||rank(b)-rank(a)||a.index-b.index);
  const chosen=held.splice(0,4);
+ const playing=active.filter(c=>c.playing);
+ if(playing.length&&!chosen.some(c=>c.playing)&&!ideas.some(c=>c.playing)){
+   const i=held.findIndex(c=>c.playing);
+   if(i>=0)chosen.push(...held.splice(i,1));
+ }
  // Always retain the best estimated opportunity, plus each available type.
  const take=c=>{if(c&&!chosen.includes(c)&&chosen.length<10)chosen.push(c);};
  take(ideas[0]);
@@ -167,7 +175,7 @@ function evidence(c){
    max?min:0,max,Math.floor(q.bidSize),Math.floor(q.askSize),q.at,brief(s.reason,130),brief(s.risk,100),
    Array.isArray(values)?values.slice(0,12).map(v=>v?.value).filter(Number.isFinite):[],
    brief(s.side,10),Number.isFinite(s.line)?s.line:null,brief(s.metric,35),brief(s.operator,8),
-   brief(s.dnpOutcome,15),brief(s.playerInfo?.availability,20),max?c.required:null,c.signal??null];
+   brief(s.dnpOutcome,15),brief(s.playerInfo?.availability,20),max?c.required:null,c.signal??null,...(c.playing?[c.playing]:[])];
 }
 const prose=(minLength,maxLength)=>({type:'string',minLength,maxLength,pattern:'^[^<>\\r\\n]+$'});
 const actionKeys=['index','action','probability','reason','limit','amount'];
@@ -194,6 +202,7 @@ function request(list,snapshot,t,diversified){
   'The ledger ranks buys by return and handles all sizing and conflicts after selling. It requires 3% estimated ROI after fees, a 1 cent buffer and 25% of the net spread. It limits buys to the shown net ask, sales to the net bid or better. Maximum $10 per market and $15 per game. No need to specify dollars. Summarize evidence, not predicted cash or fills. Give one specific reason under 90 characters per row. Summary under 140 characters.',
   'Records are overall, never venue splits. Desk predictions are correlated opinions. favor counts scores supporting this side after the line. medianTotal is both teams combined. medianMargin is before handicap. Neither implies a probability. medianProbability is for the exact side only. For props consider recent samples, operation and availability. Do not rely on nonparticipation. Shrink small samples. Do not treat a screen estimate as a new forecast.',
   'Rows [index,state,league,awayTeam,awayTeamOverall,homeTeam,homeTeamOverall,market,selection,startUTC,shares,costUSD,originalP,priorReviewP,originalCostPerShare,netBid,netAsk,minBuyUSD,maxBuyUSD,bidShares,askShares,quoteUTC,originalCase,originalRisk,playerStatNewestFirst,side,line,metric,operator,dnpOutcome,availability,requiredP,deskEvidence]. Null means unknown, zero max disables buys.',
+  ...(list.some(c=>c.playing)?['An extra final object marks an IN-PLAY quote. It contains verified away and home scores, period, clock remaining, phase and any exact player stat (actual). Use score, time left, line, and price together. Explain a hold or trade with the current score or stat and price. Do not assume pregame edges persist, extrapolate a short run, or assume possession. Reassess the remaining chance before selling. A score is never a settlement.']:[]),
   JSON.stringify(list.map(evidence))
  ].join('\n'):[
   'Review the Desk paper portfolio at '+iso(t)+'. Cash USD '+centsDown(snapshot.cash)+'. Open positions '+snapshot.positions.filter(p=>p.status==='open').length+' of 4. No real orders.',
@@ -241,8 +250,8 @@ export function prepareReview({edition,snapshot,quotes,now=Date.now,id,signals=[
    basisByGame.set(game,(basisByGame.get(game)??0)+p.costBasis);
  }
  plans.set(plan,{t,diversified,basisByGame,day:edition.day,cash:snapshot.cash,open:snapshot.positions.filter(p=>p.status==='open').length,
-  list:list.map(({index,open,p,q,min,max,source})=>({index,open,min,max,fixtureId:gameKey(source),group:exposureKey(source),basis:p.costBasis,shares:p.shares,
-    startsAt:time(p.startsAt),bid:q?.bidNet,ask:q?.askCost}))});
+  list:list.map(({index,open,p,q,min,max,source,playing})=>({index,open,min,max,fixtureId:gameKey(source),group:exposureKey(source),basis:p.costBasis,shares:p.shares,
+    startsAt:playing?Infinity:time(p.startsAt),bid:q?.bidNet,ask:q?.askCost}))});
  return plan;
 }
 function safeText(s,min,max){

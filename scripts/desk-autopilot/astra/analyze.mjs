@@ -2,6 +2,7 @@
 // Global standard text rates checked 2026-12-16 at https://developers.openai.com/api/docs/pricing
 // Reserve base $8 plus the maximum $20 cache write, and $40 output per million tokens.
 // The Jan 15 deadline is a local review cutoff, not a promise by the provider.
+import {inWindow} from './inplay.mjs';
 import {ACTIVE,OPENING_SLOTS,activeLimit,activeThreshold,exposureKey} from './policy.mjs';
 import {totalLine} from './totals.mjs';
 import { createHash } from 'node:crypto';
@@ -62,7 +63,8 @@ function playerSamples(m,now) {
  return samples.slice(0,12);
 }
 function eligible(m,now,intraday=false){
- if(!m||m.paperOnly!==true||!id(m.id)||!kinds.includes(m.kind)||!num(ms(m.startsAt),now+180000,now+72*3600000)||
+ if(!m||m.paperOnly!==true||!id(m.id)||!kinds.includes(m.kind)||!(num(ms(m.startsAt),now+180000,now+72*3600000)||
+    intraday&&m.id.startsWith('pm:')&&m.evidence?.game?.inPlay===true&&inWindow(ms(m.startsAt),now))||
     !(ms(m.expiresAt)>=now+30000)||!recent(m.sourceSeenAt,now,270000)||!validGame(m,now)||
     !Array.isArray(m.outcomes)||m.outcomes.length!==2||!clean(m.question,350)||!clean(m.rules?.replace(/\s+/g,' '),3500))return null;
  const pm=m.id.startsWith('pm:'),g=m.evidence.game;
@@ -406,6 +408,8 @@ export function prepareIntraday(capture,{now=Date.now(),slot,exclude=[],excluded
  const athlete=p=>p.playerInfo&&p.league+':'+p.playerInfo.playerId;
  function take(list,offset=0){
    if(!list.length||candidates.length>=limit)return;
+   const playing=list.filter(x=>x.p.game?.inPlay);
+   if(playing.length&&candidates.filter(p=>p.game?.inPlay).length<Math.ceil(limit/2))list=playing;
    const fresh=list.filter(({p})=>!games.has(p.fixtureId)&&!athletes.has(athlete(p)));
    const diverse=fresh.length?fresh:list.filter(({p})=>!athletes.has(athlete(p)));
    const pool=diverse.length?diverse:list;
@@ -413,6 +417,9 @@ export function prepareIntraday(capture,{now=Date.now(),slot,exclude=[],excluded
    candidates.push(p);games.add(p.fixtureId);taken.add(p.marketId);
    if(athlete(p))athletes.add(athlete(p));
  }
+ // Put live games first in each lane. Each still needs a second score
+ // check and a fresh two-sided order book at the time of review.
+ ranked.sort((a,b)=>Number(!!b.p.game?.inPlay)-Number(!!a.p.game?.inPlay));
  // Guarantee consideration, never a fill, for each available kind. When
  // capacity is tight rotate the category or one of its representatives.
  const lanes=kinds.filter(k=>counts[k]);
