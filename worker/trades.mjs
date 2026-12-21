@@ -6,7 +6,7 @@ import {gradeEdition} from '../scripts/desk-autopilot/astra/settle.mjs';
 import {auditLedger,matches,receiptsApplied} from '../scripts/desk-autopilot/astra/ledger.mjs';
 import {settle} from './trade-settlement.mjs';
 import {advance} from './portfolio.mjs';
-import {maybeReview,pendingReview,markApplied,liveView,recapDue,timing} from './trade-reviews.mjs';
+import {maybeReview,pendingReview,markApplied,liveView,recapDue,timing,followUpDelay} from './trade-reviews.mjs';
 import {pushSettings} from './push-settings.mjs';
 import {notifyTrades} from './trade-notify.mjs';
 import {tradeHistory} from './trade-history.mjs';
@@ -158,7 +158,12 @@ export async function modelHeartbeat(env,{clock=Date.now,review=maybeReview}={})
  if(!active||!db)return;
  // This method is called only from the authenticated background sample POST.
  // A public page view can read the journal and never starts a model request.
- const row=await sql(db,"SELECT b.snapshot,j.result,j.results,s.samples,s.observed FROM desk_trade_books b JOIN desk_auto_jobs j ON j.day=b.day AND j.kind='astra' AND j.state='published' JOIN desk_quote_samples s ON s.day=b.day WHERE b.day=? AND b.snapshot IS NOT NULL AND s.observed>=? AND NOT EXISTS (SELECT 1 FROM desk_trade_reviews WHERE day=b.day AND slot=?)",day,now-90000,slot).first();
+ const row=await sql(db,`SELECT b.snapshot,j.result,j.results,s.samples,s.observed FROM desk_trade_books b
+   JOIN desk_auto_jobs j ON j.day=b.day AND j.kind='astra' AND j.state='published'
+   JOIN desk_quote_samples s ON s.day=b.day WHERE b.day=? AND b.snapshot IS NOT NULL AND s.observed>=?
+   AND NOT EXISTS (SELECT 1 FROM desk_trade_reviews WHERE day=b.day AND
+     (slot=? OR (slot=? AND (state<>'applied' OR completed>?))))`,
+   day,now-90000,slot+followUpDelay,slot,now-followUpDelay).first();
  if(!row)return;
  const snapshot=decode(row),edition=augmented(JSON.parse(row.result),snapshot),results=JSON.parse(row.results),samples=JSON.parse(row.samples);
  // Ordinary price polls can arrive before discovery completes. Wait for this

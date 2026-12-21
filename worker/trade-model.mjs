@@ -2,7 +2,7 @@
 // https://developers.openai.com/api/docs/pricing (global, short context, standard)
 // Explicit caching with no breakpoints disables cache writes:
 // https://developers.openai.com/api/docs/guides/prompt-caching
-import {QUOTE_TTL_MS,gameKey,entryRoi,tradeRiskLimit,MIN_ENTRY_ROI} from './portfolio.mjs';
+import {QUOTE_TTL_MS,gameKey,entryRoi,entryThreshold,tradeRiskLimit,MIN_ENTRY_ROI} from './portfolio.mjs';
 
 const MODEL='gpt-6.3-astra', ENDPOINT='https://api.openai.com/v1/responses';
 const PRICE_END=Date.parse('2027-01-15T19:01:46Z'), TIMEOUT=16000, OUTPUT=1550;
@@ -40,7 +40,32 @@ function paired(p,s,i){
  return p&&s&&s.index===i&&s.fixtureId===p.fixtureId&&s.marketId===p.marketId&&s.startsAt===p.startsAt&&
    s.selection===p.selection&&s.probability===p.probability&&s.stake===p.stake&&s.decimalPrice===p.decimalPrice;
 }
-function candidates(edition,snapshot,quotes,t){
+// An intermediate review requires a new executable opportunity or a material
+// move. It never reuses an old instruction to enter or exit a position.
+export function reviewChanges(snapshot,quotes,prior,now){
+ const moves=new Set(),unseen=new Set();
+ for(const p of snapshot.positions){
+   const q=quotes[p.index];
+   if(p.retired||p.holdToFinal||!['open','watching'].includes(p.status)||time(p.startsAt)<=now+TIMEOUT||
+      !bookOK(q,p,now,time(snapshot.publishedAt))||time(q.at)<=time(prior.at))continue;
+   const a=prior.actions.find(a=>a.index===p.index&&a.marketId===p.marketId);
+   if(!a?.priceAt){
+     if(!p.latestReviewAt||now-time(p.latestReviewAt)>=1800000)unseen.add(p.index);
+     continue;
+   }
+   if(time(q.at)<=time(a.priceAt))continue;
+   const open=p.status==='open';
+   const threshold=entryThreshold(q,p.costBasis);
+   const entry=!p.addedAt&&threshold!=null&&(
+     a.probability>=threshold&&a.requiredProbability!=null&&a.probability<a.requiredProbability||
+     a.askCost-q.askCost>=.025-EPS&&a.probability>=threshold-.05);
+   const exit=open&&(Math.abs(q.bidNet-a.bidNet)>=.025-EPS||a.bidNet<a.probability&&q.bidNet>=a.probability);
+   if(entry||exit)moves.add(p.index);
+ }
+ if(!moves.size&&!unseen.size)return null;
+ return {focus:new Set([...moves,...unseen]),trigger:moves.size?'price_move':'new_quotes'};
+}
+function candidates(edition,snapshot,quotes,t,signals,focus){
  const all=[...edition.positions,...(edition.watchlist??[])],rows=snapshot.positions,initial=edition.positions.length;
  if(all.length!==rows.length||all.length!==quotes.length||initial!==snapshot.initialCount||
    new Set(all.map(p=>p?.marketId)).size!==all.length||!all.every((p,i)=>paired(p,rows[i],i)))return [];
@@ -48,6 +73,7 @@ function candidates(edition,snapshot,quotes,t){
  const today=pt.format(t)===edition.day, list=[],passive=[];
  for(const [index,p] of rows.entries()){
    const source=all[index],q=quotes[index],open=p.status==='open';
+   if(focus&&!open&&!focus.has(index))continue;
    if(p.retired||!['open','watching'].includes(p.status)||p.result!=null||source.result!=null||p.holdToFinal||
       !/^pm:\d+$/.test(p.marketId)||/^ESPN/i.test(source.source??'')||!(time(p.startsAt)>t+TIMEOUT)||
       !probability(p.probability))continue;
@@ -64,7 +90,8 @@ function candidates(edition,snapshot,quotes,t){
    const min=centsUp(q.minSize*q.askCost),max=today&&!p.addedAt?centsDown(Math.min(cap-p.costBasis,depth)):0;
    const buyMax=max>=min?max:0;
    if(!open&&!buyMax)continue;
-   list.push({index,open,source,p,q,min,max:buyMax,expiresAt:Math.min(time(p.startsAt)-1,time(q.at)+QUOTE_TTL_MS)});
+   const signal=signals[index],required=buyMax?entryThreshold(q,p.costBasis):null;
+   list.push({index,open,source,p,q,min,max:buyMax,signal,required,expiresAt:Math.min(time(p.startsAt)-1,time(q.at)+QUOTE_TTL_MS)});
  }
  // A sale can fund a new position in the same review. The ledger rechecks actual cash and depth.
  const exits=list.filter(c=>c.open),available=snapshot.cash+exits.reduce((sum,c)=>sum+c.q.bidNet*c.p.shares,0);
@@ -79,10 +106,21 @@ function candidates(edition,snapshot,quotes,t){
  // executable market, the model may explicitly keep other positions unchanged.
  if(!active.length)return [];
  if(!snapshot.marketScan)return [...active,...passive].sort((a,b)=>a.index-b.index);
- // Always price exits first. Fresh suggestions are ranked by the independent
- // screen, with one representative of each available kind ahead of extras.
- const fresh=active.filter(c=>!c.open&&c.p.discovered).sort((a,b)=>a.p.scanRank-b.p.scanRank);
- return [...active.filter(c=>c.open),...fresh,...active.filter(c=>!c.open&&!c.p.discovered),...passive.filter(c=>c.open)].slice(0,10);
+ // Always price exits first. Give a fixed watch the same chance as a new
+ // discovery when its price moves or its supporting evidence improves.
+ const score=c=>{
+   const prior=c.p.latestProbability??c.p.probability;
+   const estimate=c.signal?.medianProbability==null?prior:(prior+c.signal.medianProbability)/2;
+   return estimate-(c.required??1);
+ };
+ const watches=active.filter(c=>!c.open).sort((a,b)=>score(b)-score(a)||a.index-b.index);
+ const games=new Set(),first=[],others=[];
+ for(const c of watches){
+   const key=gameKey(c.source);
+   (games.has(key)?others:first).push(c);
+   games.add(key);
+ }
+ return [...active.filter(c=>c.open),...first,...others,...passive.filter(c=>c.open)].slice(0,10);
 }
 function evidence(c){
  const {index,source:s,p,q,min,max}=c,teams=s.game?.teams;
@@ -95,7 +133,7 @@ function evidence(c){
    max?min:0,max,Math.floor(q.bidSize),Math.floor(q.askSize),q.at,brief(s.reason,130),brief(s.risk,100),
    Array.isArray(values)?values.slice(0,12).map(v=>v?.value).filter(Number.isFinite):[],
    brief(s.side,10),Number.isFinite(s.line)?s.line:null,brief(s.metric,35),brief(s.operator,8),
-   brief(s.dnpOutcome,15),brief(s.playerInfo?.availability,20)];
+   brief(s.dnpOutcome,15),brief(s.playerInfo?.availability,20),max?c.required:null,c.signal??null];
 }
 const prose=(minLength,maxLength)=>({type:'string',minLength,maxLength,pattern:'^[^<>\\r\\n]+$'});
 const actionKeys=['index','action','probability','reason','limit','amount'];
@@ -121,14 +159,16 @@ function request(list,snapshot,t){
   'Open: hold or sell the entire position, or buy to add once within range. Watching: skip or buy within range. Default to hold or skip when uncertain. Sell only when the net bid justifies exiting versus continuing to hold, including downside. Sell limit = minimum net bid. Buy limit = maximum net ask. Limits are per share, 0 to 1. Buy amount = maximum USD in cents precision within the stated range. For other fields use null. Hold and skip require null limit and amount.',
   'Let edge = probability - netAsk - (netAsk - netBid) - 0.02. Buy only if edge / netAsk >= 0.05. The quarter-Kelly ceiling on total cost for each game is the lesser of $10 and $25 times edge / (1 - netAsk), rounded down to cents. Subtract existing cost. Skip or hold if below minimum size. The ledger rechecks at execution. Spend at most cash plus sale proceeds. At most 4 distinct games. Keep each reason under 120 characters, citing evidence and risk. No comparison symbols or fill claims. Summary under 180 characters.',
   'All team records are overall season totals across all venues. Never describe a record as a home or road split. Use overall immediately after a record. Explain the decision using the actual after-fee price or margin when quoted.',
-  'Rows [index,state,league,awayTeam,awayTeamOverall,homeTeam,homeTeamOverall,market,selection,startUTC,shares,costUSD,originalP,priorReviewP,originalCostPerShare,netBid,netAsk,minBuyUSD,maxBuyUSD,bidShares,askShares,quoteUTC,originalCase,originalRisk,playerStatNewestFirst,side,line,metric,operator,dnpOutcome,availability]. Empty means unknown. Zero max disables buys.',
+  'Desk evidence comes from other agents on this game. favor counts scores favoring this side after its line. medianMargin is for the selected team before the line. medianProbability is the median of the indicated number of estimates for this exact side. Treat correlated forecasts as opinions. Never infer cover or player odds from winner odds.',
+  'Estimate independently first. Use requiredP only to check if the minimum buy fits after costs and existing exposure. Never raise a probability to meet it. Act on supported opportunities, including a small buy when only the minimum fits. Otherwise pass.',
+  'Rows [index,state,league,awayTeam,awayTeamOverall,homeTeam,homeTeamOverall,market,selection,startUTC,shares,costUSD,originalP,priorReviewP,originalCostPerShare,netBid,netAsk,minBuyUSD,maxBuyUSD,bidShares,askShares,quoteUTC,originalCase,originalRisk,playerStatNewestFirst,side,line,metric,operator,dnpOutcome,availability,requiredP,deskEvidence]. Empty means unknown. Zero max disables buys.',
   JSON.stringify(list.map(evidence))
  ].join('\n');
  return JSON.stringify({model:MODEL,service_tier:'default',store:false,tools:[],reasoning:{effort:'low'},
   prompt_cache_options:{mode:'explicit'},max_output_tokens:OUTPUT,input:prompt,
   text:{format:{type:'json_schema',name:'desk_paper_review',strict:true,schema}}});
 }
-export function prepareReview({edition,snapshot,quotes,now=Date.now,id}={}){
+export function prepareReview({edition,snapshot,quotes,now=Date.now,id,signals=[],focus}={}){
  const t=clock(now);
  if(typeof id!=='string'||!/^[a-zA-Z0-9._:-]{1,160}$/.test(id))fail('invalid_review_id');
  if(!edition||!snapshot||edition.model!==MODEL||snapshot.day!==edition.day||snapshot.publishedAt!==edition.publishedAt||
@@ -136,7 +176,7 @@ export function prepareReview({edition,snapshot,quotes,now=Date.now,id}={}){
    !Array.isArray(edition.positions)||(!edition.positions.length&&!(edition.decision==='pass'&&snapshot.marketScan))||!Array.isArray(edition.watchlist??[])||
    !Array.isArray(snapshot.positions)||!Array.isArray(quotes)||!Number.isFinite(snapshot.cash)||snapshot.cash<0||
    snapshot.lastReviewId===id||snapshot.reviewIds?.includes(id)||time(snapshot.lastReviewAt)>=t)return null;
- const list=candidates(edition,snapshot,quotes,t);
+ const list=candidates(edition,snapshot,quotes,t,signals,focus);
  if(!list.length)return null;
  let body,maxInputTokens,maxMicros;
  do {
@@ -147,6 +187,7 @@ export function prepareReview({edition,snapshot,quotes,now=Date.now,id}={}){
    list.pop();
  } while(list.length);
  if(maxMicros>MAX_MICROS)fail('review_too_large');
+ if(focus&&!list.some(c=>c.q&&focus.has(c.index)))return null;
  const expiresAt=Math.min(...list.map(c=>c.expiresAt));
  const plan=Object.freeze({body,maxMicros,maxInputTokens,maxOutputTokens:OUTPUT,id,model:MODEL,expiresAt,indices:Object.freeze(list.filter(c=>c.q).map(c=>c.index))});
  plans.set(plan,{t,day:edition.day,cash:snapshot.cash,open:snapshot.positions.filter(p=>p.status==='open').length,

@@ -93,9 +93,13 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
     (coverage?.supportedFixtures>0&&coverage?.espnFixtures===0&&coverage?.failedReads>0)||
     (!book.markets.some(m=>m?.id?.startsWith?.('pm:'))&&
      (coverage?.excluded?.discovery_unavailable||coverage?.excluded?.book_read_failed||coverage?.incompleteLeagues?.length)))fail('no_markets');
- const plan=await prepare(book,{slot,exclude,excludedFixtures,limit:8,now:clock()});
+ // Older site versions accept only eight rows. Negotiate the larger
+ // shortlist while retaining the same signed request and wire-size limit.
+ const limit=scan.limit===16?16:8;
+ const signals=Array.isArray(scan.signals)?{signals:scan.signals}:{};
+ const plan=await prepare(book,{slot,exclude,excludedFixtures,limit,now:clock(),...signals});
  if(!kinds.every(k=>nonnegative(plan?.eligible?.[k]))||!Array.isArray(plan.candidates)||
-    plan.candidates.length>8)fail('invalid_plan');
+    plan.candidates.length>limit)fail('invalid_plan');
  const eligible=Object.fromEntries(kinds.map(k=>[k,plan.eligible[k]]));
  const packet={action:'scan',day,slot,eligible,candidates:[]};
  const seen=new Set();

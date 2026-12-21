@@ -46,6 +46,16 @@ test('four Pacific days run concurrently, use five leagues, and forward only the
  assert.equal(status.submitted,1);assert.doesNotMatch(JSON.stringify(status),/pm:123|nba-espn/);
 });
 
+test('expanded scan uses server capacity and passes aggregates only to the local screener',async()=>{
+ const signals=[{event:'123',awayProbability:.55}],{get,requests}=transport({...scan,limit:16,signals});
+ const rows=Array.from({length:16},(_,i)=>({...candidate,marketId:'pm:'+i}));
+ const report=await scanOnce({...source,get,prepare:(_,opts)=>{
+   assert.equal(opts.limit,16);assert.deepEqual(opts.signals,signals);
+   return {eligible:{...eligible,h2h:16},candidates:rows};
+ }});
+ assert.equal(report.submitted,16);
+ assert.deepEqual(requests[1].candidates,rows);assert.equal(requests[1].signals,undefined);
+});
 test('idle, already acknowledged, wrong-day and stale slots never start market reads or replay a scan',async()=>{
  for(const job of [null,scan,{...scan,slot:slot-900000},{...scan,day:'2026-12-17'},{...scan,exclude:null}]){
   const {get,requests}=transport(job);

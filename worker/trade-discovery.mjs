@@ -2,6 +2,8 @@
 // with a fill are permanent. Only never-funded suggestions can be recycled.
 import {watchRow} from './portfolio.mjs';
 import {timing} from './trade-reviews.mjs';
+import {winnerSignals} from './trade-forecasts.mjs';
+const scanLimit=16;
 const kinds=['player_prop','h2h','spreads'];
 const sql=(db,q,...args)=>db.prepare(q).bind(...args);
 const field=(v,n)=>typeof v==='string'&&v.trim()&&v.length<=n&&!/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(v);
@@ -66,7 +68,7 @@ function valid(p,at){
 }
 function roll(s,e,data,at,blocked){
  const {eligible,candidates,slot}=data;
- if(!Array.isArray(candidates)||candidates.length>8||!kinds.every(k=>Number.isSafeInteger(eligible?.[k])&&
+ if(!Array.isArray(candidates)||candidates.length>scanLimit||!kinds.every(k=>Number.isSafeInteger(eligible?.[k])&&
    eligible[k]<=50000&&eligible[k]>=candidates.filter(p=>p?.kind===k).length))return null;
  const byMarket=new Map(),tokens=new Set();
  for(const p of candidates){
@@ -111,7 +113,20 @@ export async function discovery(db,row,data,day,at){
  const args=[day,slot,at-45000,at-180000];
  if(await sql(db,pending,...args).first())return none;
  const blocked=exclusions(e,s);
- if(query)return {ok:true,scan:{day,slot,...blocked}};
+ if(query){
+   // Give other games a turn after a clear pass. Keep near misses available
+   // if their price improves. This only rotates discovery, never open lots.
+   const recent=await sql(db,`SELECT decision FROM desk_trade_reviews WHERE day=? AND state='applied'
+     AND slot>=? AND slot<? ORDER BY slot DESC LIMIT 4`,day,slot-1800000,slot).all();
+   const avoid=new Set(blocked.exclude);
+   for(const r of recent.results){
+     for(const a of JSON.parse(r.decision)?.actions??[]){
+       if(a.action==='skip'&&a.estimatedNetRoi<-.05&&/^pm:\d+$/.test(a.marketId))avoid.add(a.marketId);
+     }
+   }
+   const signals=await winnerSignals(db,day,at).catch(()=>[]);
+   return {ok:true,scan:{day,slot,...blocked,exclude:[...avoid],limit:scanLimit,signals}};
+ }
  if(data.day!==day||data.slot!==slot||!roll(s,e,data,at,blocked))return none;
  // Quotes and fills publish under the same revision. An overlapping valuation
  // wins. The relay can re-read discovery after a race or a lost response.
