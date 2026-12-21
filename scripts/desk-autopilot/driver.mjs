@@ -13,6 +13,7 @@ import {PRICES} from './picks/prices.mjs';
 import {captureMarkets} from './astra/markets.mjs';
 import {prepareAstra,analyzeAstra} from './astra/analyze.mjs';
 import {gradeEdition} from './astra/settle.mjs';
+import {auditLedger,matches,receiptsApplied} from './astra/ledger.mjs';
 import {parseSchedule} from './schedule.mjs';
 export {parseSchedule};
 
@@ -90,7 +91,7 @@ function mergePrior(published,privateRows,day) {
   return [...m.values()];
 }
 const operations={discoverSlate,runPicks,enrichEvidence,attachLines,attachProps,settleProps,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
-export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer,claimDeadline=Infinity}={}) {
+export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer,claimDeadline=Infinity,sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}) {
   const mode=env.DESK_MODE||'check';
   if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
   const started=now(),active={...operations,...ops},day=dayOf(started),tomorrow=shift(day,1),yesterday=shift(day,-1);
@@ -347,26 +348,59 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     emit('astra',day,'verified',{markets:capture.markets.length,positions:result.edition.positions.length,coverage:plan.coverage,propDiagnostics:plan.propDiagnostics,reservedCents:plan.maxCents});
   }
   async function settle() {
-    const current=await todayTask, prior=await priorTask;
-    const dates=[...new Set([...(current?.stored.unsettled??[]),...(prior?.stored.unsettled??[])].filter(d=>dayOK(d)&&d<=day))].sort();
-    for (const d of dates) await guarded('settle',d,async()=>{
+    // A schedule feed outage cannot turn outstanding trades into a successful
+    // empty scan. Also audit today's and yesterday's completed books.
+    const recent=[(await todayTask)?.stored,(await priorTask)?.stored].filter(Boolean);
+    if(!recent.length)recent.push(await state(day));
+    const dates=new Set();
+    for(const s of recent){
+      if(!Array.isArray(s.unsettled)||s.unsettled.some(d=>!dayOK(d)||d>day))fail('invalid_settlement_queue');
+      for(const d of s.unsettled)dates.add(d);
+      if(s.astraState==='published')dates.add(s.day);
+    }
+    async function book(d){
+      const data=JSON.parse(await publicText('/api/desk-autopilot/trades?day='+d,get));
+      if(data.state!=='published'||data.day!==d||data.snapshot?.day!==d)fail('trade_book_unavailable');
+      return data.snapshot;
+    }
+    for (const d of [...dates].sort()) await guarded('settle',d,async()=>{
+      let snapshot=await book(d);
       const before=await state(d),edition=before.edition;
       if (!edition || edition.day!==d || !Array.isArray(edition.positions)) fail('missing_edition');
-      const positions=[...edition.positions,...(edition.watchlist||[])].filter(p=>
-        !before.results?.some(r=>r.fixtureId===p.fixtureId&&r.marketId===p.marketId));
-      const {results,pending}=await active.gradeEdition({...edition,positions},{get,now:now()});
-      if (results.length) {
-        ok(await write('settle',{day:d,results}));
-        const after=await state(d);
-        if (after.edition?.day!==d) fail('settle_readback_mismatch');
-        const saved=after.results??after.edition.results;
-        if (Array.isArray(saved) && results.some(r=>!saved.some(v=>v.fixtureId===r.fixtureId&&v.marketId===r.marketId&&v.result===r.result)))
-          fail('settle_readback_mismatch');
+      let ledger=auditLedger(snapshot,d,edition);
+      if(!Array.isArray(before.results))fail('settle_readback_mismatch');
+      const contracts=[...edition.positions,...(edition.watchlist||[])];
+      const positions=snapshot.positions.filter(p=>p.status==='open'&&!before.results.some(r=>matches(p,r))).map(p=>{
+        const locked=contracts.filter(v=>matches(p,v));
+        if(locked.length!==1||locked[0].startsAt!==p.startsAt)fail('trade_contract_mismatch');
+        return locked[0];
+      });
+      const {results,pending}=positions.length?await active.gradeEdition({...edition,positions},{get,now:now()}):{results:[],pending:[]};
+      if (results.length)ok(await write('settle',{day:d,results}));
+      if(results.length||!receiptsApplied(snapshot,before.results)){
+        // An in-flight valuation owns a 22-second lease. Retry only reads.
+        const original=snapshot.events;
+        let applied=false;
+        for(const delay of [0,1500,4500,8000,10000]){
+          if(delay)await sleep(delay);
+          snapshot=await book(d);
+          ledger=auditLedger(snapshot,d,edition);
+          if(original.some((e,i)=>JSON.stringify(e)!==JSON.stringify(snapshot.events[i])))fail('trade_history_changed');
+          const after=await state(d);
+          if(after.edition?.day!==d||!Array.isArray(after.results)||
+             results.some(r=>!after.results.some(v=>matches(v,r)&&v.result===r.result)))fail('settle_readback_mismatch');
+          applied=receiptsApplied(snapshot,after.results);
+          if(applied)break;
+        }
+        if(!applied)fail('trade_payout_missing');
       }
-      const codes=[...new Set(pending.map(p=>clean(p.reason,'unknown_result')))];
-      emit('settle',d,'checked',{graded:results.length,pending:pending.length,codes});
+      const open=snapshot.positions.filter(p=>p.status==='open');
+      const codes=[...new Set(pending.filter(r=>open.some(p=>matches(p,r))).map(p=>clean(p.reason,'unknown_result')))];
+      const overdue=open.filter(p=>Date.parse(p.startsAt)<=now()-8*3600000).length;
+      if(overdue)codes.push('awaiting_final_over_8h');
+      emit('settle',d,overdue?'blocked':'checked',{graded:results.length,pending:open.length,overdue,...ledger,codes});
     });
-    emit('settlement_scan',day,'checked',{editions:dates.length});
+    emit('settlement_scan',day,'checked',{editions:dates.size});
   }
   async function forecasts() {
     await guarded('picks',day,async()=>picks(day,await todayTask));
@@ -414,7 +448,8 @@ export function runSummary({stages}) {
       if(s.stale)details.push(n(s.stale)+' stale fixtures');
     }
     if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
-    if(s.stage==='settle')details.push(n(s.graded)+' graded',n(s.pending)+' pending');
+    if(s.stage==='settle'&&Number.isFinite(s.cash))details.push(n(s.graded)+' newly graded',n(s.settled)+' settled',
+      n(s.sold)+' sold',n(s.pending)+' open',n(s.overdue)+' overdue','$'+s.cash.toFixed(2)+' cash','$'+s.realizedPnl.toFixed(2)+' realized');
     const codes=[s.code,s.reason,...(Array.isArray(s.codes)?s.codes:[])].filter(Boolean).map(x=>clean(x));
     lines.push('| '+[dayOK(s.day)?s.day:'unknown',clean(s.stage),clean(s.status),[...details,...codes].join(', ')||'—'].join(' | ')+' |');
   }

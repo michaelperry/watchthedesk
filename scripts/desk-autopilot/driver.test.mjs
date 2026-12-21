@@ -10,14 +10,35 @@ const fixture=d=>({id:id(d),fixtureId:id(d),league:'NBA',startsAt:d+'T23:59:00Z'
   identitySha256:'a'.repeat(64),identitySignature:'b'.repeat(64),state:'scheduled',facts:['AAA has won thrice.','BBB is unbeaten at home.'],sources:['https://example.org/game']});
 const schedule='const publishedFixtures = Object.freeze([\n'+[day,tomorrow].map(d=>JSON.stringify(fixture(d))).join(',\n')+',\n]);';
 const modeEnv=Object.fromEntries(PROVIDERS.map(p=>[KEYS[p],'test-only-'+p]));
-const sampleEdition=d=>({day:d,decision:'allocate',positions:[{fixtureId:id(d),marketId:'espn:91:h2h'}]});
+const sampleEdition=d=>({day:d,decision:'allocate',positions:[{fixtureId:id(d),marketId:'espn:91:h2h',stake:100,decimalPrice:2,startsAt:d+'T23:59:00Z'}]});
+const proof={source:'https://site.api.espn.com/summary?event=91',gradedAt:new Date(noon).toISOString()};
+function tradeBook(s){
+  const d=s.day,positions=[],events=[];
+  let cash=100,realizedPnl=0;
+  for(const [index,contract] of [...s.edition.positions,...(s.funded??[])].entries()){
+    const {fixtureId,marketId,stake,decimalPrice}=contract,filledShares=stake*decimalPrice;
+    const receipt={fixtureId,marketId,index,shares:filledShares};
+    const row={...contract,index,costBasis:stake,filledShares,status:'open',shares:filledShares,realizedPnl:0};
+    positions.push(row);cash-=stake;
+    const record=e=>events.push({...receipt,id:d+'-'+(events.length+1),...e});
+    record({type:index<s.edition.positions.length?'OPEN':'BUY',price:1/decimalPrice,amount:stake});
+    const r=s.results.find(r=>r.marketId===marketId);
+    if(r&&!s.missingPayout){
+      const amount=r.result==='win'?filledShares:0,pnl=amount-stake;
+      cash+=amount;realizedPnl+=pnl;
+      Object.assign(row,{status:'settled',result:r.result,resultSource:r.source,gradedAt:r.gradedAt,shares:0,realizedPnl:pnl});
+      record({type:'SETTLE',amount,pnl,price:amount/filledShares});
+    }
+  }
+  return {state:'published',day:d,snapshot:{day:d,positions,bankroll:100,initialCount:s.edition.positions.length,events,cash,realizedPnl}};
+}
 const hash='c'.repeat(64);
 function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,servePublic}={}) {
   const storage=new Map(),calls=[],models=[],events=[],captures=[];
   function state(d){
     if (!storage.has(d)){
       const s={ok:true,day:d,fixtures:[],picks:[],available:Object.fromEntries(PROVIDERS.map(p=>[p,[id(d)]])),remainingPickCents:900,
-        unsettled:[yesterday],edition:d===yesterday?sampleEdition(d):null,astraState:d===yesterday?'published':'pending'};
+        unsettled:[yesterday],results:[],edition:d===yesterday?sampleEdition(d):null,astraState:d===yesterday?'published':'pending'};
       alterState?.(s);storage.set(d,s);
     }
     return storage.get(d);
@@ -31,13 +52,14 @@ function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,serv
     if(action==='claim'){if(b.kind==='astra')s.astraState='claimed';return {ok:true,claimed:true};}
     if(action==='finish'&&b.kind==='picks')s.picks.push(...b.accepted);
     if(action==='finish'&&b.kind==='astra'){s.edition=b.edition;s.astraState='published';}
-    if(action==='settle')s.results=b.results;
+    if(action==='settle')s.results.push(...b.results);
     if(action==='hold')s.astraState='held';
     return {ok:true};
   };
   const get=async (url,opts)=>{
     if(url.startsWith('https://watchthedesk.com/')) {
       const custom=servePublic?.(url); if(custom)return custom;
+      if(url.includes('/trades?day='))return Response.json(tradeBook(state(new URL(url).searchParams.get('day'))));
       return url.endsWith('desk-schedule.js')?new Response(schedule):
         Response.json({days:[day,tomorrow].map(d=>({day:d,games:[{id:id(d),picks:[]}]}))});
     }
@@ -60,11 +82,12 @@ function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,serv
     captureMarkets:async({fixtures,hours})=>{captures.push({ids:fixtures.map(f=>f.id),hours});return {markets:[{},{}]};},
     prepareAstra:()=>({maxCents:78,requestSha256:hash}),
     analyzeAstra:async()=>{models.push({p:'astra'});return {edition:sampleEdition(day),rawBase64:'private-raw',receipt:{requestSha256:hash}};},
-    gradeEdition:async()=>({results:[{fixtureId:id(yesterday),marketId:'espn:91:h2h',result:'win'}],pending:[]}),
+    gradeEdition:async e=>e.day===yesterday?{results:[{fixtureId:id(yesterday),marketId:'espn:91:h2h',result:'win',...proof}],pending:[]}:
+      {results:[],pending:e.positions.map(p=>({...p,reason:'not_started'}))},
     ...overrides
   };
   return {storage,calls,models,events,captures,args:{env:{...modeEnv,DESK_MODE:mode,DESK_AUTOPILOT_SIGNING_KEY:key,...extraEnv},
-    now:()=>at,writer,get,ops,log:event=>events.push(event)}};
+    now:()=>at,writer,get,ops,sleep:async()=>{},log:event=>events.push(event)}};
 }
 test('sign the exact JSON bytes using LF delimiters; only idempotent finish replays an identical envelope',async()=>{
   const seen=[];
@@ -216,12 +239,12 @@ test('lost pick writes, missing allowlist, invalid mode and a static board failu
   const invalid=setup({mode:'typo'});await assert.rejects(()=>runDriver(invalid.args),/invalid_mode/);assert.equal(invalid.calls.length,0);
 });
 test('reconciliation skips verified grades, retries later purchases and reports pending reasons',async()=>{
-  const pending={fixtureId:'other',marketId:'pm:42'};
+  const pending={fixtureId:'other',marketId:'pm:42',stake:12,decimalPrice:2,startsAt:day+'T18:00:00Z'};
   let checked;
   const s=setup({mode:'settle',alterState(st){
     if(st.day!==yesterday)return;
-    st.results=[{...st.edition.positions[0],result:'win'}];
-    st.edition.watchlist=[pending];
+    st.results=[{...st.edition.positions[0],result:'win',...proof}];
+    st.edition.watchlist=[{...pending,marketId:'pm:41'},pending];st.funded=[pending];
   },overrides:{gradeEdition:async e=>{
     checked=e.positions;
     return {results:[],pending:[{...pending,reason:'contract_not_resolved'}]};
@@ -236,6 +259,50 @@ test('settle mode runs no forecast or market capture; schedule parsing never eva
   assert.equal(s.models.length,0);assert.equal(s.captures.length,0);assert.ok(s.calls.some(c=>c.action==='settle'));
   assert.throws(()=>parseSchedule('const publishedFixtures = Object.freeze([\nprocess.exit(1)\n]);'),/invalid_schedule/);
   assert.equal(parseSchedule(schedule).length,2);
+});
+
+test('a schedule outage never hides the trade queue or stops a verified payment',async()=>{
+  const s=setup({mode:'settle',overrides:{discoverSlate:async()=>{throw Error('offline');}}});
+  const result=await runDriver(s.args);
+  assert.equal(result.ok,false);
+  const check=s.events.find(x=>x.stage==='settle');
+  assert.equal(check.status,'checked');assert.equal(check.cash,200);
+  assert.equal(check.settled,1);assert.equal(check.realizedPnl,100);
+  assert.equal(s.calls.filter(x=>x.action==='settle').length,1);
+  const missing=setup({mode:'settle',alterState:s=>delete s.unsettled});
+  assert.equal((await runDriver(missing.args)).ok,false);
+  assert.ok(missing.events.some(x=>x.code==='invalid_settlement_queue'));
+});
+test('a lost payout or missing grade fails verification and only the ledger read is retried',async()=>{
+  for(const missing of ['payout','grade']){
+    const s=setup({mode:'settle',alterState:x=>{x.missingPayout=true;},
+      alterWrite:action=>action==='settle'&&missing==='grade'?{ok:true}:undefined});
+    const result=await runDriver(s.args);
+    assert.equal(result.ok,false);
+    assert.equal(s.events.find(x=>x.stage==='settle').code,missing==='payout'?'trade_payout_missing':'settle_readback_mismatch');
+    assert.equal(s.calls.filter(x=>x.action==='settle').length,1);
+  }
+});
+test('a stored grade can finish behind a lease without another write or source request',async()=>{
+  const s=setup({mode:'settle',alterState(st){
+    if(st.day===yesterday){
+      st.results=[{...st.edition.positions[0],result:'win',...proof}];
+      st.missingPayout=true;
+    }
+  },overrides:{gradeEdition:async()=>assert.fail('already graded')}});
+  let retries=0;
+  s.args.sleep=async()=>{retries++;s.storage.get(yesterday).missingPayout=false;};
+  assert.equal((await runDriver(s.args)).ok,true);assert.equal(retries,1);
+  assert.equal(s.events.find(x=>x.stage==='settle').settled,1);
+  assert.ok(!s.calls.some(x=>x.action==='settle'));
+});
+test('a delayed source is flagged without turning an open trade into a loss',async()=>{
+  const s=setup({mode:'settle',overrides:{gradeEdition:async e=>({results:[],pending:e.positions.map(p=>({...p,reason:'contract_not_resolved'}))})}});
+  assert.equal((await runDriver(s.args)).ok,false);
+  const check=s.events.find(e=>e.stage==='settle');
+  assert.equal(check.status,'blocked');assert.equal(check.overdue,1);
+  assert.equal(check.realizedPnl,0);assert.equal(check.openCost,100);
+  assert.ok(!s.calls.some(x=>x.action==='settle'));
 });
 
 test('a missing key or unresolved paid claim cannot be reported as a healthy run',async()=>{

@@ -512,6 +512,74 @@ test('the relay starts an untouched book and a decision applies without a visito
  await crossed.invoke(x.env,{day,edition:x.edition,snapshot:old,quotes:books(late)});
  assert.equal(crossed.calls.length,0);assert.equal(x.getReview(late),undefined);
 });
+function contractFeed(x){
+ const markets=new Map();
+ for(const p of x.edition.positions){
+   p.side='away';p.contractUrl='https://gamma-api.polymarket.com/markets/'+p.marketId.slice(3);
+   markets.set(p.contractUrl,{id:p.marketId.slice(3),gameStartTime:p.startsAt,sportsMarketType:'moneyline',
+     outcomes:[p.away,p.home],clobTokenIds:[p.tokenId,'other'],outcomePrices:[1,0],closed:true,umaResolutionStatus:'resolved'});
+ }
+ x.run("UPDATE desk_auto_jobs SET result=? WHERE kind='astra'",JSON.stringify(x.edition));
+ return markets;
+}
+test('a heartbeat waits for proof, retries after midnight, and books one payout across concurrent checks',async t=>{
+ const x=setup(t),markets=contractFeed(x),{tradeHeartbeat}=await routes();
+ const [a,b]=[...markets.values()];
+ a.umaResolutionStatus='proposed';b.outcomePrices=[0,1];
+ await x.refresh();
+ let at=now+5*86400000,offline=true;
+ const reads=[],deliveries=[];
+ const get=async url=>{
+   reads.push(url);
+   if(offline)throw Error('timeout');
+   return Response.json(markets.get(url));
+ };
+ const beat=()=>tradeHeartbeat(x.env,{clock:()=>at,get,notify:async(_,r)=>{if(r.day)deliveries.push(r.day);}});
+ // A request at the exact deadline must not keep the runner from polling.
+ await x.refresh(at);assert.equal(reads.length,0);
+ await Promise.all([beat(),beat()]);
+ assert.equal(reads.length,2);
+ assert.equal(x.getBook().events.length,2);assert.equal(x.getBook().cash,0);
+ offline=false;at+=179999;await beat();assert.equal(reads.length,2);
+ at++;await beat();
+ assert.deepEqual(x.getBook().positions.map(p=>p.status),['open','settled']);
+ assert.equal(x.getBook().realizedPnl,-50);assert.equal(x.getBook().cash,0);
+ a.umaResolutionStatus='resolved';at+=180000;
+ await Promise.all([beat(),beat()]);
+ const s=x.getBook();
+ assert.equal(s.cash,100);assert.equal(s.realizedPnl,0);
+ assert.deepEqual(s.events.map(e=>[e.type,e.index,e.amount]),[['OPEN',0,50],['OPEN',1,50],['SETTLE',1,0],['SETTLE',0,100]]);
+ assert.equal(s.positions[0].resultSource,x.edition.positions[0].contractUrl);
+ assert.equal(reads.length,5);assert.deepEqual(deliveries,[day,day]);
+ at+=240000;await beat();assert.deepEqual(x.getBook(),s);assert.equal(reads.length,5);
+});
+test('the runner skips sales and never spends an unfilled watchlist stake',async t=>{
+ const x=setup(t),markets=contractFeed(x),{tradeHeartbeat}=await routes();
+ x.edition.watchlist=[{...x.edition.positions[0],marketId:'pm:312',fixtureId:'unused',contractUrl:'https://gamma-api.polymarket.com/markets/312'}];
+ x.run("UPDATE desk_auto_jobs SET result=? WHERE kind='astra'",JSON.stringify(x.edition));
+ await applySale(x);
+ const reads=[];
+ await tradeHeartbeat(x.env,{clock:()=>now+2*86400000,notify:async()=>{},get:async url=>{
+   reads.push(url);return Response.json(markets.get(url));
+ }});
+ assert.deepEqual(reads,[x.edition.positions[1].contractUrl]);
+ const s=x.getBook();
+ assert.deepEqual(s.positions.map(p=>p.status),['sold','settled','watching']);
+ assert.deepEqual(s.events.map(e=>e.type),['OPEN','OPEN','SELL','SETTLE']);
+ assert.equal(s.cash,161);assert.equal(s.realizedPnl,61);
+});
+test('a signed result arriving under the valuation lease wakes immediate ledger replay',async t=>{
+ const x=setup(t),{tradeHeartbeat}=await routes();
+ contractFeed(x);await x.refresh();
+ const at=now+2*86400000,options={clock:()=>at,notify:async()=>{},get:async()=>{
+   x.settle(at);return new Response(null,{status:503});
+ }};
+ await tradeHeartbeat(x.env,options);
+ assert.equal(x.one('SELECT next_check FROM desk_trade_books WHERE day=?',day).next_check,0);
+ await tradeHeartbeat(x.env,{...options,get:async()=>assert.fail('already graded')});
+ assert.equal(x.getBook().events.filter(e=>e.type==='SETTLE').length,2);
+ assert.equal(x.getBook().cash,100);
+});
 test('a delayed contract result settles after the four-day price window with no public request',async t=>{
  const x=setup(t);await x.refresh();
  const delayed=now+5*86400000;
