@@ -22,9 +22,11 @@ const leagues = new Map([
   ['NCAAF',160], ['NCAA men’s basketball',240], ["NCAA men's basketball",240], ['NCAA football',160]
 ]);
 const LIMIT = 4, MAX_BYTES = 5400, MAX_RAW = 512 * 1024, LEAD = 120_000;
-// An ambiguous timeout locks every slot in the request. Give Grok's slower
-// reasoning calls time to finish, bounded by the pregame and pricing windows.
-const transportLimit = provider => provider==='grok' ? 150_000 : 75_000;
+// Limit the number of games exposed to a slow response. The timer also
+// leaves room for the signed receipt before kickoff and the workflow cutoff.
+const transportLimit = provider => provider==='grok' ? 180_000 : 75_000;
+const format=(f,p)=>f.single.includes(p)?'single':f.scoreOnly.includes(p)?'score':'full';
+const batchLimit=(p,mode)=>mode==='single'?1:p==='grok'||mode==='score'?2:LIMIT;
 const pacific = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const stamp = ms => new Date(ms).toISOString();
@@ -65,6 +67,7 @@ function normalize(datePT,fixtures) {
         !Array.isArray(f.sources) || !f.sources.length || f.sources.length > 20 || !f.sources.every(sourceOK))
       fail('invalid_fixture_evidence');
     return {fixtureId,away,home,league:f.league,startsAt:f.startsAt,facts:[...f.facts],sources:[...f.sources],
+      single:Array.isArray(f.single)?PROVIDERS.filter(p=>f.single.includes(p)):[],
       scoreOnly:Array.isArray(f.scoreOnly)?PROVIDERS.filter(p=>f.scoreOnly.includes(p)):[],
       line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop};
   });
@@ -84,8 +87,8 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
     for (const f of upcoming) {
       if (wanted && !wanted.has(f.fixtureId)) continue;
       if (Buffer.byteLength(prompt([f],provider)) > MAX_BYTES) fail('fixture_too_large');
-      const score=f.scoreOnly.includes(provider);
-      if (batch.length && (batch[0].scoreOnly.includes(provider)!==score || batch.length===(score?2:LIMIT) ||
+      const mode=format(f,provider);
+      if (batch.length && (format(batch[0],provider)!==mode || batch.length>=batchLimit(provider,mode) ||
           Buffer.byteLength(prompt([...batch,f],provider)) > MAX_BYTES)) push();
       batch.push(f);
     }
@@ -114,8 +117,8 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   const t = clock(now);
   if (!PROVIDERS.includes(provider)) fail('unknown_provider');
   const rows = normalize(datePT,fixtures);
-  const score=rows[0].scoreOnly.includes(provider);
-  if (rows.length > (score?2:LIMIT) || rows.some(f=>utc(f.startsAt)<=t+LEAD||f.scoreOnly.includes(provider)!==score)) fail('ineligible_batch');
+  const mode=format(rows[0],provider),score=mode!=='full';
+  if (rows.length > batchLimit(provider,mode) || rows.some(f=>utc(f.startsAt)<=t+LEAD||format(f,provider)!==mode)) fail('ineligible_batch');
   const rate = rates(provider,pricing,t), model=MODELS[provider], input=prompt(rows,provider);
   if (Buffer.byteLength(input)>MAX_BYTES) fail('batch_too_large');
   // Leave room for reasoning and all 15 forecast fields. Reserve the entire
@@ -201,9 +204,19 @@ function validateRows(provider,rows,receipt,text) {
     if (!validEnvelope) {reject(text===null?'incomplete_response':'invalid_response'); continue;}
     if (!matches.length) {reject('omitted'); continue;}
     if (matches.length!==1) {reject('duplicate'); continue;}
-    const row=[...matches[0]], [,winner,awayScore,homeScore,reason,counterpoint,a,b]=row;
-    if (row.length===3 && winner==='PASS' && validText(awayScore,5,220)) {reject('pass'); continue;}
-    if (f.scoreOnly.includes(provider)?row.length!==9||!Number.isInteger(row[8])||row[8]<50||row[8]>99:
+    let row=[...matches[0]];
+    if (row.length===3 && row[1]==='PASS' && validText(row[2],5,220)) {reject('pass'); continue;}
+    const mode=format(f,provider);
+    if(mode==='single'){
+      // This request names both teams, with the winner first. Only translate
+      // the order on an exact pairing. Never guess or change a declared winner.
+      if(row.length!==10||items.length!==1){reject('invalid_shape');continue;}
+      const [id,win,winScore,lose,loseScore,...rest]=row;
+      if(!(win===away&&lose===home||win===home&&lose===away)){reject('winner_mismatch');continue;}
+      row=[id,win,win===away?winScore:loseScore,win===away?loseScore:winScore,...rest];
+    }
+    const [,winner,awayScore,homeScore,reason,counterpoint,a,b]=row;
+    if (mode!=='full'?row.length!==9||!Number.isInteger(row[8])||row[8]<50||row[8]>99:
         ![8,12,13,14,15].includes(row.length)) {reject('invalid_shape'); continue;}
     if (![awayScore,homeScore].every(v=>nonnegative(v)&&v<=leagues.get(league)) || awayScore===homeScore ||
         ((league.includes('basketball') || ['NBA','NBA Cup','NCAAM','NCAAB'].includes(league)) && Math.min(awayScore,homeScore)<1) ||

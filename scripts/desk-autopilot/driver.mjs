@@ -286,7 +286,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       return {...fresh,remainingPickCents:Math.min(fresh.remainingPickCents,today.remainingPickCents)};
     }
     const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
-      available:live.available,scoreOnly:live.scoreOnly,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
+      available:live.available,scoreOnly:live.scoreOnly,single:live.single,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
       // The 28-minute job must finish in-flight receipts and read them back.
       // Both Pacific dates share this cutoff. Unclaimed work stays available.
       claimDeadline:started+23*60_000,
