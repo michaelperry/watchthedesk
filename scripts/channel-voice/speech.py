@@ -17,7 +17,10 @@ with open('tokenizer.json') as f:
 phonemizer = EspeakPhonemizer()
 opts = ort.SessionOptions()
 opts.intra_op_num_threads = opts.inter_op_num_threads = 1
-opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
+# Large vocoder workspaces are reused across recordings. A new system
+# allocation per convolution can fragment the heap by over a gigabyte.
+opts.enable_cpu_mem_arena = True
+opts.enable_mem_pattern = False
 voice = ort.InferenceSession('voice.onnx', sess_options=opts, providers=['CPUExecutionProvider'])
 
 
@@ -25,6 +28,8 @@ def phonemes(text):
     text = re.sub(r'(?<=\d)%', ' percent', text).replace('’', "'").replace('−', '-')
     text = re.sub(r'\b(\d+)¢', r'\1 cents', text)
     text = re.sub(r'(?<=\d)[–-](?=\d)', ' to ', text)
+    text = re.sub(r'\bJr\.(?=,| )', 'Junior', text)
+    text = re.sub(r'\bDivision I\b', 'Division One', text)
     text = re.sub(r'\b76ers\b', 'Sixers', text)
     text = re.sub(r'\b49ers\b', 'forty niners', text)
     text = re.sub(r'\bMurray\b', 'Murry', text)

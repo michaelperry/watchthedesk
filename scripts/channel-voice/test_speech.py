@@ -21,6 +21,7 @@ class SpeechTest(unittest.TestCase):
                 self.assertEqual(track, '')
 
     def test_spoken_numbers(self):
+        self.assertEqual(phonemes('Division I team'), phonemes('Division One team'))
         self.assertEqual(phonemes('I had them at 55%.'), phonemes('I had them at 55 percent.'))
         self.assertEqual(phonemes('The price was 61¢.'), phonemes('The price was 61 cents.'))
         self.assertEqual(timing_track('pmf', [2, 3, 4, 5, 6]), 'x2m7f5x6')

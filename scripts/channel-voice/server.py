@@ -1,4 +1,5 @@
 """Shared channel audio. Only published Desk cues can be rendered."""
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock, Thread
@@ -10,6 +11,9 @@ import time
 
 from speech import render
 
+# Share one inference thread (and its native allocations) between all
+# viewers and the background warm-up. Cached audio bypasses the queue.
+inference = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice')
 lock = Lock()
 ready = {}
 ready_lock = Lock()
@@ -37,7 +41,10 @@ def recording(start, at):
         with ready_lock:
             if key in ready:
                 return ready[key]
-        clip = render(*program(start)[at])
+        line = program(start)[at]
+        began = time.monotonic()
+        clip = inference.submit(render, *line).result()
+        print(f'clip {at}: {len(clip[0])/8000:.2f}s in {time.monotonic()-began:.2f}s', flush=True)
         with ready_lock:
             ready[key] = clip
             if len(ready) > 24:
@@ -49,7 +56,7 @@ def prepare(start, after):
     # Render one minute at most, using the same cache and serialized model
     # as listener requests. Never generate when no one has requested a show.
     for at, line in sorted(program(start).items()):
-        if at <= after or time.time()*1000 >= start+(at+10)*1000:
+        if at <= after or time.time()*1000 >= start+min(at+10,60)*1000:
             continue
         try:
             recording(start, at)
@@ -62,6 +69,25 @@ def prepare(start, after):
 def schedule(start):
     after = max(0, int((time.time()*1000-start)//10000)*10)
     Thread(target=prepare, args=(start, after), daemon=True).start()
+
+
+def warm_opener(start):
+    # The worker freezes a new program at :45. Queue its opening while
+    # the viewer is still listening to the previous segment.
+    time.sleep(max(0, (start+46000-time.time()*1000)/1000))
+    if time.time()*1000 >= start+60000:
+        return
+    try:
+        recording(start+60000, 0)
+    except (KeyError, ValueError):
+        pass  # Replays do not have a voice clip.
+    except Exception as exc:
+        print(type(exc).__name__, flush=True)
+
+
+@lru_cache(maxsize=3)
+def anticipate(start):
+    Thread(target=warm_opener, args=(start,), daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -79,6 +105,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             clip, track = recording(start, at)
             schedule(start)
+            if at >= 30:
+                anticipate(start)
         except (KeyError, ValueError):
             self.send_error(404)
             return
