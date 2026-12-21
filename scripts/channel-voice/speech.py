@@ -1,0 +1,85 @@
+"""One studio voice per host. Only server-selected program lines are accepted."""
+from functools import lru_cache
+import json
+import re
+
+import lameenc
+import numpy as np
+import onnxruntime as ort
+from piper_tts.phonemize_espeak import EspeakPhonemizer
+
+RATE = 24000
+CAST = {'alex': 'af_heart', 'grok': 'am_michael', 'claude': 'am_puck'}
+styles = {name: np.fromfile(key+'.bin', dtype=np.float32).reshape(-1, 1, 256)
+          for name, key in CAST.items()}
+with open('tokenizer.json') as f:
+    vocab = json.load(f)['model']['vocab']
+phonemizer = EspeakPhonemizer()
+opts = ort.SessionOptions()
+opts.intra_op_num_threads = opts.inter_op_num_threads = 1
+opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
+voice = ort.InferenceSession('voice.onnx', sess_options=opts, providers=['CPUExecutionProvider'])
+
+
+def phonemes(text):
+    text = re.sub(r'(?<=\d)%', ' percent', text).replace('’', "'").replace('−', '-')
+    text = re.sub(r'\b(\d+)¢', r'\1 cents', text)
+    text = re.sub(r'(?<=\d)[–-](?=\d)', ' to ', text)
+    text = re.sub(r'\b76ers\b', 'Sixers', text)
+    text = re.sub(r'\b49ers\b', 'forty niners', text)
+    text = re.sub(r'\bMurray\b', 'Murry', text)
+    text = re.sub(r'\bGrok\b', 'Grock', text)
+    text = re.sub(r'\bPolymarket\b', 'Poly Market', text)
+    ipa = ' '.join(''.join(line) for line in phonemizer.phonemize('en-us', text))
+    for src, dst in [('tʃ', 'ʧ'), ('dʒ', 'ʤ'), ('oʊ', 'O'), ('aɪ', 'I'), ('aʊ', 'W'),
+                     ('ɔɪ', 'Y'), ('eɪ', 'A'), ('ɐ', 'ə'), ('ː', '')]:
+        ipa = ipa.replace(src, dst)
+    return ''.join(c for c in ipa if c in vocab)
+
+
+# The browser only needs visible articulations. Run lengths are 25 ms each,
+# including punctuation and both boundary tokens. No second alignment model.
+SHAPES = {c: kind for kind, group in {
+    'm': 'mbp', 'f': 'fv', 's': 'szʃʒʧʤ', 'o': 'wʊuOɔW', 'e': 'iɪɛA',
+    'a': 'æɑaʌI', 't': 'ltdnθð', 'r': 'ɹɜɚ', 'q': 'əᵻY'
+}.items() for c in group}
+
+
+def timing_track(phones, frames):
+    runs = []
+    for phone, n in zip('$'+phones+'$', frames, strict=True):
+        kind = SHAPES.get(phone, 'x')
+        if runs and runs[-1][0] == kind:
+            runs[-1][1] += int(n)
+        else:
+            runs.append([kind, int(n)])
+    return ''.join(k+str(n) for k, n in runs)
+
+
+@lru_cache(maxsize=128)
+def render(who, text):
+    if who not in CAST or not 0 < len(text) <= 360:
+        raise ValueError('Invalid line')
+    phones = phonemes(text)
+    if not 0 < len(phones) <= 300:
+        raise ValueError('Invalid pronunciation')
+    tokens = [0, *(vocab[c] for c in phones), 0]
+    wave, frames = voice.run(None, {
+        'input_ids': np.array([tokens], dtype=np.int64),
+        'style': styles[who][len(phones)-1],
+        'speed': np.array([.97], dtype=np.float32),
+    })
+    samples = wave[0]
+    if not np.isfinite(samples).all() or len(samples) != int(frames.sum()) * 600:
+        raise ValueError('Invalid audio')
+    # Level the active speech, leaving the natural attack and breath intact.
+    rms = np.sqrt(np.mean(samples**2))
+    gain = min(.078/max(rms, .001), .95/max(np.max(np.abs(samples)), .01))
+    pcm = (samples * gain * 32767).astype('<i2').tobytes()
+    encoder = lameenc.Encoder()
+    encoder.set_channels(1)
+    encoder.set_in_sample_rate(RATE)
+    encoder.set_bit_rate(64)
+    encoder.set_quality(2)
+    audio = bytes(encoder.encode(pcm) + encoder.flush())
+    return audio, timing_track(phones, frames) if who == 'alex' else ''

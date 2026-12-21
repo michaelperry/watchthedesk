@@ -1,2 +1,5 @@
 __pycache__/
 voice.onnx*
+*.bin
+model_quantized.onnx
+tokenizer.json

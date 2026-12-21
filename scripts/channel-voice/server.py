@@ -8,45 +8,11 @@ import os
 import re
 import time
 
-import lameenc
-import numpy as np
-import onnxruntime as ort
-from piper_tts import PiperVoice, PiperConfig, SynthesisConfig
+from speech import render
 
-# Piper LibriTTS-R medium, trained on LibriTTS-R (CC BY 4.0).
-# https://www.openslr.org/141/  https://huggingface.co/rhasspy/piper-voices
-CAST = {'alex': 0, 'grok': 3, 'claude': 6}
-RATE = 22050
 lock = Lock()
-# Serve completed clips without waiting on another speaker's inference.
 ready = {}
 ready_lock = Lock()
-opts = ort.SessionOptions()
-opts.intra_op_num_threads = opts.inter_op_num_threads = 1
-opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
-with open('voice.onnx.json') as config:
-    voice = PiperVoice(ort.InferenceSession('voice.onnx', sess_options=opts,
-                       providers=['CPUExecutionProvider']), PiperConfig.from_dict(json.load(config)))
-
-
-@lru_cache(maxsize=128)
-def render(who, text):
-    if who not in CAST or not 0 < len(text) <= 360:
-        raise ValueError('Invalid line')
-    text = re.sub(r'(?<=\d)%', ' percent', text).replace('’', "'").replace('−', '-')
-    config = SynthesisConfig(speaker_id=CAST[who], length_scale=1.04, sentence_silence=.14)
-    samples = np.concatenate([part.audio_float_array for part in voice.synthesize(text, config)])
-    if not len(samples) or not np.isfinite(samples).all():
-        raise ValueError('Invalid audio')
-    if len(samples) > RATE * 9.7:
-        samples = np.interp(np.linspace(0, len(samples)-1, int(RATE*9.7)), np.arange(len(samples)), samples)
-    encoder = lameenc.Encoder()
-    encoder.set_channels(1)
-    encoder.set_in_sample_rate(RATE)
-    encoder.set_bit_rate(64)
-    encoder.set_quality(3)
-    pcm = (np.clip(samples, -1, 1) * 30500).astype('<i2').tobytes()
-    return bytes(encoder.encode(pcm) + encoder.flush())
 
 
 @lru_cache(maxsize=3)
@@ -56,7 +22,10 @@ def program(start):
         data = json.load(response)
     if data['start'] != start:
         raise ValueError('Outside the broadcast window')
-    return {c['at']: (c['who'], c['text']) for c in data['cues'] if 'who' in c}
+    lines = list(data['cues'])
+    if data.get('extra'):
+        lines.append(data['extra'])
+    return {c['at']: (c['who'], c['text']) for c in lines if 'who' in c}
 
 
 def recording(start, at):
@@ -101,14 +70,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        match = re.fullmatch(r'/air/(\d{13})/(0|10|20|30|40|50)\.mp3', self.path)
+        match = re.fullmatch(r'/air/(\d{13})/(0|10|20|30|40|50|55)\.mp3', self.path)
         now = int(time.time()*1000)
         if not match or int(match[1]) % 60000 or not -15000 <= now-int(match[1]) < 60000:
             self.send_error(404)
             return
         start, at = int(match[1]), int(match[2])
         try:
-            clip = recording(start, at)
+            clip, track = recording(start, at)
             schedule(start)
         except (KeyError, ValueError):
             self.send_error(404)
@@ -122,6 +91,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
         self.send_header('Cache-Control', 'public, max-age=120, immutable')
+        if track:
+            self.send_header("X-Desk-Mouth", track)
+            self.send_header("Access-Control-Expose-Headers", "X-Desk-Mouth")
         self.send_header('Content-Length', str(len(clip)))
         self.end_headers()
         try:

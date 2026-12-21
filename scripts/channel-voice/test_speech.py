@@ -1,0 +1,31 @@
+import re
+import unittest
+
+from speech import CAST, phonemes, render, timing_track
+
+
+class SpeechTest(unittest.TestCase):
+    def test_cast_and_alignment(self):
+        text = 'Can Murray score twenty five points against the Clippers?'
+        for who in CAST:
+            audio, track = render(who, text)
+            self.assertGreater(len(audio), 8000)
+            self.assertLess(len(audio), 120000)
+            self.assertIs(render(who, text)[0], audio)
+            if who == 'alex':
+                self.assertIn('m', track)
+                self.assertRegex(track, r'^(?:[maefostrqx]\d+)+$')
+                seconds = sum(map(int, re.findall(r'\d+', track))) / 40
+                self.assertAlmostEqual(seconds, len(audio)/8000, delta=.1)
+            else:
+                self.assertEqual(track, '')
+
+    def test_spoken_numbers(self):
+        self.assertEqual(phonemes('I had them at 55%.'), phonemes('I had them at 55 percent.'))
+        self.assertEqual(phonemes('The price was 61¢.'), phonemes('The price was 61 cents.'))
+        self.assertEqual(timing_track('pmf', [2, 3, 4, 5, 6]), 'x2m7f5x6')
+
+    def test_invalid_line(self):
+        for who, line in [('other', 'hello'), ('alex', ''), ('grok', 'a'*361)]:
+            with self.assertRaises(ValueError):
+                render(who, line)

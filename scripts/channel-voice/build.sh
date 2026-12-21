@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-python -m pip install --only-binary=:all: piper-tts==1.9.2 onnxruntime==1.32.0 numpy==2.5.5 lameenc==1.9.0
-for suffix in onnx onnx.json; do
-  curl --fail --silent --show-error --location --retry 3 --max-time 200 -o "voice.$suffix" \
-    "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/libritts_r/medium/en_US-libritts_r-medium.$suffix"
+python -m pip install --only-binary=:all: piper-tts==1.9.2 onnxruntime==1.32.0 numpy==2.5.5 lameenc==1.9.0 onnx==1.20.1
+base="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231"
+for file in tokenizer.json onnx/model_quantized.onnx voices/{af_heart,am_michael,am_puck}.bin; do
+  curl --fail --silent --show-error --location --retry 3 --max-time 200 -o "${file##*/}" "$base/$file"
 done
 sha256sum --check <<'SUMS'
-10bb85e071d616fcf4071f369f1799d0491492ab3c5d552ec19fb548fac13195  voice.onnx
-b471dc60d2d8335e819c393d196d6fbf792817f40051257b269878505bc9afb3  voice.onnx.json
+fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478  model_quantized.onnx
+77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34  tokenizer.json
+d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b  af_heart.bin
+1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1  am_michael.bin
+fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0  am_puck.bin
 SUMS
+python prepare_model.py
+python -m unittest test_speech

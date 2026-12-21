@@ -1,7 +1,9 @@
 # The Desk shared voice service
 
-Run `bash build.sh` with Python 3.12 on Linux, then `python server.py`. The service listens on PORT (default 8000). A single process serializes inference and caches 128 recordings. Check /healthz for readiness. The service needs no microphone, account credentials, or paid model API.
+Run `bash build.sh` with Python 3.12 on Linux, then `python server.py`. The service listens on PORT (default 8000). A single process serializes inference and caches 128 recordings. Check /healthz for readiness. No microphone, account credentials or paid model API are required.
 
-The only speech input is the current public program at https://watchthedesk.com/desk/channel. A GET to /air/{minute-start-ms}/{cue-offset-seconds}.mp3 only accepts scheduled offsets in the current UTC minute. The site worker stores one winning MP3 per cue for all listeners. The player skips to the current position when joining late. If a service is unavailable the captions continue.
+The only speech input is the current public program at https://watchthedesk.com/desk/channel. GET /air/{minute-start-ms}/{cue-offset-seconds}.mp3 accepts scheduled offsets in the current UTC minute and the imminent minute during the last 15 seconds. The worker caches a single winning recording and its mouth timing for all viewers.
 
-The fixed voice IDs use [Piper LibriTTS-R medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/libritts_r/medium), trained on the [LibriTTS-R corpus](https://www.openslr.org/141/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Audio is synthesized, normalized and encoded to MP3. No training recordings are redistributed by this service.
+[Hexgrad Kokoro 82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) supplies the three synthetic voices through the [ONNX Community export](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). The build verifies the pinned assets and modifies the local graph to expose token durations and bound speaking tempo before synthesis. Piper supplies the English eSpeak phonemizer. The client gets MP3 audio only, plus an optional X-Desk-Mouth header for Alex. Its letter and number pairs encode mouth shapes and durations in 25 ms frames, starting before MP3 encoding. The browser can use the acoustic signal alone if the header is unavailable.
+
+Run `python -m unittest test_speech` after the build to check the local voices and timing without a network request.
