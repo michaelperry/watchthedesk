@@ -75,6 +75,32 @@ test('the production board and commentary expose all five validated live forecas
   mergeBoard(s,packet,day,Date.parse('2026-12-17T06:00Z'));
   assert.equal(api.finalFor(s.games[0]).winner,'MIN');
 });
+test('the Picks page separates cancellations from missing picks and counts games independently of five-agent coverage',()=>{
+  const s={...state(),eligibility:new Map()};
+  const canceled={...f,id:'cancel',awayCode:'AAA',homeCode:'BBB',away:'Alpha',home:'Beta',
+    startsAt:'2026-12-17T04:00:00.000Z',forecastStatus:'closed',state:'canceled'};
+  const data={...packet,fixtures:[{...f,forecastStatus:'eligible',state:'scheduled'},canceled],finals:[]};
+  mergeBoard(s,data,day,now);
+  const js=readFileSync(new URL('../public/desk.js',import.meta.url),'utf8');
+  const block=js.slice(js.indexOf('  const scheduleCoverage='),js.indexOf('  document.querySelector("#archive-context").hidden='));
+  const render=()=>{
+    const label={},context={selectedPacificDay:day,liveBoard:s,todayGames:s.games,expectsFiveAnchors:()=>true,
+      predictors:['openai','grok','muse','neon','claude'].map(k=>[k,k]),predictionPicks:g=>s.picks.get(g[6])||{},
+      dayLabelFormat:{format:()=>day},document:{querySelector:()=>label}};
+    runInNewContext(block,context);
+    return [label.textContent,context.todayGames.length];
+  };
+  const [notice,count]=render();
+  assert.equal(count,1);assert.equal(s.games.length,2);
+  assert.match(notice,/Picks cover 1 of 1 game\. 1 of 5 Anchor forecasts published/);
+  assert.match(notice,/Alpha vs. Beta was canceled/);
+  s.picks.set('cancel',{openai:{}});
+  assert.equal(render()[1],2);
+  s.picks.delete('cancel');
+  mergeBoard(s,{...data,fixtures:[data.fixtures[0],{...canceled,state:'scheduled',forecastStatus:'eligible'}]},day,now);
+  assert.equal(render()[1],2);assert.match(render()[0],/Picks cover 1 of 2 games/);
+  assert.doesNotMatch(render()[0],/was canceled/);
+});
 test('polls both Pacific days, leaves old data on transient errors and refreshes at rollover and resume',async()=>{
   const s=state(),win=new EventTarget(),doc=new EventTarget(),requested=[];
   let t=now, tick, changes=0;

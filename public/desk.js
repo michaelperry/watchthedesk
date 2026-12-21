@@ -3306,6 +3306,13 @@ function syncDailyBoard(announce=true,force=false){
   const scheduleCoverage=typeof liveBoard !== "undefined" && liveBoard.days.has(selectedPacificDay)
     ? "Includes verified updates from the daily feed."
     :coverage[selectedPacificDay]??"No verified schedule has been published for this date.";
+  // Leave the source schedule and any filed forecasts intact. A confirmed
+  // cancellation without picks belongs in the notice, not the forecast total.
+  const canceled=typeof liveBoard==='undefined'?[]:todayGames.filter(g=>
+    liveBoard.eligibility?.get(g[6])==='canceled'&&!Object.keys(predictionPicks(g)).length);
+  if(canceled.length)todayGames=todayGames.filter(g=>!canceled.includes(g));
+  const cancellation=canceled.length===1?' '+canceled[0][1]+' vs. '+canceled[0][3]+' was canceled.':
+    canceled.length?' '+canceled.length+' games were canceled.':'';
   let any=0,full=0,neonCount=0,publishedCount=0;
   let missingEvidence=0,alreadyClosed=0,eligible=0,eligibleComplete=0;
   const fiveExpected=expectsFiveAnchors(selectedPacificDay);
@@ -3327,11 +3334,13 @@ function syncDailyBoard(announce=true,force=false){
   const gaps=slateParticipants.filter(([key])=>missing[key]).map(([key,name])=>name+" "+missing[key]).join(", ");
   const roster=fiveExpected?"all five Anchors":"all four Anchors";
   const stamp=dayLabelFormat.format(new Date(selectedPacificDay+"T12:00:00Z"));
-  const pickStatus=todayGames.length?stamp+" PT · "+publishedCount+" of "+(todayGames.length*predictors.length)+" Anchor winner picks published across "+todayGames.length+" listed games. ":"";
+  const pickStatus=eligible?stamp+" PT · Picks cover "+any+" of "+todayGames.length+(todayGames.length===1?" game. ":" games. ")+
+    publishedCount+" of "+(todayGames.length*predictors.length)+" Anchor forecasts published. ":
+    todayGames.length?stamp+" PT · "+publishedCount+" of "+(todayGames.length*predictors.length)+" Anchor winner picks published across "+todayGames.length+" listed games. ":"";
   const breakdown=(eligible?' '+eligibleComplete+' of '+eligible+' eligible pregame matchups have '+roster+'.':'')+
     (missingEvidence?' '+missingEvidence+' awaiting enough verified team data.':'')+
     (alreadyClosed?' '+alreadyClosed+' closed without pregame picks.':'');
-  document.querySelector("#schedule-coverage").textContent=pickStatus+scheduleCoverage+breakdown+(any&&!eligible
+  document.querySelector("#schedule-coverage").textContent=pickStatus+scheduleCoverage+breakdown+cancellation+(any&&!eligible
     ? " Outright picks: "+full+" of "+todayGames.length+" listed games have "+roster+" ("+any+" have at least one)."+(gaps?(neonCount?" Missing by predictor: ":" Missing by Anchor: ")+gaps+".":"")+(neonCount?"":" No Neon picks filed for this date.")
     : "");
   document.querySelector("#archive-context").hidden=selectedPacificDay!=="2026-11-24";

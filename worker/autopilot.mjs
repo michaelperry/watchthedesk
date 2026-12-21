@@ -70,20 +70,28 @@ const recoverable=new Set(['omitted','duplicate','invalid_response','invalid_sha
 // Unknown acknowledgements, timeouts, explicit passes and accepted picks stay locked.
 const meteredFailure=j=>j.provider==='grok'&&j.state==='failed'&&j.code==='usage_exceeds_reservation';
 const attempts=(claims,p,id)=>claims.filter(j=>j.provider===p&&parse(j.slots).includes(id));
+function hasBowlForm(f){
+ return f.collegeEvidence==='bowl'&&['NCAAF','NCAA football'].includes(f.league)&&
+   [f.awayTeamId,f.homeTeamId].every(team=>f.sources.some(s=>s.startsWith('https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+team+'/schedule?season=')&&s.endsWith('&seasontype=2')));
+}
 function eligibility(existing,f,day,today){
  if(!existing.length)return 'standard';
  if(existing.length===1&&meteredFailure(existing[0]))return 'standard';
  if(existing.length>2||existing.some(j=>j.state!=='published'||parse(j.accepted).some(p=>p.fixtureId===f.id)))return;
  const reasons=existing.map(j=>parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason);
  if(existing.length===1&&recoverable.has(reasons[0]))return 'repair';
+ // A pass on the old evidence is not a validation attempt on the new
+ // season results. Allow the usual single score correction if the first
+ // new answer contradicted itself. Never infer a winner from that answer.
+ if(day===today&&existing.length===2&&hasBowlForm(f)&&
+    existing.some((j,i)=>j.spend_day===plus(day,-1)&&!j.job_key.includes(':score')&&reasons[i]==='pass')&&
+    existing.some((j,i)=>j.spend_day===today&&j.job_key.endsWith(':score')&&reasons[i]==='winner_mismatch'))return 'repair';
  // One game-day score forecast with a different prompt. Only completed
  // overnight receipts qualify. Never retry a timeout or a prior score pass.
  if(day!==today||existing.some(j=>j.spend_day!==plus(day,-1)||j.job_key.includes(':score')))return;
  if(existing.length===2&&existing.every(j=>j.provider==='muse')&&reasons.every(r=>recoverable.has(r))&&
     reasons.includes('incomplete_response'))return 'review';
- if(f.collegeEvidence==='bowl'&&['NCAAF','NCAA football'].includes(f.league)&&
-    [f.awayTeamId,f.homeTeamId].every(team=>f.sources.some(s=>s.startsWith('https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+team+'/schedule?season=')&&s.endsWith('&seasontype=2')))&&
-    reasons.includes('pass')&&reasons.every(r=>r==='pass'||recoverable.has(r)))return 'review';
+ if(hasBowlForm(f)&&reasons.includes('pass')&&reasons.every(r=>r==='pass'||recoverable.has(r)))return 'review';
 }
 // Reserve $3 for the 25 legacy calls made before migration (run 49815839767).
 const pickBudget=now=>dayAt(now)==='2026-12-16'?600:900;

@@ -127,9 +127,10 @@ export function mergeBoard(state, packet, day, now = Date.now()) {
       sources.set(origin,['Schedule source',f.source]);
       changed = true;
     }
+    const status=f.state==='canceled'&&f.forecastStatus==='closed'?'canceled':f.forecastStatus;
     if(state.eligibility && ['eligible','closed','insufficient_evidence','locked'].includes(f.forecastStatus) &&
-       state.eligibility.get(id)!==f.forecastStatus) {
-      state.eligibility.set(id,f.forecastStatus); changed=true;
+       state.eligibility.get(id)!==status) {
+      state.eligibility.set(id,status); changed=true;
     }
     rejected.delete(id);
   }
