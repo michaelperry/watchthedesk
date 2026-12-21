@@ -269,6 +269,9 @@
     const closest=reviews[0]?.actions.filter(a=>a.action==='skip'&&has(a.selection)&&
       probability(a.requiredProbability)&&a.requiredProbability>a.probability)
       .sort((a,b)=>(a.requiredProbability-a.probability)-(b.requiredProbability-b.probability))[0];
+    if(closest?.riskLimit>0&&num(closest.riskLimit)&&num(closest.minimumCost)&&closest.minimumCost>closest.riskLimit)
+      return count+' Closest pass was '+closest.selection+'. The smallest order cost '+money(closest.minimumCost)+
+        ' and Astra’s risk limit was '+money(closest.riskLimit)+'.';
     return count+(closest?' Closest pass was '+closest.selection+'. Astra estimated '+percent(closest.probability)+
       ' and needed '+percent(closest.requiredProbability)+' to cover costs and the minimum order.':
       ' Open a review to compare Astra’s estimates with prices and see which decisions changed cash.');
@@ -301,6 +304,9 @@
         detail.append(el('p','dt-meta','Net bid at review '+price(a.bidNet)+' · '+stamp(a.priceAt)));
       if(['buy','skip'].includes(a.action)&&num(a.estimatedNetRoi)&&a.askCost>0&&a.askCost<1&&when(a.priceAt)){
         detail.append(el('p','dt-meta','Estimated net ROI '+percent(a.estimatedNetRoi)+' at '+price(a.askCost)+' per share · '+stamp(a.priceAt)));
+        if(num(a.minimumShares)&&a.minimumShares>0&&num(a.minimumCost)&&a.minimumCost>0)
+          detail.append(el('p','dt-meta','Minimum order · '+compact.format(a.minimumShares)+' '+(a.minimumShares===1?'share':'shares')+
+            ' for '+money(a.minimumCost)+' including fees'));
         if(num(a.riskLimit)&&a.riskLimit>=0&&a.riskLimit<=10)
           detail.append(el('p','dt-meta','Game exposure limit at review · '+money(a.riskLimit)));
       }
