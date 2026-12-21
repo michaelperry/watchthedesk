@@ -430,10 +430,12 @@
 .dt-panel .dt-returns thead th {font-size:.875rem;color:var(--dt-sub)}
 .dt-panel .dt-returns tbody tr:last-child {font-weight:650}
 .dt-panel .dt-performance-detail {padding-bottom:8px}
-@container trades (max-width:650px) {
+@container trades (max-width:910px) {
   .dt-panel .dt-performance-line .dt-inline {gap:4px 12px}
   .dt-panel .dt-returns thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
-  .dt-panel .dt-returns tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 8px;align-items:center;padding:7px 0;border-top:1px solid #344337}
-  .dt-panel .dt-returns tbody :is(td,th) {border:0;text-align:left;white-space:normal;padding:0}
-  .dt-panel .dt-returns td:before {content:attr(data-label);display:block;color:var(--dt-sub);font-size:.8rem;font-weight:400}
+  .dt-panel .dt-returns, .dt-panel .dt-returns tbody {display:block;width:100%}
+  .dt-panel .dt-returns tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 8px;align-items:start;padding:9px 0;border-top:1px solid #344337}
+  .dt-panel .dt-returns tbody :is(td,th) {border:0;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:0}
+  .dt-panel .dt-returns :is(td,th):before {content:attr(data-label);display:block;color:var(--dt-sub);font-size:.8rem;font-weight:400}
+  .dt-panel .dt-returns tbody th:before {content:'Market'}
 }
