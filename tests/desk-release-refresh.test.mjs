@@ -60,6 +60,7 @@ test('the homepage rechecks eligibility across visibleFrom on the same tab witho
   const from=js.indexOf('function renderFeature(day,now)'), to=js.indexOf('function fadeEdition()',from);
   assert.ok(from>0 && to>from);
   const node=(tag,label)=>({tag,label,children:[],setAttribute(){},querySelectorAll(){return [];},
+    events:{},addEventListener(name,handler){this.events[name]=handler;},
     append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];}});
   const ctx=vm.createContext({node,selectedOffset:0,plannedGameOfDay:{},todayGames:[],studio:{},window:{location:{pathname:"/",hash:""}},
     featureMedia:node('div'),featureCopy:node('div'),featuredEditionKey:'',refreshRamsEpisodeNote(){},
@@ -70,6 +71,15 @@ test('the homepage rechecks eligibility across visibleFrom on the same tab witho
   ctx.renderFeature(day,new Date(now));
   const player=ctx.featureMedia.children[0];
   assert.equal(player.tag,'video');assert.equal(player.src,release.video);
+  const sound=ctx.featureMedia.children[1];
+  assert.equal(player.muted,true);
+  let audible=false;
+  player.play=()=>{audible=!player.muted;};
+  sound.events.click();
+  assert.equal(audible,true);
+  player.events.volumechange();
+  assert.equal(sound.hidden,true);
   ctx.renderFeature(day,new Date(now+1000));assert.equal(ctx.featureMedia.children[0],player);
+  assert.equal(player.muted,false);
   assert.match(js,/if\(!force && current===basePacificDay && !neonChanged\) \{\s*renderFeature\(selectedPacificDay,now\)/);
 });

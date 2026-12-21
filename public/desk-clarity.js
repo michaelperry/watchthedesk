@@ -260,6 +260,7 @@
     copy.append(actions);
     const player=button('Watch'+(ep.length?'  '+ep.length:' episode'),()=>{
       video.controls=true;
+      video.muted=false;
       const play=video.play();
       if(play?.catch)play.catch(()=>{if(video.error)location.assign(link.href);});
     },'feature-play');
