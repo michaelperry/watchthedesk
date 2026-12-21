@@ -10,7 +10,7 @@ export function tradesPage(home){
     .replace(/<title>[^<]*<\/title>/,'<title>'+title+'</title>')
     .replace(/(<meta (?:name|property)="(?:og:title|twitter:title)" content=")[^"]*/g,'$1'+title)
     .replace(/(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*/g,(_,prefix)=>prefix+summary)
-    .replace(/(<link rel="canonical" href="|<meta property="og:url" content=")https:\/\/watchthedesk\.com\/"/g,'$1https://watchthedesk.com/trades"')
+    .replace('<link rel="canonical" href="https://watchthedesk.com/">','<link rel="canonical" href="https://watchthedesk.com/trades">')
     .replace('id="tab-games" href="#games-panel" aria-current="page"','id="tab-games" href="/#games-panel"')
     .replace('id="tab-record" href="#track-record"','id="tab-record" href="/#track-record"')
     .replace('id="tab-game-room" href="/trades"','id="tab-game-room" href="/trades" aria-current="page"')

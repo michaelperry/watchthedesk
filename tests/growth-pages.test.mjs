@@ -98,17 +98,25 @@ test('shared pages have an image, title and touch icon before any script runs',(
   ['Morning Picks',read('morning-picks.html')],['Astra trial',read('astra-paper-test-dec12.html')]];
  for(const [name,html] of targets){
   const head=html.split('</head>')[0];
-  const canonical=head.match(/rel="canonical" href="([^"]+)"/)?.[1];
   assert.match(head,/<meta property="og:title" content="[^"]+">/,name);
   assert.match(head,/<meta property="og:image" content="https:\/\/[^"]+">/,name);
-  assert.ok(head.includes('<meta property="og:url" content="'+canonical+'">'),name);
+  assert.match(head,/<link rel="canonical" href="https:\/\/watchthedesk\.com\/[^"]*">/,name);
   assert.equal(head.match(/rel="apple-touch-icon" [^>]*href="\/share\/desk-touch.png"/g)?.length,1,name);
+ }
+});
+test('Messages keeps the shared game, trade, date and clip instead of replacing them with the base URL',()=>{
+ const home=read('index.html');
+ for(const html of [home,tradesPage(home),read('morning-picks.html')]){
+  assert.doesNotMatch(html.split('</head>')[0],/property="og:url"/);
+ }
+ for(const [file,html] of entries){
+  const canonical=html.match(/rel="canonical" href="([^"]+)"/)[1];
+  assert.ok(html.includes('<meta property="og:url" content="'+canonical+'">'),file);
  }
 });
 test('the Live Trades entry point opens its own panel before JS, keeping all shared assets and canonical metadata',()=>{
   const home=read('index.html'),page=tradesPage(home);
   assert.match(page,/<link rel="canonical" href="https:\/\/watchthedesk.com\/trades">/);
-  assert.match(page,/<meta property="og:url" content="https:\/\/watchthedesk.com\/trades">/);
   assert.match(page,/<meta name="twitter:title" content="Live Trades \| The Desk">/);
   assert.match(page,/id="tab-game-room" href="\/trades" aria-current="page"/);
   assert.match(page,/id="tab-games" href="\/#games-panel"/);
