@@ -1,0 +1,16 @@
+# Adopt the existing voice service only. Keep Blueprint auto-sync disabled.
+# Application commits on desk-channel-voices still deploy automatically.
+services:
+  - type: web
+    name: desk-channel-voices
+    runtime: python
+    repo: https://github.com/michaelperry/watchthedesk
+    branch: desk-channel-voices
+    rootDir: scripts/channel-voice
+    region: oregon
+    plan: 1c-2g
+    numInstances: 1
+    autoDeployTrigger: commit
+    buildCommand: bash build.sh
+    startCommand: python server.py
+    healthCheckPath: /healthz
