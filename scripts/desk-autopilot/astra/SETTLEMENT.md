@@ -23,6 +23,14 @@ Use `await gradeEdition(edition, {get: fetch, now: Date.now()})` from `settle.mj
 - The resolution record can express a full payout as `[1000000, 0]` or its reverse. Accept these pairs only on a resolved condition with a valid resolution time. Standard `[1, 0]` and `[0, 1]` payouts remain valid. A conflicting binary outcome stays pending.
 - `pending` includes both IDs and a machine-readable reason. Pending positions carry no realized gain or loss. A failed read cannot settle a position. The caller should avoid recalculating a previously settled entry and must never count a pending row as a losing entry.
 
-The signed runner checks unresolved editions back through the previous 30 Pacific days, including funded intraday picks. It skips saved results. A new result makes that day's book eligible for refresh, and the next valuation appends its payout once if the position is still open. Leave historical receipts and opening cash intact when retrying a delayed result.
+## Automatic checks
 
-Run `node --test settle.test.mjs markets.test.mjs` for deterministic offline checks.
+The authenticated scenario runner checks funded positions after their scheduled start. Each book becomes eligible again after three minutes. This continues across Pacific midnight and beyond the four-day quote window. It includes positions bought during the day, skips sold positions and unfunded suggestions, and requires no page visit. If a source is unavailable, the position stays open. The next check uses the original contract.
+
+The signed GitHub workflow requests a second pass at minutes 7 and 37 each hour and on upstream scheduled completions. GitHub can delay delivery. Both `all` and `settle` check the current and previous Pacific books plus any open books in the previous 90 days. A failed schedule refresh cannot suppress the settlement scan. An open position eight hours past its scheduled start flags the run for review while automatic checks continue. Elapsed time never determines the outcome.
+
+Both paths preserve the first verified grade and use the same versioned ledger. A saved grade remains in the queue until the ledger records the payout. Each new settlement must pass a replay of the receipts before publication. The signed job also reads back cash, realized P&L, open principal, sales and settlements, allowing time for an in-flight valuation. Each book must satisfy `cash + open principal = $100 + realized P&L`. A sale ends exposure immediately.
+
+To retry a delayed check, run `desk-autopilot.yml` on `main` with `mode=settle`. This mode makes no paid model calls. Check the settlement rows and pending reasons in the job summary. Leave historical receipts and funds intact when a source is pending or conflicts.
+
+Run `node --test settle.test.mjs markets.test.mjs ledger.test.mjs` for deterministic offline checks.

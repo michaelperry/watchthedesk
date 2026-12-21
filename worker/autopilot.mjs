@@ -3,6 +3,7 @@
 import {createHmac,createHash,timingSafeEqual,randomBytes,createCipheriv} from 'node:crypto';
 import {agentRankings,forecastRecord,validForecast} from './forecast-record.mjs';
 import {validEstimates,paperDecision,publicTicket} from './paper-value.mjs';
+import {url,settle} from './trade-settlement.mjs';
 import {validOpeningRisk} from './portfolio.mjs';
 import {baseline} from './terminal-baseline.generated.mjs';
 const prefix='/api/desk-autopilot/';
@@ -21,7 +22,6 @@ const code=x=>typeof x==='string'&&/^[a-z0-9_]{1,60}$/.test(x)?x:'failed';
 const fail=code=>({ok:false,code});
 const ok={ok:true};
 const reply=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-function url(x){try{let a=new URL(x);return a.protocol==='https:'&&!a.username&&!a.password&&a.port===''&&['www.espn.com','site.api.espn.com','site.web.api.espn.com','gamma-api.polymarket.com','polymarket.com','clob.polymarket.com'].includes(a.hostname)}catch{return false}}
 function seal(raw,key,claim){
  const secret=createHmac('sha256',key).update('desk-autopilot-receipts-v1').digest();
  const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',secret,iv);cipher.setAAD(Buffer.from(claim));
@@ -170,7 +170,13 @@ const reservedCents=`CAST((COALESCE(SUM(${reservedMicros}),0)+9999)/10000 AS INT
 async function state(db,day,now){
  const [board,a,cost,unsettled]=await Promise.all([readBoard(db,day,true),astra(db,day,true),
  q(db,"SELECT "+reservedCents+" AS total FROM desk_auto_jobs WHERE spend_day=? AND kind='picks'",dayAt(now)).first(),
- all(db,"SELECT day FROM desk_auto_jobs WHERE kind='astra' AND state='published' AND day>=? AND json_array_length(result,'$.positions')+coalesce(json_array_length(result,'$.watchlist'),0)+coalesce((SELECT json_extract(t.snapshot,'$.scanFills') FROM desk_trade_books t WHERE t.day=desk_auto_jobs.day),0)>json_array_length(results) ORDER BY day DESC",plus(dayAt(now),-30))]);
+ // A saved result still needs settlement until the book records the payout.
+ // Buying a watchlist or scan entry makes it eligible. A sale removes it.
+ all(db,`SELECT j.day FROM desk_auto_jobs j LEFT JOIN desk_trade_books t ON t.day=j.day
+   WHERE j.kind='astra' AND j.state='published' AND j.day BETWEEN ? AND ?
+   AND ((t.snapshot IS NULL AND json_array_length(j.result,'$.positions')>0)
+     OR EXISTS (SELECT 1 FROM json_each(t.snapshot,'$.positions') p WHERE json_extract(p.value,'$.status')='open'))
+   ORDER BY j.day DESC`,plus(dayAt(now),-90),dayAt(now))]);
  const byAnchor=()=>Object.fromEntries(anchors.map(p=>[p,[]]));
  const available=byAnchor(),scoreOnly=byAnchor(),single=byAnchor(),today=dayAt(now);
  for(const f of board.fixtures){
@@ -291,27 +297,6 @@ async function finish(db,b,now,secret,onAstraPublished){
    try{Promise.resolve(onAstraPublished(day)).catch(deferred);}catch{deferred();}
  }
  return updated?ok:fail('already_finished');
-}
-async function settle(db,b,now){
- const current=await q(db,"SELECT result,results,job_key FROM desk_auto_jobs WHERE day=? AND kind='astra' AND state='published'",b.day).first();
- if(!current||!Array.isArray(b.results))return fail('missing_edition');
- const e=parse(current.result),positions=[...e.positions,...(e.watchlist||[]),...await funded(db,b.day)],results=parse(current.results);
- const originalCount=results.length;
- for(const row of b.results){
-   const p=positions.find(x=>x.fixtureId===row.fixtureId&&x.marketId===row.marketId);
-   if(!p||!(Date.parse(p.startsAt)<now)||!['win','loss','push','void'].includes(row.result)||!(url(row.source)||/^https:\/\/data-api\.polymarket\.com\/v2\/resolutions\?condition=0x[a-f0-9]{64}$/i.test(row.source)))return fail('invalid_settlement');
-   const prior=results.find(x=>x.marketId===row.marketId&&x.fixtureId===row.fixtureId);
-   if(prior&&prior.result!==row.result)return fail('conflicting_result');
-   if(!prior)results.push(row);
- }
- if(results.length===originalCount)return ok;
- const saved=await q(db,'UPDATE desk_auto_jobs SET results=? WHERE job_key=? AND results=? RETURNING job_key',stringify(results),current.job_key,current.results).first();
- if(!saved)return fail('changed');
- // Make this slate eligible on the next poll or heartbeat, including older
- // games. An in-flight writer retains its lease and normal retry deadline.
- await q(db,'UPDATE desk_trade_books SET next_check=0 WHERE day=? AND lease IS NULL',b.day).run()
-   .catch(()=>console.warn('Settlement saved, refresh deferred'));
- return ok;
 }
 // Store price decisions separately in the picks job's previously unused result
 // field. Compare-and-swap preserves filled slots and every original receipt.

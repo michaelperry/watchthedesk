@@ -471,6 +471,7 @@ test('settlement requires a published edition and exact, started markets, and ca
   const conflict={...results[0],result:'loss'};
   assert.equal((await post('settle',{day,results:[conflict]},{at:later})).ok,false);
   for (let i=0;i<2;i++) assert.equal((await post('settle',{day,results},{at:later})).ok,true);
+  assert.deepEqual((await state(next,later)).unsettled,[day],'all results saved but final payout still missing');
   const {snapshot}=await refresh(later+1);
   assert.equal(snapshot.cash,105);assert.equal(snapshot.realizedPnl,5);assert.equal(snapshot.equity,105);
   assert.deepEqual(snapshot.events.map(e=>e.type),['OPEN','OPEN','SETTLE','SETTLE']);
