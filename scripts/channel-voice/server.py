@@ -48,7 +48,8 @@ def render(who, text):
 
 @lru_cache(maxsize=3)
 def program(start):
-    with urlopen('https://watchthedesk.com/desk/channel', timeout=8) as response:
+    query = '?next=1' if start > time.time()*1000 else ''
+    with urlopen('https://watchthedesk.com/desk/channel'+query, timeout=8) as response:
         data = json.load(response)
     if data['start'] != start:
         raise ValueError('Outside the broadcast window')
@@ -62,7 +63,8 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         match = re.fullmatch(r'/air/(\d{13})/(0|10|20|30|40|50)\.mp3', self.path)
-        if not match or int(match[1]) != int(time.time() // 60) * 60000:
+        now = int(time.time()*1000)
+        if not match or int(match[1]) % 60000 or not -15000 <= now-int(match[1]) < 60000:
             self.send_error(404)
             return
         try:
