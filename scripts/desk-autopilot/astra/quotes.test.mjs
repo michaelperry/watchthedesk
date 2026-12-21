@@ -128,3 +128,58 @@ test('relay checks current contracts as a batch, verifies each side and rejects 
  assert.deepEqual(await check([c.m,b.m,a.m],'121'),[false,false,false,false]);
  assert.deepEqual(await check([{...a.m,closed:true},b.m,{...c.m,question:'Wrong event'}]),[false,false,true,false]);
 });
+
+function running(kind='h2h'){
+ const {p,m,b}=fixture(kind),start=iso(now-600000);
+ Object.assign(m,{gameStartTime:start,endDate:start,events:[{live:true}]});
+ Object.assign(p,{startsAt:start,inPlay:true,league:'nba',fixtureId:'basketball-1',
+  game:{league:'nba',fixtureId:'basketball-1',date:start,espnEventId:'44',
+   teams:['away','home'].map((side,i)=>({id:String(i+1),name:p[side],side}))},
+  playerInfo:{playerId:'17',team:p.away}});
+ const competition={id:'44',date:start,status:{period:2,displayClock:'3:15',
+    type:{name:'STATUS_IN_PROGRESS',state:'in',completed:false}},
+    competitors:['away','home'].map((side,i)=>({homeAway:side,team:{id:String(i+1),displayName:p[side]},score:String(40+i)}))};
+ const athlete={athlete:{id:'17',displayName:'Example Player'},stats:['14','7']};
+ const data={header:{id:'44',competitions:[competition]},boxscore:{players:[
+   {team:{id:'1'},statistics:[{keys:['points','assists'],athletes:[athlete]}]}]}};
+ const run=async(age=0)=>{
+   const get=async(url,options)=>{
+     assert.ok(!options.headers.authorization);
+     const body=url.endsWith('/books')?[b]:url.includes('summary?event=44')?data:[m];
+     return Response.json(body,{headers:{Date:new Date(now-age).toUTCString()}});
+   };
+   return (await getQuotes([p],{now,get,activeBatch:true}))[0];
+ };
+ return {p,m,b,competition,data,athlete,run};
+}
+test('only a fresh verified live score can accompany a matching post-start order book',async()=>{
+ const f=running();
+ assert.equal((await f.run()).live.away,40);
+ assert.equal((await f.run()).live.clock,'3:15');
+ assert.equal(await f.run(30000),null);
+ for(const change of [
+   f=>{delete f.p.inPlay;},f=>{f.m.acceptingOrders=false;},f=>{f.m.suspended=true;},
+   f=>{f.m.events[0].ended=true;},f=>{f.b.timestamp=String(now-27000);},
+   f=>{f.m.conditionId=null;},f=>{f.b.market='wrong-condition';},
+   f=>{f.competition.status.type.completed=true;},f=>{f.competition.status.type.name='STATUS_DELAYED';},
+   f=>{f.competition.status.type.state='post';},f=>{f.competition.status.displayClock='0:00';},
+   f=>{f.competition.competitors[0].team.id='2';},f=>{f.competition.competitors[0].score=null;},
+   f=>{f.data.header.id='445';},f=>{f.competition.date=iso(now-540000);}
+ ]){
+  const x=running();change(x);
+  assert.equal(await x.run(),null,String(change));
+ }
+});
+test('in-play player props need a positive player identity and a verified stat still below the trigger',async()=>{
+ const f=running('player_prop');
+ const live=(await f.run()).live;
+ assert.deepEqual([live.playerId,live.metric,live.actual],['17','points',14]);
+ for(const change of [
+   f=>{f.athlete.athlete.id='18';},f=>{f.athlete.stats=['20','12'];},
+   f=>{f.athlete.stats=['--','12'];},f=>{f.athlete.didNotPlay=true;},
+   f=>{f.data.boxscore.players[0].team.id='2';},f=>{delete f.data.boxscore;}
+ ]){
+   const x=running('player_prop');change(x);
+   assert.equal(await x.run(),null,String(change));
+ }
+});

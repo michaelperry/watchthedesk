@@ -1,6 +1,6 @@
 // Public, read-only settlement for paper editions. No order, wallet, key or paid feed.
 // Input fields and handling of pending rows are documented in SETTLEMENT.md.
-import {totalIndex} from './totals.mjs';
+import {totalIndex,schoolMatch} from './totals.mjs';
 const paths = {nba:'basketball/nba',nfl:'football/nfl',nhl:'hockey/nhl',
   ncaam:'basketball/mens-college-basketball',ncaaf:'football/college-football'};
 const cap = {nba:240,ncaam:240,nhl:30,nfl:120,ncaaf:160};
@@ -22,7 +22,7 @@ const byId = (arr, key, value) => {
 };
 const sameTime = (a,b) => Number.isFinite(Date.parse(a)) && Date.parse(a)===Date.parse(b);
 const outcomeSide = x => ({over:true,yes:true,under:false,no:false})[String(x).toLowerCase()];
-function verifyGame(p) {
+export function verifyGame(p) {
   const g=p.game, league=g?.league, event=String(g?.espnEventId ?? '');
   if (!Object.hasOwn(paths,league) || !numeric(event) || g.fixtureId!==p.fixtureId ||
       !sameTime(g.date,p.startsAt) || !Array.isArray(g.teams) || g.teams.length!==2 ||
@@ -88,7 +88,7 @@ function athleteMetric(rows, metric, football) {
   }
   return found.length===1 ? found[0] : null;
 }
-function playerResult(p,meta,data) {
+function playerResult(p,meta,data,observationOnly=false) {
   const info=p.playerInfo;
   if (!numeric(info?.playerId) || !norm(p.player) || !norm(info.team)) return hold('player_identity_missing');
   const selected=[meta.away,meta.home].filter(t=>sameTeam(t.name,info.team));
@@ -122,8 +122,38 @@ function playerResult(p,meta,data) {
     actual=rush+receive;
   } else actual=athleteMetric(rows,p.metric,football);
   if (actual===null) return hold('player_stat_unconfirmed');
+  if(observationOnly)return {actual,playerId:String(info.playerId),metric:p.metric};
   const above=p.operator==='gte'?actual>=p.line:actual>p.line;
   return {result:grade(above===side),basis:'espn_player_boxscore',playerId:String(info.playerId),actual,metric:p.metric};
+}
+
+// Return only identity-matched box score observations. Nothing from this
+// path can become a grade, and a missing player is never assigned zero.
+export function observeGame(p,data){
+  const meta=verifyGame(p),header=data?.header;
+  if(!meta||String(header?.id)!==meta.event||array(header.competitions).length!==1)return;
+  const game=byId(header.competitions,'id',meta.event);
+  if(!game||!sameTime(game.date,p.startsAt)||game.timeValid===false||array(game.competitors).length!==2||
+    data.meta?.gameState&&data.meta.gameState!=='in')return;
+  const status=game.status;
+  let clock=status?.displayClock;
+  if(typeof clock==='string'&&/^:?[0-5]?\d(?:\.\d)?$/.test(clock)){
+    clock='0:'+clock.replace(/^:/,'').replace(/^(\d)(?=\.|$)/,'0$1');
+  }
+  const observation={eventId:meta.event,period:status?.period,clock,status};
+  for(const side of ['away','home']){
+    const team=byId(game.competitors,'homeAway',side);
+    if(String(team?.team?.id)!==String(meta[side].id)||team.winner===true||
+       !sameTeam(team.team.displayName,p[side]))return;
+    observation[side+'Id']=String(team.team.id);
+    observation[side]=asInt(team.score);
+  }
+  if(p.kind==='player_prop'){
+    const value=playerResult(p,meta,data,true);
+    if(!Number.isSafeInteger(value.actual))return;
+    Object.assign(observation,value);
+  }
+  return observation;
 }
 
 async function espnGrade(p,read) {
@@ -159,7 +189,7 @@ function contractIndex(p,m) {
     if (!['away','home'].includes(p.side) || !['spreads','h2h'].includes(p.kind) ||
         m.sportsMarketType!==(p.kind==='spreads'?'spreads':'moneyline')) return -1;
     const teams=outcomes.map(label=>label.replace(/\s+\(?[+-]\d+(?:\.\d+)?\)?$/,''));
-    const byTeam=team=>teams.flatMap((label,i)=>sameTeam(label,team)?[i]:[]);
+    const byTeam=team=>teams.flatMap((label,i)=>(sameTeam(label,team)||p.league==='ncaaf'&&schoolMatch(label,team))?[i]:[]);
     const away=byTeam(p.away),home=byTeam(p.home);
     if (away.length!==1 || home.length!==1 || home[0]===away[0]) return -1;
     selected=(p.side==='away'?away:home)[0];

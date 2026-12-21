@@ -78,11 +78,20 @@
     const open=s.positions.filter(p=>p.status==='open');
     return open.length<=(s.strategy==='active-v2'?20:4)&&same(s.cash+sum(open,'costBasis'),s.bankroll+s.realizedPnl);
   }
+  const inPlay=p=>p?.live&&p.quoteStatus==='fresh'&&Date.parse(p.startsAt)<=Date.now()&&
+    [p.quoteAt,p.live.observedAt,p.live.checkedAt].every(t=>when(t)&&Date.parse(t)<=Date.now()&&Date.now()-Date.parse(t)<=25000);
+  function gameLine(l,league){
+    const unit=league==='nhl'?'P':league==='ncaam'?'H':'Q';
+    const periods=unit==='P'?3:unit==='H'?2:4;
+    const period=l.period>periods?'OT'+(l.period-periods):unit+l.period;
+    return l.away+'–'+l.home+' · '+period+' '+(l.phase==='Play'?l.clock:l.phase)+
+      (num(l.actual)?' · '+l.actual+' '+String(l.metric).replaceAll('_',' '):'');
+  }
   function markable(p){
     const t=Date.parse(p.quoteAt);
     return p.status==='open'&&!p.holdToFinal&&p.quoteStatus==='fresh' && num(t) && t<=Date.now() && Date.now()-t<=90000 &&
       probability(p.markPrice)&&p.markPrice>0&&num(p.marketValue)&&same(p.markPrice*p.shares,p.marketValue)&&
-      when(p.startsAt)&&Date.now()<Date.parse(p.startsAt);
+      when(p.startsAt)&&(Date.now()<Date.parse(p.startsAt)||inPlay(p));
   }
   const shortTime=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'});
   const startTime=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
@@ -151,6 +160,7 @@
     title.append(sub);
     const details=group('dt-fill-details',timeNode(e.at),el('p','dt-meta',facts.join(' · ')),el('p','dt-reason',e.reason));
     details.append(el('p','dt-meta','After this trade · '+money(e.invested)+' open cost · '+signed(e.realized)+' realized so far'));
+    if(e.live)details.append(el('p','dt-facts','At fill · '+gameLine(e.live,e.league)+' · Score checked '+stamp(e.live.observedAt)));
     const share=shareTrade(e,day);if(share)details.append(share);
     disclosureButton(title,details,key,ui);
     const row=group('dt-event dt-fill',title,details);
@@ -169,14 +179,16 @@
     const status=watch?'Watching':p.status==='sold'?'Sold':p.status==='settled'?
       (Object.hasOwn(outcomes,p.result)?outcomes[p.result]:'Settled'):'Open';
     const started=when(p.startsAt)&&Date.parse(p.startsAt)<=Date.now();
-    const quote=p.quoteStatus==='fresh'&&(offline||!(open?markable(p):when(p.quoteAt)&&Date.parse(p.quoteAt)<=Date.now()&&Date.now()-Date.parse(p.quoteAt)<=90000&&Date.parse(p.startsAt)>Date.now()))?'Last quote':
+    const quote=p.quoteStatus==='fresh'&&(offline||!(open?markable(p):when(p.quoteAt)&&Date.parse(p.quoteAt)<=Date.now()&&Date.now()-Date.parse(p.quoteAt)<=90000&&(Date.parse(p.startsAt)>Date.now()||inPlay(p))))?'Last quote':
       Object.hasOwn(quotes,p.quoteStatus)?quotes[p.quoteStatus]:'Quote unavailable';
     const compactQuote=offline?'Offline':started?'Awaiting result':p.quoteStatus==='thin'?'Low liquidity':
       p.quoteStatus==='hold_to_final'?'Held to final':p.quoteStatus==='stale'||p.quoteStatus==='fresh'?'Quote expired':'No quote';
     const key='position-'+p.index;
     const match=ui.edition?.positions.find(a=>a.marketId===p.marketId&&a.fixtureId===p.fixtureId&&a.selection===p.selection);
     const score=el('span','dt-score');score.hidden=true;
-    const game=window.deskTradeGame?.(p.fixtureId,p.startsAt,score);
+    const playing=!offline&&inPlay(p);
+    const game=playing?null:window.deskTradeGame?.(p.fixtureId,p.startsAt,score);
+    if(playing){score.hidden=false;score.textContent='In play · '+gameLine(p.live,p.league)+' · '+stamp(p.live.observedAt);}
     const competition=game?.league||(has(p.league)?p.league.toUpperCase():match?.league?.toUpperCase());
     const start=when(p.startsAt)?startTime.format(new Date(p.startsAt)):'';
     const kind={h2h:'Winner',spreads:'Spread',totals:'Game total',player_prop:'Player prop'}[p.kind??match?.kind];
@@ -203,6 +215,7 @@
     const matchup=match??(p.away&&p.home?p:game);
     const label=matchup?matchup.away+' vs. '+matchup.home:null;
     if(label)panel.append(el('strong','dt-match',label));
+    if(playing)panel.append(el('p','dt-facts','ESPN · '+gameLine(p.live,p.league)+' · Checked '+stamp(p.live.observedAt)));
     if(open)panel.append(el('p','dt-facts',compact.format(p.shares)+' shares · '+money(p.costBasis)+' cost · '+
       price(p.entryPrice)+' entry'),el('p','dt-facts',marked?'Mark '+price(p.markPrice)+' · '+money(p.marketValue)+' value':'Mark unavailable'));
     else if(!watch&&num(p.realizedPnl))panel.append(el('p','dt-facts','Realized '+signed(p.realizedPnl)+(num(p.exitPrice)?' · Exit '+price(p.exitPrice):'')));
@@ -262,7 +275,7 @@
       seen.add(r.id);return true;
     });
   }
-  const reviewLabel=r=>r?.trigger==='price_move'?'Price move review':r?.trigger==='new_quotes'?'New quotes review':'Model review';
+  const reviewLabel=r=>r?.trigger==='in_play'?'In-game review':r?.trigger==='price_move'?'Price move review':r?.trigger==='new_quotes'?'New quotes review':'Model review';
   function activityBrief(timeline){
     const reviews=timeline.filter(e=>e.review);
     const markets=new Set(reviews.flatMap(r=>r.actions.map(a=>a.marketId).filter(has)));
@@ -288,6 +301,7 @@
       if(a.action==='buy'&&num(a.amount))title.push(money(a.amount)+' proposed');
       if(['buy','sell'].includes(a.action)&&probability(a.limit))title.push(price(a.limit)+' limit');
       const detail=group('dt-action',el('strong','',title.join(' · ')),el('p','dt-meta',a.reason));
+      if(a.live)detail.append(el('p','dt-facts','At review · '+a.away+' at '+a.home+' · '+gameLine(a.live,a.league)+' · '+stamp(a.live.observedAt)));
       if(a.proposedAction==='buy'&&has(a.constraint))
         detail.append(el('p','dt-meta','Buy withheld · '+a.constraint));
       const f=a.forecasts;
@@ -303,7 +317,7 @@
           (!a.marketId||a.marketId===e.marketId)&&e.type===a.action.toUpperCase());
         if(fill)detail.append(control('Filled '+money(fill.amount)+' at '+price(fill.price)+' · Cash '+money(fill.cash)+' ↗',
           'decision-'+fill.id,()=>ui.goReceipt(fill),'dt-crosslink'));
-        else detail.append(el('p','dt-meta','No fill recorded. Cash unchanged by this proposal.'));
+        else detail.append(el('p','dt-meta',a.missed?'No fill. '+a.missed+' Cash unchanged.':'No fill recorded. Cash unchanged by this proposal.'));
       }
       if(['sell','hold'].includes(a.action)&&probability(a.bidNet)&&when(a.priceAt))
         detail.append(el('p','dt-meta','Net bid at review '+price(a.bidNet)+' · '+stamp(a.priceAt)));
@@ -330,7 +344,7 @@
     if(live?.state==='closed')return 'Session closed';
     if(live?.state==='paused')return live.enabled===true&&when(live.nextReviewAt)?stamp(live.nextReviewAt):'Reviews paused';
     if(live?.enabled!==true)return 'No review scheduled';
-    if(!when(live.nextReviewAt))return 'No review scheduled';
+    if(!when(live.nextReviewAt))return live.inPlay?'Watching live prices':'No review scheduled';
     if(!['pending','active'].includes(live.state))return 'Time pending';
     return Date.parse(live.nextReviewAt)>Date.now()?stamp(live.nextReviewAt):'Awaiting review';
   }
@@ -347,6 +361,7 @@
     const next=group('dt-decision',el('span','dt-label','Next review'),el('strong','',when(live?.nextReviewAt)&&nextReview(live,offline)===stamp(live.nextReviewAt)?shortStamp(live.nextReviewAt):nextReview(live,offline)));
     if(!offline&&live?.enabled===true&&live.state==='active'&&live.intervalMinutes===15&&when(live.nextReviewAt)&&Date.parse(live.nextReviewAt)>Date.now())
       next.append(el('span','dt-meta','Scheduled every 15 minutes · Extra checks on fresh prices'));
+    if(live?.inPlay&&live.enabled&&!offline)next.append(el('span','dt-meta','In play · Checking scores and quotes about every 10 seconds. Changes can prompt another review after two minutes.'));
     if(live?.state==='paused'&&live.enabled&&when(live.nextReviewAt))next.append(el('span','dt-meta','Last review unavailable. No order carried forward.'));
     return group('dt-decisions',last,next);
   }
@@ -499,8 +514,10 @@
       'Cash plus open cost until every pick has a fresh bid or final result.'+partial;
     const meta=group('dt-line dt-balance-meta',el('p',offline?'dt-caution':'dt-meta',explanation),
       el('span','dt-meta dt-asof','Updated '+shortStamp(s.asOf)));
+    const watch=el('a','dt-crosslink','Watch with the show ↗');
+    watch.href='/desk?trades=1';
     const bar=group('dt-line dt-summary-title',group('dt-inline',el('h2','dt-section','Astra’s account'),
-      el('span','dt-small',money(s.bankroll)+' start · '+shortDate.format(new Date(s.day))+' PT')),recordButton(ui));
+      el('span','dt-small',money(s.bankroll)+' start · '+shortDate.format(new Date(s.day))+' PT'),watch),recordButton(ui));
     return group('dt-summary',bar,ledger,allocation,meta,performance(s,open,priced,covered,ui));
   }
   function renderRecord(container,days){
@@ -586,7 +603,7 @@
     draw();
     return box;
   }
-  const upcoming=p=>p.status==='watching'&&!p.retired&&!p.result&&Date.parse(p.startsAt)>Date.now();
+  const upcoming=p=>p.status==='watching'&&!p.retired&&!p.result&&(Date.parse(p.startsAt)>Date.now()||inPlay(p));
   function positionsView(s,open,offline,ui){
     const past=s.day!==pacificDay.format(Date.now());
     const groups={open,closed:s.positions.filter(p=>['sold','settled'].includes(p.status)),
@@ -603,7 +620,7 @@
           'Entry is what Astra paid on average. The latest ask is the most recent buy price including fees. Prices can change.':
           offline?'Showing saved positions. Live buy prices are unavailable.':'Astra already holds these positions. No fresh buy quotes are available to compare with the entry prices.',
         closed:'These positions were sold or settled. Realized P&L is the gain or loss after the original cost.',
-        watch:past?'Unfunded picks at the end of this session.':'Upcoming markets on the watchlist. No paper cash is invested.'};
+        watch:past?'Unfunded picks at the end of this session.':'Markets on the watchlist. No paper cash is invested.'};
       const empty={open:'No open positions.',closed:'No positions have closed.',watch:'No selections on the watchlist.'};
       const list=group('dt-grid',...items.map((p,i)=>position(p,offline,ui,i)));
       content.replaceChildren(...(items.length?[el('p','dt-meta dt-explain',hints[key]),headings,list]:[el('p','dt-empty',empty[key])]));
@@ -836,7 +853,7 @@
     const review=group('dt-review-card',decision);
     if(latestReview)review.append(el('p','dt-reason dt-brief',activityBrief(timeline)));
     const scan=group('dt-scan-body',scanView(live?.scan,offline),el('p','dt-meta dt-key',
-      s.strategy==='active-v2'?'Astra ranks approved pregame trades by estimated return. Entries require 3% after fees, a 1¢ buffer and a quarter of the net bid–ask gap. Target sizes run from $4 to $10, limited by 30 shares, available cash and market depth. Up to 20 open positions can share the $100 account. Each game has $15 across one team position, one total and distinct players. Sales use the full net bid. Cash can be reused until the session ends.':
+      s.strategy==='active-v2'?'Astra compares pregame and in-game contracts. In play, a fresh score, clock and market must agree before the order fills. Live props also require the player’s current stat. Entries require 3% after fees, a 1¢ buffer and a quarter of the net bid–ask gap. Target sizes run from $4 to $10, limited by 30 shares, available cash and market depth. Up to 20 open positions can share the $100 account. Each game has $15 across one team position, one total and distinct players. Sales use the full net bid. Cash can be reused until the session ends.':
       'New paper positions require at least 5% estimated net ROI after fees, trading friction and a 2¢ stress buffer. Astra risks at most a quarter of the Kelly estimate, capped at $10 per game including additions. Unused funds stay in cash. Older positions may exceed the cap.'));
     const scanBtn=control('Scan & risk rules','scan',()=>{},'dt-scan-btn');
     disclosureButton(scanBtn,scan,'scan',ui);
@@ -979,12 +996,13 @@
       clearTimeout(expiry);
       const newest=Math.max(...snapshot.events.map(e=>Date.parse(e.at)).filter(t=>t<=Date.now()));
       const hot=newest+120000>Date.now();
-      const pregame=p=>upcoming(p)||p.status==='open'&&Date.parse(p.startsAt)>Date.now();
+      const pregame=p=>['watching','open'].includes(p.status)&&!p.retired&&Date.parse(p.startsAt)>Date.now();
       const boundary=Math.min(hot?newest+120000:Infinity,when(live?.nextReviewAt)&&Date.parse(live.nextReviewAt)>Date.now()?Date.parse(live.nextReviewAt):Infinity,
         ...snapshot.positions.filter(pregame).map(p=>Date.parse(p.startsAt)),
-        ...snapshot.positions.filter(markable).map(p=>Date.parse(p.quoteAt)+90001));
+        ...snapshot.positions.filter(inPlay).map(p=>Math.min(Date.parse(p.quoteAt),Date.parse(p.live.observedAt),Date.parse(p.live.checkedAt))+25001),
+        ...snapshot.positions.filter(p=>markable(p)&&!p.live).map(p=>Date.parse(p.quoteAt)+90001));
       if(!offline&&num(boundary)&&boundary-Date.now()<2147483647)expiry=setTimeout(()=>{if(!stopped)show(snapshot);},Math.max(1,boundary-Date.now()));
-      const next=JSON.stringify([snapshot,live,offline,hot,nextReview(live,offline),snapshot.positions.map(p=>[markable(p),pregame(p)])]);
+      const next=JSON.stringify([snapshot,live,offline,hot,nextReview(live,offline),snapshot.positions.map(p=>[markable(p),pregame(p),inPlay(p)])]);
       if(next===fingerprint)return;
       paint(body,snapshot,live,offline,ui);fingerprint=next;
     }
@@ -1020,7 +1038,10 @@
           !last.events.every((e,i)=>JSON.stringify(e)===JSON.stringify(snapshot.events[i]))))throw Error('invalid');
         const changed=last?.events.length!==snapshot.events.length;
         ui.receipts=receipts(snapshot);
-        live=payload.live;show(snapshot);last=snapshot;status.textContent='';
+        live=payload.live;
+        const fast=live?.inPlay>0;
+        if(fast!==quick){clearInterval(timer);timer=setInterval(refresh,fast?10000:30000);quick=fast;}
+        show(snapshot);last=snapshot;status.textContent='';
         // Older days can settle independently while today's event count stays flat.
         if(ui.recordOpen&&(changed||Date.now()-recordChecked>=180000))void loadRecord();
       }catch{
@@ -1036,7 +1057,7 @@
       if(last)paint(body,last,live,status.textContent!=='',ui);
     }
     root.addEventListener?.('desk-trades-edition',editionUpdate);
-    const timer=setInterval(refresh,30000);
+    let timer=setInterval(refresh,30000),quick=false;
     function onAlert(event){
       if(event.data?.type!=='desk-trade-update'||!tradeRoute())return;
       if(event.data.day&&event.data.day!==day)return;

@@ -1,5 +1,6 @@
 // Pure paper accounting. No network, custody, orders, or changes to the edition.
 // A share pays $1 on a win. The published decimal return already includes fees.
+import {tradableLive,liveOrderValid,samePlay} from '../scripts/desk-autopilot/astra/inplay.mjs';
 import {ACTIVE,OPENING_SLOTS,OPEN_SLOTS,MAX_SHARES,activeBook,activeLimit,activeRoi,gameKey,remainingRisk} from '../scripts/desk-autopilot/astra/policy.mjs';
 export {gameKey};
 export const QUOTE_TTL_MS=90_000;
@@ -60,10 +61,10 @@ function link(s) {
   try {const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&
     /(^|\.)(espn|polymarket)\.com$/.test(u.hostname)?u.href:null;}catch{return null;}
 }
-function quoteState(p,q,now) {
+function quoteState(p,q,now,playing) {
   if (p.status==='settled'||p.status==='sold') return 'closed';
   if (p.holdToFinal) return 'hold_to_final';
-  if (time(p.startsAt)<=now) return 'started';
+  if (time(p.startsAt)<=now&&!playing) return 'started';
   if (!q) return 'missing';
   const at=time(q.at);
   if (!Number.isFinite(at)||at>now||
@@ -133,7 +134,8 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
     new Set(originals.map(gameKey)).size===count && new Set(all.map(p=>p.marketId)).size===all.length,
     'invalid_allocation');
   const ids=all.map(identity);
-  valid(ids.every(p=>time(p.startsAt)>published),'late_edition');
+  valid(ids.every((p,i)=>time(p.startsAt)>published||
+    prev?.positions?.[i]?.discovered&&all[i].game?.inPlay&&activeBook(edition,prev)),'late_edition');
   if(prev) {
     valid(prev.version===1&&prev.day===edition.day&&prev.publishedAt===edition.publishedAt&&
       prev.initialCount===count&&time(prev.asOf)<=now&&prev.positions.length===ids.length&&
@@ -151,6 +153,7 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
     const decision=(type==='BUY'||type==='SELL')&&decisions?.get(p.index);
     state.events.push({id:state.day+'-'+(state.events.length+1),type,index:p.index,at,bookAt,selection:p.selection,
       fixtureId:p.fixtureId,marketId:p.marketId,shares,price,amount,pnl,reason,
+      ...(decision&&p.live?{live:p.live,league:p.league}:{}),
       ...(decision?{...(activeReview?{strategy:ACTIVE}:{}),reviewId:state.lastReviewId,reviewAt:state.lastReviewAt,probability:decision.probability,limit:decision.limit}:{})});
   }
   function enter(p,cost,price,type,reason,at,bookAt) {
@@ -185,8 +188,10 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
     if(text(source.league,12)&&text(source.home,120)&&text(source.away,120)&&
        ['h2h','spreads','totals','player_prop'].includes(source.kind)){
       Object.assign(p,{league:source.league,kind:source.kind,away:source.away,home:source.home});
+      if(/^\d+$/.test(source.game?.espnEventId))p.eventId=String(source.game.espnEventId);
     }
     if(p.status==='sold'||p.status==='settled'||p.retired)continue;
+    delete p.live;delete p.liveAsk;delete p.liveBid;
     const result=source.result;
     if(result!=null) {
       valid(['win','loss','push','void'].includes(result),'invalid_result');
@@ -200,16 +205,27 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
       continue;
     }
     const decision=decisions?.get(p.index);
-    if(decision && time(p.startsAt)>now) Object.assign(p,{latestProbability:decision.probability,
+    const playing=activePolicy&&managed&&tradableLive(source,q,now);
+    const started=time(p.startsAt)<=now;
+    const validDecision=decision&&(started?activeReview&&decision.marketId===p.marketId&&
+      (decision.live&&playing&&['skip','hold'].includes(decision.action)||liveOrderValid(decision,review,playing,q,now)):!decision.live);
+    if(playing&&decision?.live&&decision.marketId===p.marketId&&activeReview){
+      p.lastLiveReview={at:decision.priceAt,score:decision.live,bid:decision.bidNet,ask:decision.askCost};
+    }
+    if(validDecision)Object.assign(p,{latestProbability:decision.probability,
       latestAction:decision.action,latestReason:decision.reason,latestReviewAt:state.lastReviewAt,latestReviewId:state.lastReviewId});
     const mismatch=q&&(q.marketId!=null&&q.marketId!==p.marketId||q.tokenId!=null&&q.tokenId!==source.tokenId);
-    const status=mismatch?'invalid':quoteState(p,q,now), at=time(q?.at), prior=time(p.quoteAt);
+    const status=mismatch||!started&&q?.live?'invalid':quoteState(p,q,now,playing), at=time(q?.at), prior=time(p.quoteAt);
     p.quoteStatus=status;p.markPrice=null;p.marketValue=p.status==='open'?null:0;
     if(['fresh','thin'].includes(status) || (status==='stale'&&(!Number.isFinite(prior)||at>prior))) p.quoteAt=q.at;
     if(status!=='fresh')continue;
+    if(playing){
+      p.live=playing;p.liveBid=q.bidNet;
+      if(q.askSize>=q.minSize&&q.bid<q.ask&&q.ask-q.bid<=.1000001)p.liveAsk=q.askCost;
+    }
     // A passive mark can precede a decision on the same still-executable book.
     // An older level cannot replace a newer observation or predate a fill.
-    const isNew=managed ? !!decision && at>=published && q.bid<q.ask && q.ask-q.bid<=.1000001 &&
+    const isNew=managed ? !!validDecision && at>=published && q.bid<q.ask && q.ask-q.bid<=.1000001 &&
       q.askSize>=q.minSize && q.bidSize>=q.minSize &&
       (p.status!=='open'||at>=time(p.addedAt??p.openedAt)) :
       at>published && (!Number.isFinite(prior)||at>prior) && (!prev||at>time(prev.asOf));
@@ -264,6 +280,17 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
       q.bid<q.ask&&q.ask-q.bid<=.1000001&&q.askSize>=q.minSize&&q.bidSize>=q.minSize;
     p.askCost=quoted?q.askCost:null;
     p.askSize=quoted?q.askSize:null;
+  }
+  if(activeReview&&decisions)for(const [index,a] of decisions){
+    if(!a.live||!['buy','sell'].includes(a.action)||state.events.some(e=>e.reviewId===review.id&&e.index===index))continue;
+    const p=rows[index],q=books[index],price=a.action==='buy'?q?.askCost:q?.bidNet;
+    const reason=p.status==='settled'?'The contract settled before the order.':
+      !p.live?'No fresh score and executable quote after the review.':
+      !samePlay(a.live,p.live)?'The score, period or player stat changed before execution.':
+      !liveOrderValid(a,review,p.live,q,now)?'The game clock moved or the order expired.':
+      (a.action==='buy'?price>a.limit:price<a.limit)?'The price moved beyond the limit.':
+      'Cash, exposure or available size changed before execution.';
+    state.missed=[...(state.missed??[]),{reviewId:review.id,index,reason}].slice(-100);
   }
   const held=rows.filter(p=>p.status==='open');
   state.equity=held.every(p=>Number.isFinite(p.marketValue))?round(state.cash+held.reduce((v,p)=>v+p.marketValue,0)):null;

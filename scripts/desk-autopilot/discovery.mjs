@@ -71,7 +71,7 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  prepare??=(await import('./astra/analyze.mjs')).prepareIntraday;
  const deadline=together(signal,AbortSignal.timeout(Math.max(1,Math.min(65000,slot+quarter-clock()))));
  const read=publicReads(get,deadline);
- const days=Array.from({length:4},(_,i)=>new Date(Date.parse(day+'T12:00:00Z')+i*86400000).toISOString().slice(0,10));
+ const days=Array.from({length:scan.liveOnly?1:4},(_,i)=>new Date(Date.parse(day+'T12:00:00Z')+i*86400000).toISOString().slice(0,10));
  const slates=await Promise.allSettled(days.map(async datePT=>discover({datePT,leagues:[...leagues],now:clock,fetchImpl:read})));
  const fixtures=[];let partial=0;
  for(const result of slates){
@@ -79,11 +79,13 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
   const {fixtures:rows,reports=[]}=result.value;
   partial+=reports.filter(r=>r.state==='unavailable'||r.errors?.length).length;
   if(reports.length&&reports.every(r=>r.state==='unavailable'))continue;
-  fixtures.push(...rows);
+  if(!scan.liveOnly)fixtures.push(...rows);
+  if(scan.inPlay===true)fixtures.push(...(result.value.scheduled??[]).filter(p=>p.state==='live'));
  }
  deadline.throwIfAborted();
+ if(scan.liveOnly&&!fixtures.length&&!partial)return {state:'idle',slot};
  if(!fixtures.length)fail('no_fixtures');
- const book=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot}});
+ const book=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{})}});
  deadline.throwIfAborted();
  const coverage=book?.coverage;
  // The reference scoreboard can still return prices when the book provider
@@ -134,7 +136,7 @@ export async function runDiscovery({secret,signal,get=fetch,clock=Date.now,log=c
   let status;
   try{
    status=await scan({secret,signal,get,clock,priorSlot});
-   if(status.state==='sent')priorSlot=status.slot;
+   if(status.state==='sent'||status.state==='idle'&&status.slot)priorSlot=status.slot;
    failures=0;
   }catch(error){
    if(signal.aborted)return;

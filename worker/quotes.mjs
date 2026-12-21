@@ -1,6 +1,6 @@
 // Worker-compatible read-only market data for the Desk's pregame paper ledger.
 // Only Gamma market details and the public bulk CLOB book query are used.
-import {totalIndex} from '../scripts/desk-autopilot/astra/totals.mjs';
+import {totalIndex,schoolMatch} from '../scripts/desk-autopilot/astra/totals.mjs';
 const gamma='https://gamma-api.polymarket.com/markets/';
 const clob='https://clob.polymarket.com/books';
 const maxAge=120000, bookAge=90000, maxContracts=19;
@@ -42,7 +42,7 @@ function outcomeIndex(p,m,outcomes){
  if(!['away','home'].includes(p.side)||!['h2h','spreads'].includes(p.kind)||
    m.sportsMarketType!==(p.kind==='spreads'?'spreads':'moneyline'))return -1;
  const labels=outcomes.map(s=>s.replace(/\s+\(?[+-]\d+(?:\.\d+)?\)?$/,''));
- const indices=name=>labels.flatMap((s,i)=>sameTeam(s,name)?[i]:[]);
+ const indices=name=>labels.flatMap((s,i)=>(sameTeam(s,name)||p.league==='ncaaf'&&schoolMatch(s,name))?[i]:[]);
  const away=indices(p.away),home=indices(p.home);
  if(away.length!==1||home.length!==1||away[0]===home[0])return -1;
  const index=p.side==='away'?away[0]:home[0];
