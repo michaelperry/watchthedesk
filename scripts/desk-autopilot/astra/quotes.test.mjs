@@ -183,3 +183,19 @@ test('in-play player props need a positive player identity and a verified stat s
    assert.equal(await x.run(),null,String(change));
  }
 });
+test('successive live polls advance the market window before cached metadata expires',async()=>{
+ const {p,m,b,data}=running(),cache=new Map();
+ for(const offset of [0,10000,20000,30000,40000,50000]){
+   const t=now+offset;
+   const get=async url=>{
+     if(url.includes('summary?event=44'))return Response.json(data,{headers:{date:new Date(t).toUTCString()}});
+     if(url.endsWith('/books'))return Response.json([{...b,timestamp:String(t-500)}]);
+     if(!cache.has(url))cache.set(url,t);
+     const seen=cache.get(url);
+     return Response.json([m],{headers:{date:new Date(seen).toUTCString(),age:String((t-seen)/1000)}});
+   };
+   const [q]=await getQuotes([p],{now:t,get,activeBatch:true});
+   assert.equal(q?.live?.clock,'3:15');
+ }
+ assert.equal(cache.size,6);
+});

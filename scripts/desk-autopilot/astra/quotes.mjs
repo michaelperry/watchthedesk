@@ -163,14 +163,16 @@ export async function getQuotes(positions,{now=Date.now,get=fetch,health={},acti
  }
  const details=new Map(),pending=[...ids];
  if(activeBatch) {
-  // Only request still-open contracts with the specified IDs. Scope the
-  // expiration filter to this minute and keep the independent book-age check.
+  // Gamma caches identical filters for several minutes. During play use
+  // the current six-hour window for each poll so a cached open status
+  // cannot span the 25-second cutoff or a post-decision recheck.
   const query=new URLSearchParams();
   for(const id of pending)query.append('id',id);
   query.set('closed','false');query.set('active','true');
   // Some sports markets use kickoff for endDate even when still trading.
   // A live book also needs the exact condition and ESPN observation.
-  query.set('end_date_min',new Date(Math.floor((started-(live?LIVE_WINDOW:0))/60000)*60000).toISOString());
+  const cutoff=live?Math.floor((started-LIVE_WINDOW)/1000)*1000:Math.floor(started/60000)*60000;
+  query.set('end_date_min',new Date(cutoff).toISOString());
   const current=await read(gamma.slice(0,-1)+'?'+query);
   if(Array.isArray(current))for(const m of current){
    const key=String(m?.id);
