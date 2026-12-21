@@ -55,6 +55,10 @@ test('follow show, latest, pin and comparison are independent from playback and 
  window.deskTradeWatch.onAir(null,day);
  assert.match(text(),/Pinned.*Otters to win/);
  el('aw-resume').onclick();assert.match(text(),/Other game/);
+ delete v.rows[0].live;delete v.rows[0].current;
+ el('aw-mode').value='live';el('aw-mode').onchange();
+ assert.match(text(),/Otters to win/);assert.doesNotMatch(text(),/Other game/);
+ assert.equal(el('aw-older').disabled,true);assert.equal(el('aw-newer').disabled,true);
  assert.ok([...timers.values()].includes(10000));
  document.hidden=true;document.visibilitychange();
  assert.equal(reads,1);assert.ok(![...timers.values()].includes(10000));
@@ -63,4 +67,8 @@ test('follow show, latest, pin and comparison are independent from playback and 
  await new Promise(r=>setImmediate(r));assert.equal(reads,2);
  assert.doesNotMatch(text(),/In play|Bid 51¢/);
  assert.match(el('aw-account').textContent,/realized/);
+ delete v.rows[1].live;
+ el('aw-mode').onchange();
+ assert.match(text(),/No recent in-game decisions/);
+ assert.doesNotMatch(text(),/Other game|Otters to win/);
 });

@@ -30,7 +30,7 @@ export function channelBook(s,reviews,now){
      away:p.away,home:p.home,league:p.league,startsAt:p.startsAt,selection:p.selection,status:p.status,
      at:e?.at??r.at,action:e?.type.toLowerCase()??a.action,probability:a?.probability??e?.probability,
      reason:a?.reason??e?.reason,live:game(a?.live??e?.live),current,
-     reviewedAt:r?.at,ask:a?.askCost,bid:a?.bidNet,threshold:a?.requiredProbability,missed:missed?.reason,
+     reviewedAt:r?.at,ask:a?.askCost,bid:a?.bidNet,threshold:a?.requiredProbability,missed:missed?.reason,constraint:a?.constraint,
      fill:e?{amount:e.amount,price:e.price,pnl:e.pnl,live:game(e.live)}:undefined});
  }
  for(const r of reviews){

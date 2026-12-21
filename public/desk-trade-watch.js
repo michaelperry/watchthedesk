@@ -25,8 +25,12 @@
  let data,air,day,pinned,offline=false,busy=false,timer,expiration;
  const matches=r=>!!air&&data.day===day&&(!air.startsAt||Date.parse(air.startsAt)===Date.parse(r.startsAt))&&(air.id===r.fixtureId||
    !!air.eventId&&String(air.eventId)===r.eventId&&Date.parse(air.startsAt)===Date.parse(r.startsAt));
- function cursor(){
+ function decisions(){
    const rows=data?.rows||[];
+   return mode.value==='live'?rows.filter(r=>r.live):rows;
+ }
+ function cursor(){
+   const rows=decisions();
    if(pinned)return Math.max(0,rows.findIndex(x=>x.key===pinned));
    if(mode.value==='air'){
      const exact=air?.market?.id&&rows.findIndex(r=>matches(r)&&r.marketId===air.market.id);
@@ -37,7 +41,7 @@
  }
  function render(){
    clearTimeout(expiration);
-   const now=Date.now(),rows=data?.rows||[];
+   const now=Date.now(),rows=decisions();
    if(pinned&&!rows.some(x=>x.key===pinned))pinned=null;
    const i=cursor(),r=rows[i];
    older.disabled=i>=rows.length-1;
@@ -59,9 +63,13 @@
    const pnl=valid?data.equity-data.bankroll:data.realized;
    account.append(node('span','',money(data.cash)+' cash'),node('span',pnl<0?'aw-loss':'',signed(pnl)+(valid?' day P&L':' realized')));
    const current=!offline&&r?.current?.until>now?r.current:null;
+   account.title='Paper account updated '+stamp(data.asOf);
    const until=Math.min(current?.until??Infinity,valid&&data.open?data.validUntil:Infinity);
    if(Number.isFinite(until))expiration=setTimeout(render,Math.max(1,until-now+1));
-   if(!r){body.append(line('No recorded decisions yet.'));return;}
+   if(!r){
+     body.append(line(mode.value==='live'?'No recent in-game decisions. This view updates automatically.':'No recorded decisions yet.'));
+     return;
+   }
    const other=air&&!matches(r);
    const where=matches(r)?'On air':other?'Elsewhere':'Astra';
    const title=r.away&&r.home?r.away+' at '+r.home:r.league?.toUpperCase();
@@ -86,6 +94,7 @@
    if(!exit&&Number.isFinite(r.threshold))facts.push('Needs '+pct(r.threshold));
    if(facts.length)body.append(line(facts.join(' · '),'aw-prices'));
    body.append(line(r.reason,'aw-reason'));
+   if(r.constraint)body.append(line('Buy withheld · '+r.constraint,'aw-caution'));
    if(r.missed)body.append(line(r.missed+' No cash moved.','aw-caution'));
    if(current){
      const quote=exit?current.bid:current.ask;
@@ -97,8 +106,8 @@
      for(const p of air.picks)picks.append(line(p.who+' · '+p.team,'aw-pick'));
    }
  }
- older.onclick=()=>{pinned=data.rows[cursor()+1]?.key;render();};
- newer.onclick=()=>{pinned=data.rows[cursor()-1]?.key;render();};
+ older.onclick=()=>{pinned=decisions()[cursor()+1]?.key;render();};
+ newer.onclick=()=>{pinned=decisions()[cursor()-1]?.key;render();};
  mode.onchange=byId('resume').onclick=()=>{pinned=null;render();};
  compare.onclick=()=>{compare.setAttribute('aria-expanded',String(picks.hidden));render();};
  window.deskTradeWatch={onAir(g,d){
@@ -119,7 +128,7 @@
    }catch{offline=true;}
    finally{clearTimeout(timeout);busy=false;}
    render();
-   if(!document.hidden)timer=setTimeout(poll,data?.watching?10000:30000);
+   if(!document.hidden)timer=setTimeout(poll,data?.watching||mode.value==='live'?10000:30000);
  }
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();void poll();});
  void poll();
