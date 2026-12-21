@@ -92,6 +92,19 @@ test('every archive tile goes straight to its watch page, with scorelines only o
 });
 
 import {tradesPage} from '../scripts/build-trades-page.mjs';
+test('shared pages have an image, title and touch icon before any script runs',()=>{
+ const home=read('index.html');
+ const targets=[...entries,['episodes',archive],['home',home],['trades',tradesPage(home)],
+  ['Morning Picks',read('morning-picks.html')],['Astra trial',read('astra-paper-test-dec12.html')]];
+ for(const [name,html] of targets){
+  const head=html.split('</head>')[0];
+  const canonical=head.match(/rel="canonical" href="([^"]+)"/)?.[1];
+  assert.match(head,/<meta property="og:title" content="[^"]+">/,name);
+  assert.match(head,/<meta property="og:image" content="https:\/\/[^"]+">/,name);
+  assert.ok(head.includes('<meta property="og:url" content="'+canonical+'">'),name);
+  assert.equal(head.match(/rel="apple-touch-icon" [^>]*href="\/share\/desk-touch.png"/g)?.length,1,name);
+ }
+});
 test('the Live Trades entry point opens its own panel before JS, keeping all shared assets and canonical metadata',()=>{
   const home=read('index.html'),page=tradesPage(home);
   assert.match(page,/<link rel="canonical" href="https:\/\/watchthedesk.com\/trades">/);

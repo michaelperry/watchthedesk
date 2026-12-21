@@ -9,6 +9,7 @@ import { terminalEditions } from './build-terminal-editions.mjs';
 const root = new URL('../public/', import.meta.url);
 const read = name => readFileSync(new URL(name, root), 'utf8');
 const origin = 'https://watchthedesk.com';
+const touchIcon = '<link rel="apple-touch-icon" sizes="180x180" href="/share/desk-touch.png">';
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const full = url => new URL(url, origin).href;
 const shortDate = day => new Date(day).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
@@ -118,7 +119,8 @@ function renderWatch(html,entry) {
   .replace(/<link rel="canonical" href="[^"]+">/,'<link rel="canonical" href="'+meta.url+'">');
  if(slug==='dallas-denver')page=page.replace(/<meta name="robots" content="noindex">\s*/,'');
  const schema=JSON.stringify(meta).replaceAll('<','\\u003c');
- page=page.replace('</head>',block(embeds+'\n<script type="application/ld+json">'+schema+'</script>')+'</head>');
+ const icon=page.includes('rel="apple-touch-icon"')?'':touchIcon+'\n';
+ page=page.replace('</head>',block(icon+embeds+'\n<script type="application/ld+json">'+schema+'</script>')+'</head>');
  page=page.replace('</nav>',block('<a href="/episodes">Episodes</a>')+'</nav>');
  const end=slug==='daily-dog-nov25'?/<\/video><button[^>]+>Full screen<\/button><\/div>/:slug==='dallas-denver'?/<\/section>/:/<\/video>/;
  if(!end.test(page))throw Error('Player not found: '+slug);
@@ -143,10 +145,12 @@ function archive(rows) {
 <title>AI sports predictions and results | The Desk episodes</title>
 <meta name="description" content="Watch the AI Anchors debate NBA, NFL, NHL and college matchups. Compare their pregame predictions with verified final scores.">
 <link rel="canonical" href="${origin}/episodes">
-<meta property="og:type" content="website"><meta property="og:title" content="The Desk | Episode archive">
+<meta property="og:type" content="website"><meta property="og:site_name" content="The Desk">
+<meta property="og:title" content="Episode archive">
 <meta property="og:description" content="Watch the pregame calls and check the results on each episode page.">
 <meta property="og:url" content="${origin}/episodes"><meta property="og:image" content="${origin}/share/the-desk.jpg">
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/share/desk-touch.png">
+${touchIcon}
 <link rel="stylesheet" href="/desk.css?v=morning1">
 <script type="module" src="/desk-morning-feed.mjs"></script>
 ${embeds.replace('desk-episodes.css?v=1','desk-episodes.css?v=2')}

@@ -65,7 +65,7 @@ test('home renders the released video with both dated links and keeps it playing
   const node=(tag,label)=>({tag,label,children:[],setAttribute(){},querySelectorAll(){return [];},
     addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
   const row=asFeature(released(edition(),day,now));
-  const ctx=vm.createContext({node,selectedOffset:0,plannedGameOfDay:{},todayGames:[],studio:{},window:{},
+  const ctx=vm.createContext({node,selectedOffset:0,plannedGameOfDay:{},todayGames:[],studio:{},window:{location:{pathname:'/',hash:'#games-panel'}},
     featureMedia:node('div'),featureCopy:node('div'),featuredEditionKey:'',refreshRamsEpisodeNote(){},releasedEpisode:()=>row});
   vm.runInContext(source.slice(from,source.indexOf('function fadeEdition()',from)),ctx);
   ctx.renderFeature(day,new Date(now));
