@@ -183,11 +183,14 @@ export function growthPages(now=Date.now()) {
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
  const pages=growthPages();
+ // The offline funnel tests read the sitemap. Leave tracked watch pages alone.
+ const sitemapOnly=process.argv.includes('--sitemap-only');
  for(const [name,body] of pages){
+  if(sitemapOnly&&name!=='sitemap.xml')continue;
   const file=new URL(name,root);
   let previous;
   try { previous=readFileSync(file,'utf8'); } catch (error) { if(error.code!=='ENOENT') throw error; }
   if(previous!==body)writeFileSync(file,body);
  }
- console.log('Built '+(pages.size-3)+' watch pages, archive, robots and sitemap');
+ console.log(sitemapOnly?'Built sitemap':'Built '+(pages.size-3)+' watch pages, archive, robots and sitemap');
 }

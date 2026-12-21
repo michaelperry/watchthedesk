@@ -39,7 +39,7 @@ export async function paperCanaryClient({env,get=fetch,clock=Date.now}){
  };
  let p;
  try {p=await send('preflight');}catch{return unready('preflight_unreachable');}
- if(!p.ok||p.data?.day!==day||p.data?.modelCalls!==0)return unready('preflight_unverified');
+ if(!p.ok||p.data?.day!==day||p.data?.modelCalls!==0||!['held','ready'].includes(p.data?.state))return unready('preflight_unverified');
  const report=safeReport(p.data);
  if(env.DESK_PAPER_DISPATCH_MODE!=='live')return {state:'no_send',preflight:report};
  if(expected!==day)return unready('day_not_authorized');
@@ -110,5 +110,7 @@ export async function paperCanaryClient({env,get=fetch,clock=Date.now}){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const out=await paperCanaryClient({env:process.env});console.log('DESK_PAPER '+JSON.stringify(out));
- if(out.state==='held'||out.state==='no_send'&&out.preflight.state==='held'&&!out.preflight.completed)process.exitCode=1;
+ // A verified read-only report can say the canary is held on an unarmed day.
+ // Failed preflights and refused live dispatches return a top-level hold.
+ if(out.state==='held')process.exitCode=1;
 }
