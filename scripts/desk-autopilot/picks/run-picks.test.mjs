@@ -65,7 +65,7 @@ test('the authenticated single-game list changes only the requested provider and
   assert.deepEqual(s.calls.map(c=>c.provider+':'+c.ids.join(',')).sort(),
     ['grok:game-1','grok:game-2','grok:game-3','openai:game-1']);
   for(const c of s.calls){
-    assert.equal(c.claim.key,claimKey(day,c.provider,c.ids)+(c.ids[0]==='game-3'?'':':score:single'));
+    assert.equal(c.claim.key,claimKey(day,c.provider,c.ids)+(c.ids[0]==='game-3'?'':c.provider==='grok'?':score:single:json':':score:single'));
     const f=s.writes.find(w=>w.action==='finish'&&w.body.key===c.claim.key);
     assert.equal(f.body.receipt.requestSha256,c.claim.requestSha256);
     assert.equal(f.body.accepted[0].winner,c.ids[0]==='game-3'?'ABC':'DEF');
