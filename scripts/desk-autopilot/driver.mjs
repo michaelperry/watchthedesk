@@ -90,7 +90,7 @@ function mergePrior(published,privateRows,day) {
   return [...m.values()];
 }
 const operations={discoverSlate,runPicks,enrichEvidence,attachLines,attachProps,settleProps,captureMarkets,prepareAstra,analyzeAstra,gradeEdition};
-export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer}={}) {
+export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer,claimDeadline=Infinity}={}) {
   const mode=env.DESK_MODE||'check';
   if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
   const started=now(),active={...operations,...ops},day=dayOf(started),tomorrow=shift(day,1),yesterday=shift(day,-1);
@@ -287,9 +287,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     }
     const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
       available:live.available,scoreOnly:live.scoreOnly,single:live.single,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
-      // The 28-minute job must finish in-flight receipts and read them back.
+      // Each pass must finish in-flight receipts and read them back.
       // Both Pacific dates share this cutoff. Unclaimed work stays available.
-      claimDeadline:started+23*60_000,
+      claimDeadline:Math.min(claimDeadline,started+23*60_000),
       refreshBoard:check?undefined:refreshBoard,fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
     const after=await readback();
     await guarded('paper',date,()=>priceBoard(date,after));
@@ -297,6 +297,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const fields={expected:summary.expected,rounds:summary.rounds,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
       gamesWithPicks:summary.gamesWithPicks,gamesWithoutPicks:summary.gamesWithoutPicks,
       remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
+    const delayed=summary.jobs.find(j=>j.status==='failed'&&j.recheckAt);
+    if(delayed&&date===day)fields.recheckAt=delayed.recheckAt;
+    fields.notAttempted=summary.jobs.filter(j=>j.status==='provider_stopped').reduce((n,j)=>n+j.slots.length,0);
     if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',
       {...fields,proposedCents,proposedSlots,initiallyEmpty:summary.initiallyEmpty,plannedFirstPicks:summary.plannedFirstPicks});
     else emit('picks',date,summary.complete?'verified':'incomplete',fields);
@@ -397,6 +400,19 @@ export function runSummary({stages}) {
     if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');
     if(s.stage==='paper')details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' passes']));
     if(s.stage==='paper_grades')details.push(n(s.graded)+' props graded');
+    if(s.stage==='coverage'&&s.status!=='error'){
+      if(s.status==='not_due')details.push(n(s.eligible)+' games before prep');
+      else{
+        details.push(n(s.full)+' of '+n(s.eligible)+' games with five picks',n(s.published)+' of '+n(s.expected)+' published');
+        for(const name of ['dot','grok','muse','claude','neon']){
+          const missing=s.eligible-s.byAnchor?.[name];
+          if(missing>0)details.push(name+' missing '+n(missing));
+        }
+        if(Number.isFinite(Date.parse(s.earliestIncompleteStart)))details.push('earliest incomplete start '+new Date(s.earliestIncompleteStart).toISOString());
+      }
+      if(s.locked||s.unverified)details.push(n(s.locked)+' locked games',n(s.unverified)+' awaiting evidence');
+      if(s.stale)details.push(n(s.stale)+' stale fixtures');
+    }
     if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
     if(s.stage==='settle')details.push(n(s.graded)+' graded',n(s.pending)+' pending');
     const codes=[s.code,s.reason,...(Array.isArray(s.codes)?s.codes:[])].filter(Boolean).map(x=>clean(x));

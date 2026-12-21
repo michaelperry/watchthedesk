@@ -152,6 +152,26 @@ test('morning opening is due by 06:30 Pacific in both standard and daylight time
   assert.equal(openingDue(Date.parse(instant)),true);
  }
 });
+test('the morning report flags scheduled games without evidence, excluding cancellations and tomorrow before prep',async()=>{
+ const raw='const publishedFixtures = Object.freeze(['+JSON.stringify(scheduled)+']);';
+ for(const status of ['locked','insufficient_evidence','closed']){
+  const overlays=packets();
+  for(const packet of Object.values(overlays)){
+   packet.reports=[{state:'ok'}];packet.updatedAt=afterMidnight;
+   for(const row of packet.fixtures){row.forecastStatus='eligible';row.observedAt=new Date(afterMidnight).toISOString();}
+  }
+  overlays[d1].fixtures[0].forecastStatus=status;
+  overlays[d2].fixtures[0].forecastStatus='insufficient_evidence';
+  const out=await liveReadiness({now:afterMidnight,postRollover:true,get:async url=>{
+   if(url.endsWith('.js'))return new Response(raw);
+   if(url.endsWith('.json'))return Response.json(dynamicBoard());
+   return Response.json(overlays[new URL(url).searchParams.get('day')]);
+  }});
+  assert.equal(out.status[0].dueMissing,0);
+  assert.equal(out.ready,status==='closed');
+  assert.equal(out.scheduledCheck.waitingForEvidence,status==='closed'?0:1);
+ }
+});
 
 test('the fallback distinguishes empty games from partial coverage and excludes tomorrow before prep',()=>{
  const overlays=packets();
@@ -166,6 +186,15 @@ test('the fallback distinguishes empty games from partial coverage and excludes 
  assert.equal(today.earliestUncoveredStart,new Date(extra.startsAt).toISOString());
  assert.equal(tomorrow.dueWithoutPicks,0);assert.equal(tomorrow.earliestUncoveredStart,null);
  assert.deepEqual(tomorrow.coverageByCount,[0,0,0,0,0,0]);
+});
+test('a missing fifth pick has a deadline even when every game has a forecast',()=>{
+ const overlays=packets(),visible=dynamicBoard();
+ for(const packet of Object.values(overlays))for(const row of packet.fixtures)row.forecastStatus='eligible';
+ visible.days[0].games[1].picks.splice(1,1);
+ const [today,tomorrow]=inspect(overlays,visible).status;
+ assert.equal(today.dueMissing,1);assert.equal(today.earliestUncoveredStart,null);
+ assert.equal(today.earliestIncompleteStart,new Date(extra.startsAt).toISOString());
+ assert.equal(tomorrow.earliestIncompleteStart,null);
 });
 test('a missing terminal row, conflicting matchup, duplicate anchor or late forecast never clears a blank game',()=>{
  const overlays=packets();

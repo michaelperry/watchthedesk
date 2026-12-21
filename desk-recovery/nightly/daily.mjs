@@ -1,0 +1,108 @@
+// Run only on the trusted branch. Public data can stop a pass or prompt
+// another signed reconciliation. It never authorizes a model request.
+import {appendFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {runDriver,runSummary} from '../../scripts/desk-autopilot/driver.mjs';
+import {VALID_UNTIL} from '../../scripts/desk-autopilot/picks/prices.mjs';
+import {dayAt,liveReadiness} from './readiness.mjs';
+
+const minute=60_000;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const recoverableCodes=new Set(['budget','run_deadline','dispatch_stopped','provider_timeout','usage_exceeds_reservation']);
+const recoverableRows=new Set(['invalid_response','invalid_score','invalid_shape','invalid_explanation',
+  'invalid_evidence','winner_mismatch','incomplete_response','omitted','duplicate']);
+
+// The driver reports "incomplete" when its job deadline interrupted a
+// wave. A later successful wave can clear that, never an error elsewhere.
+function nextPass(result,report,now,pendingTimeout,lastChance) {
+  if(!report.scheduledCheck.healthyFeed||!report.scheduledCheck.verifiedSchedule||
+     report.status.some(d=>d.staleEligible)||result.day!==dayAt(now))return;
+  if(result.stages.some(s=>s.stage==='picks'&&s.status==='error'))return;
+  const short=result.stages.filter(s=>s.stage==='picks'&&s.status==='incomplete');
+  if(short.some(s=>s.codes.some(c=>!recoverableCodes.has(c))||
+     (s.codes.includes('dispatch_stopped')&&!s.codes.includes('run_deadline'))))return;
+  const due=short.filter(s=>s.remaining>0&&s.remainingPickCents>0&&
+    report.status.some(d=>d.day===s.day&&d.gate==='picks_incomplete'&&d.dueMissing>0));
+  if(!due.length)return;
+  const timeout=due.find(s=>s.day===result.day&&Number.isSafeInteger(s.recheckAt))?.recheckAt;
+  const later=due.some(s=>s.day===result.day)?(timeout??pendingTimeout):undefined;
+  const work=due.some(s=>s.notAttempted>0||s.codes.includes('run_deadline')||
+    s.codes.includes('usage_exceeds_reservation')||s.codes.includes('budget')&&s.confirmed>0||
+    Object.entries(s.rejectionCounts).some(([why,count])=>count>0&&recoverableRows.has(why)));
+  if(!work&&!later)return;
+  // Process untouched games first. Leave a slow request's reservation alone
+  // while the other games continue. A second timeout in single mode is final.
+  const canWait=later&&report.status.every(d=>!d.dueMissing||Date.parse(d.earliestIncompleteStart)>later+120000);
+  const at=work&&!(lastChance&&canWait)?now+1500:Math.max(now+1500,later);
+  if(dayAt(at)!==result.day)return;
+  return {at,pending:later>at?later:undefined};
+}
+
+async function readPublished(verify,now,wait,result) {
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const report=await verify({now:now(),postRollover:true});
+      if(report.status[0].day!==result.day)throw Error('day_changed');
+      // A successful private write may precede its public projection.
+      // Never buy a second forecast just because the reader is behind.
+      if(attempt||report.ready||report.scheduledCheck.healthyFeed&&report.scheduledCheck.verifiedSchedule&&
+        result.stages.some(s=>s.stage==='picks'&&s.status==='incomplete'))return report;
+    }catch{if(attempt)return null;}
+    await wait(3000);
+  }
+}
+
+export async function runDaily({env=process.env,now=Date.now,wait=sleep,drive=runDriver,
+  verify=liveReadiness,log=row=>console.log(JSON.stringify(row))}={}) {
+  const mode=env.DESK_MODE||'check';
+  if(!['all','picks'].includes(mode))return drive({env,now,log});
+  const start=now(),day=dayAt(start),claimDeadline=start+46*minute;
+  const stages=[];
+  let pendingTimeout,blocked=false;
+  for(let pass=1;pass<=3;pass++){
+    const result=await drive({env:pass===1?env:{...env,DESK_MODE:'picks'},now,log,claimDeadline});
+    stages.push(...result.stages);
+    if(result.day!==day)break;
+    if(result.stages.some(s=>['error','held','preflight_blocked','not_claimed','blocked'].includes(s.status)))blocked=true;
+    const report=await readPublished(verify,now,wait,result);
+    if(!report){
+      const error={stage:'coverage',day,status:'error',code:'public_readback_failed'};
+      stages.push(error);log(error);break;
+    }
+    for(const d of report.status){
+      const row={stage:'coverage',day:d.day,status:d.gate,eligible:d.eligible,expected:d.duePicks,
+        published:d.postedValidatedPicks,missing:d.dueMissing,full:d.fullCoverageFixtures,
+        earliestIncompleteStart:d.earliestIncompleteStart,byAnchor:d.completeByAnchor,
+        unverified:d.unverified,locked:d.locked,stale:d.staleEligible,pass};
+      stages.push(row);log(row);
+    }
+    const {healthyFeed,verifiedSchedule,waitingForEvidence}=report.scheduledCheck;
+    if(!healthyFeed||!verifiedSchedule||waitingForEvidence||report.status.some(s=>s.staleEligible)){
+      const row={stage:'coverage_check',day,status:'blocked',codes:[
+        ...(!healthyFeed?['feed_unavailable_or_stale']:[]),...(!verifiedSchedule?['schedule_unverified']:[]),
+        ...(waitingForEvidence?['pregame_evidence_missing']:[]),
+        ...(report.status.some(s=>s.staleEligible)?['stale_fixture']:[])
+      ]};
+      stages.push(row);log(row);
+    }
+    if(report.ready&&result.ok&&!blocked)return {day,mode,ok:true,stages};
+    if(pass===3||dayAt(now())!==day)break;
+    const follow=nextPass(result,report,now(),pendingTimeout,pass===2);
+    if(!follow||follow.at>=claimDeadline-30_000)break;
+    pendingTimeout=follow.pending;
+    log({stage:'coverage_followup',day,pass:pass+1,at:new Date(follow.at).toISOString()});
+    await wait(Math.max(0,follow.at-now()));
+    if(dayAt(now())!==day||now()>=claimDeadline-30_000)break;
+  }
+  return {day,mode,ok:false,stages};
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  if(Date.parse(VALID_UNTIL)-Date.now()<7*86400000)
+    console.log('::warning::Verify the forecast rate card before '+VALID_UNTIL+'. Stale rates block purchases.');
+  runDaily().then(result=>{
+    if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY,runSummary(result));
+    if(!result.ok)process.exitCode=2;
+  }).catch(()=>{console.error('Desk reconciliation failed');process.exitCode=1;});
+}

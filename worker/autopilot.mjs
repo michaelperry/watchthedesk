@@ -106,6 +106,10 @@ function allowSingle(existing,f,day,today,now){
    return last.no_response===1&&last.created<now-receiptWindow&&earlier.length<=1&&
      earlier.every(j=>j.completed<=last.created&&recoverable.has(reason(j)));
  }
+ // Use the constrained response for ordinary Grok validation failures too.
+ // An overnight batch may already have used its free-form correction.
+ if(last.provider==='grok'&&existing.length<=2&&
+    existing.every(j=>j.sealed_response===1&&recoverable.has(reason(j))))return true;
  if(reason(last)!=='winner_mismatch')return false;
  // Older bowl reviews may have one overnight abstention before the two
  // contradictory scores. A pass on current evidence always stays final.

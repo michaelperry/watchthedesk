@@ -123,6 +123,46 @@ test('a forecast on a later catalog alias counts toward the signed game without 
   assert.ok(!s.models.some(m=>m.p==='openai'));
   assert.ok(s.calls.filter(x=>x.action==='claim').every(c=>c.slots.length===1&&c.slots[0]===id(day)));
 });
+test('automatic recovery waits for a fresh schedule and an expired Grok claim, then asks only for the missing pick',async()=>{
+  const {runDaily}=await import('../../desk-recovery/nightly/daily.mjs');
+  let at=noon,failures=0,complete=false,refreshes=0;
+  const s=setup({mode:'all',alterWrite(action,b,st){
+    if(action==='slate'&&b.day===day){
+      refreshes++;
+      if(failures&&at>noon+900000){
+        st.available.grok=[id(day)];st.single={grok:[id(day)]};
+      }
+    }
+    if(action==='fail'&&b.provider==='grok'){
+      assert.equal(b.code,'provider_timeout');
+      failures++;st.available.grok=[];
+    }
+    if(action==='finish'&&b.provider==='grok')complete=true;
+  }});
+  const {get}=s.args;
+  const original=[];
+  s.args.get=async(url,init)=>{
+    if(!url.includes('x.ai'))return get(url,init);
+    const request=JSON.parse(init.body);original.push(request);
+    if(original.length===1)throw Object.assign(Error('timeout'),{dispatched:true,code:'provider_timeout'});
+    assert.equal(request.text.format.type,'json_schema');
+    assert.ok(at>noon+900000);
+    return Response.json({status:'completed',model:MODELS.grok,id:'recovery',
+      usage:{input_tokens:200,output_tokens:100},output_text:JSON.stringify([
+       [id(day),'BBB',108,'AAA',105,'The home team remains unbeaten.','The visitors have won three straight.',1,0,58]
+      ])});
+  };
+  const runs=[];
+  const result=await runDaily({env:s.args.env,log:()=>{},now:()=>at,wait:async ms=>{at+=ms;},
+    drive:async args=>{runs.push(args.env.DESK_MODE);return runDriver({...s.args,...args});},
+    verify:async()=>({scheduledCheck:{healthyFeed:true,verifiedSchedule:true},ready:complete,
+      status:[{day,dueMissing:complete?0:1,gate:complete?'complete':'picks_incomplete'}]})});
+  assert.equal(result.ok,true);assert.deepEqual(runs,['all','picks']);assert.equal(refreshes,2);
+  assert.equal(failures,1);assert.equal(original.length,2);
+  assert.equal(s.calls.filter(c=>c.action==='claim'&&c.kind==='astra').length,1);
+  assert.equal(s.calls.filter(c=>c.action==='claim'&&c.kind==='picks').length,6);
+  assert.equal(new Set(s.storage.get(day).picks.map(p=>p.anchor)).size,5);
+});
 test('tomorrow never jumps today and uses the smaller real current-day budget',async()=>{
   const s=setup({mode:'picks',at:night,alterWrite:(a,b,st)=>{
     if(a==='state'&&b.day===day&&st.picks.length===5)st.remainingPickCents=0;

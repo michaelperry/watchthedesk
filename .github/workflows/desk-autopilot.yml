@@ -7,6 +7,8 @@ on:
       - '.github/workflows/desk-autopilot.yml'
       - 'scripts/desk-autopilot/driver.mjs'
       - 'scripts/desk-autopilot/schedule.mjs'
+      - 'scripts/desk-autopilot/picks/**'
+      - 'desk-recovery/nightly/**'
   schedule:
     - cron: '7,37 * * * *'
   # Independent scheduled jobs also wake reconciliation if GitHub delays this cron.
@@ -48,17 +50,21 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: desk-ballots
-    timeout-minutes: 28
+    # Shared 46-minute claim cutoff, then allow in-flight receipts and public readback.
+    timeout-minutes: 52
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          sparse-checkout: scripts/desk-autopilot
+          sparse-checkout: |
+            scripts/desk-autopilot
+            desk-recovery/nightly
+            public
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: Run offline contract tests
-        run: node --test scripts/desk-autopilot/*.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs
+        run: node --test scripts/desk-autopilot/*.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs desk-recovery/nightly/*.test.mjs
       - name: Reconcile schedules, forecasts and Astra
         env:
           DESK_MODE: ${{ github.event_name == 'push' && 'check' || github.event_name != 'workflow_dispatch' && 'all' || inputs.mode }}
@@ -68,4 +74,4 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
-        run: node scripts/desk-autopilot/driver.mjs
+        run: node desk-recovery/nightly/daily.mjs
