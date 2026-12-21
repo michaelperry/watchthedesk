@@ -786,3 +786,44 @@ test('an existing $2 opening can diversify on the next scan, across totals and p
  assert.equal((await relay(x,packet([],now+quarter),now+quarter)).ok,true);
  assert.deepEqual(x.getBook().events,s.events);
 });
+
+test('a timed-out active review keeps its reservation and can use one fresh, budgeted follow-up',async t=>{
+ const x=setup(t),{reviewAndApply}=await routes();
+ const p=research(512,'h2h');
+ const e={...x.edition,decision:'pass',riskPolicy:'active-v2',positions:[],cash:100};
+ x.run("UPDATE desk_auto_jobs SET result=? WHERE kind='astra'",JSON.stringify(e));
+ await x.refresh(now,[]);
+ assert.equal((await relay(x,packet([p]))).accepted,1);
+ let at=now+1000,calls=0;
+ const send=async()=>{
+   const samples=[{marketId:p.marketId,tokenId:p.tokenId,quote:books(at)[1]}];
+   assert.equal((await relay(x,{action:'samples',day,samples},at)).accepted,1);
+ };
+ const clock=()=>at;
+ const review=(env,input)=>maybeReview(env,input,{clock,keyFor:async()=>key,run:async plan=>{
+   if(++calls===1){at+=23000;throw Object.assign(Error('timeout'),{code:'review_timeout'});}
+   assert.equal(plan.id,day+':'+(slot(now)+300000));
+   return {review:{id:plan.id,at:iso(at),summary:'The updated offer passes the entry threshold.',actions:[
+     {index:0,action:'buy',probability:.70,amount:10,limit:.51,reason:'The current price allows an entry.'}]},
+     costMicros:34000,inputTokens:1600,outputTokens:520};
+ }});
+ const step=()=>reviewAndApply(x.env,{clock,review,quotes:async()=>[null],notify:async()=>{}});
+ await send();await step();
+ const first=x.getReview();
+ assert.equal(first.code,'review_timeout');assert.equal(first.state,'failed');
+ assert.ok(first.micros>34000);assert.equal(first.decision,null);
+ assert.equal(x.getBook().events.length,0);
+ at+=299999;await send();await step();assert.equal(calls,1);
+ at+=100000;await step();assert.equal(calls,1,'the old quote is stale');
+ await send();await Promise.all([step(),step(),step()]);
+ assert.equal(calls,2);
+ at+=300000;await send();await step();assert.equal(calls,2);
+ const s=x.getBook(),v=await liveView(x.DB,day,s,at);
+ assert.equal(s.events.length,1);assert.equal(s.cash,90);
+ assert.equal(s.events[0].reviewId,day+':'+(slot(now)+300000));
+ assert.equal(v.state,'active');assert.equal(v.scan.state,'reviewed');
+ assert.equal(v.scan.reviewed.h2h,1);assert.equal(v.reviews.length,1);
+ assert.equal(v.reviews[0].trigger,'new_quotes');
+ assert.deepEqual(x.getReview(),first);
+ assert.equal(x.one('SELECT sum(micros) total FROM desk_trade_reviews WHERE day=?',day).total,first.micros+34000);
+});

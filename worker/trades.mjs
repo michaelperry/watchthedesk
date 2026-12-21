@@ -162,7 +162,8 @@ export async function modelHeartbeat(env,{clock=Date.now,review=maybeReview}={})
    JOIN desk_auto_jobs j ON j.day=b.day AND j.kind='astra' AND j.state='published'
    JOIN desk_quote_samples s ON s.day=b.day WHERE b.day=? AND b.snapshot IS NOT NULL AND s.observed>=?
    AND NOT EXISTS (SELECT 1 FROM desk_trade_reviews WHERE day=b.day AND
-     (slot=? OR (slot=? AND (state<>'applied' OR completed>?))))`,
+     (slot=? OR (slot=? AND (completed IS NULL OR completed>? OR
+       (state<>'applied' AND NOT (state='failed' AND coalesce(code,'')='review_timeout' AND decision IS NULL))))))`,
    day,now-90000,slot+followUpDelay,slot,now-followUpDelay).first();
  if(!row)return;
  const snapshot=decode(row),edition=augmented(JSON.parse(row.result),snapshot),results=JSON.parse(row.results),samples=JSON.parse(row.samples);

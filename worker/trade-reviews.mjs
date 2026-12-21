@@ -40,13 +40,21 @@ const reviewable=(s,t)=>s?.positions?.some(p=>!p.retired&&!p.holdToFinal&&['open
 export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.now,prepare=prepareReview,run=runReview,keyFor=credential}={}){
  const db=env.DB,now=clock(),{active,slot}=timing(day,now);
  if(!active||snapshot?.marketScan&&snapshot.marketScan.slot!==slot||now>=deadline||!reviewable(snapshot,now)||!edition||edition.day!==day||edition.model!==model||snapshot.day!==day)return;
- const previous=await sql(db,'SELECT state,id,decision,completed FROM desk_trade_reviews WHERE day=? AND slot=?',day,slot).first();
+ const previous=await sql(db,'SELECT state,id,decision,completed,code FROM desk_trade_reviews WHERE day=? AND slot=?',day,slot).first();
  let changes;
  if(previous){
-   if(!snapshot.marketScan||previous.state!=='applied'||!previous.decision||snapshot.lastReviewId!==previous.id||
+   if(!snapshot.marketScan||!Number.isSafeInteger(previous.completed)||
       previous.completed+followUpDelay>now||now+30000>=slot+interval)return;
-   changes=reviewChanges(snapshot,quotes,JSON.parse(previous.decision),now);
-   if(!changes)return;
+   // A timed-out request can never publish an order. Keep its full cost
+   // reserved and use only this quarter's normal follow-up on newer books.
+   if(previous.state==='failed'&&previous.code==='review_timeout'&&!previous.decision&&activeBook(edition,snapshot)){
+     quotes=quotes.map(q=>Date.parse(q?.at)>previous.completed?q:null);
+     changes={trigger:'new_quotes'};
+   }else{
+     if(previous.state!=='applied'||!previous.decision||snapshot.lastReviewId!==previous.id)return;
+     changes=reviewChanges(snapshot,quotes,JSON.parse(previous.decision),now);
+     if(!changes)return;
+   }
  }
  const reviewSlot=changes?slot+followUpDelay:slot,id=day+':'+reviewSlot;
  if(changes&&await sql(db,'SELECT id FROM desk_trade_reviews WHERE id=?',id).first())return;
@@ -147,9 +155,15 @@ export async function liveView(db,day,snapshot,now=Date.now()){
  const applied=new Set(snapshot?.reviewIds??[]);
  const reviews=rows.results.filter(x=>x.decision&&applied.has(x.id)).map(x=>JSON.parse(x.decision));
  const scan=snapshot?.marketScan;
+ // A successful fresh review can cover a timed-out primary slot. Keep both
+ // records for spending and show only decisions committed by the ledger.
+ const receiptFor=at=>{
+   const first=rows.results.find(x=>x.slot===at);
+   return first?.state==='failed'?rows.results.find(x=>x.slot===at+followUpDelay)??first:first;
+ };
  let coverage;
  if(scan){
-   const receipt=rows.results.find(x=>x.slot===scan.slot),decision=reviews.find(x=>x.id===receipt?.id);
+   const receipt=receiptFor(scan.slot),decision=reviews.find(x=>x.id===receipt?.id);
    const extra=reviews.find(x=>x.id===day+':'+(scan.slot+followUpDelay));
    const reviewed={h2h:0,spreads:0,player_prop:0,...(scan.eligible.totals!=null?{totals:0}:{})};
    if(decision)for(const entry of scan.entries){
@@ -158,7 +172,7 @@ export async function liveView(db,day,snapshot,now=Date.now()){
    const held=receipt&&(['expired','failed'].includes(receipt.state)||!decision&&now-receipt.created>180000);
    coverage={at:scan.at,eligible:scan.eligible,reviewed,state:decision?'reviewed':held?'held':'scanned'};
  }
- const newest=rows.results[0],available=!!scan||reviewable(snapshot,now),due=rows.results.find(x=>x.slot===slot);
+ const newest=rows.results[0],available=!!scan||reviewable(snapshot,now),due=receiptFor(slot);
  const locked=rows.results.reduce((a,x)=>a+x.micros,0)>budget-70000||now>=deadline;
  const delayed=active&&now-slot>180000&&!!snapshot&&scan?.slot!==slot&&!due;
  if(delayed&&coverage)coverage.delayed=true;

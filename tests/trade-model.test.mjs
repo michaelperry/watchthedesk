@@ -209,7 +209,8 @@ test('timer covers a hanging response body and cancels the request without anoth
  const get=async(_,init)=>{calls++;signal=init.signal;return new Response(new ReadableStream({start(){}}));};
  const pending=simulate(prepareReview(state()),undefined,{get});
  const rejected=assert.rejects(pending,{code:'review_timeout'});
- t.mock.timers.tick(16000);await rejected;
+ t.mock.timers.tick(16000);assert.equal(signal.aborted,false);
+ t.mock.timers.tick(7000);await rejected;
  assert.equal(calls,1);assert.equal(signal.aborted,true);
 });
 
