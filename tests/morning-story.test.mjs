@@ -69,3 +69,13 @@ test('never manufacture a split or show from invalid, unsafe, or unconfirmed pic
     assert.equal(buildStory(b,now),null);
   const b=board();b.picks[1]=pick('neon');assert.doesNotMatch(buildStory(b,now).segments[0].headline,/split/i);
 });
+
+test('new show challenges use only the locked prediction and its original risk',()=>{
+ const b=board(),p=b.picks[0];
+ p.watch='I expect a one-point finish.';p.reason+=' '+p.watch;p.winnerProbability=.53;
+ const segment=buildStory(b,now).segments[1];
+ assert.equal(segment.winPct,53);assert.equal(segment.risk,p.counterpoint);
+ assert.ok(segment.body.endsWith(p.watch));
+ p.watch='A different claim appeared later.';
+ assert.equal(buildStory(b,now).segments[1].winPct,undefined);
+});

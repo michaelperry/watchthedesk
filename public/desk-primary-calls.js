@@ -84,4 +84,39 @@ export function paperBlock(paper,{compact=false}={}){
   }
   return box;
 }
-if(typeof window!=='undefined')window.deskPrimaryCalls=Object.freeze({grade,describe,lineLink,describePaper,paperBlock});
+// Only the outright forecast carries this probability, even on a spread card.
+export function conviction(pick){
+  const value=pick?.winnerProbability;
+  if(!Number.isFinite(value)||value<.5||value>.99)return '';
+  const pct=Math.round(value*100);
+  const label=pct>=80?'Highest conviction':pct>=70?'Strong conviction':pct>=60?'Confident':pct>=55?'Lean':'Slight lean';
+  return pick.winner+' to win · '+pct+'% · '+label;
+}
+
+// Rank the full Pacific slate before applying any view filters. Results never
+// enter the ranking. Equal estimates favor the earliest filing, then fixture ID.
+export function dailyLeaders(games,predictions,scoreFor,dayOf){
+  const best=new Map();
+  for(const game of games){
+    const day=dayOf(new Date(game[7]));
+    for(const [key,pick] of Object.entries(predictions(game))){
+      if(!conviction(pick)||pick.winnerProbability<.7||!pick.counterpoint?.trim()||!scoreFor(game,pick))continue;
+      const id=day+'|'+key,prior=best.get(id);
+      const chance=pick.winnerProbability,at=Date.parse(pick.receivedAt);
+      if(!prior||chance>prior.chance||chance===prior.chance&&(at<prior.at||at===prior.at&&game[6]<prior.game))
+        best.set(id,{game:game[6],chance,at});
+    }
+  }
+  return (game,key)=>best.get(dayOf(new Date(game[7]))+'|'+key)?.game===game[6];
+}
+
+export function review(game,pick,forecast,final){
+  if(!pick||!['final','tie'].includes(final?.status)||!forecast||
+     ![final.awayScore,final.homeScore].every(Number.isInteger))return '';
+  const projected=forecast.awayScore-forecast.homeScore,actual=final.awayScore-final.homeScore;
+  const result=actual===0?'Tie':pick.winner===final.winner?'Winner right':'Winner missed';
+  const miss=Math.abs(projected-actual);
+  const margin=miss?'margin off by '+miss:forecast.awayScore===final.awayScore?'exact score':'exact margin';
+  return 'Final · '+game[0]+' '+final.awayScore+' – '+game[2]+' '+final.homeScore+' · '+result+', '+margin;
+}
+if(typeof window!=='undefined')window.deskPrimaryCalls=Object.freeze({conviction,dailyLeaders,review,grade,describe,lineLink,describePaper,paperBlock});

@@ -2072,6 +2072,8 @@ function card(game,{archive=false,full=false}={}){
         scoreLine.append(document.createTextNode(" "),node("span",closest.error===0?"Exact score":closest.leaders.length>1?"Tied for closest":"Closest score","pick-score-badge"));
       }
       pickCell.append(scoreLine);
+      const confidence=window.deskPrimaryCalls?.conviction?.(picks[key]);
+      if(confidence)pickCell.append(node("span",confidence,"pick-forecast"));
     }
     row.append(labelCell,pickCell);
     list.append(row);
@@ -2148,7 +2150,9 @@ function card(game,{archive=false,full=false}={}){
         detail.append(node("strong",source),document.createTextNode(" · "),stamp);
         if(primary)detail.append(node("br"),node("strong",primary.label+" · "),document.createTextNode(primary.reason));
         if(pick.reason&&pick.reason!==primary?.reason)detail.append(document.createTextNode((primary?" · Why "+pick.winner+" outright · ":" · ")+pick.reason));
-        if(pick.counterpoint) detail.append(document.createTextNode(" "+pick.counterpoint));
+        if(pick.counterpoint) detail.append(node("br"),node("strong","What could flip it · "),document.createTextNode(pick.counterpoint));
+        const recap=window.deskPrimaryCalls?.review?.(game,pick,validScoreForecast(game,pick),final);
+        if(recap)detail.append(node("br"),node("strong",recap));
       } else detail.append(node("strong",name));
       if(choice) appendAnchorChoice(detail,game,choice,final);
       else if(pick&&!pick.call&&!archive) detail.append(node("br"),node("span","No market call filed."));
@@ -2176,10 +2180,10 @@ function card(game,{archive=false,full=false}={}){
 }
 
 const liveReporters = [
-  {key:"muse",name:"Muse",colour:"violet",role:"The Tape Room",bio:"Quick on the useful number and what the tape still can’t tell us.",art:'<path d="M28 52q-13-5-15 9q-1 8 9 7l8-4m37-12q13-5 15 9q1 8-9 7l-8-4" fill="#e4ceb6"/><path d="M37 61q-13 2-13 9q0 5 8 5h10l6-6 5 6h12q8 0 8-6 0-7-13-8" fill="#ccae91"/><path d="M25 47V32C25 16 34 7 48 7s23 9 23 25v15c0 14-10 23-23 23s-23-9-23-23z" fill="#e9d6be" stroke="#f7e7d3" stroke-width="3" stroke-linecap="round" stroke-dasharray="1.6 1.3"/><rect x="32" y="25" width="32" height="33" rx="14" fill="#f5dfc8"/><circle cx="41" cy="38" r="2.7" fill="#281e21"/><circle cx="55" cy="38" r="2.7" fill="#281e21"/><ellipse cx="37" cy="44" rx="4" ry="2.3" fill="#f2a6a0"/><ellipse cx="59" cy="44" rx="4" ry="2.3" fill="#f2a6a0"/><path d="M44 45q4 5 8 0" fill="none" stroke="#774b4d" stroke-width="2.1" stroke-linecap="round"/>'},
+  {key:"muse",name:"Muse",colour:"violet",role:"The Situational Analyst",bio:"Looks for the cost of travel, short rest and a tough venue.",art:'<path d="M28 52q-13-5-15 9q-1 8 9 7l8-4m37-12q13-5 15 9q1 8-9 7l-8-4" fill="#e4ceb6"/><path d="M37 61q-13 2-13 9q0 5 8 5h10l6-6 5 6h12q8 0 8-6 0-7-13-8" fill="#ccae91"/><path d="M25 47V32C25 16 34 7 48 7s23 9 23 25v15c0 14-10 23-23 23s-23-9-23-23z" fill="#e9d6be" stroke="#f7e7d3" stroke-width="3" stroke-linecap="round" stroke-dasharray="1.6 1.3"/><rect x="32" y="25" width="32" height="33" rx="14" fill="#f5dfc8"/><circle cx="41" cy="38" r="2.7" fill="#281e21"/><circle cx="55" cy="38" r="2.7" fill="#281e21"/><ellipse cx="37" cy="44" rx="4" ry="2.3" fill="#f2a6a0"/><ellipse cx="59" cy="44" rx="4" ry="2.3" fill="#f2a6a0"/><path d="M44 45q4 5 8 0" fill="none" stroke="#774b4d" stroke-width="2.1" stroke-linecap="round"/>'},
   {key:"grok",name:"Grok",colour:"cyan",role:"The Contrarian",bio:"Blunt and dry. Tests the premise before calling the game.",art:'<circle cx="48" cy="38" r="31" fill="#11131a" stroke="#d0cfd6" stroke-width="2.1"/><path d="M21 26a30 30 0 0 1 31-17" fill="none" stroke="#efedf2" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/><path d="m51 30 7-12m6 14 7-12" fill="none" stroke="#fafafa" stroke-width="5.5" stroke-linecap="round"/>'},
-  {key:"openai",name:"Dot",colour:"lime",role:"The Ringleader",bio:"Keeps the desk on the clock, then calls back the panel’s strongest point.",art:'<path d="M19 56c0-17 11-32 28-32 18 0 31 14 31 31 0 11-9 17-30 17-20 0-29-6-29-16Z" fill="#2659dc" stroke="#80a6ff" stroke-width="2"/><path d="M25 47q4-11 14-14" fill="none" stroke="#8bb1ff" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round"/><path d="M25 28c3-10 14-17 27-17 13 0 21 5 23 10 2 6-3 9-12 9H29q-6 0-4-2Z" fill="#111219" stroke="#434456" stroke-width="1.3"/><path d="m51 12 2-5" stroke="#151620" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="42" cy="51" rx="3.9" ry="6.5" fill="#0a1842"/><ellipse cx="57" cy="51" rx="3.9" ry="6.5" fill="#0a1842"/>'},
-  {key:"claude",name:"Claude",colour:"peach",role:"The Risk Analyst",bio:"Names the assumption. Looks for the one thing that could flip it.",art:'<circle cx="48" cy="39" r="30" fill="#cb775f" stroke="#eba38a" stroke-width="2"/><path d="M32 55c-8-3-8-12-1-21 5-7 13-12 18-10 6 3 3 10-2 15-4 4-9 7-13 10m7 3c3 1 7-2 10-6 5-8 10-14 16-12 8 2 6 12 0 19-5 5-11 7-16 4" fill="none" stroke="#241a21" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'}
+  {key:"openai",name:"Dot",colour:"lime",role:"The Strategist",bio:"Uses scoring margins to map out how the game unfolds.",art:'<path d="M19 56c0-17 11-32 28-32 18 0 31 14 31 31 0 11-9 17-30 17-20 0-29-6-29-16Z" fill="#2659dc" stroke="#80a6ff" stroke-width="2"/><path d="M25 47q4-11 14-14" fill="none" stroke="#8bb1ff" stroke-opacity=".6" stroke-width="2.5" stroke-linecap="round"/><path d="M25 28c3-10 14-17 27-17 13 0 21 5 23 10 2 6-3 9-12 9H29q-6 0-4-2Z" fill="#111219" stroke="#434456" stroke-width="1.3"/><path d="m51 12 2-5" stroke="#151620" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="42" cy="51" rx="3.9" ry="6.5" fill="#0a1842"/><ellipse cx="57" cy="51" rx="3.9" ry="6.5" fill="#0a1842"/>'},
+  {key:"claude",name:"Claude",colour:"peach",role:"The Tactician",bio:"Finds the matchup or adjustment that could decide the game.",art:'<circle cx="48" cy="39" r="30" fill="#cb775f" stroke="#eba38a" stroke-width="2"/><path d="M32 55c-8-3-8-12-1-21 5-7 13-12 18-10 6 3 3 10-2 15-4 4-9 7-13 10m7 3c3 1 7-2 10-6 5-8 10-14 16-12 8 2 6 12 0 19-5 5-11 7-16 4" fill="none" stroke="#241a21" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'}
 ];
 function featuredGame(slate, getPicks=visiblePicks) {
   const metrics = game => {
@@ -2310,6 +2314,33 @@ function episodeLines(game,picks) {
     host("That’s the desk. The full slate is below.","outro");
     return lines;
   }
+  if(game[6]!==pilotRecording.fixture){
+    const margins=[];
+    sources.forEach((r,i)=>{
+      const p=picks[r.key], team=p.winner===away?awayName:homeName;
+      const score=validScoreForecast(game,p);
+      const by=score?Math.abs(score.awayScore-score.homeScore):null;
+      if(by)margins.push(by);
+      const previous=i?sources[i-1]:null;
+      const prompt=!previous?"who wins and why?":picks[previous.key].winner!==p.winner?
+        "you disagree with "+previous.name+". What swings it?":"you agree on the winner. What decides it for you?";
+      host(r.key==="openai"?"Here’s my own pregame call.":r.name+", "+prompt);
+      const call=team+(by?" by "+by:" to win")+". ";
+      lines.push({speaker:r.name,source:"Desk edit of filed pick",key:r.key,pick:team,text:call+p.reason});
+    });
+    const risk=sources.find(r=>picks[r.key].counterpoint?.trim());
+    if(risk){
+      host(risk.key==="openai"?"Here’s what could change my read.":risk.name+", what could prove you wrong?");
+      lines.push({speaker:risk.name,source:"Filed counterpoint",key:risk.key,text:picks[risk.key].counterpoint});
+    }
+    const votes=sources.filter(r=>picks[r.key].winner===away).length;
+    const verdict=votes&&votes<sources.length?votes+" for "+awayName+", "+(sources.length-votes)+" for "+homeName+".":
+      (sources.length===1?"One pick":"Everyone")+" for "+(votes?awayName:homeName)+".";
+    host(verdict+(margins.length>1&&Math.min(...margins)!==Math.max(...margins)?" The margins run from "+Math.min(...margins)+" to "+Math.max(...margins)+".":""),"consensus");
+    host("See the full slate below.","outro");
+    return lines;
+  }
+  // Keep the recorded pilot transcript aligned with its audio.
   sources.forEach((r,i)=>{
     const p=picks[r.key], team=p.winner===away?awayName:homeName;
     const source=r.key==="openai"&&p.source==="manual"?"Manual pick":r.name;
@@ -2723,7 +2754,7 @@ function render(announce=true){
   if(window.deskAnchorFeed?.({
     active:activeSectionHash()==="#anchor-feed", games:selection, day:selectedPacificDay,
     filter, league:activeLeague, term, roster:predictors, leagues:windows, predictions:predictionPicks,
-    scoreFor:validScoreForecast, calls:anchorChoices, finalFor, render:()=>render(false)
+    isLeader:window.deskDailyLeader, scoreFor:validScoreForecast, calls:anchorChoices, finalFor, render:()=>render(false)
   }))return;
   for(const league of shownLeagues){
     const i=windows.indexOf(league);
@@ -3245,6 +3276,7 @@ function syncDailyBoard(announce=true,force=false){
     renderCommentary();
     return;
   }
+  window.deskDailyLeader=window.deskPrimaryCalls?.dailyLeaders?.(releasedGames,predictionPicks,validScoreForecast,pacificDay);
   if(basePacificDay && current!==basePacificDay) selectedOffset=0;
   if(!basePacificDay && current==="2026-11-28" && /(?:^|[?&])market=sea-sf(?:&|$)/.test(window.location.search??"")) selectedOffset=1;
   if(current!==basePacificDay || neonChanged) renderTodayStandings(current);
@@ -3796,7 +3828,8 @@ function gameCenterView(game) {
       const score=validScoreForecast(game,pick), market=choice?node("p",null,"gc-market"):null;
       const primary=window.deskPrimaryCalls?.describe(game,pick,final);
       if(choice)appendAnchorChoice(market,game,choice,final);
-      return [{key,name,primary,winner:pick?.winner,margin:score?Math.abs(score.awayScore-score.homeScore):null,pick:pick?(pick.winner===awayCode?away:home)+" to win":null,
+      return [{key,name,primary,confidence:window.deskPrimaryCalls?.conviction?.(pick),
+        leader:window.deskDailyLeader?.(game,key),review:window.deskPrimaryCalls?.review?.(game,pick,score,final),winner:pick?.winner,margin:score?Math.abs(score.awayScore-score.homeScore):null,pick:pick?(pick.winner===awayCode?away:home)+" to win":null,
         forecast:score?awayCode+" "+score.awayScore+" · "+homeCode+" "+score.homeScore:null,
         result:pick&&final?.status==="final"?(final.winner===pick.winner?"Correct":"Missed"):null,
         reason:pick?.reason,counterpoint:pick?.counterpoint,model:pick?.model,filed:pick?.receivedAt,market,

@@ -114,6 +114,9 @@
   function tile(g,picks,final,league,archive,spread,roster=[],feed){
     const c=counts(g,picks);
     const locked=lockedPicks(g,picks,roster,final);
+    const leaders=roster.filter(([key])=>picks[key]&&window.deskDailyLeader?.(g,key))
+      .map(([key,name])=>name+' · '+picks[key].winner);
+    const highlight=leaders.length?'Pick of the Day · '+leaders.join(' / '):'';
     const decisions=roster.map(([key])=>picks[key]?.paper?.decision);
     const entered=decisions.filter(d=>d==='pick').length,passed=decisions.filter(d=>d==='pass').length;
     const paper=(entered||passed?'Paper · ':'')+[entered?entered+' '+(entered===1?'pick':'picks'):'',passed?passed+' '+(passed===1?'pass':'passes'):''].filter(Boolean).join(' · ');
@@ -157,8 +160,8 @@
       const probabilities=chances?roster.filter(([key])=>picks[key]?.winner).map(([key,name])=>
         name+' projected '+picks[key].winner+', '+chanceOf(g,s,picks[key].winner)+' to win'):[];
       a.setAttribute('aria-label',[title(g),time.textContent,scoreLabel(g,s),(locked?'Outright votes. ':'')+votes,
-        ...(locked?.labels??[]),...probabilities,paper,summary,'View details'].filter(Boolean).join('. '));
-      a.replaceChildren(meta,teams,...(locked?[locked.box]:[]),...(chances?[chances]:[]),bottom);
+        ...(locked?.labels??[]),...probabilities,highlight,paper,summary,'View details'].filter(Boolean).join('. '));
+      a.replaceChildren(meta,teams,...(highlight?[build("strong","desk-conviction",highlight)]:[]),...(locked?[locked.box]:[]),...(chances?[chances]:[]),bottom);
     }
     if(feed)feed.bind(a,g,draw);else draw(final);
     root.append(a);return root;
@@ -317,7 +320,7 @@
     if(!current)return;
     const {id,load}=current;
     const data=load();
-    const stamp=data?JSON.stringify([id,data.picks,data.view.final,data.view.official,data.view.picks.map(p=>p.market?.textContent)]):'missing';
+    const stamp=data?JSON.stringify([id,data.picks,data.view.final,data.view.official,data.view.picks.map(p=>[p.market?.textContent,p.leader])]):'missing';
     if(current.signature===stamp)return;
     current.signature=stamp;
     const head=build('header','detail-head'),h=build('h1');h.id='matchup-name';
@@ -353,6 +356,19 @@
     }
     const analysis=build('section','detail-votes');
     analysis.append(build('h2','',hasPrimary?'Locked picks':c.split?'Why the Anchors disagree':c.n?'The Anchors’ picks':'Pregame picks'));
+    const scored=view.picks.filter(p=>p.forecast&&Number.isFinite(p.margin));
+    if(scored.length>1){
+      const order=scored.slice().sort((a,b)=>(a.winner===g[0]?a.margin:-a.margin)-(b.winner===g[0]?b.margin:-b.margin));
+      const low=order[0],high=order.at(-1);
+      const call=p=>p.name+' has '+p.winner+' by '+p.margin;
+      if(low.winner!==high.winner||low.margin!==high.margin)
+        analysis.append(build('p','reason-text',call(high)+'. '+call(low)+'.'));
+    }
+    if(view.picks.some(p=>p.confidence)){
+      const note=build('p','muted','Percentages estimate an outright win. Each Anchor’s highest estimate of 70% or more with a score and counterpoint earns Pick of the Day across the Pacific slate so far. ');
+      note.append(anchor('#track-record/markets','Compare confidence with results','primary-line-source'));
+      analysis.append(note);
+    }
     if(hasPaper)analysis.append(build('p','muted','The featured call and projected winner are forecasts. Each Anchor can make a separate paper pick at the quoted odds or pass. Estimated returns can differ from actual results.'));
     else if(hasPrimary)analysis.append(build('p','muted','Each pick is graded on the side shown. Outright projections show who the Anchor expects to win the game.'));
     if(!c.n)analysis.append(build('p','muted','No winner picks have been published for this game.'));
@@ -399,6 +415,16 @@
           top.append(result);
         }
         detail.append(top);
+        if(p.leader)detail.append(build('strong','desk-conviction','Pick of the Day'));
+        if(p.confidence){
+          const estimate=build('p','reason-projection','Pregame · '+p.confidence);
+          const meter=build('meter','desk-win-meter');
+          meter.min=0;meter.max=100;meter.value=Math.round(picks[p.key].winnerProbability*100);
+          meter.setAttribute('aria-label',p.name+' pregame win probability for '+p.winner);
+          estimate.append(meter);
+          detail.append(estimate);
+        }
+        if(p.review)detail.append(build('p','reason-text',p.review));
         if(primary){
           detail.append(build('p','reason-projection',[primary.projection,p.forecast].filter(Boolean).join(' · ')));
           if(primary.line)detail.append(window.deskPrimaryCalls.lineLink(primary));
@@ -406,7 +432,7 @@
         if(paper)detail.append(window.deskPrimaryCalls.paperBlock(paper));
         if(primary?.reason)detail.append(build('p','reason-text',primary.reason));
         if(p.reason&&p.reason!==primary?.reason)detail.append(build('p','reason-text',(primary?'Why '+p.winner+' outright · ':'')+p.reason));
-        if(p.counterpoint)detail.append(build('p','reason-text',p.counterpoint));
+        if(p.counterpoint)detail.append(build('p','reason-text','What could flip it · '+p.counterpoint));
         if(p.market)detail.append(p.market);
         const tag=source?.querySelector('.pick-score-badge');
         if(tag)detail.append(tag);

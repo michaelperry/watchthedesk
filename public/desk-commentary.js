@@ -1,5 +1,5 @@
 // Editorial views of public filings. The board owns identity and receipt validation.
-import {describe,describePaper,lineLink,paperBlock} from './desk-primary-calls.js?v=2';
+import {conviction,review,describe,describePaper,lineLink,paperBlock} from './desk-primary-calls.js?v=3';
 const configuredAnchors = new Set(['grok', 'openai', 'muse', 'claude', 'neon']);
 const text = value => typeof value === 'string' ? value.trim() : '';
 const pregame = (stamp, now, start) => Date.parse(stamp) <= now && Date.parse(stamp) < start;
@@ -23,7 +23,7 @@ function marketNote(choice, game, now, start) {
   return label ? {label, reason: text(choice.reason)} : null;
 }
 
-export function buildNotes({games, roster, leagues, predictions, scoreFor, calls, finalFor}, now = Date.now()) {
+export function buildNotes({games, roster, leagues, predictions, scoreFor, calls, finalFor, isLeader}, now = Date.now()) {
   const notes = [];
   for (const game of games) {
     const [away, awayName, home, homeName, league, , id, startsAt] = game;
@@ -40,7 +40,8 @@ export function buildNotes({games, roster, leagues, predictions, scoreFor, calls
       const forecast = score && pregame(score.receivedAt, now, start)
         ? {away: score.awayScore, home: score.homeScore} : null;
       const primary = describe(game,pick,final),paper=describePaper(pick.paper);
-      voices.push({key, name, winner: pick.winner, reason: text(pick.reason), ...(primary ? {primary} : {}),
+      const confidence=conviction(pick), recap=review(game,pick,forecast?score:null,final);
+      voices.push({key, name, ...(confidence?{confidence,leader:!!isLeader?.(game,key)}:{}), ...(recap?{recap}:{}), winner: pick.winner, reason: text(pick.reason), ...(primary ? {primary} : {}),
         ...(paper ? {paper} : {}),
         counter: text(pick.counterpoint), filed: pick.receivedAt, forecast,
         market: marketNote(markets[key], game, now, start)});
@@ -105,6 +106,8 @@ function voiceBlock(note, row) {
     ? note.away + ' ' + row.forecast.away + ' · ' + note.home + ' ' + row.forecast.home
     : 'Winner ' + row.winner));
   block.append(line);
+  if(row.confidence)block.append(el('strong',(row.leader?'Pick of the Day · ':'')+row.confidence));
+  if(row.recap)block.append(el('p',row.recap,'market'));
   if(row.paper)block.append(paperBlock(row.paper,{compact:true}));
   if (row.primary) {
     const p = row.primary;
@@ -116,7 +119,7 @@ function voiceBlock(note, row) {
   if (row.primary?.reason !== row.reason) block.append(el('p', row.reason, 'reason'));
   if (row.counter) {
     const counter = el('p', null, 'counter');
-    counter.append(el('strong', 'Counterpoint '), row.counter);
+    counter.append(el('strong', 'What could flip it · '), row.counter);
     block.append(counter);
   }
   if (row.market) {

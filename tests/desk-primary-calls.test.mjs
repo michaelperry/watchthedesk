@@ -112,3 +112,28 @@ test('paper cards distinguish prices, stressed estimates, passes and independent
  const pass=render({decision:'pass',reason:'No qualifying price.',pricedAt:paper.pricedAt});
  assert.match(pass,/Paper decision · Pass No qualifying price./);assert.doesNotMatch(pass,/Pending|ROI|Won|Lost|Break-even/);
 });
+
+test('conviction follows outright probability, never a line, live score or missing estimate',()=>{
+ for(const [pct,label] of [[50,'Slight lean'],[54,'Slight lean'],[55,'Lean'],[60,'Confident'],[70,'Strong conviction'],[80,'Highest conviction'],[99,'Highest conviction']]){
+   assert.equal(calls.conviction({...pick,winnerProbability:pct/100}),'MIN to win · '+pct+'% · '+label);
+ }
+ for(const p of [undefined,null,'0.70',.49,1])assert.equal(calls.conviction({...pick,winnerProbability:p}),'');
+});
+test('one daily leader per anchor across the slate, independent of ordering, with a score and risk required',()=>{
+ const games=['a','b','c','d','e'].map((id,i)=>game.with(6,id).with(7,i===4?'2026-12-18T03:00:00Z':game[7]));
+ const predictions=g=>({openai:{...pick,winnerProbability:g[6]==='a'?.71:.8,counterpoint:g[6]==='b'?'':'Home foul trouble.'},
+   neon:{...pick,winnerProbability:.69,counterpoint:'Home foul trouble.'}});
+ for(const order of [games,[...games].reverse()]){
+  const leader=calls.dailyLeaders(order,predictions,g=>g[6]!=='d',date=>date.toISOString().slice(0,10));
+  assert.deepEqual(games.filter(g=>leader(g,'openai')).map(g=>g[6]),['c','e']);
+  assert.ok(games.every(g=>!leader(g,'neon')));
+ }
+});
+test('winner review uses signed margins and verified finals only',()=>{
+ const forecast={awayScore:110,homeScore:107};
+ assert.match(calls.review(game,{winner:'LAL'},forecast,final),/Winner missed, margin off by 6/);
+ assert.match(calls.review(game,pick,final,final),/Winner right, exact score/);
+ assert.match(calls.review(game,pick,{awayScore:100,homeScore:103},final),/exact margin/);
+ assert.match(calls.review(game,pick,forecast,tie),/Tie, margin off by 3/);
+ for(const result of [null,{status:'void'},{...final,status:'live'}])assert.equal(calls.review(game,pick,forecast,result),'');
+});

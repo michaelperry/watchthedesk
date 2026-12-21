@@ -163,7 +163,9 @@ function show(stem){
       }
       text('–',x+w/2,y+157,58,bold,rule,'center');
     }
-    const fact=edit.facts?.[item.anchor]||[String(a+b),league==='NHL'?'Projected goals':'Projected points'];
+    const fact=edit.facts?.[item.anchor]||(item.winPct
+      ? [item.winPct+'%',team+' win estimate']
+      : [String(a+b),league==='NHL'?'Projected goals':'Projected points']);
     if(fact&&!v){
       const top=y+234;
       line(x,top,x+w,top,2,rule);

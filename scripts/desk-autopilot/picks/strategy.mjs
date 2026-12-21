@@ -1,11 +1,11 @@
 // No quote or market direction enters inference. The agent sets the minimum
 // signed handicap independently. The public call is fixed once, at receipt.
 const focus={
- openai:'Compare scoring margins and the reliability of the sample.',
- claude:'Compare strength of opposition and tactical mismatches.',
- grok:'Check confirmed availability and what has actually changed.',
- muse:'Check rest, travel, neutral venues and scheduling effects.',
- neon:'Challenge outliers, weak samples and double-counted trends.'
+ openai:'Strategist. Weigh scoring margins and sample quality. Explain how the winner builds its lead.',
+ claude:'Tactician. Identify a matchup or adjustment that decides the game. Account for opponent quality.',
+ grok:'Contrarian. Bluntly challenge the obvious read using confirmed changes or availability. Never force an upset.',
+ muse:'Situational analyst. Trace rest, travel or venue to a specific effect on play.',
+ neon:'Skeptic. Test a flashy streak against the larger sample. Say which signal you trust and why.'
 };
 const pct=v=>Number.isInteger(v)&&v>=50&&v<=99;
 const half=n=>Number.isFinite(n)&&Math.abs(n)<=80&&Number.isInteger(n*2);
@@ -36,8 +36,8 @@ export function strategyPrompt(rows,provider){
    'Test both sides, opponent-adjusted performance, availability, rest, venue and missing evidence. '+focus[provider],
    ...notes,
    'Pick the likely winner incl OT. Separately choose SU or one conditional spread. Give the minimum signed points at which you prefer that team to cover, and its cover chance at that threshold. A projected 3-point loser could qualify at +8.5. Never invent a quote.',
-   'Return only JSON rows in an array: [id,winnerCode,awayScore,homeScore,reason,counterpoint,reasonFactIndex,counterFactIndex,winnerPct,spreadTeamOrSU,minPoints,spreadReason,coverPct,propPct].',
-   'Exact codes. Integer scores away first, higher score wins, no ties. Reason and strongest risk are distinct specific sentences (12-170 chars each) citing two different zero-based fact indices. Winner and cover percentages are integers 50-99. Use "SU",null,null,null or team code, signed points in 0.5 steps, matchup reason (12-150 chars, no line or odds), coverPct. Insufficient game evidence: [id,"PASS",shortReason].',
+   'Return only JSON rows in an array: [id,winnerCode,awayScore,homeScore,reason,counterpoint,reasonFactIndex,counterFactIndex,winnerPct,spreadTeamOrSU,minPoints,spreadReason,coverPct,propPct,watch].',
+   'Exact codes. Integer scores away first, higher score wins, no ties. First person, decisive even on a lean. Reason (12-95 chars): name the winner and explain why one verified advantage matters. Watch (12-70 chars): predict an observable turning point or pattern consistent with that advantage and score. Both use reasonFactIndex. Counterpoint (12-160 chars): say how the opponent could overturn your call using a different fact. Zero-based indices. No generic praise, unsupported tactics or inflated confidence. If data is thin, use the projected margin as the watch and acknowledge uncertainty. Winner and cover percentages are integers 50-99. Use "SU",null,null,null or team code, signed points in 0.5 steps, matchup reason (12-150 chars, no line or odds), coverPct. Insufficient game evidence: [id,"PASS",shortReason].',
    props?'propPct is the first named player outcome chance if playing (integer 1-99). Weigh sample size, usage and opponent. Null if absent or uncertain.':'propPct must be null.',
    'Use two distinct fact IDs per game. Input [id,away,home,league,UTC start,[[factID,text],...]'+(props?',player question':'')+']:',
    JSON.stringify(rows.map(f=>[f.fixtureId,f.away,f.home,f.league,f.startsAt,f.facts.map((fact,i)=>[i,fact]),...(props?[f.prop?.prompt??null]:[])]))

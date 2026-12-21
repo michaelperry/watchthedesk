@@ -73,6 +73,14 @@
     content.replaceChildren();
     returns(data,players);
     if(!total)return;
+    const calibrated=players.filter(([,a])=>a.forecast?.graded);
+    if(calibrated.length){
+      const rate=(n,total)=>(100*n/total).toFixed(1)+'%';
+      content.append(el('h3','Confidence vs. results'),
+        table('Outright forecasts over the last 28 days',['Anchor','Games','Avg. estimate','Actual wins'],
+          calibrated.map(([name,{forecast:f}])=>[name,f.graded,rate(f.expected,f.graded),rate(f.wins,f.graded)])),
+        el('p','Only graded outright picks with a pregame probability count. If the estimate exceeds the win rate, the Anchor was overconfident on average. Small samples can swing sharply.','score-note'));
+    }
     content.append(el('h3','Primary pick accuracy'));
     const primary=players.map(([name,a])=>[name,score(a.straight_up),score(a.spread),a.spread.pushes,a.spread.pending+a.straight_up.pending]);
     content.append(table('Primary calls for the last 28 days',['Anchor','Straight up','Spread','Pushes','Pending'],primary),

@@ -193,9 +193,9 @@ function validateRows(provider,rows,receipt,text) {
     if (!validEnvelope) {reject(text===null?'incomplete_response':'invalid_response'); continue;}
     if (!matches.length) {reject('omitted'); continue;}
     if (matches.length!==1) {reject('duplicate'); continue;}
-    const row=matches[0], [,winner,awayScore,homeScore,reason,counterpoint,a,b]=row;
+    const row=[...matches[0]], [,winner,awayScore,homeScore,reason,counterpoint,a,b]=row;
     if (row.length===3 && winner==='PASS' && validText(awayScore,5,220)) {reject('pass'); continue;}
-    if (![8,12,13,14].includes(row.length)) {reject('invalid_shape'); continue;}
+    if (![8,12,13,14,15].includes(row.length)) {reject('invalid_shape'); continue;}
     if (![awayScore,homeScore].every(v=>nonnegative(v)&&v<=leagues.get(league)) || awayScore===homeScore ||
         ((league.includes('basketball') || ['NBA','NBA Cup','NCAAM','NCAAB'].includes(league)) && Math.min(awayScore,homeScore)<1) ||
         (['NFL','NCAAF','NCAA football'].includes(league) && [awayScore,homeScore].includes(1))) {reject('invalid_score'); continue;}
@@ -204,7 +204,20 @@ function validateRows(provider,rows,receipt,text) {
         reason.trim().toLowerCase()===counterpoint.trim().toLowerCase()) {reject('invalid_explanation'); continue;}
     if (a===b || ![a,b].every(n=>nonnegative(n) && n<f.facts.length) || f.facts[a].trim().toLowerCase()===f.facts[b].trim().toLowerCase())
       {reject('invalid_evidence'); continue;}
-    accepted.push({anchor:provider,fixtureId,away,home,winner,awayScore,homeScore,reason:reason.trim(),counterpoint:counterpoint.trim(),
+    // Keep the two sentences together in every existing receipt and broadcast.
+    // Older providers may still return the single-reason format.
+    const generic=/^(?:i (?:like|pick|take|trust) |i.m (?:taking|going with) )?[^.]{0,32}?(?:is the better team|has the edge|wants it more|will find a way|could go either way|anything can happen|should win|plays? well|can win)[.! ]*$/i;
+    if ([reason,counterpoint].some(x=>generic.test(x.trim()))) {reject('invalid_explanation');continue;}
+    if (row.length===15) {
+      const watch=row[14];
+      if (!Number.isInteger(row[8])||row[8]<50||row[8]>99||!validText(watch,12,70)||
+          /https?:|www\.|\b(?:guaranteed|risk[- ]?free|place a bet|bet now)\b/i.test(watch)||
+          generic.test(watch.trim())||[reason,counterpoint].some(x=>x.trim().toLowerCase()===watch.trim().toLowerCase())||
+          reason.length>95||counterpoint.length>160) {reject('invalid_explanation');continue;}
+      row[4]=reason.trim().replace(/([^.!?])$/,'$1.')+' '+watch.trim();
+    }
+    accepted.push({anchor:provider,fixtureId,away,home,winner,awayScore,homeScore,reason:row[4].trim(),counterpoint:counterpoint.trim(),
+      ...(row.length===15?{watch:row[14].trim()}:{}),
       ...decideCall(f,row,receipt.receivedAt),factIndices:[a,b],sources:[...sources],model:receipt.model,receivedAt:receipt.receivedAt,receiptSha256:receipt.receiptSha256});
   }
   return {accepted,rejected,unexpectedRows};

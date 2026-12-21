@@ -116,6 +116,7 @@ test('the public view puts net returns, prices and matched comparisons ahead of 
   fetch:async()=>({ok:true,json:async()=>data})});
  await new Promise(resolve=>setImmediate(resolve));
  const view=JSON.stringify(content);
+ assert.match(view,/Confidence vs. results/);assert.match(view,/64.0%/);
  assert.match(view,/Paper returns by Anchor/);assert.match(view,/Underdogs/);
  assert.match(view,/\+148\.8%/);assert.match(view,/Against the favorite/);
  assert.ok(view.indexOf('Returns by pick type')<view.indexOf('Primary pick accuracy'));

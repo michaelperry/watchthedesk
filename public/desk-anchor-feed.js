@@ -1,7 +1,7 @@
 // One feed entry per verified public winner pick. Reuse all the same receipt
 // and score checks as the board. A separate market opinion remains separate.
-import {buildNotes} from './desk-commentary.js?v=paper1';
-import {lineLink,paperBlock} from './desk-primary-calls.js?v=2';
+import {buildNotes} from './desk-commentary.js?v=voice1';
+import {lineLink,paperBlock} from './desk-primary-calls.js?v=3';
 
 const perPage=8;
 const clock=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles',timeZoneName:'short'});
@@ -56,6 +56,9 @@ function card({note,voice,winner,result},now){
   if(primary)details.append(el('span','score',primary.projection));
   if(voice.forecast)details.append(el('span','score',(primary?'':'Projection ')+note.away+' '+voice.forecast.away+' – '+note.home+' '+voice.forecast.home));
   body.append(meta,title);
+  if(voice.leader)body.append(el('strong','label','Pick of the Day'));
+  if(voice.confidence)body.append(el('p','case',voice.confidence));
+  if(voice.recap)body.append(el('p','market',voice.recap));
   if(details.childElementCount)body.append(details);
   if(primary?.line)body.append(lineLink(primary));
   if(voice.paper)body.append(paperBlock(voice.paper,{compact:true}));
@@ -66,7 +69,7 @@ function card({note,voice,winner,result},now){
   }
   if(voice.counter){
     const risk=el('p','risk');
-    risk.append(el('strong','label','Counterpoint '),voice.counter);body.append(risk);
+    risk.append(el('strong','label','What could flip it · '),voice.counter);body.append(risk);
   }
   if(voice.market){
     const market=el('p','market');

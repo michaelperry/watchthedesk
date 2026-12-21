@@ -61,7 +61,7 @@ test('the homepage rechecks eligibility across visibleFrom on the same tab witho
   assert.ok(from>0 && to>from);
   const node=(tag,label)=>({tag,label,children:[],setAttribute(){},querySelectorAll(){return [];},
     append(...nodes){this.children.push(...nodes);},replaceChildren(){this.children=[];}});
-  const ctx=vm.createContext({node,selectedOffset:0,plannedGameOfDay:{},todayGames:[],studio:{},window:{},
+  const ctx=vm.createContext({node,selectedOffset:0,plannedGameOfDay:{},todayGames:[],studio:{},window:{location:{pathname:"/",hash:""}},
     featureMedia:node('div'),featureCopy:node('div'),featuredEditionKey:'',refreshRamsEpisodeNote(){},
     releasedEpisode:(_day,at)=>at>=now?release:null});
   vm.runInContext(js.slice(from,to),ctx);

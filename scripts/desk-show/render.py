@@ -95,8 +95,21 @@ def dialogue(story, extra=False):
         txt = txt.replace(item['anchor']+' also raises a concern.', 'Here’s my concern.')
         return beats(i, txt)
     episode = beats(0, intro['voice'])
+    lead, challenger = (story['segments'][i] for i in picks[:2])
+    split = lead['headline'].split()[0] != challenger['headline'].split()[0]
     for i in range(1,len(casts)+1):
+        if i == picks[1] and lead.get('winPct'):
+            question = 'why do you see it differently?' if split else 'you agree on the winner. What decides it for you?'
+            episode.append([0, f"{lead['anchor']} puts it at {lead['winPct']} percent. {challenger['anchor']}, {question}"])
         episode += line(i)
+    # Two-pick editions already have a dedicated counterpoint segment.
+    if len(picks) > 2:
+        risks = [i for i in picks if story['segments'][i].get('risk')]
+        if risks:
+            i = max(risks, key=lambda j: story['segments'][j]['winPct'])
+            item = story['segments'][i]
+            episode.append([0, f"{item['anchor']}, what could break your prediction?"])
+            episode += beats(i, item['risk'])
     episode += beats(len(casts)+1, closing['voice'])
     reel = [[0, intro['headline']+'.'],[0,intro['matchup']+'.']] + line(picks[0]) + line(picks[1])
     reel.append([len(casts)+1, 'What’s your call?'])

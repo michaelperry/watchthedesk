@@ -67,13 +67,22 @@ function render(day,{f,away,home}){
   first.sort(sort);second.sort(sort);
   const voices=split?[first[0],second[0],first[1],second[1]??first[2]].filter(Boolean):
     [first[0],first.at(-1),...first.slice(1,-1)].slice(0,3);
+  // Preserve the exact story hashes of prior editions. Only the new two-part
+  // filings carry a watch sentence and can supply an on-air challenge.
   for(const p of voices){
     const name=anchors.get(p.anchor),team=winner(p),points=margin(p);
     const reason=p.reason.trim().replace(/\s+/g,' ');
     const score=f.awayCode+' '+p.awayScore+' – '+f.homeCode+' '+p.homeScore;
     const spoken=spokenReason(reason,f);
+    const prob=p.winnerProbability;
+    const enhanced=usable(p.watch)&&reason.endsWith(p.watch)&&Number.isFinite(prob)&&prob>=.5&&prob<=.99;
     add(name+' · Projection',p.winner+' by '+points,reason,
       (segments.length===1?name+' takes ':segments.length===2&&split?name+' goes the other way, with ':name+' has ')+spokenName(team)+' by '+points+'. '+spoken,name,score);
+    if(enhanced){
+      const segment=segments.at(-1);
+      segment.winPct=Math.round(prob*100);
+      if(usable(p.counterpoint))segment.risk=spokenReason(p.counterpoint,f);
+    }
   }
   if(voices.length===2){
     const p=voices.find(p=>usable(p.counterpoint));

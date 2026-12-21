@@ -292,3 +292,17 @@ test('priced player and spread opportunities ask for independent probabilities w
  assert.equal(skip.accepted[0].propEstimate,undefined);
  assert.equal(skip.accepted[0].condition.coverProbability,undefined);
 });
+
+test('spoken forecasts retain the evidence, observable prediction and independent win estimate',async()=>{
+ const call=[...row,53,'SU',null,null,null,null,'I expect a one-possession game until the final minute.'];
+ const {accepted:[pick]}=await withRows([call]);
+ assert.equal(pick.reason,row[4]+' '+call[14]);
+ assert.equal(pick.call.reason,pick.reason);
+ assert.equal(pick.watch,call[14]);
+ assert.equal(pick.winnerProbability,.53);
+ assert.deepEqual(pick.factIndices,[0,1]);
+ for(const [index,value] of [[4,'AAA is the better team.'],[5,'Anything can happen.'],[14,'AAA should win.'],[14,row[4]],[14,'This is guaranteed.'],[8,100]]){
+   const result=await withRows([call.with(index,value)]);
+   assert.equal(result.rejected[0].reason,'invalid_explanation');
+ }
+});
