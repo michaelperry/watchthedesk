@@ -1,3 +1,4 @@
+import {deflateRawSync} from 'node:zlib';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseSchedule} from './schedule.mjs';
@@ -21,4 +22,15 @@ test('truncated, ambiguous, non-JSON or invalid schedules fail without executing
     wrap(JSON.stringify([first,first])),wrap(JSON.stringify([null])),wrap(JSON.stringify([{...first,id:''}])),
     wrap(JSON.stringify([{...first,startsAt:'bad'}])),wrap(JSON.stringify([first])+'.reverse()')];
   for (const source of bad) assert.throws(()=>parseSchedule(source),{code:'invalid_schedule'});
+});
+
+test('packed fixtures are decoded as bounded JSON without running the browser decoder',()=>{
+  const pack=value=>wrap('(()=>{throw Error("must not run");return Archive.read("'+
+    deflateRawSync(JSON.stringify(value)).toString('base64')+'")})()');
+  const source=pack({}).replace('publishedFixtures','publishedSources')+'\n'+pack(rows);
+  assert.deepEqual(parseSchedule(source),rows);
+  for(const bad of [pack([first,first]),pack([]),pack(rows)+compact,pack(rows).slice(0,-4),
+    pack(rows).replace(/read\("[^"]+"/,'read("bad"'),pack('x'.repeat(8*1024*1024))]){
+    assert.throws(()=>parseSchedule(bad),{code:'invalid_schedule'});
+  }
 });
