@@ -76,8 +76,11 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
   // Start with every due game uncovered, including missing or conflicting
   // terminal rows. Only a validated, visible pregame forecast can clear it.
   const uncovered=new Set(due?(tracked?pending:index.keys()):[]);
+  const incomplete=new Set(uncovered);
   const coverageByCount=Array(OWNERS.length+1).fill(0);
-  const unverified=live.filter(f=>f?.forecastStatus==='insufficient_evidence').length;
+  const beforeStart=f=>Date.parse(f?.startsAt)>now;
+  const unverified=live.filter(f=>beforeStart(f)&&f.forecastStatus==='insufficient_evidence').length;
+  const locked=live.filter(f=>beforeStart(f)&&f.forecastStatus==='locked').length;
   const stale=new Set(live.filter(f=>pending.has(f?.id)&&!fresh(Date.parse(f.observedAt),now)).map(f=>f.id));
   const incompleteStale=new Set(stale);
   const games=new Map();for(const g of edition?.games||[]){if(games.has(g.id))invalid.add(g.id);games.set(g.id,g);}
@@ -96,18 +99,21 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
     valid.add(a);completeByAnchor[a]++;
    }
    if(valid.size && uncovered.delete(id))coverageByCount[valid.size]++;
-   if(valid.size===OWNERS.length){complete++;incompleteStale.delete(id);}
+   if(valid.size===OWNERS.length){complete++;incompleteStale.delete(id);incomplete.delete(id);}
    else if(Date.parse(f.startsAt)<=now)noPregame++;
   }
   const shapeOK=editions.length===1&&matched===canonical.length&&mismatches===0&&invalid.size===0&&games.size===index.size;
   const postedValidatedPicks=Object.values(completeByAnchor).reduce((a,b)=>a+b,0);
   const dueMissing=Math.max(0,duePicks-postedValidatedPicks);
   coverageByCount[0]=uncovered.size;
-  const earliest=[...uncovered].map(id=>Date.parse(index.get(id)?.startsAt)).filter(Number.isFinite).sort((a,b)=>a-b)[0];
+  const earliest=ids=>{
+   const first=[...ids].map(id=>Date.parse(index.get(id)?.startsAt)).filter(Number.isFinite).sort((a,b)=>a-b)[0];
+   return first==null?null:new Date(first).toISOString();
+  };
   const gate=conflicts.size?'fixture_identity_gap':!canonical.length?'no_verified_schedule':!edition?'edition_not_exposed':!shapeOK?'fixture_identity_gap':
     !due?'not_due':dueMissing?'picks_incomplete':'complete';
-  status.push({day,gate,liveAdded,aliases,eligible,duePicks,dueMissing,unverified,staleEligible:stale.size,
-   dueWithoutPicks:uncovered.size,coverageByCount,earliestUncoveredStart:earliest==null?null:new Date(earliest).toISOString(),
+  status.push({day,gate,liveAdded,aliases,eligible,duePicks,dueMissing,unverified,locked,staleEligible:stale.size,
+   dueWithoutPicks:uncovered.size,coverageByCount,earliestUncoveredStart:earliest(uncovered),earliestIncompleteStart:earliest(incomplete),
    staleIncompleteDue:due?incompleteStale.size:0,listedFixtures:canonical.length,eligibleFixtures:eligible,liveMatchedFixtures:matched,
    expectedPicks:eligible*OWNERS.length,postedValidatedPicks,fullCoverageFixtures:complete,completeByAnchor,invalidIds:invalid.size,mismatches,noPregame});
  }
@@ -133,13 +139,16 @@ export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false
    packet.reports?.length>0&&packet.reports.every(r=>r.state!=='unavailable')&&
    packet.fixtures.every(f=>['eligible','insufficient_evidence','closed','locked'].includes(f.forecastStatus))});
  const verifiedSchedule=report.status.every(x=>['complete','picks_incomplete','not_due'].includes(x.gate));
- report.scheduledCheck={healthyFeed,verifiedSchedule,needsAstra};
- report.ready=healthyFeed&&verifiedSchedule&&report.status.every(day=>!day.dueMissing&&!day.staleEligible);
+ // A scheduled matchup waiting for evidence must be reported even though
+ // the signed writer cannot yet authorize any forecasts for that game.
+ const waitingForEvidence=report.status.filter(s=>s.gate!=='not_due').reduce((n,s)=>n+s.unverified+s.locked,0);
+ report.scheduledCheck={healthyFeed,verifiedSchedule,needsAstra,waitingForEvidence};
+ report.ready=healthyFeed&&verifiedSchedule&&!waitingForEvidence&&report.status.every(day=>!day.dueMissing&&!day.staleEligible);
  return report;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  liveReadiness({postRollover:process.argv.includes('--post-rollover')}).then(async value=>{
-  if(value.scheduledCheck?.needsAstra){
+  if(value.scheduledCheck?.needsAstra&&!process.argv.includes('--picks-only')){
    const date=value.status[0].day,origin='https://watchthedesk.com/api/desk-autopilot/';
    const [edition,ledger]=await Promise.all(['astra','trades'].map(async endpoint=>JSON.parse(await read(origin+endpoint+'?day='+date))));
    const published=edition.day===date&&edition.state==='published'&&edition.edition?.model==='gpt-6.3-astra';

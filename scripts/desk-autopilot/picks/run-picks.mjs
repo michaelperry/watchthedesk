@@ -229,6 +229,7 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
       return;
     }
     summary.claimed++;stats.claimed++;summary.reservedCents+=maxCents;stats.reservedCents+=maxCents;
+    const claimedAt=time(now);
     let rawBase64,result;
     try {
       result=await collectBatch({...batch,pricing:rates[provider],apiKey:env[KEYS[provider]]??'',
@@ -240,6 +241,12 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
       try {
         const failed=await write('fail',{...ref,code:report.code});
         if (failed?.ok!==true) {report.status='fail_unknown';stop=true;}
+        else if(provider==='grok'&&report.code==='provider_timeout'&&!key.includes(':score:single')){
+          // A hint for the scheduler only. The writer checks its own clock,
+          // the expired receipt window and a fresh observation before spending.
+          const after=claimedAt+15*60_000+5000;
+          if(batch.fixtures.some(f=>Date.parse(f.startsAt)>after+120_000))report.recheckAt=after;
+        }
       } catch {report.status='fail_unknown';stop=true;}
       return;
     }

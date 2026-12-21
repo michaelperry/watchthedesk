@@ -371,6 +371,35 @@ test('only sealed free-form Grok format or citation rejections after a timeout c
   assert.equal((await post('claim',{...c,key:c.key+':again',requestSha256:sha('again')},{at:end})).code,'duplicate');
 });
 
+test('Grok validation errors on ordinary batches get one structured game-day review after new evidence',async t=>{
+  const {post,state,slate}=setup(t),prep=Date.parse('2026-12-16T04:00Z');
+  const [f,g,h]=[1,2,3].map(i=>({...fixture(i),observedAt:iso(prep)}));
+  const reject=async(c,time,reasons)=>{
+    const r=finish(c,[],time+1000);
+    r.rejected=c.slots.map((fixtureId,i)=>({fixtureId,anchor:'grok',reason:reasons[i]}));
+    assert.ok((await post('claim',c,{at:time})).claimed);
+    assert.ok((await post('finish',r,{at:time+2000})).ok);
+  };
+  await slate([f,g,h],{at:prep});
+  const batch=claim('grok',[f,g]);
+  await reject(batch,prep,['invalid_evidence','pass']);
+  await reject(claim('grok',[f]),prep+3000,['invalid_response']);
+  assert.deepEqual((await state(day,prep+6000)).single.grok,[]);
+  await slate([f,g,h].map(x=>({...x,observedAt:iso(now)})));
+  const c=claim('grok',[h]);
+  await reject(c,now,['invalid_evidence']);
+  assert.deepEqual((await state(day,now+3000)).single.grok,[f.id]);
+  const refresh=at=>slate([f,g,h].map(x=>({...x,observedAt:iso(at)})),{at});
+  await refresh(now+4000);
+  const s=await state(day,now+4000);
+  assert.deepEqual(s.single.grok,[f.id,h.id]);
+  assert.deepEqual(s.available.grok,s.single.grok);
+  assert.equal((await post('claim',{...c,key:c.key+':repair'},{at:now+4000})).code,'duplicate');
+  await reject({...c,key:c.key+':score:single:json',requestSha256:sha('bounded response')},now+5000,['invalid_evidence']);
+  await refresh(now+8000);
+  assert.deepEqual((await state(day,now+8000)).available.grok,[f.id]);
+});
+
 test('transport ambiguity, unverified receipts, in-flight jobs and ordinary passes never qualify for a single forecast',async t=>{
   const {post,slate,state,sql}=setup(t),fs=[1,2,3,4,5,6].map(n=>fixture(n));
   await slate(fs);
