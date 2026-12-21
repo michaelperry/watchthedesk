@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advance} from '../worker/portfolio.mjs';
-import {prepareReview,runReview} from '../worker/trade-model.mjs';
+import {advance,entryThreshold,tradeRiskLimit} from '../worker/portfolio.mjs';
+import {prepareReview,reviewChanges,runReview} from '../worker/trade-model.mjs';
+import {forecastFor} from '../worker/trade-forecasts.mjs';
 const model='gpt-6.3-astra',now=Date.parse('2026-12-16T21:00:00Z'),iso=t=>new Date(t).toISOString();
 function position(i,stake){
  return {marketId:'pm:'+(100+i),fixtureId:'game'+i,source:'Polymarket international',tokenId:'private-'+i,
@@ -32,6 +33,52 @@ function provider(a){
 function simulate(plan,a=answer(),other={}){
  return runReview(plan,{key:'test-credential',now:()=>now+100,get:async()=>Response.json(provider(a)),...other});
 }
+test('forecast evidence requires matching identities, independent agents and the specific market',()=>{
+ const {edition}=state(),p={...edition.watchlist[0],side:'away',game:{espnEventId:'123',teams:[
+   {side:'away',id:'11'},{side:'home',id:'12'}]}};
+ const f={id:'alias',espnEventId:'123',state:'scheduled',league:'NBA',startsAt:p.startsAt,homeCode:'B',awayCode:'A',
+   awayTeamId:'11',homeTeamId:'12'};
+ const picks=['openai','grok','muse','neon','claude'].map((anchor,i)=>({
+   anchor,fixtureId:'alias',strategy:'independent-v2',away:'A',home:'B',awayScore:i===0?89:101,
+   homeScore:100,winner:i?'A':'B',winnerProbability:.60+.01*i,receivedAt:iso(now-1000)
+ }));
+ const evidence=forecastFor(p,[f],picks,now);
+ assert.deepEqual(evidence,{forecasts:5,favor:4,medianMargin:1,estimates:5,medianProbability:.62});
+ assert.equal(forecastFor(p,[f],picks.slice(0,2),now),undefined);
+ assert.equal(forecastFor(p,[f],[...picks,picks[1]],now),undefined);
+ assert.equal(forecastFor(p,[f],picks.map(x=>({...x,receivedAt:iso(now+100)})),now),undefined);
+ assert.equal(forecastFor(p,[{...f,homeTeamId:'13'}],picks,now),undefined);
+ assert.equal(forecastFor(p,[{...f,startsAt:iso(now+5000)}],picks,now),undefined);
+ const line={...p,kind:'spreads',line:-2.5};
+ assert.deepEqual(forecastFor(line,[f],picks,now),{forecasts:5,favor:0,medianMargin:1});
+ const prop={...p,kind:'player_prop',player:'Test',metric:'points',line:15.5,operator:'gt',side:'no',dnpOutcome:'No'};
+ assert.equal(forecastFor(prop,[f],picks,now),undefined);
+ const fixed=picks.map(x=>({...x,propEstimate:{...prop,side:'yes',tokenId:'yes-token',dnpOutcome:'no',probability:.41}}));
+ assert.deepEqual(forecastFor(prop,[f],fixed,now),{estimates:5,medianProbability:.59});
+ assert.equal(forecastFor({...prop,line:14.5},[f],fixed,now),undefined);
+ const plan=prepareReview({...state(),signals:[null,null,evidence]});
+ assert.match(JSON.parse(plan.body).input,/"medianProbability":0.62/);
+});
+test('the entry floor covers both the return test and a whole minimum lot including existing cost',()=>{
+ for(const q of [book(),book({askCost:.15,bidNet:.13}),book({askCost:.80,bidNet:.77,minSize:1})]){
+   for(const basis of [0,1.25]){
+     const floor=entryThreshold(q,basis),min=Math.ceil(q.askCost*q.minSize*100-1e-8)/100;
+     assert.ok(tradeRiskLimit(floor,q.askCost,q.bidNet)>=min+basis-1e-8);
+     assert.ok(tradeRiskLimit(floor-.00001,q.askCost,q.bidNet)<min+basis);
+   }
+ }
+ assert.equal(entryThreshold(book(),9),null);
+});
+test('an unreviewed fresh quote can trigger a second look, never a stale or repeated book',()=>{
+ const c=state(),q=c.quotes[2],p=c.snapshot.positions[2];
+ const old={at:iso(now-350000),actions:[]};
+ const check=()=>reviewChanges(c.snapshot,[null,null,q],old,now);
+ assert.equal(check().trigger,'new_quotes');
+ p.latestReviewAt=old.at;assert.equal(check(),null);
+ old.actions=[{index:2,marketId:p.marketId,priceAt:old.at,askCost:.57,bidNet:.54,probability:.61,requiredProbability:.67}];
+ assert.equal(check().trigger,'price_move');
+ q.at=iso(now-91000);assert.equal(check(),null);
+});
 test('one standard-tier tool-free request, exact budget, fresh evidence, no credentials in payload and no duplicate dispatch',async()=>{
  const context=state(),before=structuredClone(context),plan=prepareReview(context);
  assert.deepEqual(context,before);

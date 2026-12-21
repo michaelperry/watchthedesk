@@ -260,8 +260,21 @@
       seen.add(r.id);return true;
     });
   }
+  const reviewLabel=r=>r?.trigger==='price_move'?'Price move review':r?.trigger==='new_quotes'?'New quotes review':'Model review';
+  function activityBrief(timeline){
+    const reviews=timeline.filter(e=>e.review);
+    const markets=new Set(reviews.flatMap(r=>r.actions.map(a=>a.marketId).filter(has)));
+    const count=reviews.length+' review'+(reviews.length===1?'':'s')+
+      (markets.size?' across '+markets.size+' contract'+(markets.size===1?'':'s'):'')+'.';
+    const closest=reviews[0]?.actions.filter(a=>a.action==='skip'&&has(a.selection)&&
+      probability(a.requiredProbability)&&a.requiredProbability>a.probability)
+      .sort((a,b)=>(a.requiredProbability-a.probability)-(b.requiredProbability-b.probability))[0];
+    return count+(closest?' Closest pass was '+closest.selection+'. Astra estimated '+percent(closest.probability)+
+      ' and needed '+percent(closest.requiredProbability)+' to cover costs and the minimum order.':
+      ' Open a review to compare Astra’s estimates with prices and see which decisions changed cash.');
+  }
   function reviewRow(review,byIndex,opened,ui){
-    const row=group('dt-event dt-review',group('dt-line',el('span','dt-verb dt-review-tag','Model review'),
+    const row=group('dt-event dt-review',group('dt-line',el('span','dt-verb dt-review-tag',reviewLabel(review)),
       timeNode(review.at)),el('p','dt-reason',review.summary));
     const holds=[];
     for(const a of review.actions){
@@ -270,6 +283,13 @@
       if(a.action==='buy'&&num(a.amount))title.push(money(a.amount)+' proposed');
       if(['buy','sell'].includes(a.action)&&probability(a.limit))title.push(price(a.limit)+' limit');
       const detail=group('dt-action',el('strong','',title.join(' · ')),el('p','dt-meta',a.reason));
+      const f=a.forecasts;
+      if(Number.isInteger(f?.forecasts)&&f.forecasts>=3&&f.forecasts<=5&&Number.isInteger(f.favor)&&f.favor>=0&&f.favor<=f.forecasts)
+        detail.append(el('p','dt-meta',f.favor+' of '+f.forecasts+' Desk score forecasts favored this side.'));
+      if(probability(f?.medianProbability)&&Number.isInteger(f.estimates)&&f.estimates>=3&&f.estimates<=5)
+        detail.append(el('p','dt-meta','Median estimate from '+f.estimates+' agents · '+percent(f.medianProbability)));
+      if(['buy','skip'].includes(a.action)&&probability(a.requiredProbability))
+        detail.append(el('p','dt-meta','Minimum win probability for entry · '+percent(a.requiredProbability)));
       if(['buy','sell'].includes(a.action)){
         const fill=ui.receipts.find(e=>e.reviewId===review.id&&e.index===a.index&&
           (!a.marketId||a.marketId===e.marketId)&&e.type===a.action.toUpperCase());
@@ -310,12 +330,12 @@
     return counts.filter(([,n])=>n).map(([a,n])=>actionNames[a]+' '+n).join(' · ')||'Portfolio reviewed';
   }
   function decisionStrip(entry,live,offline){
-    const last=group('dt-decision',el('span','dt-label',entry?.review?'Model review':entry?'Paper trade':'Decision'),
+    const last=group('dt-decision',el('span','dt-label',entry?.review?reviewLabel(entry):entry?'Paper trade':'Decision'),
       el('strong','',lastDecision(entry)));
     if(entry){const time=timeNode(entry.at);time.textContent=shortStamp(entry.at);time.title=stamp(entry.at);last.append(time);}
     const next=group('dt-decision',el('span','dt-label','Next review'),el('strong','',when(live?.nextReviewAt)&&nextReview(live,offline)===stamp(live.nextReviewAt)?shortStamp(live.nextReviewAt):nextReview(live,offline)));
     if(!offline&&live?.enabled===true&&live.state==='active'&&live.intervalMinutes===15&&when(live.nextReviewAt)&&Date.parse(live.nextReviewAt)>Date.now())
-      next.append(el('span','dt-meta','Scheduled every 15 minutes'));
+      next.append(el('span','dt-meta','Scheduled every 15 minutes · Extra checks on fresh prices'));
     if(live?.state==='paused'&&live.enabled&&when(live.nextReviewAt))next.append(el('span','dt-meta','Last review unavailable. No order carried forward.'));
     return group('dt-decisions',last,next);
   }
@@ -736,7 +756,7 @@
     ui.offline=offline;
     const activity=activityView(timeline,s,ui,opened);
     const review=group('dt-review-card',decision);
-    if(latestReview)review.append(el('p','dt-reason dt-brief','Each review records Astra’s estimates and reasons. Check the fill against the proposed amount and price limit to see what changed cash.'));
+    if(latestReview)review.append(el('p','dt-reason dt-brief',activityBrief(timeline)));
     const scan=group('dt-scan-body',scanView(live?.scan,offline),el('p','dt-meta dt-key','New paper positions require at least 5% estimated net ROI after fees, trading friction and a 2¢ stress buffer. Astra risks at most a quarter of the Kelly estimate, capped at $10 per game including additions. Unused funds stay in cash. Older positions may exceed the cap.'));
     const scanBtn=control('Scan & risk rules','scan',()=>{},'dt-scan-btn');
     disclosureButton(scanBtn,scan,'scan',ui);

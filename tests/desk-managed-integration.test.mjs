@@ -441,7 +441,9 @@ test('a real review plan can swap into a fresh prop, retain the fill across scan
  assert.equal(v.reviews[0].actions[0].estimatedNetRoi,undefined);
  const next=now+quarter;
  const {scan}=await relay(x,{action:'discovery'},next);
- assert.ok(scan.exclude.includes('pm:382'));assert.ok(!scan.exclude.includes('pm:381'));
+ assert.ok(scan.exclude.includes('pm:382'));assert.ok(scan.exclude.includes('pm:381'));
+ const cooled=(await relay(x,{action:'discovery'},now+3*quarter)).scan;
+ assert.ok(cooled.exclude.includes('pm:382'));assert.ok(!cooled.exclude.includes('pm:381'));
  assert.ok(scan.excludedFixtures.includes('nba-espn-382'));
  assert.equal((await relay(x,packet([research(384,'h2h',next)],next),next)).ok,true);
  const second=(await x.refresh(next+10,[])).snapshot;
@@ -594,6 +596,62 @@ test('a delayed contract result settles after the four-day price window with no 
  await tradeHeartbeat(x.env,{clock:()=>delayed+240000,notify});
  assert.deepEqual(sent,[{now:delayed,day},{now:delayed+240000}]);
  assert.deepEqual(x.getBook(),s);
+});
+test('a better executable quote unlocks one new Astra purchase without replaying a skipped order',async t=>{
+ const x=setup(t),{modelHeartbeat}=await routes();
+ const p=research(502,'h2h');
+ const pass={...x.edition,decision:'pass',positions:[],cash:100};
+ x.run("UPDATE desk_auto_jobs SET result=? WHERE kind='astra'",JSON.stringify(pass));
+ await x.refresh(now,[]);
+ assert.ok((await relay(x,packet([p]))).ok);
+ let at=now+1000,calls=0;
+ const options={clock:()=>at,keyFor:async()=>key,run:async plan=>{
+   calls++;
+   const action=calls===1?'skip':'buy';
+   return {review:{id:plan.id,at:iso(at),summary:'The new price changes the risk estimate.',
+     actions:[{index:0,action,probability:.59,reason:'Projected margin compared with the current offer.',
+       limit:calls===1?null:.46,amount:calls===1?null:2.3}]},
+     costMicros:25000,inputTokens:1000,outputTokens:400};
+ }};
+ const beat=()=>modelHeartbeat(x.env,{clock:options.clock,review:(env,input)=>maybeReview(env,input,options)});
+ const send=async (improved=false)=>{
+   const quote={...books(at)[1],...(improved?{bid:.44,bidNet:.43,ask:.45,askCost:.46}:{})};
+   assert.equal((await relay(x,{action:'samples',day,samples:[{marketId:p.marketId,tokenId:p.tokenId,quote}]},at)).accepted,1);
+   return quote;
+ };
+ const high=await send();
+ await beat();await x.refresh(at+100,[high]);
+ assert.equal(x.getBook().cash,100);assert.equal(calls,1);
+ at+=299999;await send(true);await beat();assert.equal(calls,1);
+ at+=5000;await send();await beat();assert.equal(calls,1,'unchanged quotes do not trigger spend');
+ at+=1000;const low=await send(true);await Promise.all([beat(),beat(),beat()]);
+ assert.equal(calls,2);
+ await x.refresh(at+200,[low]);at+=300000;await send();await beat();
+ assert.equal(calls,2);
+ const s=x.getBook(),v=await liveView(x.DB,day,s,at);
+ assert.deepEqual(s.events.map(e=>e.type),['BUY']);
+ assert.equal(s.cash,97.7);assert.equal(s.positions[0].shares,5);
+ assert.deepEqual(v.reviews.map(r=>r.trigger),['price_move','scheduled']);
+ assert.equal(v.scan.reviewed.h2h,1,'same contract is counted only once');
+ assert.ok(v.reviews[1].actions[0].requiredProbability>.59);
+ assert.ok(v.reviews[0].actions[0].requiredProbability<.59);
+});
+test('the extra review reserve cannot consume the regular review budget',async t=>{
+ const x=setup(t);await applySale(x);
+ const {modelHeartbeat}=await routes();
+ const past=slot(now)-quarter+300000;
+ x.run("INSERT INTO desk_trade_reviews(id,day,slot,state,micros,created) VALUES(?,?,?,'failed',2500000,?)",
+   day+':'+past,day,past,past);
+ const at=now+310000,q=books(at);
+ Object.assign(q[1],{bid:.58,bidNet:.57,ask:.59,askCost:.60});
+ x.observe(at,q);
+ const extra=provider({clock:()=>at});
+ await modelHeartbeat(x.env,{clock:()=>at,review:extra.invoke});
+ assert.equal(extra.calls.length,0);
+ const next=now+quarter;x.emptyScan(next);x.observe(next);
+ const regular=provider({clock:()=>next,fail:true});
+ await modelHeartbeat(x.env,{clock:()=>next,review:regular.invoke});
+ assert.equal(regular.calls.length,1);
 });
 test('publication bootstraps the journal without quote calls and only the committed writer sends an opening',async t=>{
  const x=setup(t),{startTradeBook,refreshTrades}=await routes(),calls=[];

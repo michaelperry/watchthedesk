@@ -2,14 +2,19 @@
 // The opening job has its own $1 limit and picks have a separate $9 limit.
 // Reserve up to $10 more per Pacific day. Timeouts keep the full reservation.
 import {unprotectCredential} from './scenario-production.mjs';
-import {entryRoi,tradeRiskLimit} from './portfolio.mjs';
-import {prepareReview,runReview} from './trade-model.mjs';
+import {entryRoi,entryThreshold,tradeRiskLimit} from './portfolio.mjs';
+import {prepareReview,reviewChanges,runReview} from './trade-model.mjs';
+import {tradeForecasts} from './trade-forecasts.mjs';
 const sql=(db,q,...args)=>db.prepare(q).bind(...args);
 const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const timeFormat=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'2-digit',hourCycle:'h23'});
 const hour=t=>Number(timeFormat.format(t)),dayOf=t=>dayFormat.format(t);
 const iso=t=>new Date(t).toISOString(), interval=900000;
 const budget=10_000_000;
+// At most one additional review per quarter, within the same daily budget.
+// Keep the scheduled reviews funded even on a volatile morning.
+export const followUpDelay=300000;
+const followUpBudget=2_500_000;
 const deadline=Date.parse('2027-01-15T19:01:46Z');
 export const model='gpt-6.3-astra';
 export function timing(day,now){
@@ -32,14 +37,28 @@ async function credential(env){
 }
 const reviewable=(s,t)=>s?.positions?.some(p=>!p.retired&&!p.holdToFinal&&['open','watching'].includes(p.status)&&!p.result&&Date.parse(p.startsAt)>t);
 export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.now,prepare=prepareReview,run=runReview,keyFor=credential}={}){
- const db=env.DB,now=clock(),{active,slot}=timing(day,now),id=day+':'+slot;
+ const db=env.DB,now=clock(),{active,slot}=timing(day,now);
  if(!active||snapshot?.marketScan&&snapshot.marketScan.slot!==slot||now>=deadline||!reviewable(snapshot,now)||!edition||edition.day!==day||edition.model!==model||snapshot.day!==day)return;
- if(await sql(db,'SELECT id FROM desk_trade_reviews WHERE id=?',id).first())return;
- const plan=prepare({edition,snapshot,quotes,now,id});
+ const previous=await sql(db,'SELECT state,id,decision,completed FROM desk_trade_reviews WHERE day=? AND slot=?',day,slot).first();
+ let changes;
+ if(previous){
+   if(!snapshot.marketScan||previous.state!=='applied'||!previous.decision||snapshot.lastReviewId!==previous.id||
+      previous.completed+followUpDelay>now||now+30000>=slot+interval)return;
+   changes=reviewChanges(snapshot,quotes,JSON.parse(previous.decision),now);
+   if(!changes)return;
+ }
+ const reviewSlot=changes?slot+followUpDelay:slot,id=day+':'+reviewSlot;
+ if(changes&&await sql(db,'SELECT id FROM desk_trade_reviews WHERE id=?',id).first())return;
+ const signals=await tradeForecasts(db,edition,now).catch(()=>[]);
+ const plan=prepare({edition,snapshot,quotes,now,id,signals,focus:changes?.focus});
  if(!plan||!Number.isSafeInteger(plan.maxMicros)||plan.maxMicros<1||plan.maxMicros>budget)return;
  const key=await keyFor(env);
  if(!key||clock()>=slot+interval)return;
- const claim=await sql(db,"INSERT OR IGNORE INTO desk_trade_reviews(id,day,slot,state,micros,created) SELECT ?,?,?,'claimed',?,? WHERE (SELECT coalesce(sum(micros),0) FROM desk_trade_reviews WHERE day=?)+?<=? RETURNING id",id,day,slot,plan.maxMicros,now,day,plan.maxMicros,budget).first();
+ const claim=await sql(db,`INSERT OR IGNORE INTO desk_trade_reviews(id,day,slot,state,micros,created)
+   SELECT ?,?,?,'claimed',?,? WHERE (SELECT coalesce(sum(micros),0) FROM desk_trade_reviews WHERE day=?)+?<=?
+   AND (?=0 OR (SELECT coalesce(sum(micros),0) FROM desk_trade_reviews WHERE day=? AND slot%?<>0)+?<=?)
+   RETURNING id`,id,day,reviewSlot,plan.maxMicros,now,day,plan.maxMicros,budget,
+   Number(!!changes),day,interval,plan.maxMicros,followUpBudget).first();
  if(!claim)return;
  let received=false;
  try{
@@ -55,13 +74,15 @@ export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.
      const p=snapshot.positions[a.index],q=quotes?.[a.index];
      const priced=q&&plan.indices?.includes(a.index);
      return {...a,marketId:p.marketId,selection:p.selection,
-       ...(priced?{askCost:q.askCost,bidNet:q.bidNet,priceAt:q.at}:{}),
+       ...(priced?{askCost:q.askCost,bidNet:q.bidNet,priceAt:q.at,
+         requiredProbability:p.addedAt?null:entryThreshold(q,p.costBasis),
+         ...(signals[a.index]?{forecasts:signals[a.index]}:{})}:{}),
        ...(priced&&['skip','buy'].includes(a.action)?{
        estimatedNetRoi:entryRoi(a.probability,q.askCost,q.bidNet),
        riskLimit:tradeRiskLimit(a.probability,q.askCost,q.bidNet)
      }:{})};
    });
-   const decision={id,at:review.at,model,summary:review.summary,actions};
+   const decision={id,at:review.at,model,summary:review.summary,actions,trigger:changes?.trigger??'scheduled'};
    received=true;
    await sql(db,"UPDATE desk_trade_reviews SET decision=?,micros=?,state=?,input_tokens=?,output_tokens=?,completed=? WHERE id=? AND state='claimed'",JSON.stringify(decision),costMicros,valid?'ready':'expired',inputTokens,outputTokens,end,id).run();
    if(valid)await sql(db,'UPDATE desk_trade_books SET next_check=0 WHERE day=? AND lease IS NULL',day).run();
@@ -115,7 +136,7 @@ export async function recapDue(db,now){
 export async function liveView(db,day,snapshot,now=Date.now()){
  const {active,next,closed,slot}=timing(day,now);
  const [rows,r]=await Promise.all([
-   sql(db,'SELECT id,slot,state,decision,created,micros FROM desk_trade_reviews WHERE day=? ORDER BY slot DESC LIMIT 60',day).all(),
+   sql(db,'SELECT id,slot,state,decision,created,micros FROM desk_trade_reviews WHERE day=? ORDER BY slot DESC LIMIT 112',day).all(),
    sql(db,'SELECT recap FROM desk_trade_recaps WHERE day=?',day).first()
  ]);
  const applied=new Set(snapshot?.reviewIds??[]);
@@ -124,9 +145,10 @@ export async function liveView(db,day,snapshot,now=Date.now()){
  let coverage;
  if(scan){
    const receipt=rows.results.find(x=>x.slot===scan.slot),decision=reviews.find(x=>x.id===receipt?.id);
+   const extra=reviews.find(x=>x.id===day+':'+(scan.slot+followUpDelay));
    const reviewed={h2h:0,spreads:0,player_prop:0};
    if(decision)for(const entry of scan.entries){
-     if(decision.actions.some(a=>a.index===entry.index))reviewed[entry.kind]++;
+     if([decision,extra].some(r=>r?.actions.some(a=>a.index===entry.index)))reviewed[entry.kind]++;
    }
    const held=receipt&&(['expired','failed'].includes(receipt.state)||!decision&&now-receipt.created>180000);
    coverage={at:scan.at,eligible:scan.eligible,reviewed,state:decision?'reviewed':held?'held':'scanned'};

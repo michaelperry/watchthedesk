@@ -86,7 +86,20 @@ test('verified history and both books are mandatory; duplicates, held games and 
  const result=scan([a,b,c,d,e,f,g,h,h,reference(d),null],{exclude:['pm:5'],excludedFixtures:['game-6']});
  assert.deepEqual(result,{eligible:{h2h:0,spreads:0,player_prop:0},candidates:[]});
  assert.throws(()=>prepareIntraday({markets:[market(9)],capturedAt:iso(-91000)},{now}),{code:'stale_prices'});
- assert.throws(()=>scan([],{limit:9}),{code:'invalid_scan'});
+ assert.throws(()=>scan([],{limit:17}),{code:'invalid_scan'});
+});
+test('larger scans compare the exact matching side against signed desk estimates, without manufacturing an edge',()=>{
+ const markets=Array.from({length:30},(_,i)=>market(i+1));
+ const signal={event:'30',league:'nba',away:'10',home:'11',count:5,startsAt:markets[29].startsAt,awayProbability:.2};
+ const plan=scan(markets,{limit:16,signals:[signal]});
+ assert.equal(plan.candidates.length,16);assert.equal(plan.eligible.h2h,30);
+ const [first]=plan.candidates;
+ assert.equal(first.marketId,'pm:30');assert.equal(first.side,'home');
+ assert.equal(first.probability,.5);
+ for(const change of [{home:'10'},{event:'99'},{league:'nhl'},{count:2},{startsAt:iso(60000)}]){
+   assert.deepEqual(scan(markets,{signals:[{...signal,...change}]}),scan(markets));
+ }
+ assert.deepEqual(scan([market(30,'spreads')],{signals:[signal]}),scan([market(30,'spreads')]));
 });
 test('the slate is re-ranked per slot with broad category coverage and rotating alternatives',()=>{
  const many=Array.from({length:36},(_,i)=>market(i+1,i%2?'h2h':'player_prop'));

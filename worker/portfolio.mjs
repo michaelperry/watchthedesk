@@ -20,6 +20,16 @@ export function tradeRiskLimit(probability,askCost,bidNet){
   if(!(Number.isFinite(bidNet)&&bidNet>0&&bidNet<askCost))return 0;
   return Math.floor(riskTarget(probability,askCost,askCost-bidNet)*100+1e-9)/100;
 }
+// Both the return threshold and the minimum lot have to fit. Round the
+// cash needed up to cents, just as the review does for a proposed order.
+export function entryThreshold(q,basis=0){
+  if(!(q?.askCost>q?.bidNet&&q.bidNet>0&&q.askCost<1&&q.minSize>0&&Number.isFinite(q.minSize)))return null;
+  const minimum=Math.ceil(q.minSize*q.askCost*100-EPS)/100;
+  if(basis+minimum>MAX_NEW_RISK+EPS)return null;
+  const edge=Math.max(MIN_ENTRY_ROI*q.askCost,(basis+minimum)*(1-q.askCost)/25);
+  const required=2*q.askCost-q.bidNet+.02+edge;
+  return required>.999?null:Math.ceil(required*1e6-1e-8)/1e6;
+}
 export function openingRiskLimit(p){
   if(!p||!Number.isFinite(p.decimalPrice)||p.decimalPrice<=1||p.decimalPrice>1001)return 0;
   const ask=1/p.decimalPrice;

@@ -172,6 +172,19 @@ test('every open position is visible while the daily recap remains distinct from
  v.stop();
 });
 
+test('activity separates repeat reviews from markets and explains a missed entry without claiming a fill',async()=>{
+ const r=report(),entry=review('repriced',iso(-2000),'skip'),old=review('earlier',iso(-120000),'skip');
+ entry.trigger='price_move';
+ for(const x of [entry,old])Object.assign(x.actions[0],{selection:'Otters',marketId:'pm:123',
+   forecasts:{forecasts:5,favor:4,medianProbability:.58,estimates:5},requiredProbability:.65});
+ r.live={reviews:[entry,old]};
+ const v=view(r);await flush();
+ assert.match(v.root.textContent,/2 reviews across 1 contract\. Closest pass was Otters.*61%.*65%/);
+ choose(v,'feed-reviews');
+ assert.match(v.root.textContent,/Price move review/);
+ assert.match(v.root.textContent,/4 of 5 Desk score forecasts.*Median estimate from 5 agents · 58%.*Minimum win probability for entry · 65%/);
+ v.stop();
+});
 test('new entry estimates are attached to the original price and a missed scan is labeled',async()=>{
  const r=report(),entry=review('prop',iso(-2000),'skip');
  Object.assign(entry.actions[0],{selection:'Player over 10.5',estimatedNetRoi:.035,askCost:.50,priceAt:iso(-4000)});

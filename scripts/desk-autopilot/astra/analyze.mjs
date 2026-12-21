@@ -294,8 +294,13 @@ function position(c,pick){
 
 // This is a deterministic pre-screen, never a model opinion or permission to
 // trade. The review and the paper ledger each check a fresh book separately.
-function screen(row,reference,t){
+function screen(row,reference,t,signals){
  const {m,options,samples}=row;
+ const game=m.evidence.game;
+ const forecasts=m.kind==='h2h'?signals.filter(s=>s?.league===m.league&&s.event===String(game.espnEventId)&&
+   ms(s.startsAt)===ms(m.startsAt)&&['home','away'].every(side=>numeric(s[side])&&
+     s[side]===String(game.teams.find(team=>team.side===side)?.id))&&
+   Number.isInteger(s.count)&&s.count>=3&&s.count<=5&&num(s.awayProbability,.001,.999)):[];
  const mids=m.outcomes.map(o=>(o.bid+o.price)/2),total=mids[0]+mids[1];
  if(m.fee&&(!num(m.fee.rate,0,1)||m.fee.exponent!==1)||
     !m.outcomes.every(o=>num(o.bid,.000001,o.price)&&o.bid<o.price&&o.price-o.bid<=.1000001))return null;
@@ -331,24 +336,34 @@ function screen(row,reference,t){
    // Dividing negative margins by ask alone always favored expensive sides.
    const feeRate=m.fee?.rate??o.feePerShare/(o.price*(1-o.price)),netBid=o.bid-feeRate*o.bid*(1-o.bid);
    if(!(netBid>0&&netBid<ask))continue;
-   const hurdle=1.05*ask+(ask-netBid)+.02;
+   // Include the minimum lot's quarter-Kelly constraint when ranking. A
+   // promising return alone may be too small to buy even one valid lot.
+   const hurdle=ask+(ask-netBid)+.02+Math.max(.05*ask,o.minStake*(1-ask)/25);
    if(hurdle>.999+1e-8)continue;
-   const edge=probability-ask-(ask-netBid)-.02;
+   // Use independent picks to choose which side deserves a closer look.
+   // Leave the original screen probability untouched for Astra's review.
+   let ranking=probability;
+   if(forecasts.length===1){
+     const forecast=forecasts[0].awayProbability;
+     ranking=.5*probability+.5*(o.side==='away'?forecast:1-forecast);
+     independent=true;
+   }
+   const edge=ranking-hurdle;
    const score=edge>=0?edge/Math.max(.25,ask):edge/Math.sqrt(ask*(1-ask));
    const p=position(c,{stake,probability:Math.max(.001,Math.min(.999,Math.round(probability*1e6)/1e6)),reason,risk});
    if(samples)p.playerInfo={...p.playerInfo,samples,sourceUrls:p.playerInfo.sourceUrls.filter(u=>validLink(u,'espn.com')&&u.includes('gamelog')).slice(0,2)};
-   choices.push({score,independent,clears:probability>=hurdle,p});
+   choices.push({score,independent,clears:ranking>=hurdle,p});
  }
  return choices.sort((a,b)=>Number(b.clears)-Number(a.clears)||b.score-a.score)[0];
 }
 
 // Count markets once (both outcomes compared), then give the model a bounded
 // set of liquid alternatives. Only the authenticated price relay uses this.
-export function prepareIntraday(capture,{now=Date.now(),slot,exclude=[],excludedFixtures=[],limit=8}={}){
+export function prepareIntraday(capture,{now=Date.now(),slot,exclude=[],excludedFixtures=[],limit=8,signals=[]}={}){
  const t=clock(now);
  if(!recent(capture?.capturedAt,t,90000))fail('stale_prices');
  if(!Array.isArray(capture.markets))fail('no_markets');
- if(!Array.isArray(exclude)||!Array.isArray(excludedFixtures)||!Number.isSafeInteger(limit)||limit<0||limit>8||
+ if(!Array.isArray(exclude)||!Array.isArray(excludedFixtures)||!Array.isArray(signals)||!Number.isSafeInteger(limit)||limit<0||limit>16||
     slot!=null&&(!Number.isSafeInteger(slot)||slot<0))fail('invalid_scan');
  const turn=slot==null?Math.floor(t/900000):slot>=1e12?Math.floor(slot/900000):slot;
  const blocked=new Set(exclude),fixtures=new Set(excludedFixtures.map(String)),seen=new Set(),verified=new Map();
@@ -365,7 +380,7 @@ export function prepareIntraday(capture,{now=Date.now(),slot,exclude=[],excluded
  for(const [key,row] of verified){
    if(!key.startsWith('pm:'))continue;
    const ref=verified.get('espn:'+row.m.evidence.game.espnEventId+':'+row.m.kind);
-   const choice=screen(row,ref,t);
+   const choice=screen(row,ref,t,signals);
    if(!choice)continue;
    counts[row.m.kind]++;
    ranked.push(choice);
