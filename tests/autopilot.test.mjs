@@ -12,7 +12,7 @@ const iso=t=>new Date(t).toISOString();
 const key='a'.repeat(64),sha=b=>createHash('sha256').update(b).digest('hex');
 const sign=data=>createHmac('sha256',key).update(data).digest('hex');
 const base='https://watchthedesk.com/api/desk-autopilot/';
-const models={openai:'gpt-6.2-astra',grok:'grok-4.7',muse:'muse-wonder-1.0',claude:'claude-fable-5-2',neon:'gemini-4-neon'};
+const models={openai:'gpt-6.3-astra',grok:'grok-4.7',muse:'muse-wonder-1.0',claude:'claude-fable-5-2',neon:'gemini-4-neon'};
 const agents=Object.keys(models);
 const migration=readFileSync(new URL('../drizzle/0011_autopilot.sql',import.meta.url),'utf8');
 function database(t) {

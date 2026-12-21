@@ -12,8 +12,8 @@ function card(model,inputUsdPerMillion,outputUsdPerMillion,source,notes) {
 }
 
 export const PRICES=Object.freeze({
-  openai:card('gpt-6.2-astra',28,40,
-    'https://developers.openai.com/api/docs/models/gpt-6.2-astra',
+  openai:card('gpt-6.3-astra',28,40,
+    'https://developers.openai.com/api/docs/models/gpt-6.3-astra',
     'Reserve $8 base plus $20 maximum cache write per million input tokens. Standard service tier, under 272k input.'),
   grok:card('grok-4.7',2,6,
     'https://docs.grok.com/developers/models/grok-4.7',

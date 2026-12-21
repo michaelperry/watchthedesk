@@ -13,7 +13,11 @@ const hour=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Los_Angeles',hour:
 const dayAt=t=>fday.format(t);
 const plus=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const stringify=JSON.stringify,parse=JSON.parse;
-const models={openai:'gpt-6.2-astra',claude:'claude-fable-5-2',neon:'gemini-4-neon',muse:'muse-wonder-1.0',grok:'grok-4.7',astra:'gpt-6.3-astra'};
+const models={openai:'gpt-6.3-astra',claude:'claude-fable-5-2',neon:'gemini-4-neon',muse:'muse-wonder-1.0',grok:'grok-4.7',astra:'gpt-6.3-astra'};
+// Honor already priced Dot receipts and allow the previous scheduled runner
+// to drain during rollout. Both Astra versions have the same price ceilings.
+const previousDot='gpt-6.2-astra';
+const dotCutover=Date.parse('2026-12-22T08:00:00Z');
 const anchors=Object.keys(models).filter(x=>x!=='astra');
 const safe=(s,n=350)=>typeof s==='string'&&s.trim()&&s.length<=n&&!/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(s);
 const id=x=>typeof x==='string'&&/^[a-z0-9._-]{1,100}$/i.test(x);
@@ -157,7 +161,8 @@ function verifiedPrice(input,output){
 const reservedMicros=`CASE WHEN kind='picks' AND state='published' AND spend_day >= '2026-12-17'
  AND completed BETWEEN created AND ${Date.parse('2027-01-15T19:01:46Z')} AND length(sealed)>0 AND json_valid(receipt)
  THEN CASE WHEN ${field('provider')}=provider AND ${field('requestSha256')}=request_hash
- AND ${field('model')}=CASE provider ${anchors.map(p=>"WHEN '"+p+"' THEN '"+models[p]+"'").join(' ')} END
+ AND (${field('model')}=CASE provider ${anchors.map(p=>"WHEN '"+p+"' THEN '"+models[p]+"'").join(' ')} END
+      OR (provider='openai' AND created<${dotCutover} AND ${field('model')}='${previousDot}'))
  AND length(${field('receiptSha256')})=64 AND length(${field('providerResponseId')})>0
  AND json_type(receipt,'$.usage')='object'
  AND ${['inputTokens','outputTokens','maxInputTokens','maxOutputTokens','costMicros','maxCostMicros'].map(positiveInt).join(' AND ')}
@@ -268,7 +273,8 @@ async function finish(db,b,now,secret,onAstraPublished){
  const j=await q(db,'SELECT job_key,state,kind,provider,day,request_hash,slots,receipt,max_cents,created FROM desk_auto_jobs WHERE job_key=?',key).first();
  if(!j||j.day!==day||j.provider!==provider||j.kind!==kind)return fail('unknown_job');
  if(j.state==='published'&&parse(j.receipt).receiptSha256===r?.receiptSha256)return ok;
- if(j.state!=='claimed'||j.created<now-receiptWindow||!r||r.costMicros<0||r.model!==models[provider]||r.requestSha256!==j.request_hash||!hex(r.receiptSha256)||
+ if(j.state!=='claimed'||j.created<now-receiptWindow||!r||r.costMicros<0||
+    (r.model!==models[provider]&&!(provider==='openai'&&j.created<dotCutover&&r.model===previousDot))||r.requestSha256!==j.request_hash||!hex(r.receiptSha256)||
     !safe(r.providerResponseId,256)||!Number.isSafeInteger(r.costMicros)||r.costMicros>j.max_cents*10000||typeof b.rawBase64!=='string')return fail('invalid_receipt');
  const bytes=Buffer.from(b.rawBase64,'base64');if(bytes.length>524288||sha(bytes)!==r.receiptSha256)return fail('receipt_mismatch');
  const sim=kind==='astra',accepted=sim?[]:b.accepted,rejected=sim?[]:b.rejected;
