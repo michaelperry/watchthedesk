@@ -12,6 +12,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 import { gameCenterScoreRoute } from "./game-center-score.mjs";
 import { simulatorMarksRoute } from "./simulator-marks.mjs";
 import { marketQuoteRoute } from "./market-quotes.mjs";
+import { bestPriceRoute } from "./best-price.mjs";
 import { sportsbookRoute } from "./sportsbook-route.mjs";
 import { sportsbookPaperGateway } from "./sportsbook-paper-gateway.mjs";
 import { marketPilotRoute } from "./market-pilot.mjs";
@@ -75,6 +76,8 @@ const worker = {
     if (simulatorMarks) return simulatorMarks;
     const sportsbook = sportsbookRoute(request, env);
     if (sportsbook) return sportsbook;
+    const bestPrice = bestPriceRoute(request, env, readBoard);
+    if (bestPrice) return bestPrice;
     const quotes = marketQuoteRoute(request, env);
     if (quotes) return quotes;
     const marketPilot = marketPilotRoute(request, env);

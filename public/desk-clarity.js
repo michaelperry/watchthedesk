@@ -164,7 +164,10 @@
       a.replaceChildren(meta,teams,...(highlight?[build("strong","desk-conviction",highlight)]:[]),...(locked?[locked.box]:[]),...(chances?[chances]:[]),bottom);
     }
     if(feed)feed.bind(a,g,draw);else draw(final);
-    root.append(a);return root;
+    root.append(a);
+    const price=!archive&&!final&&window.deskBestPrice?.tile(g);
+    if(price)root.append(price);
+    return root;
   }
 
   function scoreSummary(host,g,picks,roster,feed,official){
