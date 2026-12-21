@@ -168,6 +168,12 @@ export function advance(previousOrNull,edition,quotes,nowMillis,{allowBuys=true,
   const buys=[];
   for(const p of rows) {
     const source=all[p.index],q=books[p.index];
+    // Newly discovered contracts are not part of the public opening edition.
+    // Project their matchup without copying the private research or token.
+    if(text(source.league,12)&&text(source.home,120)&&text(source.away,120)&&
+       ['h2h','spreads','player_prop'].includes(source.kind)){
+      Object.assign(p,{league:source.league,kind:source.kind,away:source.away,home:source.home});
+    }
     if(p.status==='sold'||p.status==='settled'||p.retired)continue;
     const result=source.result;
     if(result!=null) {

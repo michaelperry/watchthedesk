@@ -76,6 +76,39 @@ function provider({clock=()=>now,fail=false,prepare,cost=22000,onDispatch=()=>{}
   return {calls,options,invoke:(env,context)=>maybeReview(env,context,options)};
 }
 
+test('a fresh Pacific day gets $100 while late payouts stay in the fully invested prior book',async t=>{
+  const x=setup(t,{starts:ms('2026-12-18T01:00:00Z')}),{refreshTrades}=await routes();
+  const first=(await x.refresh()).snapshot;
+  assert.equal(first.cash,0);
+  assert.equal(first.positions.reduce((sum,p)=>sum+p.costBasis,0),100);
+  const tomorrow='2026-12-18',edition={day:tomorrow,model,bankroll:100,publishedAt:iso(nextDay),
+    decision:'pass',positions:[],cash:100,riskPolicy:'net-roi-v1'};
+  x.run("INSERT INTO desk_auto_jobs(job_key,day,spend_day,kind,provider,slots,request_hash,max_cents,created,state,result) VALUES(?,?,?,'astra','astra','[]',?,100,?,'published',?)",
+    'astra:'+tomorrow,tomorrow,tomorrow,'b'.repeat(64),nextDay,JSON.stringify(edition));
+  const fresh=at=>refreshTrades(x.DB,tomorrow,{clock:()=>at,managed:true});
+  const second=(await fresh(nextDay)).snapshot;
+  assert.equal(second.cash,100);assert.equal(second.realizedPnl,0);assert.deepEqual(second.events,[]);
+  x.settle(nextDay+1000,['win','win']);
+  const paid=(await x.refresh(nextDay+2000)).snapshot;
+  assert.equal(paid.cash,200);assert.equal(paid.realizedPnl,100);
+  assert.deepEqual(paid.events.slice(0,2),first.events);
+  assert.deepEqual((await x.refresh(nextDay+200000)).snapshot.events,paid.events);
+  const unchanged=(await fresh(nextDay+200000)).snapshot;
+  assert.equal(unchanged.cash,100);assert.equal(unchanged.equity,100);assert.deepEqual(unchanged.events,[]);
+});
+
+test('a held or pending publication cannot masquerade as a new cash balance',async t=>{
+  const x=setup(t),{refreshTrades}=await routes();
+  const read=()=>refreshTrades(x.DB,day,{clock:()=>now,managed:true});
+  x.run("UPDATE desk_auto_jobs SET state='failed',result=NULL,code='private_failure' WHERE day=?",day);
+  assert.deepEqual(await read(),{day,state:'held',snapshot:null});
+  x.run("DELETE FROM desk_auto_jobs WHERE day=?",day);
+  assert.deepEqual(await read(),{day,state:'pending',snapshot:null});
+  x.run("INSERT INTO desk_auto_days(day,hold_code,updated) VALUES(?,?,?)",day,'private_failure',now);
+  assert.deepEqual(await read(),{day,state:'held',snapshot:null});
+  assert.equal(x.getBook(),null);
+});
+
 test('concurrent quarter-hour claims produce one model dispatch and one immutable decision',async t=>{
   const x=setup(t),input=x.build(),p=provider();
   const results=await Promise.all(Array.from({length:9},()=>p.invoke(x.env,input)));
@@ -196,6 +229,9 @@ test('one actual applied review is visible via the public journal and one sale r
   };
   const publicView=await read('trades');assert.deepEqual(publicView.snapshot,s);
   assert.equal(publicView.live.reviews.length,1);assert.equal(publicView.live.reviews[0].id,p.calls[0].id);
+  const [sale,hold]=publicView.live.reviews[0].actions;
+  assert.equal(sale.bidNet,.61);assert.equal(hold.bidNet,.48);
+  assert.equal(hold.priceAt,books(now)[1].at);assert.equal(hold.estimatedNetRoi,undefined);
   assert.equal(publicView.live.state,'active');assert.equal(publicView.live.intervalMinutes,15);
   assert.equal(publicView.live.nextReviewAt,iso(slot(now)+quarter));
   const feed=await read('updates');assert.equal(feed.paperOnly,true);
@@ -394,6 +430,8 @@ test('a real review plan can swap into a fresh prop, retain the fill across scan
  const {snapshot}=await x.refresh(now+500,[null,null,null,null,null]);
  assert.deepEqual(snapshot.events.map(e=>e.type),['OPEN','OPEN','SELL','BUY']);
  assert.equal(snapshot.events.at(-1).marketId,'pm:382');assert.equal(snapshot.cash,53.86);
+ assert.equal(snapshot.positions[3].kind,'player_prop');
+ assert.equal(snapshot.positions[3].home,'Hosts 382');
  const v=await liveView(x.DB,day,snapshot,now+1000);
  assert.equal(v.scan.state,'reviewed');assert.deepEqual(v.scan.reviewed,{player_prop:1,h2h:1,spreads:1});
  assert.equal(v.reviews[0].actions.find(a=>a.index===2).selection,'Visitors 381');

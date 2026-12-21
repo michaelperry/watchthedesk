@@ -110,9 +110,11 @@
 .dt-panel .dt-scan-empty {padding:6px 0}
 .dt-panel .dt-record,.dt-panel .dt-recap {padding:20px;display:grid;gap:10px}
 .dt-panel .dt-record {margin-top:16px}
-.dt-panel .dt-history-row {display:grid;grid-template-columns:1.3fr .6fr .5fr 1fr 1fr;gap:12px;min-height:46px;align-items:center;border-top:1px solid var(--dt-line);text-align:right;color:inherit;text-decoration:none;font-size:.96rem}
-.dt-panel .dt-history-row :first-child {text-align:left}
-.dt-panel a.dt-history-row :first-child {color:var(--dt-lime);text-decoration:underline;text-underline-offset:4px}
+.dt-panel .dt-history-row {display:grid;grid-template-columns:1.3fr .6fr repeat(2,1fr) 1.2fr .9fr;gap:12px;min-height:54px;align-items:center;border-top:1px solid var(--dt-line);text-align:right;color:inherit;text-decoration:none;font-size:.96rem}
+.dt-panel .dt-history-row>:first-child {text-align:left}
+.dt-panel .dt-history-day {display:grid}
+.dt-panel .dt-history-day small {color:var(--dt-sub)}
+.dt-panel .dt-history-day strong {color:var(--dt-lime);text-decoration:underline;text-underline-offset:4px}
 .dt-panel .dt-history-header {color:var(--dt-sub);font-size:.875rem}
 .dt-panel a.dt-history-row:hover {background:#1e271f}
 .dt-panel .dt-recent .dt-column-title {padding-bottom:12px}
@@ -171,8 +173,8 @@
   .dt-panel .dt-price-block strong {font-size:1rem}
   .dt-panel .dt-price-block:nth-child(2) {padding-left:14px}
   .dt-panel .dt-drill {padding:12px 15px}
-  .dt-panel .dt-history-row {grid-template-columns:1.25fr .4fr .95fr 1fr;gap:6px;font-size:.85rem}
-  .dt-panel .dt-history-row :nth-child(2) {display:none}
+  .dt-panel .dt-history-row {grid-template-columns:1.3fr 1fr .95fr 1fr;gap:6px;font-size:.85rem}
+  .dt-panel .dt-history-row>:is(:nth-child(2),:nth-child(6)) {display:none}
   .dt-panel .dt-history-header {font-size:.78rem}
   .dt-panel .dt-record {padding:14px}
   .dt-panel .dt-metric strong,.dt-panel .dt-metric:first-child strong {font-size:clamp(1.05rem,4.8cqw,1.45rem);line-height:1.15}
@@ -254,7 +256,7 @@
 .dt-panel .dt-scan-body .dt-key {padding:0 0 9px}
 
 /* The latest change, holdings, and receipts have separate jobs on the page. */
-.dt-panel .dt-update {display:grid;grid-template-columns:minmax(0,1fr) minmax(195px,auto);align-items:center;gap:20px;background:linear-gradient(110deg,#142019,#101813);border:1px solid #364c3c;border-radius:12px;padding:17px 23px;margin-bottom:18px}
+.dt-panel .dt-update {display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,auto);align-items:center;gap:20px;padding:19px 22px}
 .dt-panel .dt-update-main,.dt-panel .dt-update-side {display:grid;gap:4px;justify-items:start}
 .dt-panel .dt-update-main .dt-label {color:var(--dt-lime);display:flex;align-items:center;gap:9px}
 .dt-panel .dt-update-main .dt-label:before {content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
@@ -283,7 +285,6 @@
 .dt-panel .dt-workspace .dt-receipt-note {display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;padding:0 0 13px}
 .dt-panel .dt-workspace .dt-receipt-note .dt-meta {font-size:.85rem}
 .dt-panel .dt-workspace .dt-event .dt-fill-button:has(+.dt-fill-details[hidden]) {padding-bottom:8px}
-.dt-panel .dt-body>.dt-summary {margin-top:18px;background:#111713;border-color:var(--dt-line)}
 .dt-panel .dt-body>.dt-recap {margin-top:18px}
 @container trades (min-width: 751px) {
   .dt-panel .dt-workspace .dt-table-labels,#simulator .dt-panel .dt-workspace .dt-position-toggle {grid-template-columns:minmax(0,3fr) minmax(96px,1fr) minmax(85px,.9fr) minmax(110px,1fr) 12px;gap:15px}
@@ -303,7 +304,7 @@
   .dt-panel .dt-workspace .dt-review-card .dt-brief {margin-top:10px}
 }
 @container trades (max-width: 750px) {
-  .dt-panel .dt-update {padding:14px 15px;gap:12px;margin-bottom:13px}
+  .dt-panel .dt-update {padding:14px 15px;gap:12px}
   .dt-panel .dt-update-side {min-height:0;padding-left:14px}
   .dt-panel .dt-workspace .dt-navigation {justify-content:flex-start;gap:20px;width:100%;min-height:46px}
   .dt-panel .dt-switchbar {padding-bottom:7px;gap:8px}
@@ -313,7 +314,7 @@
   #simulator .dt-panel .dt-workspace .dt-position-toggle {grid-template-columns:repeat(3,1fr) 10px;gap:10px 8px;align-items:start;padding:14px 15px}
   #simulator .dt-panel .dt-workspace .dt-held .dt-position-toggle {grid-template-columns:repeat(4,1fr) 10px}
   .dt-panel .dt-workspace .dt-caret {grid-column:-2/-1;grid-row:1;margin-top:7px}
-  .dt-panel .dt-workspace .dt-price-block {grid-column:auto;grid-row:2;text-align:left;padding:0;gap:1px}
+  .dt-panel .dt-position .dt-price-block {grid-column:auto;grid-row:2;text-align:left;padding:0;gap:1px}
   .dt-panel .dt-workspace .dt-held .dt-price-block:nth-child(4) {grid-column:3}
   .dt-panel .dt-workspace .dt-price-block.dt-mark {grid-column:-3/-1;text-align:right}
   .dt-panel .dt-workspace .dt-held-since {font-size:.8rem}
@@ -340,14 +341,79 @@
   #simulator .dt-panel .dt-workspace .dt-held .dt-position-toggle {grid-template-columns:1.04fr 1fr .79fr 1fr 6px;gap:10px 5px;padding-inline:12px}
   #simulator .dt-panel .dt-workspace .dt-switch .dt-choice {padding:4px;font-size:.865rem}
 }
-.dt-panel .dt-body>.dt-summary {scroll-margin-top:110px}
-.dt-panel .dt-today-net {display:none}
-@container trades (min-width: 760px) {
-  .dt-panel .dt-update {grid-template-columns:minmax(0,1fr) minmax(155px,auto) minmax(190px,auto)}
-  .dt-panel .dt-today-net {display:grid;gap:1px;border-left:1px solid #37483a;align-content:center;justify-items:start;padding-left:24px}
-  .dt-panel .dt-today-net strong {font-size:1.15rem;letter-spacing:-.015em}
-}
 @media(max-width:355px){
   #simulator .dd-trade-controls select {font-size:.8rem;padding-left:6px;background-position:calc(100% - 13px) 51%,calc(100% - 8px) 51%}
   #simulator .dd-trade-controls button {padding-inline:7px}
+}
+
+/* The balance stays in view as visitors switch between positions and scenarios. */
+.dt-panel .dt-summary {scroll-margin-top:105px}
+.dt-panel .dt-summary .dt-ledger {align-items:stretch}
+.dt-panel .dt-summary .dt-metric {grid-template-rows:auto 1fr auto;align-items:baseline}
+.dt-panel .dt-ledger .dt-metric .dt-small {display:block;font-size:.82rem}
+.dt-panel .dt-range {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:10px;padding-top:9px;border-top:1px solid #344337}
+.dt-panel .dt-range .dt-meta {color:var(--dt-ink);font-weight:500}
+.dt-panel .dt-after {color:var(--dt-sky);font-size:.86rem}
+#simulator .dt-panel .dt-position-fill {display:block;min-height:34px}
+.dt-panel :is(.dt-replay,.dt-scenarios) {padding:19px 21px}
+.dt-panel .dt-scenarios {display:grid;gap:13px}
+.dt-panel .dt-scenario-row {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(150px,.5fr);gap:12px;align-items:center;border-top:1px solid var(--dt-line);padding:15px 0 3px}
+.dt-panel :is(.dt-scenario-name,.dt-replay-note) {display:grid;gap:4px;justify-items:start}
+.dt-panel .dt-scenario-return {text-align:right}
+.dt-panel .dt-projection {display:grid;grid-template-columns:repeat(3,1fr);background:#19221b;border:1px solid #3a4a3d;padding:16px 18px;border-radius:8px;gap:12px}
+.dt-panel .dt-projection .dt-metric strong,.dt-panel .dt-readout .dt-metric strong {font-size:clamp(1rem,1.75cqw,1.35rem);line-height:1.3;letter-spacing:-.02em}
+#simulator .dt-panel .dt-preset {border:1px solid #435248;border-radius:6px;min-height:36px;min-width:36px;padding:5px 10px;text-align:center;font-size:.92rem;font-weight:550}
+#simulator .dt-panel .dt-preset:hover {color:var(--dt-lime);background:#212d22}
+#simulator .dt-panel button:disabled {opacity:.5;cursor:default}
+.dt-panel .dt-replay {border-bottom:1px solid var(--dt-line);display:grid;gap:14px}
+.dt-panel .dt-plot-scroll {overflow-x:auto;scrollbar-width:thin}
+.dt-panel .dt-plot-row {display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
+.dt-panel .dt-scale {display:flex;flex-direction:column;justify-content:space-between;padding-block:3px;text-align:right;align-self:stretch;font:500 .77rem/1.3 var(--dt-mono);color:var(--dt-sub)}
+.dt-panel .dt-plot {display:flex;background:repeating-linear-gradient(to top,#273028 0 1px,transparent 1px 25%);border-block:1px solid #273028}
+#simulator .dt-panel .dt-step {flex:1 0 25px;position:relative;height:112px;border-radius:0;outline-offset:-2px}
+#simulator .dt-panel .dt-step:is([aria-pressed=true],:hover) {background:#ccf6910d}
+.dt-panel .dt-step:not(:last-child)::before,.dt-panel .dt-step:not(:last-child)::after,.dt-panel .dt-dot {content:"";position:absolute;display:block;background:var(--dt-lime);z-index:1;pointer-events:none}
+.dt-panel .dt-step::before {bottom:calc(var(--level) - 1px);left:50%;width:calc(100% + 1px);height:2px}
+.dt-panel .dt-step::after {bottom:var(--base);left:calc(150% - 1px);height:var(--move);width:2px}
+.dt-panel .dt-dot {left:50%;bottom:var(--level);transform:translate(-50%,50%);border-radius:50%;width:9px;height:9px;border:2px solid #131b15;z-index:2}
+.dt-panel .dt-step:is(:hover,[aria-pressed=true]) .dt-dot {outline:2px solid var(--dt-lime);background:var(--dt-ink);width:12px;height:12px}
+.dt-panel .dt-readout {display:grid;grid-template-columns:2.2fr repeat(3,1fr);gap:14px;align-items:center}
+@container trades (max-width: 900px){
+  .dt-panel .dt-scenario-row {grid-template-columns:1fr auto}
+  .dt-panel .dt-scenario-return {grid-row:1;grid-column:2}
+  .dt-panel .dt-scenario-row .dt-outcomes {grid-row:2;grid-column:1/-1;justify-self:start}
+  .dt-panel .dt-readout {grid-template-columns:repeat(3,1fr)}
+  .dt-panel .dt-replay-note {grid-column:1/-1}
+  .dt-panel .dt-workspace .dt-switchbar {padding-block:0 9px;gap:5px 14px}
+}
+@container trades (max-width: 660px){
+  .dt-panel :is(.dt-replay,.dt-scenarios) {padding:15px}
+  .dt-panel .dt-projection {grid-template-columns:1fr;gap:9px;padding:12px}
+  .dt-panel .dt-projection .dt-metric {border:0;padding:0;grid-template-columns:auto 1fr;align-items:center;gap:10px}
+  .dt-panel .dt-projection .dt-metric strong {text-align:right}
+  .dt-panel .dt-scenario-row {grid-template-columns:1fr minmax(78px,36%);align-items:start}
+  .dt-panel .dt-scenario-row .dt-outcomes {justify-self:stretch}
+  .dt-panel .dt-workspace .dt-navigation {width:100%;gap:0;justify-content:space-between}
+  .dt-panel .dt-readout {gap:4px}
+  .dt-panel .dt-ledger .dt-metric .dt-small {font-size:.75rem}
+  .dt-panel .dt-summary .dt-ledger {grid-template-columns:1.12fr 1fr 1fr}
+  .dt-panel .dt-summary .dt-metric strong {font-size:clamp(1rem,4.6cqw,1.4rem)}
+  .dt-panel .dt-summary .dt-metric:first-child strong {font-size:clamp(1.1rem,5.2cqw,1.55rem)}
+  .dt-panel .dt-range .dt-meta {font-size:.84rem}
+  #simulator .dt-panel .dt-range .dt-crosslink {min-height:32px}
+}
+@container trades (max-width: 470px){
+  .dt-panel .dt-workspace .dt-navigation {display:grid;grid-template-columns:repeat(2,1fr);padding-top:6px}
+  #simulator .dt-panel .dt-navigation .dt-choice {justify-content:center;min-height:41px;font-size:.9rem}
+  #simulator .dt-panel .dt-navigation .dt-choice[aria-pressed=true] {background:#1b271d}
+  .dt-panel .dt-summary .dt-ledger {grid-template-columns:repeat(2,1fr);gap:12px}
+  .dt-panel .dt-summary .dt-metric {gap:2px}
+  .dt-panel .dt-summary .dt-metric:nth-child(odd) {padding-left:0;border-left:0}
+  .dt-panel .dt-summary .dt-metric:nth-child(even) {padding-left:13px;border-left:1px solid #3b473e}
+  .dt-panel .dt-summary .dt-metric:nth-child(-n+2) strong {font-size:clamp(1.45rem,6.6cqw,1.8rem)}
+  .dt-panel .dt-summary .dt-metric:nth-child(n+3) .dt-small {display:none}
+  .dt-panel .dt-scenario-row .dt-outcomes .dt-choice:last-child {flex-grow:1.6}
+  .dt-panel .dt-readout .dt-label {font-size:.74rem}
+  .dt-panel .dt-readout .dt-metric+.dt-metric {padding-left:8px}
+  .dt-panel .dt-replay .dt-inline {gap:8px}
 }

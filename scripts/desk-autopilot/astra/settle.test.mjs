@@ -106,6 +106,39 @@ test('exact condition proof can settle a closed contract without a Gamma resolve
  assert.equal(x.requests.length,2);assert.equal(x.results[0].result,'loss');
  assert.equal(x.results[0].basis,'polymarket_resolution');
 });
+test('v2 millionth payouts require an exact, final, binary condition and the locked token',async()=>{
+ const condition='0x'+'de'.repeat(32);
+ const setup=(d,patch={})=>{
+  Object.assign(d.gamma,{version:'v2',positionIds:['100','101'],conditionId:condition,umaResolutionStatus:null});
+  d.resolution={data:[{condition_id:condition,status:'resolved',market_type:'BINARY',
+   resolved_at:'2026-12-17T06:00Z',payouts:[1000000,0],...patch}]};
+ };
+ const win=await run([market],d=>setup(d));
+ assert.equal(win.results[0].result,'win');
+ assert.equal(win.results[0].source,'https://data-api.polymarket.com/v2/resolutions?condition='+condition);
+ const loss=await run([market],d=>{setup(d,{payouts:['0','1000000']});d.gamma.outcomePrices=['0','1'];});
+ assert.equal(loss.results[0].result,'loss');
+ for(const patch of [{status:'proposed'},{market_type:'SCALAR'},{resolved_at:'2026-12-17T09:00Z'},
+   {condition_id:'0x'+'ad'.repeat(32)},...[ [500000,500000],[1000000,1],[0,999999],[null,1000000],
+     [0,1000000],[1000000,0,0],['1e6','0'] ].map(payouts=>({payouts}))]){
+   assert.equal((await run([market],d=>setup(d,patch))).results.length,0);
+ }
+ const mismatch=await run([market],d=>{setup(d);d.gamma.positionIds.reverse();});
+ assert.equal(mismatch.pending[0].reason,'contract_selection_mismatch');
+ assert.equal((await run([market],d=>{d.gamma.outcomePrices=[1000000,0];})).results.length,0);
+});
+test('neutral-site reordering keeps scores and signed lines on the original team IDs',async()=>{
+ const flip=d=>{
+   const g=d.espn.header.competitions[0];g.neutralSite=true;
+   g.competitors[0].homeAway='away';g.competitors[1].homeAway='home';return g;
+ };
+ const checked=await run([h2h,spread],flip);
+ assert.deepEqual(checked.results.map(r=>[r.result,r.awayScore,r.homeScore]),[['win',107,101],['push',107,101]]);
+ for(const edit of [g=>g.neutralSite=false,g=>g.competitors[0].team.id='99',
+   g=>g.competitors[1].team.displayName='Unknown',g=>g.competitors[1].homeAway='away']){
+   assert.equal((await run([h2h],d=>edit(flip(d)))).results.length,0);
+ }
+});
 test('transient source failures leave only affected markets pending and do not mutate input',async()=>{
  const edition={positions:[h2h,market]},prior=structuredClone(edition);
  const x=await gradeEdition(edition,{get:async u=>{if(u.includes('espn.com'))throw Error('offline');return Response.json(contract);},now});

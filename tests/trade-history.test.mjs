@@ -61,10 +61,10 @@ test('keeps open slates and later settlements separate, counts sales and buys bu
       events:[{type:'BUY',index:0,marketId:'c',id:s.day+'-1',amount:25,at:s.asOf}]});
   });
   assert.deepEqual(await (await read()).json(),{days:[
-    {day:'2026-12-17',bankroll:100,realizedPnl:0,openCount:2,tradeCount:2,asOf:'2026-12-17T16:00:00.000Z'},
-    {day:'2026-12-16',bankroll:100,realizedPnl:-59,openCount:0,tradeCount:3,asOf:'2026-12-17T20:00:00.000Z'},
-    {day:'2026-12-15',bankroll:100,realizedPnl:0,openCount:0,tradeCount:0,asOf:'2026-12-15T16:00:00.000Z'},
-    {day:'2026-12-14',bankroll:100,realizedPnl:0,openCount:1,tradeCount:1,asOf:'2026-12-14T16:00:00.000Z'}]});
+    {day:'2026-12-17',bankroll:100,cash:0,openCost:100,realizedPnl:0,openCount:2,tradeCount:2,asOf:'2026-12-17T16:00:00.000Z'},
+    {day:'2026-12-16',bankroll:100,cash:41,openCost:0,realizedPnl:-59,openCount:0,tradeCount:3,asOf:'2026-12-17T20:00:00.000Z'},
+    {day:'2026-12-15',bankroll:100,cash:100,openCost:0,realizedPnl:0,openCount:0,tradeCount:0,asOf:'2026-12-15T16:00:00.000Z'},
+    {day:'2026-12-14',bankroll:100,cash:75,openCost:25,realizedPnl:0,openCount:1,tradeCount:1,asOf:'2026-12-14T16:00:00.000Z'}]});
 });
 test('malformed, unpublished, future and unreconciled books do not spoil the other days',async t=>{
   const {insert,read,db}=setup(t);

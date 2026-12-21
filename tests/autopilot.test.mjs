@@ -299,7 +299,9 @@ test('slate ingestion records league reports and retains signed identity private
 });
 
 test('settlement requires a published edition and exact, started markets, and cannot re-grade a result',async t=>{
-  const {post,state,slate,call}=setup(t);
+  const {post,state,slate,call,DB,sql}=setup(t);
+  const {refreshTrades}=await import('../worker/trades.mjs');
+  const refresh=at=>refreshTrades(DB,day,{clock:()=>at});
   const fixtures=[fixture(),fixture(2)];await slate(fixtures);
   const c=astraClaim(),draft=astraFinish(c);
   const positions=fixtures.map(f=>({
@@ -329,11 +331,21 @@ test('settlement requires a published edition and exact, started markets, and ca
     assert.equal((await post('settle',{day,results:[{...results[0],...change}]},{at:later})).ok,false);
   }
   results[0].source='https://data-api.polymarket.com/v2/resolutions?condition=0x'+'c'.repeat(64);
+  assert.equal((await refresh(later-1000)).snapshot.cash,0);
   assert.equal((await post('settle',{day,results:[results[0]]},{at:later})).ok,true);
+  assert.equal((await refresh(later)).snapshot.cash,105);
   assert.deepEqual((await state(next,later)).unsettled,[day]);
   const conflict={...results[0],result:'loss'};
   assert.equal((await post('settle',{day,results:[conflict]},{at:later})).ok,false);
   for (let i=0;i<2;i++) assert.equal((await post('settle',{day,results},{at:later})).ok,true);
+  const {snapshot}=await refresh(later+1);
+  assert.equal(snapshot.cash,105);assert.equal(snapshot.realizedPnl,5);assert.equal(snapshot.equity,105);
+  assert.deepEqual(snapshot.events.map(e=>e.type),['OPEN','OPEN','SETTLE','SETTLE']);
+  const revision=()=>sql.prepare('SELECT revision FROM desk_trade_books WHERE day=?').get(day).revision;
+  const prior=revision();
+  await post('settle',{day,results},{at:later+2});
+  assert.deepEqual((await refresh(later+2)).snapshot.events,snapshot.events);
+  assert.equal(revision(),prior);
   assert.deepEqual((await state(next,later)).unsettled,[]);
   const saved=await state(day,later);
   assert.deepEqual(saved.results.map(x=>x.result),['win','loss']);

@@ -91,8 +91,7 @@ async function saveReportInterest(body){
   if(data?.state!=='saved_interest'||(data.channel!=null&&data.channel!==body.channel))throw Error('waitlist_unconfirmed');
  }finally{clearTimeout(timer);}
 }
-// Reuse the original mounted controls and calculations, including date links,
-// focus handlers and what-if state. Only the presentation changes here.
+// Keep the dated opening receipt separate from the current trading account.
 function organizeTradeDesk(combo,journal,hero,signup){
  const controls=combo.querySelector('.dc-tools'),content=combo.querySelector('.dc-content');
  if(!controls||!content||!window.deskTrades?.mount)return;
@@ -114,20 +113,13 @@ function organizeTradeDesk(combo,journal,hero,signup){
  const arrange=()=>{
   const paper=content.querySelector('.dc-paper');
   if(!paper||paper.querySelector('.dd-original'))return;
-  const calculator=paper.querySelector('.dc-scenarios');
-  const items=[...paper.children].filter(child=>child!==calculator);
+  const items=[...paper.children];
   const original=el('details',null,'dd-original');
   const count=paper.querySelectorAll('.dc-position').length;
-  const summary=el('summary','Original portfolio');
+  const summary=el('summary','Opening picks');
   summary.append(el('span',count+' opening '+(count===1?'position':'positions'),'dd-muted'));
   original.append(summary,...items);
   paper.replaceChildren(original);
-  if(calculator){
-   const whatif=el('details',null,'dd-whatif');
-   const label=el('summary','What-if calculator');
-   label.append(el('span','Original picks only','dd-muted'));
-   whatif.append(label,calculator);paper.append(whatif);
-  }
  };
  arrange();
  if(typeof MutationObserver!=='undefined')new MutationObserver(arrange).observe(content,{childList:true});
@@ -146,7 +138,7 @@ function mount(root){
  }
  else intro.append(el('p','THE DESK · PAPER MONEY','dd-eyebrow'),title);
  const standalone=root.id==='simulator',combo=el('section'),example=el('details',null,'dd-example');
- combo.id='desk-combo-root';combo.setAttribute('aria-label','Original paper portfolio and what-if calculator');
+ combo.id='desk-combo-root';combo.setAttribute('aria-label','Original paper portfolio');
  const exampleLink=el('a','Read the December 12, 2026 example');
  exampleLink.href='/astra-paper-test-dec12';
  // Keep the Simulator route selected. #subscribe belongs to the free episode form.

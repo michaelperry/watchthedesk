@@ -53,9 +53,11 @@ export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.
    const valid=dayOf(end)===day&&end-now<=180000;
    const actions=review.actions.map(a=>{
      const p=snapshot.positions[a.index],q=quotes?.[a.index];
-     const priced=['skip','buy'].includes(a.action)&&q&&plan.indices?.includes(a.index);
-     return {...a,marketId:p.marketId,selection:p.selection,...(priced?{
-       askCost:q.askCost,bidNet:q.bidNet,priceAt:q.at,estimatedNetRoi:entryRoi(a.probability,q.askCost,q.bidNet),
+     const priced=q&&plan.indices?.includes(a.index);
+     return {...a,marketId:p.marketId,selection:p.selection,
+       ...(priced?{askCost:q.askCost,bidNet:q.bidNet,priceAt:q.at}:{}),
+       ...(priced&&['skip','buy'].includes(a.action)?{
+       estimatedNetRoi:entryRoi(a.probability,q.askCost,q.bidNet),
        riskLimit:tradeRiskLimit(a.probability,q.askCost,q.bidNet)
      }:{})};
    });

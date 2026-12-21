@@ -53,7 +53,8 @@ function summarize({day,snapshot,result},now) {
   }
   if(openings!==s.initialCount||openCount>4||!same(pnl,s.realizedPnl)||
      !same(s.cash+openCost,s.bankroll+s.realizedPnl))return;
-  return {day,bankroll:s.bankroll,realizedPnl:s.realizedPnl,openCount,tradeCount,asOf:s.asOf};
+  return {day,bankroll:s.bankroll,cash:s.cash,openCost:Math.round(openCost*1e8)/1e8,
+    realizedPnl:s.realizedPnl,openCount,tradeCount,asOf:s.asOf};
 }
 
 export async function tradeHistory(request,env,now=Date.now()){

@@ -149,6 +149,22 @@ test('lost pick writes, missing allowlist, invalid mode and a static board failu
   }
   const invalid=setup({mode:'typo'});await assert.rejects(()=>runDriver(invalid.args),/invalid_mode/);assert.equal(invalid.calls.length,0);
 });
+test('reconciliation skips verified grades, retries later purchases and reports pending reasons',async()=>{
+  const pending={fixtureId:'other',marketId:'pm:42'};
+  let checked;
+  const s=setup({mode:'settle',alterState(st){
+    if(st.day!==yesterday)return;
+    st.results=[{...st.edition.positions[0],result:'win'}];
+    st.edition.watchlist=[pending];
+  },overrides:{gradeEdition:async e=>{
+    checked=e.positions;
+    return {results:[],pending:[{...pending,reason:'contract_not_resolved'}]};
+  }}});
+  await runDriver(s.args);
+  assert.deepEqual(checked,[pending]);
+  assert.deepEqual(s.events.find(e=>e.stage==='settle').codes,['contract_not_resolved']);
+  assert.ok(!s.calls.some(c=>c.action==='settle'));
+});
 test('settle mode runs no forecast or market capture; schedule parsing never evaluates code',async()=>{
   const s=setup({mode:'settle'});await runDriver(s.args);
   assert.equal(s.models.length,0);assert.equal(s.captures.length,0);assert.ok(s.calls.some(c=>c.action==='settle'));

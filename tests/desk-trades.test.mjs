@@ -56,7 +56,8 @@ test('reads the selected daily snapshot, separates cash, realized, unrealized an
  const v=view();await flush();const {root,calls}=v;
  assert.equal(calls[0].url,'/api/desk-autopilot/trades?day='+day);
  assert.equal(calls[0].opts.method,'GET');assert.equal(calls[0].opts.credentials,'omit');assert.equal(calls[0].opts.cache,'no-store');
- assert.match(root.textContent,/Cash \$55.00 Realized P&L \$0.00 Open P&L \+\$4.00 Marked equity \$104.00/);
+ assert.match(find(root,'summary')[0].textContent,/Paper balance \$104.00 Marked equity Day P&L \+\$4.00.*Cash \$55.00.*Open cost \$45.00.*Realized P&L \$0.00.*Open P&L \+\$4.00/);
+ assert.equal(find(root,'body')[0].children[0],find(root,'summary')[0]);
  assert.match(root.textContent,/100 shares · \$45.00 cost · 45¢ entry Mark 49¢ · \$49.00 value Astra estimate 57%/);
  const localClock=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
  assert.ok(root.textContent.includes('Quoted · '+localClock.format(new Date(date))));
@@ -70,7 +71,7 @@ test('each quote expires at 90 seconds or at game start without waiting for anot
   const r=report();if(boundary<90001)r.snapshot.positions[0].startsAt=new Date(now+boundary).toISOString();
   const v=view(r);await flush();
   const [fn,ms]=[...v.timers][0];assert.equal(ms,boundary);v.move(ms);fn();
-  assert.match(v.root.textContent,/Open P&L — Marked equity —/);assert.doesNotMatch(v.root.textContent,/\$104.00|\$49.00 value/);
+  assert.match(v.root.textContent,/Paper balance \$100.00 At cost Day P&L Pending.*Open P&L —/);assert.doesNotMatch(v.root.textContent,/\$104.00|\$49.00 value|Marked equity/);
   assert.equal(v.calls.length,1);v.stop();
  }
 });
@@ -79,7 +80,8 @@ test('unpriced, started and illiquid positions never produce a false mark',async
  for(const quoteStatus of ['hold_to_final','started','thin','missing','invalid','stale']){
   const r=report();Object.assign(r.snapshot.positions[0],{quoteStatus,marketValue:null,markPrice:null});
   r.snapshot.unrealizedPnl=null;r.snapshot.equity=null;v.set(r);await v.tick();
-  assert.match(v.root.textContent,/Open P&L — Marked equity —/);assert.match(v.root.textContent,/Mark unavailable/);
+  assert.match(v.root.textContent,/Day P&L Pending.*Open P&L —/);assert.match(v.root.textContent,/Mark unavailable/);
+  assert.doesNotMatch(v.root.textContent,/Marked equity|Exit at /);
  }
  v.stop();
 });
@@ -92,20 +94,23 @@ test('newest trade leads, history stays open on refresh, and a cash return is di
  assert.match(find(v.root,'event')[0].textContent,/Sold Otters to win \+\$60.00 cash.*Realized \+\$15.00.*Net bid/);
  assert.equal(walk(v.root).filter(n=>n.tag==='a').length,1);
  find(v.root,'fill-button')[0].onclick();x.asOf=new Date(now+1).toISOString();v.set(r);await v.tick();
- assert.equal(find(v.root,'fill-button')[0]['aria-expanded'],'true');v.stop();
+ assert.equal(find(v.root,'fill-button')[0]['aria-expanded'],'true');
+ v.set(null);await v.tick();
+ assert.match(v.root.textContent,/Paper balance \$115.00 All cash Day P&L \+\$15.00.*Last saved/);
+ assert.doesNotMatch(v.root.textContent,/0 of 0 priced/);v.stop();
 });
 test('a failed or wrong-day refresh preserves balances, hides marks and recovers without duplicate polling',async()=>{
  const v=view();await flush();v.document.hidden=true;await v.tick();assert.equal(v.calls.length,1);
- v.document.hidden=false;v.set(null);await v.visible();assert.match(v.root.textContent,/Retrying.*Cash \$55.00.*Marked equity —/);
+ v.document.hidden=false;v.set(null);await v.visible();assert.match(v.root.textContent,/Retrying.*Day P&L Pending.*Cash \$55.00.*Open P&L —/);
  v.set({...report(),day:'2026-12-17'});await v.tick();assert.match(v.root.textContent,/last saved balances/);
- v.set(report());await v.tick();assert.match(v.root.textContent,/Marked equity \$104.00/);
+ v.set(report());await v.tick();assert.match(v.root.textContent,/\$104.00 Marked equity/);
  v.stop();assert.equal(v.clean(),true);await v.tick();assert.equal(v.calls.length,4);
 });
 test('pending, held and a genuine all-cash slate remain distinct from a publication error',async()=>{
  const v=view({day,state:'pending'});await flush();assert.match(v.root.textContent,/Waiting for/);
  v.set({day,state:'held'});await v.tick();assert.match(v.root.textContent,/on hold/);
  const p=report();Object.assign(p.snapshot,{positions:[],events:[],cash:100,equity:100,unrealizedPnl:0});
- v.set(p);await v.tick();assert.match(v.root.textContent,/No open positions.*No paper trades recorded.*Cash \$100.00/);v.stop();
+ v.set(p);await v.tick();assert.match(v.root.textContent,/Cash \$100.00.*No open positions.*No paper trades recorded/);v.stop();
 });
 
 function review(id,at,action='hold'){
@@ -125,7 +130,9 @@ test('the journal interleaves executions and verified reviews by time and preser
  const r=report(),x=r.snapshot;
  x.positions[0].latestProbability=.61;
  x.events[0].at=iso(-600000);
- x.events.push({...first,id:'2',at:iso(-120000),type:'BUY'}, {...first,id:'3',type:'SETTLE',at:iso(-30000)});
+ x.events.push({...first,id:'2',at:iso(-120000),type:'BUY'}, {...first,id:'3',type:'SETTLE',shares:200,price:0,amount:0,pnl:-90,at:iso(-30000)});
+ Object.assign(x.positions[0],{status:'settled',shares:0,costBasis:90,result:'loss',realizedPnl:-90});
+ Object.assign(x,{cash:10,realizedPnl:-90,equity:10,unrealizedPnl:0});
  r.live={enabled:true,state:'active',intervalMinutes:15,nextReviewAt:iso(600000),
    reviews:[review('new',iso(-60000)),review('old',iso(-300000),'buy')]};
  const v=view(r);await flush();
@@ -153,7 +160,9 @@ test('absent, paused, closed and overdue reviews never advertise a running revie
  v.stop();
 });
 test('every open position is visible while the daily recap remains distinct from marked equity',async()=>{
- const r=report();r.snapshot.positions=Array.from({length:4},(_,i)=>({...position,index:i,selection:'Selection '+i}));
+ const r=report();r.snapshot.positions=Array.from({length:4},(_,i)=>({...position,index:i,selection:'Selection '+i,shares:50,costBasis:22.5,marketValue:24.5}));
+ r.snapshot.events=r.snapshot.positions.map(p=>({...first,index:p.index,id:String(p.index+1),selection:p.selection,amount:p.costBasis,shares:p.shares}));
+ Object.assign(r.snapshot,{cash:10,equity:108,unrealizedPnl:8});
  r.live={state:'closed',enabled:true,reviews:[],recap:{at:date,summary:'The afternoon session closed.',
    equity:null,realizedPnl:-3,tradeCount:7,openCount:4}};
  const v=view(r);await flush();
@@ -209,7 +218,7 @@ test('missing, future or impossible scan receipts leave the journal intact witho
    const data=report();data.live={scan:{...scanData(),...patch}};
    v.set(data);await v.tick();
    assert.equal(find(v.root,'scan').length,0);assert.equal(find(v.root,'scan-empty').length,1);
-   assert.equal(find(v.root,'scan-kind').length,0);assert.match(v.root.textContent,/Cash \$55.00.*Marked equity \$104.00/);
+   assert.equal(find(v.root,'scan-kind').length,0);assert.match(v.root.textContent,/\$104.00 Marked equity.*Cash \$55.00/);
  }
  v.stop();
 });
@@ -227,9 +236,10 @@ test('return is realized profit over starting cash and excludes held risk, with 
  s.positions.push({...position,index:1,selection:'Sold position',status:'sold',costBasis:22,realizedPnl:-10,shares:0},
    {...position,index:2,selection:'Zero stake',status:'watching',costBasis:0,shares:0});
  Object.assign(s,{cash:45,realizedPnl:-10,equity:94,unrealizedPnl:4});
- s.events.push({...first,id:day+'-2',type:'SELL',index:1,pnl:-10,amount:12,selection:'Sold position'});
+ s.events.push({...first,id:day+'-1',index:1,amount:22,price:.22,selection:'Sold position'},
+   {...first,id:day+'-2',type:'SELL',index:1,pnl:-10,amount:12,price:.12,selection:'Sold position'});
  const v=view(data);await flush();
- assert.match(v.root.textContent,/Realized ROI -10.00%.*Open cost \$45.00.*Marked ROI -6.00%/);
+ assert.match(v.root.textContent,/\$94.00 Marked equity Day P&L -\$6.00 -6.00% return.*Open cost \$45.00.*-10.00% realized ROI/);
  assert.match(find(v.root,'position')[0].textContent,/Otters/);
  choose(v,'section-closed');assert.match(find(v.root,'position')[0].textContent,/Sold position.*-\$10.00/);
  choose(v,'section-watch');assert.match(find(v.root,'position')[0].textContent,/Zero stake.*No stake/);
@@ -245,12 +255,14 @@ test('return is realized profit over starting cash and excludes held risk, with 
 test('new events are flagged on refresh and stale prices never get a total ROI',async()=>{
  const data=report(),v=view(data);await flush();
  assert.equal(find(v.root,'catchup').length,0);
- data.snapshot.events.push({...first,id:day+'-2',type:'BUY',amount:3});
+ data.snapshot.events.push({...first,id:day+'-2',type:'BUY',amount:3,shares:6,price:.5});
+ Object.assign(data.snapshot.positions[0],{costBasis:48,shares:106,entryPrice:48/106,marketValue:51.94});
+ Object.assign(data.snapshot,{cash:52,equity:103.94,unrealizedPnl:3.94});
  v.set(data);await v.tick();
  assert.match(find(v.root,'catchup')[0].textContent,/1 new trade update/);
  assert.match(find(v.root,'event')[0].textContent,/Added to/);
  v.move(90001);await v.tick();
- assert.doesNotMatch(v.root.textContent,/Marked ROI/);
+ assert.doesNotMatch(v.root.textContent,/Marked equity/);
  assert.match(v.root.textContent,/0 of 1 priced/);v.stop();
 });
 
@@ -276,7 +288,7 @@ test('the page distinguishes a new trade from a later review and separates holdi
  assert.match(find(v.root,'recent')[0].textContent,/Still open.*View position/);
  v.move(150000);data.live={state:'active',reviews:[review('latest',iso(100000),'buy')]};
  v.set(data);await v.tick();
- assert.match(find(v.root,'update')[0].textContent,/No new trades to follow/);
+ assert.match(find(v.root,'update')[0].textContent,/Buy 1 · No fill.*Review latest/);
  assert.equal(find(v.root,'recent')[0].hidden,false);
  choose(v,'feed-reviews');assert.equal(find(v.root,'review-card')[0].hidden,false);
  assert.match(find(v.root,'recent')[0].textContent,/A proposal only becomes a trade/);
@@ -292,4 +304,96 @@ test('the buy comparison uses fresh asks only, hides expired prices, and never s
  v.move(90001);await v.tick();
  assert.match(find(v.root,'ask')[0].textContent,/No fresh ask/);
  assert.doesNotMatch(v.root.textContent,/53.13¢|23.5 shares offered/);v.stop();
+});
+
+function intraday(){
+ const r=report(),s=r.snapshot;
+ const exit={...position,index:1,selection:'Hawks',status:'sold',shares:0,costBasis:10,realizedPnl:2};
+ const pick={...position,index:2,selection:'Visitors +3',shares:8,costBasis:4,entryPrice:.5,
+   holdToFinal:true,quoteStatus:'hold_to_final',marketValue:null,markPrice:null,quoteAt:null};
+ const watch={...position,index:3,selection:'Never funded',status:'watching',shares:0,costBasis:0};
+ Object.assign(s.positions[0],{costBasis:48,shares:106,entryPrice:48/106,marketValue:51.94});
+ s.positions.push(exit,pick,watch);
+ Object.assign(s,{cash:50,realizedPnl:2,equity:null,unrealizedPnl:null});
+ s.events.push({...first,id:'2',index:1,selection:exit.selection,amount:10,price:.1},
+   {...first,id:'3',index:1,selection:exit.selection,type:'SELL',amount:12,price:.12,pnl:2},
+   {...first,id:'4',type:'BUY',amount:3,price:.5,shares:6,reviewId:'add'},
+   {...first,id:'5',index:2,type:'BUY',selection:pick.selection,amount:4,price:.5,shares:8});
+ return r;
+}
+test('mixed outcomes use current shares, preserve exits and cash, and clear only a stale bid',async()=>{
+ const r=intraday(),v=view(r);await flush();
+ const summary=()=>find(v.root,'summary')[0].textContent,projected=()=>find(v.root,'projection')[0].textContent;
+ assert.match(summary(),/Paper balance \$102.00 At cost Day P&L Pending 1 of 2 priced.*Cash \$50.00.*Open cost \$52.00.*Realized P&L \+\$2.00.*Priced positions only · \+\$3.94/);
+ assert.match(summary(),/All lose \$50.00 \(-\$50.00\).*All win \$164.00 \(\+\$64.00\)/);
+ choose(v,'try-outcomes');
+ const choices=find(v.root,'scenarios')[0];
+ assert.equal(choices.hidden,false);assert.doesNotMatch(choices.textContent,/Hawks|Never funded/);
+ assert.equal(find(v.root,'scenario-row').length,2);
+ assert.match(projected(),/\$50.00 to \$164.00/);
+ choose(v,'all-win');assert.match(projected(),/Ending cash \$164.00 Day P&L \+\$64.00 Day return \+64.00%/);
+ choose(v,'all-lose');assert.match(projected(),/Ending cash \$50.00 Day P&L -\$50.00/);
+ choose(v,'outcome-2-refund');choose(v,'outcome-0-bid');
+ assert.match(projected(),/Ending cash \$105.94 Day P&L \+\$5.94/);
+ assert.equal(v.calls.length,1);
+ assert.equal(r.snapshot.cash,50);
+ r.snapshot.asOf=iso(50000);v.move(50000);v.set(r);await v.tick();
+ assert.match(projected(),/Ending cash \$105.94/);
+ assert.equal(find(v.root,'scenarios')[0].hidden,false);
+ const [expire,ms]=[...v.timers][0];v.move(ms);expire();
+ assert.doesNotMatch(find(v.root,'scenarios')[0].textContent,/Exit at/);
+ assert.match(projected(),/\$54.00 to \$160.00/);
+ choose(v,'clear-outcomes');assert.match(projected(),/\$50.00 to \$164.00/);
+ assert.ok(v.calls.every(x=>x.opts.method==='GET'));v.stop();
+});
+test('the replay follows receipt order through simultaneous fills, additions, and a zero-return loss',async()=>{
+ const r=intraday(),s=r.snapshot,v=view(r);await flush();choose(v,'feed-fills');
+ const readout=()=>find(v.root,'readout')[0].textContent;
+ assert.match(readout(),/Cash \$50.00 Open cost \$52.00 Realized P&L \+\$2.00/);
+ choose(v,'step-0');assert.match(readout(),/Starting balance.*Cash \$100.00 Open cost \$0.00/);
+ choose(v,'replay-next');assert.match(readout(),/Opened Otters.*Cash \$55.00 Open cost \$45.00/);
+ choose(v,'step-3');assert.match(readout(),/Sold Hawks.*Cash \$57.00.*Realized P&L \+\$2.00/);
+ assert.match(find(v.root,'event')[1].textContent,/Added to.*Cash \$57.00 → \$54.00/);
+ Object.assign(s.positions[2],{status:'settled',shares:0,result:'loss',realizedPnl:-4});
+ Object.assign(s,{realizedPnl:-2,equity:101.94,unrealizedPnl:3.94});
+ s.events.push({...s.events.at(-1),id:'6',type:'SETTLE',amount:0,pnl:-4,price:0});
+ v.set(r);await v.tick();assert.match(readout(),/Sold Hawks/);
+ choose(v,'replay-latest');assert.match(readout(),/Settled Visitors.*Cash \$50.00 Open cost \$48.00 Realized P&L -\$2.00/);
+ assert.match(find(v.root,'event')[0].textContent,/Cash \$50.00 → \$50.00/);
+ assert.match(find(v.root,'summary')[0].textContent,/Paper balance \$101.94 Marked equity Day P&L \+\$1.94/);
+ assert.equal(find(v.root,'scenario-row').length,1);v.stop();
+});
+test('an applied proposal links only to the corresponding fill and preserves its actual amount',async()=>{
+ const r=intraday(),a=review('add',iso(-1000),'buy'),b=review('miss',date,'buy');
+ Object.assign(a.actions[0],{amount:8,limit:.52,selection:position.selection});
+ r.live={reviews:[b,a]};
+ const v=view(r);await flush();choose(v,'feed-reviews');
+ const rows=find(v.root,'action');assert.match(rows[0].textContent,/No fill recorded/);
+ assert.match(rows[1].textContent,/\$8.00 proposed.*Filled \$3.00 at 50¢ · Cash \$54.00/);
+ assert.equal(find(v.root,'step').length,6);
+ choose(v,'decision-4');assert.equal(find(v.root,'replay')[0].hidden,false);v.stop();
+});
+test('a published ledger survives a transient pending response and rejects rewritten or unbalanced receipts',async()=>{
+ const v=view();await flush();
+ for(const edit of [r=>r.state='pending',r=>r.snapshot.cash=5,r=>r.snapshot.positions[0].shares=101,
+   r=>r.snapshot.events[0].selection='Wrong pick',
+   r=>r.snapshot.events[0].amount=43,r=>r.snapshot.events[0].reason='Edited in place']){
+   const r=report();edit(r);v.set(r);await v.tick();
+   assert.match(v.root.textContent,/Retrying automatically.*Cash \$55.00.*Showing the last saved balances/);
+   assert.doesNotMatch(v.root.textContent,/Marked equity|Wrong pick|Edited in place/);
+ }
+ v.set(report());await v.tick();assert.match(v.root.textContent,/\$104.00 Marked equity/);v.stop();
+});
+test('watchlist counts expire at kickoff and settled positions retain exact resolution links',async()=>{
+ const r=intraday(),rows=r.snapshot.positions;
+ rows[3].startsAt=iso(1000);
+ const source='https://data-api.polymarket.com/v2/resolutions?condition=0x'+'9'.repeat(64);
+ Object.assign(rows[1],{status:'settled',result:'win',resultSource:source+'&private=secret'});
+ Object.assign(r.snapshot.events[1],{price:10/12,shares:12});
+ Object.assign(r.snapshot.events[2],{type:'SETTLE',price:1,shares:12});
+ const v=view(r);await flush();assert.match(v.root.textContent,/Watching 1/);
+ const [fn,ms]=[...v.timers][0];assert.equal(ms,1000);v.move(ms);fn();
+ assert.match(v.root.textContent,/Watching 0/);choose(v,'section-closed');
+ assert.equal(find(v.root,'link').find(n=>n.textContent==='Verify result').href,source);
+ v.stop();
 });

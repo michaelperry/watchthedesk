@@ -29,6 +29,14 @@ The site distinguishes a winner-and-score forecast from a separately filed Marke
 
 GitHub is a source mirror, not the live site's deploy trigger. Hosted schedules, provider credentials and their private receipts are managed separately. The live site hosts the published audio and video files.
 
+## Live Trades
+
+Each published Astra edition at `/trades` starts with $100 in paper cash for one Pacific day. Astra can hold cash, open positions, add to them or sell before game time. Verified results return to the original day's account, even after midnight. A day awaiting publication has no ledger yet.
+
+Cash plus the cost of open contracts equals $100 plus realized profit or loss. When all holdings have fresh bids with enough depth, the page values them at the net sale price and shows day P&L relative to $100. Otherwise the balance is labeled at cost and the full day P&L stays pending. Trade history replays actual cash changes. Scenarios apply hypothetical outcomes to current shares without changing the record.
+
+See [paper settlement](scripts/desk-autopilot/astra/SETTLEMENT.md) for verification and retries. Run the offline runner tests separately with `node --test scripts/desk-autopilot/*.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs`.
+
 ## On-demand scenario simulator
 
 Enter a hypothetical bankroll and compare five independent Anchor allocations using fresh Polymarket quotes. See [operator setup and calculation limits](docs/desk-scenario.md). Start the operator UI with `node scripts/desk-scenario-server.mjs`; it reuses the protected `desk-ballots` GitHub environment.

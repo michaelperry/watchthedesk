@@ -207,6 +207,7 @@ async function settle(db,b,now){
  const current=await q(db,"SELECT result,results,job_key FROM desk_auto_jobs WHERE day=? AND kind='astra' AND state='published'",b.day).first();
  if(!current||!Array.isArray(b.results))return fail('missing_edition');
  const e=parse(current.result),positions=[...e.positions,...(e.watchlist||[]),...await funded(db,b.day)],results=parse(current.results);
+ const originalCount=results.length;
  for(const row of b.results){
    const p=positions.find(x=>x.fixtureId===row.fixtureId&&x.marketId===row.marketId);
    if(!p||!(Date.parse(p.startsAt)<now)||!['win','loss','push','void'].includes(row.result)||!(url(row.source)||/^https:\/\/data-api\.polymarket\.com\/v2\/resolutions\?condition=0x[a-f0-9]{64}$/i.test(row.source)))return fail('invalid_settlement');
@@ -214,7 +215,14 @@ async function settle(db,b,now){
    if(prior&&prior.result!==row.result)return fail('conflicting_result');
    if(!prior)results.push(row);
  }
- return await q(db,'UPDATE desk_auto_jobs SET results=? WHERE job_key=? AND results=? RETURNING job_key',stringify(results),current.job_key,current.results).first()?ok:fail('changed');
+ if(results.length===originalCount)return ok;
+ const saved=await q(db,'UPDATE desk_auto_jobs SET results=? WHERE job_key=? AND results=? RETURNING job_key',stringify(results),current.job_key,current.results).first();
+ if(!saved)return fail('changed');
+ // Make this slate eligible on the next poll or heartbeat, including older
+ // games. An in-flight writer retains its lease and normal retry deadline.
+ await q(db,'UPDATE desk_trade_books SET next_check=0 WHERE day=? AND lease IS NULL',b.day).run()
+   .catch(()=>console.warn('Settlement saved, refresh deferred'));
+ return ok;
 }
 // Store price decisions separately in the picks job's previously unused result
 // field. Compare-and-swap preserves filled slots and every original receipt.

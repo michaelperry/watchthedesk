@@ -39,8 +39,11 @@ export async function refreshTrades(db,day,{clock=Date.now,quotes=getQuotes,sour
  // A delayed publication/discovery task must never revalue an existing book
  // without quotes. A concurrent first writer is still guarded by the revision.
  if(old&&(openingOnly||before.next_check>start))return view(day,old);
- const row=await sql(db,"SELECT result,results FROM desk_auto_jobs WHERE kind='astra' AND day=? AND state='published'",day).first();
- if(!row)return view(day,null);
+ const row=await sql(db,"SELECT state,result,results FROM desk_auto_jobs WHERE kind='astra' AND day=?",day).first();
+ if(row?.state!=='published'){
+   const held=row?.state==='failed'||!row&&(await sql(db,'SELECT hold_code FROM desk_auto_days WHERE day=?',day).first())?.hold_code;
+   return {day,state:held?'held':'pending',snapshot:null};
+ }
  const edition=augmented(JSON.parse(row.result),old),results=JSON.parse(row.results);
  if(edition.day!==day || edition.model!=='gpt-6.3-astra')throw Error('bad_edition');
  // Signed publication permits a slightly fast publisher clock. Leave the book

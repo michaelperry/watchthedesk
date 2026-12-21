@@ -18,9 +18,12 @@
   const when = t => has(t) && num(Date.parse(t));
   const stamp = t => when(t) ? clock.format(new Date(t)) : 'Time unavailable';
   const money = value => num(value) ? usd.format(value) : '—';
-  const signed = n => (n>0 ? '+' : '') + money(n);
+  const round = n => Math.round(n*1e8)/1e8;
+  const same = (a,b) => Math.abs(a-b)<1e-5;
+  const sum = (rows,key) => round(rows.reduce((total,p)=>total+p[key],0));
+  const signed = n => Math.abs(n)<.005 ? money(0) : (n>0 ? '+' : '') + money(n);
   const price = n => num(n) ? compact.format(n*100)+'¢' : '—';
-  const tone = n => n>0 ? 'dt-gain' : n<0 ? 'dt-loss' : '';
+  const tone = n => n>=.005 ? 'dt-gain' : n<=-.005 ? 'dt-loss' : '';
   function el(tag,cls='',text=''){
     const n=document.createElement(tag);
     if(cls)n.className=cls;
@@ -42,9 +45,11 @@
         url.hash='';
         for(const key of [...url.searchParams.keys()]){
           const values=url.searchParams.getAll(key);
+          if(key==='condition'&&url.hostname==='data-api.polymarket.com'&&url.pathname==='/v2/resolutions'&&
+             values.length===1&&/^0x[a-f0-9]{64}$/i.test(values[0]))continue;
           if(!['event','gameId','dates','limit'].includes(key)||values.length!==1||!/^\d+$/.test(values[0]))url.searchParams.delete(key);
         }
-        const a=el('a','dt-link',url.hostname.includes('polymarket')?'View market':'View source');
+        const a=el('a','dt-link',raw===p.resultSource?'Verify result':url.hostname.includes('polymarket')?'View market':'View source');
         a.target='_blank';a.rel='noopener noreferrer';a.href=url.href;
         a.dataset.dtKey='source-'+p.index;
         return a;
@@ -52,28 +57,32 @@
     }
   }
   function valid(s,day){
-    if(!s||s.day!==day||s.version!==1||!when(s.asOf)||!num(s.bankroll)||s.bankroll<=0||
+    if(!s||s.day!==day||s.version!==1||!when(s.asOf)||s.bankroll!==100||
       !num(s.cash)||s.cash<0||!num(s.realizedPnl)||![s.equity,s.unrealizedPnl].every(v=>v===null||num(v))||
       !Array.isArray(s.positions)||!Array.isArray(s.events))return false;
     const ids=new Set();
     for(const p of s.positions){
-      if(!p||!Number.isInteger(p.index)||ids.has(p.index)||!has(p.selection)||
+      if(!p||!Number.isInteger(p.index)||ids.has(p.index)||s.positions[p.index]!==p||!has(p.selection)||
        !['open','watching','sold','settled'].includes(p.status)||
-       (p.status==='open'&&(!num(p.shares)||p.shares<=0||!num(p.costBasis)||p.costBasis<0)))return false;
+       (p.status==='open'&&(!num(p.shares)||p.shares<=0||!num(p.costBasis)||p.costBasis<=0)))return false;
       ids.add(p.index);
     }
     const seen=new Set();
     for(const e of s.events){
-      if(!e||!Object.hasOwn(verbs,e.type)||!has(e.selection)||!has(e.reason)||!when(e.at)||
+      const p=s.positions[e?.index];
+      if(!e||!p||!Number.isInteger(e.index)||e.marketId!==p.marketId||e.fixtureId!==p.fixtureId||e.selection!==p.selection||
+          !Object.hasOwn(verbs,e.type)||!has(e.reason)||!when(e.at)||Date.parse(e.at)>Date.parse(s.asOf)||
           !num(e.amount)||e.amount<0||e.id==null||seen.has(e.id))return false;
       seen.add(e.id);
     }
-    return true;
+    const open=s.positions.filter(p=>p.status==='open');
+    return open.length<=4&&same(s.cash+sum(open,'costBasis'),s.bankroll+s.realizedPnl);
   }
   function markable(p){
     const t=Date.parse(p.quoteAt);
-    return p.quoteStatus==='fresh' && num(t) && t<=Date.now() && Date.now()-t<=90000 &&
-      num(p.markPrice) && num(p.marketValue) && when(p.startsAt)&&Date.now()<Date.parse(p.startsAt);
+    return p.status==='open'&&!p.holdToFinal&&p.quoteStatus==='fresh' && num(t) && t<=Date.now() && Date.now()-t<=90000 &&
+      probability(p.markPrice)&&p.markPrice>0&&num(p.marketValue)&&same(p.markPrice*p.shares,p.marketValue)&&
+      when(p.startsAt)&&Date.now()<Date.parse(p.startsAt);
   }
   const shortTime=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZoneName:'short'});
   const startTime=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
@@ -81,7 +90,7 @@
   const shortDate=new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
   const shortStamp=t=>when(t)?shortTime.format(new Date(t)):'Time unavailable';
   const priceLabel=n=>num(n)?Number((n*100).toFixed(2))+'¢':'—';
-  const roi=n=>(n>0?'+':'')+(n*100).toFixed(2)+'%';
+  const roi=n=>Math.abs(n)<.00005?'0.00%':(n>0?'+':'')+(n*100).toFixed(2)+'%';
   function control(label,key,run,cls='dt-control'){
     const b=el('button',cls,label);b.type='button';b.dataset.dtKey=key;
     b.addEventListener('click',run);return b;
@@ -138,8 +147,10 @@
       el('strong','dt-flow',flow+' cash'));
     const sub=group('dt-fill-sub',el('span','dt-meta',shortStamp(e.at)+(num(e.price)?' · '+priceLabel(e.price)+' per share':'')));
     if(inflow&&num(e.pnl))sub.append(el('span','dt-pnl '+tone(e.pnl),'Realized '+signed(e.pnl)));
+    sub.append(el('span','dt-after','Cash '+money(e.before)+' → '+money(e.cash)));
     title.append(sub);
     const details=group('dt-fill-details',timeNode(e.at),el('p','dt-meta',facts.join(' · ')),el('p','dt-reason',e.reason));
+    details.append(el('p','dt-meta','After this trade · '+money(e.invested)+' open cost · '+signed(e.realized)+' realized so far'));
     const share=shareTrade(e,day);if(share)details.append(share);
     disclosureButton(title,details,key,ui);
     const row=group('dt-event dt-fill',title,details);
@@ -166,9 +177,10 @@
     const match=ui.edition?.positions.find(a=>a.marketId===p.marketId&&a.fixtureId===p.fixtureId&&a.selection===p.selection);
     const score=el('span','dt-score');score.hidden=true;
     const game=window.deskTradeGame?.(p.fixtureId,p.startsAt,score);
-    const competition=game?.league||match?.league?.toUpperCase();
+    const competition=game?.league||(has(p.league)?p.league.toUpperCase():match?.league?.toUpperCase());
     const start=when(p.startsAt)?startTime.format(new Date(p.startsAt)):'';
-    const caption=[competition,start].filter(Boolean).join(' · ');
+    const kind={h2h:'Winner',spreads:'Spread',player_prop:'Player prop'}[p.kind??match?.kind];
+    const caption=[competition,kind,start].filter(Boolean).join(' · ');
     const name=group('dt-instrument',el('strong','dt-selection',p.selection),el('span','dt-game',caption),score);
     const action=control('',key,()=>{},'dt-position-toggle');
     const cost=group('dt-price-block',el('strong','',watch?'—':money(p.costBasis)),el('span','',watch?'No stake':priceLabel(p.entryPrice)+' entry'));
@@ -176,7 +188,7 @@
     let value;
     if(open)value=group('dt-price-block dt-mark',el('strong',marked?tone(p.marketValue-p.costBasis):'dt-unpriced',
       marked?signed(p.marketValue-p.costBasis):'—'),el('span','',marked?priceLabel(p.markPrice)+' bid':compactQuote));
-    else value=group('dt-price-block dt-mark',el('strong',watch?'':tone(p.realizedPnl),watch?(actionNames[p.latestAction]||'Watch'):signed(p.realizedPnl)),el('span','',watch?'Review':status));
+    else value=group('dt-price-block dt-mark',el('strong',watch?'':tone(p.realizedPnl),watch?(p.latestAction==='buy'?'No fill':actionNames[p.latestAction]||'Watch'):signed(p.realizedPnl)),el('span','',watch?'Review':status));
     const available=askAvailable(p,offline);
     const move=available&&num(p.entryPrice)?(displayedHundredths(p.askCost)-displayedHundredths(p.entryPrice))/100:null;
     const comparison=!num(move)?'Buy incl. fees':!move?'At avg. entry':compact.format(Math.abs(move))+'¢ '+(move>0?'above':'below')+' entry';
@@ -188,7 +200,8 @@
       action.append(name,cost,ask,model,value,el('span','dt-caret'));
     }else action.append(name,cost,model,value,el('span','dt-caret'));
     const panel=group('dt-drill');
-    const label=match?.away&&match?.home?match.away+' at '+match.home:game?game.away+' at '+game.home:null;
+    const matchup=match??(p.away&&p.home?p:game);
+    const label=matchup?matchup.away+' vs. '+matchup.home:null;
     if(label)panel.append(el('strong','dt-match',label));
     if(open)panel.append(el('p','dt-facts',compact.format(p.shares)+' shares · '+money(p.costBasis)+' cost · '+
       price(p.entryPrice)+' entry'),el('p','dt-facts',marked?'Mark '+price(p.markPrice)+' · '+money(p.marketValue)+' value':'Mark unavailable'));
@@ -200,12 +213,22 @@
     if(open&&num(p.shares))panel.append(el('p','dt-meta','If held to settlement · Win '+signed(p.shares-p.costBasis)+' · Loss '+signed(-p.costBasis)+' net'));
     if(when(p.startsAt))panel.append(el('p','dt-meta',(started?'Started ':'Starts ')+stamp(p.startsAt)));
     if(when(p.closedAt))panel.append(el('p','dt-meta',status+' · '+stamp(p.closedAt)));
+    const fills=ui.receipts.filter(e=>e.index===p.index);
     if(when(p.latestReviewAt)&&Date.parse(p.latestReviewAt)<=Date.now()&&has(p.latestReason)&&Object.hasOwn(actionNames,p.latestAction)){
-      panel.append(el('h4','dt-subhead','Last review · '+actionNames[p.latestAction]+' · '+shortStamp(p.latestReviewAt)),
+      const proposal=['buy','sell'].includes(p.latestAction)&&!fills.some(e=>e.reviewId&&e.reviewId===p.latestReviewId);
+      panel.append(el('h4','dt-subhead','Last review · '+actionNames[p.latestAction]+(proposal?' proposed, no fill':'')+' · '+shortStamp(p.latestReviewAt)),
         el('p','dt-reason',p.latestReason));
     }
     if(has(match?.reason))panel.append(el('h4','dt-subhead','Opening rationale'),el('p','dt-reason',match.reason));
     if(has(match?.risk))panel.append(el('h4','dt-subhead','Risk'),el('p','dt-reason',match.risk));
+    if(fills.length){
+      panel.append(el('h4','dt-subhead','Position history'));
+      for(const e of fills){
+        const verb=e.add?'Added':verbs[e.type];
+        panel.append(control(shortStamp(e.at)+' · '+verb+' '+money(e.amount)+' · Cash '+money(e.cash)+' ↗',
+          'receipt-'+e.id,()=>ui.goReceipt(e),'dt-crosslink dt-position-fill'));
+      }
+    }
     const quoteLine=group('dt-inline',el('span','dt-meta',quote+(when(p.quoteAt)?' · '+stamp(p.quoteAt):'')));
     const link=evidence(p);if(link)quoteLine.append(link);
     if(game&&/^[a-z0-9_.-]{1,100}$/i.test(p.fixtureId)){
@@ -237,7 +260,7 @@
       seen.add(r.id);return true;
     });
   }
-  function reviewRow(review,byIndex,opened){
+  function reviewRow(review,byIndex,opened,ui){
     const row=group('dt-event dt-review',group('dt-line',el('span','dt-verb dt-review-tag','Model review'),
       timeNode(review.at)),el('p','dt-reason',review.summary));
     const holds=[];
@@ -247,6 +270,15 @@
       if(a.action==='buy'&&num(a.amount))title.push(money(a.amount)+' proposed');
       if(['buy','sell'].includes(a.action)&&probability(a.limit))title.push(price(a.limit)+' limit');
       const detail=group('dt-action',el('strong','',title.join(' · ')),el('p','dt-meta',a.reason));
+      if(['buy','sell'].includes(a.action)){
+        const fill=ui.receipts.find(e=>e.reviewId===review.id&&e.index===a.index&&
+          (!a.marketId||a.marketId===e.marketId)&&e.type===a.action.toUpperCase());
+        if(fill)detail.append(control('Filled '+money(fill.amount)+' at '+price(fill.price)+' · Cash '+money(fill.cash)+' ↗',
+          'decision-'+fill.id,()=>ui.goReceipt(fill),'dt-crosslink'));
+        else detail.append(el('p','dt-meta','No fill recorded. Cash unchanged by this proposal.'));
+      }
+      if(['sell','hold'].includes(a.action)&&probability(a.bidNet)&&when(a.priceAt))
+        detail.append(el('p','dt-meta','Net bid at review '+price(a.bidNet)+' · '+stamp(a.priceAt)));
       if(['buy','skip'].includes(a.action)&&num(a.estimatedNetRoi)&&a.askCost>0&&a.askCost<1&&when(a.priceAt)){
         detail.append(el('p','dt-meta','Estimated net ROI '+percent(a.estimatedNetRoi)+' at '+price(a.askCost)+' per share · '+stamp(a.priceAt)));
         if(num(a.riskLimit)&&a.riskLimit>=0&&a.riskLimit<=10)
@@ -325,17 +357,34 @@
     if(!r.summary.includes('simulated trades')||!r.summary.includes('Realized P&L'))recap.append(el('p','dt-meta',facts.join(' · ')));
     return recap;
   }
-  function summary(s,open,covered,offline,ui){
-    const cost=open.reduce((total,p)=>total+p.costBasis,0);
+  function recordButton(ui){
+    const button=control('7-day record','record',()=>{
+      ui.recordOpen=!ui.recordOpen;button.setAttribute('aria-expanded',String(ui.recordOpen));
+      ui.history.hidden=!ui.recordOpen;
+      if(ui.recordOpen)ui.loadRecord();
+    },'dt-record-btn');
+    button.setAttribute('aria-expanded',String(ui.recordOpen));button.setAttribute('aria-controls','dt-performance');
+    return button;
+  }
+  function summary(s,open,offline,ui){
+    const cost=sum(open,'costBasis'),priced=offline?[]:open.filter(markable);
+    const covered=priced.length===open.length&&num(s.equity)&&num(s.unrealizedPnl)&&
+      same(s.equity,s.cash+sum(priced,'marketValue'))&&same(s.equity,s.bankroll+s.realizedPnl+s.unrealizedPnl);
     const exits=s.events.filter(e=>['SELL','SETTLE'].includes(e.type)).length;
-    const priced=offline?0:open.filter(markable).length;
-    const capital=metric('Open cost',money(cost));
-    const headline=metric('Realized ROI',roi(s.realizedPnl/s.bankroll),tone(s.realizedPnl));
-    headline.append(el('span','dt-small',exits?exits+' closed':open.length?'No exits yet':'No trades yet'));
-    const ledger=group('dt-ledger',headline,capital,metric('Cash',money(s.cash)),
-      metric('Realized P&L',signed(s.realizedPnl),tone(s.realizedPnl)),
-      metric('Open P&L',covered?signed(s.unrealizedPnl):'—',covered?tone(s.unrealizedPnl):''),
-      metric('Marked equity',covered?money(s.equity):'—'));
+    const pnl=covered?round(s.equity-s.bankroll):null;
+    const balance=metric('Paper balance',money(covered?s.equity:s.cash+cost));
+    balance.append(el('span','dt-small',!open.length?'All cash':covered?'Marked equity':'At cost'));
+    const day=metric('Day P&L',covered?signed(pnl):'Pending',covered?tone(pnl):'dt-unpriced');
+    day.append(el('span','dt-small',covered?roi(pnl/s.bankroll)+' return':priced.length+' of '+open.length+' priced'));
+    const realized=metric('Realized P&L',signed(s.realizedPnl),tone(s.realizedPnl));
+    realized.append(el('span','dt-small',roi(s.realizedPnl/s.bankroll)+' realized ROI'));
+    const invested=metric('Open cost',money(cost));
+    invested.append(el('span','dt-small',open.length+' open'));
+    const available=metric('Cash',money(s.cash));
+    available.append(el('span','dt-small',offline?'Last saved':'Available'));
+    const floating=metric('Open P&L',covered?signed(s.unrealizedPnl):'—',covered?tone(s.unrealizedPnl):'');
+    floating.append(el('span','dt-small',!open.length?'No exposure':covered?'At net bids':'Incomplete'));
+    const ledger=group('dt-ledger',balance,day,available,invested,realized,floating);
     const allocation=group('dt-allocation');
     allocation.setAttribute('aria-label','Open positions at cost and uninvested cash');
     for(const [i,p] of [...open,{costBasis:s.cash,selection:'Cash'}].entries()){
@@ -344,44 +393,108 @@
       bar.style?.setProperty('flex',String(p.costBasis));
       bar.title=p.selection+' · '+money(p.costBasis);allocation.append(bar);
     }
-    const explanation=offline?'Showing the last saved balances. Marks are paused until the feed recovers.':
-      !open.length?(exits?'All positions closed.':'The full balance is in cash.'):
-      covered?'Marked ROI '+roi((s.equity-s.bankroll)/s.bankroll)+' · All '+open.length+' open positions priced.':
-      priced+' of '+open.length+' priced · Total return awaits fresh bids or settlement.';
+    const partial=priced.length&&priced.length<open.length?
+      ' Priced positions only · '+signed(sum(priced,'marketValue')-sum(priced,'costBasis'))+'.':'';
+    const explanation=offline?'Showing the last saved balances.'+(open.length?' Open positions are shown at cost until the feed recovers.':' The full balance was in cash.'):
+      !open.length?(exits?'All positions closed. Cash includes every payout and sale.':'The full balance is in cash.'):
+      covered?'Cash plus '+money(sum(priced,'marketValue'))+' at current bids after fees. The bar shows cash and open cost.':
+      'Cash plus open cost until every pick has a fresh bid or final result.'+partial;
     const meta=group('dt-line dt-balance-meta',el('p',offline?'dt-caution':'dt-meta',explanation),
       el('span','dt-meta dt-asof','Updated '+shortStamp(s.asOf)));
-    const hist=control('7-day record','record',()=>{},'dt-record-btn');
-    const bar=group('dt-line dt-summary-title',group('dt-inline',el('h2','dt-section','Portfolio'),
-      el('span','dt-small',money(s.bankroll)+' start')),hist);
-    const box=group('dt-summary',bar,ledger,allocation,meta);
-    hist.setAttribute('aria-expanded',String(ui.recordOpen));hist.setAttribute('aria-controls','dt-performance');
-    hist.addEventListener('click',()=>{
-      ui.recordOpen=!ui.recordOpen;hist.setAttribute('aria-expanded',String(ui.recordOpen));
-      ui.history.hidden=!ui.recordOpen;
-      if(ui.recordOpen)ui.loadRecord();
-    });
-    return box;
+    const bar=group('dt-line dt-summary-title',group('dt-inline',el('h2','dt-section','Astra’s account'),
+      el('span','dt-small',money(s.bankroll)+' start · '+shortDate.format(new Date(s.day))+' PT')),recordButton(ui));
+    return group('dt-summary',bar,ledger,allocation,meta);
   }
   function renderRecord(container,days){
     const title=el('h3','dt-section','Last 7 days');
-    const sub=el('p','dt-meta','Each Pacific trading day starts with fresh paper cash. Realized ROI divides closed profit or loss by that day’s starting cash. Results can change until every position closes.');
+    const sub=el('p','dt-meta','Each Pacific trading day starts with $100. Later payouts go back to the day that bought the contract. Realized ROI is closed profit or loss divided by starting cash.');
     const grid=group('dt-history-grid');
-    const header=group('dt-history-row dt-history-header',...['Trading day','Trades','Open','Realized P&L','Realized ROI'].map(t=>el('span','',t)));
+    const header=group('dt-history-row dt-history-header',...['Trading day','Trades','Cash','Open cost','Realized P&L','ROI'].map(t=>el('span','',t)));
     grid.append(header);
     for(const d of days){
       const link=el('a','dt-history-row');
       link.href='/trades?astra='+d.day;link.dataset.dtKey='day-'+d.day;
-      link.append(el('strong','',shortDate.format(new Date(d.day))),el('span','',String(d.tradeCount)),
-        el('span','',String(d.openCount)),el('span',tone(d.realizedPnl),signed(d.realizedPnl)),
-        el('strong',tone(d.realizedPnl),roi(d.realizedPnl/d.bankroll)));
+      const label=group('dt-history-day',el('strong','',shortDate.format(new Date(d.day))),el('small','',d.openCount?d.openCount+' open':'All cash'));
+      link.append(label,el('span','',String(d.tradeCount)),el('span','',money(d.cash)),el('span','',money(d.openCost)),
+        el('span',tone(d.realizedPnl),signed(d.realizedPnl)),el('strong',tone(d.realizedPnl),roi(d.realizedPnl/d.bankroll)));
       grid.append(link);
     }
     container.replaceChildren(title,sub,days.length?grid:el('p','dt-meta','No published ledgers in the past seven days.'));
   }
+  // Only funded positions participate. Cash already includes every sale and
+  // settlement. Shares include additions and pay $1 each on a win.
+  function scenarios(s,open,offline,ui){
+    const box=group('dt-scenarios');
+    if(!open.length){
+      box.append(el('p','dt-empty','No open positions to simulate. '+money(s.cash)+' is in paper cash.'));
+      return box;
+    }
+    const outcomes=ui.outcomes;
+    const rows=open.map(p=>{
+      const key=JSON.stringify([p.index,p.fixtureId,p.marketId,p.selection]);
+      const options=[['win','Win',p.shares],['loss','Loss',0]];
+      if(p.holdToFinal)options.push(['refund','Refund',p.costBasis]);
+      if(!offline&&markable(p))options.push(['bid','Exit at '+priceLabel(p.markPrice),p.marketValue]);
+      const buttons=group('dt-switch dt-outcomes');
+      buttons.setAttribute('role','group');buttons.setAttribute('aria-label','Scenario for '+p.selection);
+      for(const [id,label] of options){
+        const b=control(label,'outcome-'+p.index+'-'+id,()=>{
+          if(outcomes.get(key)===id)outcomes.delete(key);else outcomes.set(key,id);
+          draw();
+        },'dt-choice');
+        b.dataset.outcome=id;buttons.append(b);
+      }
+      const info=group('dt-scenario-name',el('strong','dt-selection',p.selection),
+        el('span','dt-meta',money(p.costBasis)+' cost · '+compact.format(p.shares)+' shares'));
+      const result=group('dt-price-block dt-scenario-return');
+      const row=group('dt-scenario-row',info,buttons,result);
+      return {p,key,options,buttons,row,result};
+    });
+    const output=el('output','dt-projection');output.setAttribute('aria-live','polite');
+    function draw(){
+      let low=s.cash,high=s.cash,remaining=0;
+      for(const {p,key,options,buttons,result} of rows){
+        const choice=options.find(([id])=>id===outcomes.get(key)&&(id!=='bid'||markable(p)));
+        if(!choice)outcomes.delete(key);
+        for(const b of buttons.children)b.setAttribute('aria-pressed',String(b.dataset.outcome===choice?.[0]));
+        if(choice){
+          const returned=choice[2],net=round(returned-p.costBasis);
+          low+=returned;high+=returned;
+          result.replaceChildren(el('strong',tone(net),signed(net)),el('span','',money(returned)+' back'));
+        }else{
+          remaining++;high+=p.shares;
+          result.replaceChildren(el('strong','',money(0)+' – '+money(p.shares)),el('span','','Possible return'));
+        }
+      }
+      const min=round(low-s.bankroll),max=round(high-s.bankroll);
+      const range=(fn,a,b)=>remaining?fn(a)+' to '+fn(b):fn(a);
+      const color=remaining?'':tone(min);
+      output.replaceChildren(metric(remaining?'Ending cash range':'Ending cash',range(money,low,high)),
+        metric('Day P&L',range(signed,min,max),color),metric('Day return',range(roi,min/s.bankroll,max/s.bankroll),color));
+    }
+    function setAll(result){
+      outcomes.clear();
+      if(result)for(const row of rows)outcomes.set(row.key,result);
+      draw();
+    }
+    const tools=group('dt-inline',control('All win','all-win',()=>setAll('win'),'dt-preset'),
+      control('All lose','all-lose',()=>setAll('loss'),'dt-preset'),control('Reset','clear-outcomes',()=>setAll(null),'dt-crosslink'));
+    box.append(group('dt-line',el('h3','dt-section','What if these picks settle?'),tools),
+      el('p','dt-meta','Start with '+money(s.cash)+' in '+(offline?'last saved ':'')+'cash, including closed trades. Choose an outcome for each open pick. Unselected picks show the full range.'),
+      ...rows.map(x=>x.row),output,
+      el('p','dt-meta','Hypothetical only. Wins return $1 per share and losses return $0. '+
+        (rows.some(r=>r.options.some(([id])=>id==='bid'))?'An exit uses the current bid after fees and clears when the quote expires. ':'')+
+        'Choices stay in this tab and never affect Astra’s ledger.'));
+    draw();
+    return box;
+  }
+  const upcoming=p=>p.status==='watching'&&!p.retired&&!p.result&&Date.parse(p.startsAt)>Date.now();
   function positionsView(s,open,offline,ui){
+    const past=s.day!==pacificDay.format(Date.now());
     const groups={open,closed:s.positions.filter(p=>['sold','settled'].includes(p.status)),
-      watch:s.positions.filter(p=>p.status==='watching'&&!p.retired)};
-    if(!ui.section)ui.section=!open.length&&groups.closed.length?'closed':'open';
+      watch:s.positions.filter(p=>past?p.status==='watching'&&!p.retired:upcoming(p))};
+    if(!ui.section||!ui.manualSection&&!groups[ui.section]?.length)
+      ui.section=open.length?'open':groups.closed.length?'closed':groups.watch.length?'watch':'open';
     const content=group('dt-position-body');
     const draw=key=>{
       const items=groups[key];
@@ -392,27 +505,99 @@
           'Entry is what Astra paid on average. The latest ask is the most recent buy price including fees. Prices can change.':
           offline?'Showing saved positions. Live buy prices are unavailable.':'Astra already holds these positions. No fresh buy quotes are available to compare with the entry prices.',
         closed:'These positions were sold or settled. Realized P&L is the gain or loss after the original cost.',
-        watch:'Astra is monitoring these markets. No paper money is invested in them.'};
+        watch:past?'Unfunded picks at the end of this session.':'Upcoming markets on the watchlist. No paper cash is invested.'};
       const empty={open:'No open positions.',closed:'No positions have closed.',watch:'No selections on the watchlist.'};
       const list=group('dt-grid',...items.map((p,i)=>position(p,offline,ui,i)));
       content.replaceChildren(...(items.length?[el('p','dt-meta dt-explain',hints[key]),headings,list]:[el('p','dt-empty',empty[key])]));
     };
-    const tabs=switcher('Position status','section',[['open','Open '+open.length],['closed','Closed '+groups.closed.length],['watch','Watching '+groups.watch.length]],ui,draw);
+    const tabs=switcher('Position status','section',[['open','Open '+open.length],['closed','Closed '+groups.closed.length],['watch',(past?'Watched ':'Watching ')+groups.watch.length]],ui,key=>{
+      ui.manualSection=true;draw(key);
+    });
     draw(ui.section);
     return {tabs,content};
   }
-  function eventsWithAdds(events){
-    const held=new Set();
-    return events.map(e=>{
-      const add=e.type==='BUY'&&held.has(e.index);
-      if(['OPEN','BUY'].includes(e.type))held.add(e.index);else held.delete(e.index);
-      return {...e,add,review:false};
+  // Append order is authoritative when several trades share one timestamp.
+  // Reconstruct before reversing the tape. A review is never a cash movement.
+  function receipts(s){
+    let cash=s.bankroll,realized=0;
+    const held=new Map(),closed=new Set();
+    const rows=s.events.map(e=>{
+      const entry=e.type==='OPEN'||e.type==='BUY';
+      const prior=held.get(e.index),add=e.type==='BUY'&&!!prior;
+      const before=cash,cost=prior?.cost??0;
+      if(closed.has(e.index)||!num(e.shares)||e.shares<=0||!probability(e.price)||!same(e.shares*e.price,e.amount))
+        throw Error('invalid fill');
+      cash=round(cash+(entry?-e.amount:e.amount));
+      if(entry){
+        if(!e.amount||e.type==='OPEN'&&prior)throw Error('invalid entry');
+        held.set(e.index,{cost:round(cost+e.amount),shares:round((prior?.shares??0)+e.shares)});
+      }else{
+        const p=s.positions[e.index];
+        if(!prior||!same(prior.shares,e.shares)||!num(e.pnl)||!same(e.amount-cost,e.pnl)||
+           p.status!==(e.type==='SELL'?'sold':'settled')||!same(p.realizedPnl,e.pnl))throw Error('unmatched exit');
+        held.delete(e.index);closed.add(e.index);realized=round(realized+e.pnl);
+      }
+      if(cash<0)throw Error('overspent');
+      return {...e,add,review:false,before,cash,realized,invested:round(s.bankroll+realized-cash)};
     });
+    const open=s.positions.filter(p=>p.status==='open');
+    if(!same(s.cash,cash)||!same(s.realizedPnl,realized)||held.size!==open.length||
+       open.some(p=>!same(held.get(p.index)?.cost,p.costBasis)||!same(held.get(p.index)?.shares,p.shares))||
+       s.positions.some(p=>['sold','settled'].includes(p.status)&&!closed.has(p.index)))throw Error('balance mismatch');
+    return rows;
+  }
+  function replay(s,events,ui){
+    const points=[{cash:s.bankroll,realized:0,invested:0},...events];
+    const low=Math.min(...points.map(p=>p.cash)),high=Math.max(...points.map(p=>p.cash));
+    const level=n=>high===low?50:10+80*(n-low)/(high-low);
+    const plot=group('dt-plot'),readout=group('dt-readout');
+    const scroll=group('dt-plot-scroll',plot);
+    const scale=group('dt-scale',el('span','',money(high)),el('span','',money(low)));
+    plot.setAttribute('role','group');plot.setAttribute('aria-label','Cash after each recorded event');
+    readout.setAttribute('aria-live','polite');
+    const label=el('span','dt-meta');
+    const back=control('←','replay-prev',()=>select(index-1),'dt-preset');
+    const next=control('→','replay-next',()=>select(index+1),'dt-preset');
+    back.setAttribute('aria-label','Previous balance');next.setAttribute('aria-label','Next balance');
+    const end=control('Latest','replay-latest',()=>select(events.length),'dt-crosslink');
+    let index;
+    const dots=points.map((e,i)=>{
+      const step=control('','step-'+i,()=>select(i),'dt-step');
+      const name=i?shortStamp(e.at)+' · '+(e.add?'Added to':verbs[e.type])+' '+e.selection:'Start';
+      step.title=name+' · '+money(e.cash)+' cash';
+      step.setAttribute('aria-label',step.title);
+      const current=level(e.cash),after=level(points[i+1]?.cash??e.cash);
+      step.style?.setProperty('--level',current+'%');
+      step.style?.setProperty('--base',Math.min(current,after)+'%');
+      step.style?.setProperty('--move',Math.abs(current-after)+'%');
+      step.append(el('span','dt-dot'));return step;
+    });
+    plot.append(...dots);
+    function reveal(){
+      if(scroll.scrollWidth>scroll.clientWidth)scroll.scrollLeft=(index+.5)*plot.scrollWidth/points.length-scroll.clientWidth/2;
+    }
+    function select(i){
+      if(i<0||i>=points.length)return;
+      index=i;ui.step=i===events.length?null:i;
+      const e=points[i];
+      label.textContent=i+' / '+events.length;
+      back.disabled=i===0;next.disabled=end.disabled=i===events.length;
+      dots.forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+      reveal();
+      const name=i?control((e.add?'Added to':verbs[e.type])+' '+e.selection+' ↘','replay-receipt',()=>ui.goReceipt(e),'dt-crosslink'):
+        el('strong','','Starting balance');
+      const flow=i?stamp(e.at)+' · '+signed(round(e.cash-e.before))+' cash':'Fresh paper cash for '+shortDate.format(new Date(s.day))+' PT';
+      readout.replaceChildren(group('dt-replay-note',name,el('span','dt-meta',flow)),
+        metric('Cash',money(e.cash)),metric('Open cost',money(e.invested)),metric('Realized P&L',signed(e.realized),tone(e.realized)));
+    }
+    select(ui.step??events.length);
+    const header=group('dt-line',el('h3','dt-section','Cash by trade'),group('dt-inline',back,label,next,end));
+    return {box:group('dt-replay',header,group('dt-plot-row',scale,scroll),readout),reveal};
   }
   function activityView(timeline,s,ui,opened){
     const byIndex=new Map(s.positions.map(p=>[p.index,p]));
     const row=e=>{
-      const item=e.review?reviewRow(e,byIndex,opened):eventRow(e,s.day,ui);
+      const item=e.review?reviewRow(e,byIndex,opened,ui):eventRow(e,s.day,ui);
       if(!e.review){
         if(ui.unseen.has(e.id))item.dataset.new='true';
         const p=byIndex.get(e.index);
@@ -433,7 +618,7 @@
       const events=timeline.filter(e=>value==='all'||(value==='reviews')===e.review);
       const empty=value==='reviews'?'No verified reviews yet.':'No paper trades recorded.';
       const top=events.slice(0,4);
-      const rest=events.filter(e=>!top.includes(e));
+      const rest=events.slice(4);
       const children=top.map(row);
       if(!events.length||(!s.events.length&&value==='all'))children.unshift(el('p','dt-empty',empty));
       if(rest.length)children.push(disclosure('history','More activity ('+rest.length+')',rest.map(row),opened));
@@ -441,7 +626,10 @@
     };
     const recent=group('dt-recent');
     const intro=el('p','dt-meta dt-explain');
+    let drawn;
     const change=value=>{
+      if(drawn===value)return;
+      drawn=value;
       intro.textContent=value==='reviews'?'Astra’s reasoning at each review. A proposal only becomes a trade once it appears in Trade history.':
         value==='all'?'Trades and model reviews in time order. Only completed trades change cash.':
         'A record of completed paper trades. An earlier purchase may already have been sold or settled.';
@@ -468,30 +656,33 @@
     const review=timeline.find(e=>e.review);
     const batch=last?timeline.filter(e=>!e.review&&e.at===last.at):[];
     const held=open.length?'Astra holds '+open.length+' open position'+(open.length===1?'':'s')+'.':'Astra has no open positions.';
-    const recent=last&&Date.now()-Date.parse(last.at)<120000;
+    const reviewAfter=review&&(!last||Date.parse(review.at)>Date.parse(last.at));
+    const recent=last&&!reviewAfter&&Date.now()-Date.parse(last.at)<120000;
     const latest=last?(batch.length>1&&batch.every(e=>e.type==='OPEN')?'Astra opened '+batch.length+' positions':
       batch.length>1?batch.length+' portfolio changes':
       'Astra '+(last.add?'added to':verbs[last.type].toLowerCase())+' '+last.selection):'No trades recorded';
-    const reviewAfter=review&&(!last||Date.parse(review.at)>Date.parse(last.at));
     const check=nextReview(live,offline);
     let tag='Latest update',title,copy;
     if(offline){
       tag='Updates paused';title='Showing the last saved portfolio';copy='Live prices are unavailable. The page will retry automatically.';
     }else if(archived){
       tag='Trade archive';title=shortDate.format(new Date(s.day))+' · '+s.events.length+' recorded '+(s.events.length===1?'event':'events');
-      copy=held+' This is a past trading day.';
+      copy=open.length?held+' Later results still count toward this day.':'All cash movements for this trading day are shown below.';
     }else if(recent){
       tag=last.type==='SETTLE'?'Settlement · '+shortStamp(last.at):'New paper trade · '+shortStamp(last.at);
       title=latest;
-      copy=batch.length===1&&last.type!=='SETTLE'?money(last.amount)+(last.type==='SELL'?' returned':' invested')+' at '+priceLabel(last.price)+' per share. '+held:held;
+      const realized=sum(batch.filter(e=>num(e.pnl)),'pnl');
+      copy=batch.length===1&&last.type!=='SETTLE'?money(last.amount)+(last.type==='SELL'?' returned':' invested')+' at '+priceLabel(last.price)+' per share. '+held:
+        batch.every(e=>e.type==='SETTLE')?money(sum(batch,'amount'))+' returned to cash · '+signed(realized)+' realized. '+held:held;
     }else if(live?.state==='closed'){
-      title='Today’s reviews are finished';copy=held+' Open positions can still settle.';
-    }else if(!last){
-      title='No trades yet';copy=held+' Watchlist items have no stake.';
+      title='Today’s reviews are finished';copy=held+(open.length?' Open positions can still settle.':'');
     }else if(reviewAfter){
-      tag='Last review · '+shortStamp(review.at);
-      title='No new trades to follow';
-      copy=held+' The last change was at '+shortStamp(last.at)+'.';
+      tag='Astra’s last review · '+shortStamp(review.at);
+      const proposed=review.actions.some(a=>['buy','sell'].includes(a.action));
+      title=lastDecision(review)+(proposed?' · No fill':'');
+      copy=review.summary;
+    }else if(!last){
+      title='No trades yet';copy=ui.edition?.summary||held+' Watchlist items have no stake.';
     }else{
       tag='Last change · '+shortStamp(last.at);
       title=latest;
@@ -504,11 +695,11 @@
       const a=el('a','dt-crosslink','Back to today →');a.href='/trades';side.append(a);
     }else{
       side.append(el('span','dt-label','Next review'),el('strong','',time));
-      if(last)side.append(control(batch.length>1?'See latest changes →':'See last trade →','last-trade',()=>ui.goReceipt(last),'dt-crosslink'));
+      if(reviewAfter)side.append(control('See reasoning →','to-review',()=>ui.goView('reviews'),'dt-crosslink'));
+      else if(last)side.append(control(batch.length>1?'See latest changes →':'See last trade →','last-trade',
+        ()=>batch.length>1?ui.goView('fills'):ui.goReceipt(last),'dt-crosslink'));
     }
-    const snapshot=group('dt-today-net',el('span','dt-label','Realized P&L'),el('strong',tone(s.realizedPnl),signed(s.realizedPnl)),
-      control('See portfolio ↓','to-portfolio',()=>ui.goPortfolio(),'dt-crosslink'));
-    const box=group('dt-update'+(recent&&!archived&&!offline?' dt-just-traded':''),text,snapshot,side);
+    const box=group('dt-update'+(recent&&!archived&&!offline?' dt-just-traded':''),text,side);
     if(!archived&&!offline&&last&&recent)box.setAttribute('role','status');
     return box;
   }
@@ -516,8 +707,7 @@
     const opened=new Set([...body.querySelectorAll('details[open]')].map(d=>d.dataset.dtSection));
     const focused=body.contains(document.activeElement)?document.activeElement?.dataset.dtKey:null;
     const open=s.positions.filter(p=>p.status==='open').sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt)||a.index-b.index);
-    const covered=!offline&&open.every(markable)&&num(s.equity)&&num(s.unrealizedPnl);
-    const timeline=[...reviews(live).map(r=>({...r,review:true})),...eventsWithAdds(s.events).reverse()]
+    const timeline=[...ui.receipts.slice().reverse(),...reviews(live).map(r=>({...r,review:true}))]
       .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
     const latestReview=timeline.find(e=>e.review);
     const last=latestReview||timeline.find(e=>e.type!=='SETTLE');
@@ -530,23 +720,31 @@
     if(requested){
       ui.view='fills';ui.feed='fills';opened.add('history');ui.expanded.add('fill-'+requested.id);
     }
-    const board=summary(s,open,covered,offline,ui);
-    ui.goPortfolio=()=>{
-      board.scrollIntoView?.({block:'start'});
-      board.querySelector?.('button')?.focus({preventScroll:true});
-    };
+    const board=summary(s,open,offline,ui);
+    const simulator=scenarios(s,open,offline,ui);
+    const chart=ui.receipts.length?replay(s,ui.receipts,ui):null;
+    if(open.length){
+      const top=round(s.cash+sum(open,'shares'));
+      const range=group('dt-range',group('dt-inline',el('span','dt-meta','If held to final'),
+        el('span','dt-meta','All lose '+money(s.cash)+' ('+signed(s.cash-s.bankroll)+')'),
+        el('span','dt-meta','All win '+money(top)+' ('+signed(top-s.bankroll)+')')),
+        control('Try a split →','try-outcomes',()=>ui.goView('scenarios'),'dt-crosslink'));
+      board.append(range);
+    }
     const decision=decisionStrip(last,live,offline);
     const positions=positionsView(s,open,offline,ui);
     ui.offline=offline;
     const activity=activityView(timeline,s,ui,opened);
     const review=group('dt-review-card',decision);
-    if(latestReview)review.append(el('p','dt-reason dt-brief',latestReview.summary));
+    if(latestReview)review.append(el('p','dt-reason dt-brief','Each review records Astra’s estimates and reasons. Check the fill against the proposed amount and price limit to see what changed cash.'));
     const scan=group('dt-scan-body',scanView(live?.scan,offline),el('p','dt-meta dt-key','New paper positions require at least 5% estimated net ROI after fees, trading friction and a 2¢ stress buffer. Astra risks at most a quarter of the Kelly estimate, capped at $10 per game including additions. Unused funds stay in cash. Older positions may exceed the cap.'));
     const scanBtn=control('Scan & risk rules','scan',()=>{},'dt-scan-btn');
     disclosureButton(scanBtn,scan,'scan',ui);
     review.append(scanBtn,scan);
     const update=updatePanel(s,live,open,timeline,offline,ui);
     const recap=recapView(live?.recap);
+    if(recap&&s.events.some(e=>Date.parse(e.at)>Date.parse(live.recap.at)))
+      recap.append(el('p','dt-meta','The account above includes changes recorded after this recap.'));
     const layout=group('dt-workspace');
     const include=control('Include reviews','feed-all',()=>{
       ui.feed=ui.feed==='all'?'fills':'all';
@@ -558,30 +756,41 @@
       ui.view=view;
       const holdings=view==='positions';
       positions.tabs.hidden=positions.content.hidden=!holdings;
-      activity.recent.hidden=holdings;
+      simulator.hidden=view!=='scenarios';
+      if(chart){
+        chart.box.hidden=view!=='fills';
+        if(!chart.box.hidden)chart.reveal();
+      }
+      activity.recent.hidden=holdings||view==='scenarios';
       include.hidden=view!=='fills';
       review.hidden=view!=='reviews';
       ui.feed=view==='reviews'?'reviews':view==='fills'&&ui.feed==='all'?'all':'fills';
       include.setAttribute('aria-pressed',String(ui.feed==='all'));
-      if(!holdings)activity.change(ui.feed);
+      if(!activity.recent.hidden)activity.change(ui.feed);
     }
     function change(view){
       if(view==='fills')ui.feed='fills';
       switchView(view);
     }
-    const nav=switcher('Live Trades views','view',[['positions','Positions'],['fills','Trade history'+counts],['reviews','Model reviews']],ui,change);
+    const nav=switcher('Live Trades views','view',[['positions','Positions'],['fills','Trade history'+counts],['reviews','Model reviews'],['scenarios','Scenarios']],ui,change);
     nav.className='dt-navigation';
     nav.children[0].dataset.dtKey='feed-positions';
     nav.children[1].dataset.dtKey='feed-fills';
     nav.children[2].dataset.dtKey='feed-reviews';
+    nav.children[3].dataset.dtKey='feed-scenarios';
     ui.clearUnseen=()=>{nav.children[1].textContent='Trade history';};
     const bar=group('dt-switchbar',nav,positions.tabs,include);
-    layout.append(bar,positions.content,review,activity.recent);
+    layout.append(bar,positions.content,review,...(chart?[chart.box]:[]),activity.recent,simulator);
     switchView(ui.view);
     function selectView(view){
       for(const n of nav.children)n.setAttribute('aria-pressed',String(n.dataset.dtKey==='feed-'+view));
       change(view);
     }
+    ui.goView=view=>{
+      selectView(view);
+      layout.scrollIntoView?.({block:'start'});
+      [...nav.children].find(n=>n.dataset.dtKey==='feed-'+view)?.focus?.({preventScroll:true});
+    };
     function revealItem(node){
       node?.querySelector?.('button')?.focus({preventScroll:true});
       node?.scrollIntoView?.({block:'center'});
@@ -599,14 +808,12 @@
       selectView('fills');
       const node=[...layout.querySelectorAll('[data-fill-id]')].find(item=>item.dataset.fillId===String(e.id));
       const details=node?.closest?.('details');if(details)details.open=true;
-      if(e.type==='OPEN'&&s.events.filter(item=>item.type==='OPEN'&&item.at===e.at).length>1){
-        layout.scrollIntoView?.({block:'start'});nav.children[1].focus?.({preventScroll:true});return;
-      }
       const button=node?.querySelector?.('button');
       if(button?.getAttribute('aria-expanded')==='false')button.click();
       revealItem(node);
     };
-    body.replaceChildren(update,layout,board,ui.history,...(recap?[recap]:[]));
+    body.replaceChildren(board,ui.history,update,layout,...(recap?[recap]:[]));
+    if(chart&&!chart.box.hidden)chart.reveal();
     if(focused)[...body.querySelectorAll('[data-dt-key]')].find(n=>n.dataset.dtKey===focused)?.focus({preventScroll:true});
     if(requested){
       ui.routed=true;
@@ -639,7 +846,7 @@
     status.setAttribute('role','status');
     root.replaceChildren(group('dt-panel',header,status,body));
     const history=group('dt-record');history.id='dt-performance';history.hidden=true;
-    let target=null,baseline=null,recordRequest=null;
+    let target=null,baseline=null,recordRequest=null,recordChecked=0;
     try{
       const id=new URL(window.location.href).searchParams.get('fill');
       if(id&&id.startsWith(day+'-')&&/^\d{4}-\d\d-\d\d-[1-9]\d{0,4}$/.test(id))target=id;
@@ -648,10 +855,11 @@
       const count=window.localStorage?.getItem('desk.trades.seen.'+day);
       if(count!=null&&/^\d{1,6}$/.test(count))baseline=Number(count);
     }catch{}
-    const ui={history,target,baseline,expanded:new Set(),unseen:new Set(),view:'positions',feed:'fills',recordOpen:false,loadRecord};
+    const ui={history,target,baseline,expanded:new Set(),unseen:new Set(),outcomes:new Map(),view:'positions',feed:'fills',recordOpen:false,loadRecord};
     async function loadRecord(){
       if(recordRequest||stopped)return;
-      history.replaceChildren(el('p','dt-meta','Checking the last seven days…'));
+      recordChecked=Date.now();
+      if(!history.children.length)history.replaceChildren(el('p','dt-meta','Checking the last seven days…'));
       const current=recordRequest=new AbortController();
       const timeout=setTimeout(()=>current.abort(),10000);
       try{
@@ -659,7 +867,8 @@
         if(!res.ok)throw Error();
         const {days}=await res.json();
         if(stopped)return;
-        if(!Array.isArray(days)||days.length>7||days.some(d=>!/^\d{4}-\d\d-\d\d$/.test(d.day)||!when(d.day)||!num(d.bankroll)||d.bankroll<=0||
+        if(!Array.isArray(days)||days.length>7||days.some(d=>!/^\d{4}-\d\d-\d\d$/.test(d.day)||!when(d.day)||d.bankroll!==100||
+          ![d.cash,d.openCost].every(v=>num(v)&&v>=0)||!same(d.cash+d.openCost,d.bankroll+d.realizedPnl)||
           !num(d.realizedPnl)||![d.tradeCount,d.openCount].every(x=>Number.isSafeInteger(x)&&x>=0)))throw Error();
         renderRecord(history,days);
       }catch{if(!stopped)history.replaceChildren(el('p','dt-meta','History unavailable. Close and reopen the record to retry.'));}
@@ -670,10 +879,12 @@
       clearTimeout(expiry);
       const newest=Math.max(...snapshot.events.map(e=>Date.parse(e.at)).filter(t=>t<=Date.now()));
       const hot=newest+120000>Date.now();
-      const boundary=Math.min(hot?newest+120000:Infinity,when(live?.nextReviewAt)&&Date.parse(live.nextReviewAt)>Date.now()?Date.parse(live.nextReviewAt):Infinity,...snapshot.positions.filter(p=>p.status==='open'&&markable(p))
-        .flatMap(p=>[Date.parse(p.quoteAt)+90001,Date.parse(p.startsAt)]));
+      const pregame=p=>upcoming(p)||p.status==='open'&&Date.parse(p.startsAt)>Date.now();
+      const boundary=Math.min(hot?newest+120000:Infinity,when(live?.nextReviewAt)&&Date.parse(live.nextReviewAt)>Date.now()?Date.parse(live.nextReviewAt):Infinity,
+        ...snapshot.positions.filter(pregame).map(p=>Date.parse(p.startsAt)),
+        ...snapshot.positions.filter(markable).map(p=>Date.parse(p.quoteAt)+90001));
       if(!offline&&num(boundary)&&boundary-Date.now()<2147483647)expiry=setTimeout(()=>{if(!stopped)show(snapshot);},Math.max(1,boundary-Date.now()));
-      const next=JSON.stringify([snapshot,live,offline,hot,nextReview(live,offline),snapshot.positions.map(markable)]);
+      const next=JSON.stringify([snapshot,live,offline,hot,nextReview(live,offline),snapshot.positions.map(p=>[markable(p),pregame(p)])]);
       if(next===fingerprint)return;
       paint(body,snapshot,live,offline,ui);fingerprint=next;
     }
@@ -693,7 +904,9 @@
         if(stopped)return;
         if(payload?.day!==day||!['pending','published','held'].includes(payload.state))throw Error('invalid');
         if(payload.state!=='published'){
+          if(last)throw Error('missing ledger');
           clearTimeout(expiry);last=null;live=payload.live;fingerprint='';body.replaceChildren();
+          body.append(group('dt-line',el('p','dt-meta','Each Pacific day starts with a new $100 paper budget. Previous days keep their own results.'),recordButton(ui)),history);
           if(live){
             const latest=reviews(live).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
             body.append(decisionStrip(latest?{...latest,review:true}:null,live,false),scanView(live.scan));
@@ -703,10 +916,13 @@
           return;
         }
         const snapshot=payload.snapshot?.portfolio??payload.snapshot;
-        if(!valid(snapshot,day)||last&&Date.parse(snapshot.asOf)<Date.parse(last.asOf))throw Error('invalid');
+        if(!valid(snapshot,day)||last&&(Date.parse(snapshot.asOf)<Date.parse(last.asOf)||
+          !last.events.every((e,i)=>JSON.stringify(e)===JSON.stringify(snapshot.events[i]))))throw Error('invalid');
         const changed=last?.events.length!==snapshot.events.length;
+        ui.receipts=receipts(snapshot);
         live=payload.live;show(snapshot);last=snapshot;status.textContent='';
-        if(ui.recordOpen && changed)void loadRecord();
+        // Older days can settle independently while today's event count stays flat.
+        if(ui.recordOpen&&(changed||Date.now()-recordChecked>=180000))void loadRecord();
       }catch{
         if(stopped)return;
         status.textContent='Trade log unavailable. Retrying automatically.';

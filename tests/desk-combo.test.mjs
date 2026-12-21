@@ -59,8 +59,21 @@ function testView(get, search = '') {
   };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
   runInNewContext(script, { Date: Clock, URL, document, window, fetch, AbortController, setTimeout, clearTimeout, setInterval(fn) { tick = fn; }, clearInterval() {} });
-  return { root, mount: () => window.DeskCombo.mount(root), window, calls, tick: () => tick(), time(t) { now = Date.parse(t); } };
+  return { root, mount: journal => window.DeskCombo.mount(root,journal), window, calls, tick: () => tick(), time(t) { now = Date.parse(t); } };
 }
+
+test('the live journal takes over scenarios and rolls once to a separate Pacific book', async () => {
+  const v=testView(d=>d===day?report():{day:d,state:'pending'}),mounted=[],stopped=[];
+  v.window.deskTrades={mount:(_,d)=>{mounted.push(d);return ()=>stopped.push(d);}};
+  await v.mount(new Element('section'));
+  assert.match(v.root.textContent,/Opening budget \$100.00.*Opening stakes \$85.00 Opening cash \$15.00/);
+  assert.equal(cls(v.root,'scenarios').length,0);
+  v.time('2026-12-17T07:59:00Z');v.tick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(mounted,[day]);
+  v.time('2026-12-17T08:00:00Z');v.tick();await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(mounted,[day,'2026-12-17']);assert.deepEqual(stopped,[day]);
+  assert.match(v.root.textContent,/Awaiting today/);assert.doesNotMatch(v.root.textContent,/Otters|Opening stakes/);
+});
 
 test('single positions show exact lines, quote times, risk, model odds, cash and independent payouts', async () => {
   const view = testView(report), { root } = view;

@@ -199,7 +199,7 @@
     box.append(node('p', '', 'Prices captured ' + stamp(e.capturedAt) + '  ·  Published ' + stamp(e.publishedAt)));
     return box;
   }
-  function published(e) {
+  function published(e, journal) {
     const rows = e.positions;
     const open = rows.filter(p => !p.result);
     const settled = rows.filter(p => p.result);
@@ -210,22 +210,25 @@
     const cards = rows.map(position);
     const head = block('dc-summary');
     const stats = block('dc-overview');
-    const title = !rows.length ? 'All $100 held in cash' : !open.length ? 'Final balance' : 'Paper portfolio';
+    const title = journal ? 'Opening budget' : !rows.length ? 'All $100 held in cash' : !open.length ? 'Final balance' : 'Paper portfolio';
     const value = open.length ? 10000 : locked;
-    const bankroll = block('dc-bank', node('span', 'dc-caption', title), node('b', '', amount(value)));
+    const bankroll = block('dc-bank', node('span', 'dc-caption', title), node('b', '', amount(journal ? 10000 : value)));
     const games = new Set(rows.map(p => p.fixtureId || [p.home, p.away, p.startsAt].join('|'))).size;
     const subtitle = !rows.length ? 'No positions selected' : count(rows.length, 'single') + ' across ' + count(games, 'game');
     bankroll.append(node('span', 'dc-sub', subtitle));
     stats.append(bankroll);
-    if (open.length) {
+    if (journal) {
+      stats.append(metric('Opening stakes', amount(10000 - cash)), metric('Opening cash', amount(cash)));
+    } else if (open.length) {
       const prefix = settled.length ? 'Open' : 'All';
       stats.append(metric('Cash held', amount(cash)), metric(prefix + ' win', amount(top), 'dc-up'), metric(prefix + ' lose', amount(locked), 'dc-down'));
     } else if (settled.length) {
       stats.append(metric('Starting balance', amount(10000)), metric('Cash held', amount(cash)), metric('Final net', delta(actualNet), tone(actualNet)));
     }
     head.append(stats, allocation(rows, cash, cards));
-    if (rows.length) head.append(node('p', 'dc-sub', 'Each single settles separately. Balances include unallocated cash and returned stakes. A loss costs the stake. A push or void refunds it.'));
-    if (settled.length) {
+    if (journal) head.append(node('p', 'dc-sub', 'These are the original picks and their results if held to final. The account above includes later buys and sales.'));
+    else if (rows.length) head.append(node('p', 'dc-sub', 'Each single settles separately. Balances include unallocated cash and returned stakes. A loss costs the stake. A push or void refunds it.'));
+    if (settled.length && !journal) {
       const n = result => rows.filter(p => p.result === result).length;
       const record = [n('win') + ' won', n('loss') + ' lost', n('push') + ' pushed', n('void') + ' void', open.length + ' open'];
       head.append(block('dc-record', node('span', '', record.join('  ·  ')), node('b', tone(actualNet), 'Settled net ' + delta(actualNet))));
@@ -234,7 +237,7 @@
     if (hasText(e.summary)) body.append(block('dc-brief', node('h3', '', 'Astra’s approach'), node('p', '', e.summary)));
     body.append(coverage(e));
     if (rows.length) body.append(node('h3', 'dc-section-label', 'Position breakdown'), ...cards);
-    if (open.length) body.append(scenarios(rows, cash));
+    if (open.length && !journal) body.append(scenarios(rows, cash));
     body.append(node('p', 'dc-fine', 'Paper simulation only. Model probabilities are estimates. Returns use the recorded prices, including quoted Polymarket fees where applicable. Prices may have changed.'));
     return body;
   }
@@ -319,7 +322,7 @@
         let panel;
         if (data.state === 'published') {
           if (!validEdition(data.edition, day)) throw new Error('invalid edition');
-          panel = published(data.edition);
+          panel = published(data.edition, !!journalDay);
           if(journal?.dispatchEvent)journal.dispatchEvent(new CustomEvent('desk-trades-edition',{detail:data.edition}));
         } else if (data.state === 'held') {
           panel = notice('Publication on hold', Object.hasOwn(reasons, data.code) ? reasons[data.code] : 'A verified Astra portfolio is unavailable for this date. Check again later or choose a published date.');

@@ -344,7 +344,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     for (const d of dates) await guarded('settle',d,async()=>{
       const before=await state(d),edition=before.edition;
       if (!edition || edition.day!==d || !Array.isArray(edition.positions)) fail('missing_edition');
-      const {results,pending}=await active.gradeEdition({...edition,positions:[...edition.positions,...(edition.watchlist||[])]},{get,now:now()});
+      const positions=[...edition.positions,...(edition.watchlist||[])].filter(p=>
+        !before.results?.some(r=>r.fixtureId===p.fixtureId&&r.marketId===p.marketId));
+      const {results,pending}=await active.gradeEdition({...edition,positions},{get,now:now()});
       if (results.length) {
         ok(await write('settle',{day:d,results}));
         const after=await state(d);
@@ -353,7 +355,8 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
         if (Array.isArray(saved) && results.some(r=>!saved.some(v=>v.fixtureId===r.fixtureId&&v.marketId===r.marketId&&v.result===r.result)))
           fail('settle_readback_mismatch');
       }
-      emit('settle',d,'checked',{graded:results.length,pending:pending.length});
+      const codes=[...new Set(pending.map(p=>clean(p.reason,'unknown_result')))];
+      emit('settle',d,'checked',{graded:results.length,pending:pending.length,codes});
     });
     emit('settlement_scan',day,'checked',{editions:dates.length});
   }

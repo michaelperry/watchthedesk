@@ -36,7 +36,11 @@ function confirmFinal(p,meta,data) {
   const h=data?.header, game=byId(h?.competitions,'id',meta.event);
   if (!game || String(h.id)!==meta.event || !sameTime(game.date,p.startsAt) ||
       !Array.isArray(game.competitors) || game.competitors.length!==2) return hold('event_identity_unconfirmed');
-  const a=byId(game.competitors,'homeAway','away'), b=byId(game.competitors,'homeAway','home');
+  let a=byId(game.competitors,'homeAway','away'), b=byId(game.competitors,'homeAway','home');
+  // ESPN can reverse the designations between a neutral-site scoreboard and
+  // the final summary. Score in the original orientation, including spreads.
+  if (game.neutralSite===true && String(a?.team?.id)===String(meta.home.id) &&
+      String(b?.team?.id)===String(meta.away.id)) [a,b]=[b,a];
   if (!a?.team || !b?.team || String(a.team.id)!==String(meta.away.id) || String(b.team.id)!==String(meta.home.id) ||
       (a.team.displayName && !sameTeam(a.team.displayName,p.away)) ||
       (b.team.displayName && !sameTeam(b.team.displayName,p.home))) return hold('team_identity_unconfirmed');
@@ -166,6 +170,7 @@ function contractIndex(p,m) {
   if (p.tokenId!=null && (tokens.length!==2 || tokens[0]===tokens[1] || String(tokens[selected])!==String(p.tokenId))) return -1;
   return selected;
 }
+const binaryUnit=v=>v===0||v===1||typeof v==='string'&&/^[01](?:\.0+)?$/.test(v);
 async function contractGrade(p,read,now) {
   const market=p.marketId.slice(3);
   if (!numeric(market)) return hold('contract_id_invalid');
@@ -185,14 +190,23 @@ async function contractGrade(p,read,now) {
     if (!/^0x[a-f0-9]{64}$/i.test(m.conditionId)) return hold('contract_not_resolved');
     proof='https://data-api.polymarket.com/v2/resolutions?condition='+m.conditionId;
     const row=byId((await read(proof))?.data,'condition_id',m.conditionId);
-    if (String(row?.status).toLowerCase()!=='resolved' || !row.resolved_at) return hold('contract_not_resolved');
+    if (String(row?.status).toLowerCase()!=='resolved' || !row.resolved_at ||
+        (row.market_type!=null && row.market_type!=='BINARY')) return hold('contract_not_resolved');
     const at=/^\d+$/.test(row.resolved_at)?Number(row.resolved_at)*(Number(row.resolved_at)<1e12?1000:1):Date.parse(row.resolved_at);
     if (!(at>=Date.parse(p.startsAt)&&at<=now)) return hold('contract_resolution_time_unknown');
     payout=array(row.payouts);basis='polymarket_resolution';
+    // The v2 resolution API also reports a full redemption in millionths.
+    // Normalize only a complete, one-sided pair on the exact condition proof.
+    // Never rescale a quote, fractional payout, or arbitrary positive amount.
+    if (payout.length===2 && payout.every(v=>[0,1000000,'0','1000000'].includes(v)) &&
+        Number(payout[0])+Number(payout[1])===1000000) payout=payout.map(v=>Number(v)/1000000);
   }
-  if (payout.length!==2 || payout.some(v=>!(typeof v==='number'||typeof v==='string'&&/^(?:0|1)(?:\.\d+)?$/.test(v)))) return hold('contract_payout_missing');
+  if (payout.length!==2 || !payout.every(binaryUnit)) return hold('contract_payout_missing');
   const values=payout.map(Number);
   if (!(values.includes(0)&&values.includes(1))) return hold('nonbinary_payout_requires_reconciliation');
+  const prices=array(m.outcomePrices);
+  if (basis==='polymarket_resolution' && prices.length===2 && prices.every(binaryUnit) &&
+      prices.some((v,i)=>Number(v)!==values[i])) return hold('contract_payout_conflict');
   return {result:grade(values[selected]===1),source:proof,basis,resolvedOutcome:array(m.outcomes)[values.indexOf(1)]};
 }
 
