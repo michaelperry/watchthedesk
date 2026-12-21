@@ -38,9 +38,9 @@ test('the open position shows the fee-inclusive ask and its own available shares
   assert.equal(s.positions[0].askCost,.52095);
 });
 
-test('a valid exit mark cannot make inadequate, mismatched or unsupported entry liquidity look available',()=>{
+test('a valid exit mark cannot make inadequate or unsupported entry liquidity look available',()=>{
   const s=tick(null,quote());
-  for(const change of [{askSize:0},{askSize:4.999},{marketId:'pm:2'},{tokenId:'private-2'},{ask:.48},{ask:.61,askCost:.62}]){
+  for(const change of [{askSize:0},{askSize:4.999},{ask:.48},{ask:.61,askCost:.62}]){
     const after=tick(s,quote(change)),p=after.positions[0];
     none(p);
     assert.equal(p.quoteStatus,'fresh');
@@ -49,6 +49,20 @@ test('a valid exit mark cannot make inadequate, mismatched or unsupported entry 
     assert.deepEqual(after.events,s.events);
   }
   none(advance(s,edition(),[quote(),quote()],now).positions[0]);
+});
+
+test('a different market or outcome token cannot value an open position or support a new entry',()=>{
+  const s=tick(null,quote());
+  for(const change of [{marketId:'pm:2'},{tokenId:'private-2'}]){
+    const after=tick(s,quote(change)),p=after.positions[0];
+    none(p);
+    assert.equal(p.quoteStatus,'invalid');
+    assert.equal(p.markPrice,null);
+    assert.equal(after.equity,null);
+    assert.equal(after.unrealizedPnl,null);
+    assert.equal(after.cash,s.cash);
+    assert.deepEqual(after.events,s.events);
+  }
 });
 
 test('later checks clear both fields on missing, expired, regressed, invalid, shallow, started or settled markets',()=>{

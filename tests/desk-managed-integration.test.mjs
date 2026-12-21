@@ -735,3 +735,54 @@ test('a legacy fixture alias and a newly discovered line cannot double the same 
  const result=advance(snapshot,edition,quotes,now,{managed:true,review});
  assert.equal(result.positions[2].status,'watching');assert.equal(result.cash,61);
 });
+
+test('an existing $2 opening can diversify on the next scan, across totals and players, without rewriting the opening',async t=>{
+ const x=setup(t);
+ const original={...research(301,'h2h'),stake:2,probability:.6,bidNet:.48};
+ const e={...x.edition,positions:[original],cash:98,riskPolicy:'net-roi-v1'};
+ x.run("UPDATE desk_auto_jobs SET result=? WHERE kind='astra'",JSON.stringify(e));
+ await x.refresh(now,[]);
+ const first=x.getBook().events[0];
+ const {scan}=await relay(x,{action:'discovery'});
+ assert.equal(scan.totals,true);assert.deepEqual(scan.excludedFixtures,[]);
+ assert.deepEqual(scan.occupied,['nba-espn-301|team']);
+ const prop={...research(301,'player_prop'),marketId:'pm:901',tokenId:'999901',
+   contractUrl:'https://gamma-api.polymarket.com/markets/901'};
+ const total={...research(301,'h2h'),kind:'totals',marketId:'pm:902',tokenId:'999902',
+   selection:'Visitors 301 at Hosts 301 · over 210.5',question:'Visitors 301 vs. Hosts 301: O/U 210.5',
+   side:'over',line:210.5,contractUrl:'https://gamma-api.polymarket.com/markets/902',
+   rules:'This market will resolve to "Over" if the Visitors 301 and Hosts 301 combine to score 211 or more points in this game. If the combined total is less than 211, this market will resolve to "Under".'};
+ const data=packet([prop,total,...[400,401,402,403,404].map(i=>research(i,'h2h'))]);
+ data.eligible.totals=1;
+ assert.equal((await relay(x,data)).accepted,7);
+ const {positions}= (await relay(x,{action:'contracts'})).sets[0];
+ const samples=positions.map(p=>({marketId:p.marketId,tokenId:p.tokenId,quote:books(now)[1]}));
+ assert.equal((await relay(x,{action:'samples',day,samples},now+20)).accepted,8);
+ const {reviewAndApply}=await routes();
+ const {runReview}=await import('../worker/trade-model.mjs');
+ const {auditLedger}=await import('../scripts/desk-autopilot/astra/ledger.mjs');
+ const clock=()=>now+200;
+ const review=(env,input)=>maybeReview(env,input,{clock,keyFor:async()=>key,run:(plan,opts)=>
+   runReview(plan,{...opts,get:async()=>{
+     const actions=Object.fromEntries(plan.indices.map(i=>['position_'+i,{action:i?'buy':'hold',probability:i===1?.57:.75,reason:'The current test probability supports this decision.'}]));
+     return Response.json({model,id:'resp_portfolio',status:'completed',usage:{input_tokens:1800,output_tokens:500},
+       output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({summary:'Compare the new prices with the estimates.',actions})}]}]});
+   }})});
+ const options={clock,review,quotes:async ps=>ps.map(()=>null),notify:async()=>{}};
+ await Promise.all([reviewAndApply(x.env,options),reviewAndApply(x.env,options)]);
+ const s=x.getBook();
+ assert.equal(s.strategy,'active-v2');
+ assert.deepEqual(s.events[0],first);
+ assert.equal(s.positions[0].costBasis,2);
+ assert.equal(s.positions[2].costBasis,10);assert.equal(s.positions[1].costBasis,3);
+ assert.equal(s.cash,35);assert.equal(s.reviewIds.length,1);
+ assert.equal(auditLedger(s,day,e).open,8);
+ assert.equal((await liveView(x.DB,day,s,clock())).scan.reviewed.totals,1);
+ const {tradeHistory}=await import('../worker/trade-history.mjs');
+ const history=await (await tradeHistory(new Request(apiUrl('trade-history')),x.env,clock())).json();
+ assert.equal(history.days[0].openCount,8);assert.equal(history.days[0].openCost,65);
+ const next=await relay(x,{action:'discovery'},now+quarter);
+ assert.ok(next.scan.excludedFixtures.includes('nba-espn-301'));
+ assert.equal((await relay(x,packet([],now+quarter),now+quarter)).ok,true);
+ assert.deepEqual(x.getBook().events,s.events);
+});

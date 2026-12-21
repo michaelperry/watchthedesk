@@ -7,8 +7,8 @@ Use `await gradeEdition(edition, {get: fetch, now: Date.now()})` from `settle.mj
 | Property | Value at the time of capture |
 | --- | --- |
 | `fixtureId`, `startsAt`, `away`, `home` | Exact fixture ID, UTC start and full team names from the selected market. |
-| `marketId` | Copy `market.id` with its prefix, such as `espn:225:spreads` or `pm:92`. The raw Gamma numeric ID alone is insufficient. Each edition must have at most one position per fixture and market. |
-| `kind`, `side`, `line` | Use `h2h`, `spreads` or `player_prop`. Copy the chosen outcome’s side and signed line. Team sides are `home` or `away`. A moneyline has a null line. Props use `over`, `under`, `yes` or `no`. |
+| `marketId` | Copy `market.id` with its prefix, such as `espn:225:spreads` or `pm:92`. The raw Gamma numeric ID alone is insufficient. Each fixture and market pair has a single position. Retain the original slot and cost of every funded contract across scans. |
+| `kind`, `side`, `line` | Use `h2h`, `spreads`, `totals` or `player_prop`. Full-game totals require the original half-point line, teams, Over or Under token and matching payout rules. Copy the chosen outcome’s side and signed line. Team sides are `home` or `away`. A moneyline has a null line. Props use `over`, `under`, `yes` or `no`. |
 | `game` | Copy `market.evidence.game` including `fixtureId`, `espnEventId`, `league`, `date` and two teams with IDs, side and name. Required for ESPN. |
 | `playerInfo`, `player`, `metric`, `operator`, `dnpOutcome` | Retain the player evidence with player ID and team, captured name and stat, and exact comparison and non-participation rules. Only `gt` and `gte` are understood. No stat is inferred from an absent row. |
 | `contractUrl`, `question`, `tokenId` | Retain the exact Gamma market URL, question and selected outcome token. The URL must match the prefixed ID. The question and token are cross-checked whenever supplied. No request follows a user-supplied URL. |
@@ -22,6 +22,14 @@ Use `await gradeEdition(edition, {get: fetch, now: Date.now()})` from `settle.mj
 - For Polymarket, a closing price or a box score alone cannot satisfy the contract. Use the [market details](https://docs.polymarket.com/api-reference/markets/get-market-by-id) and an explicit resolved binary payout. If Gamma lacks a final marker, use the exact condition’s [resolution record](https://docs.polymarket.com/api-reference/markets/get-resolution-state). Never treat a half-share payout as a stake refund. It stays pending for reconciliation until the ledger supports fractional redemption.
 - The resolution record can express a full payout as `[1000000, 0]` or its reverse. Accept these pairs only on a resolved condition with a valid resolution time. Standard `[1, 0]` and `[0, 1]` payouts remain valid. A conflicting binary outcome stays pending.
 - `pending` includes both IDs and a machine-readable reason. Pending positions carry no realized gain or loss. A failed read cannot settle a position. The caller should avoid recalculating a previously settled entry and must never count a pending row as a losing entry.
+
+## Daily paper account
+
+Each Pacific day starts with $100. Older books keep their own cash and outstanding contracts until they close. Never rewrite an opening or transfer a late payout between days. A new active-v2 scan can manage an existing signed opening prospectively.
+
+The active policy sizes buys using estimated return at the fee-inclusive ask, with a one-cent allowance and a quarter of the bid-ask gap reserved for uncertainty. This estimate guides review and does not count as profit. Each order needs an explicit decision and a fresh price with enough size. A sale credits the actual net bid once. Purchases may exceed $100 over a day only by reusing returned cash.
+
+Account return is the change in marked equity divided by the original $100. Show it only with complete marks. Closed ROI is realized profit divided by the basis of the contracts sold or settled. Use that same denominator within each market type. A pending grade has no place in closed ROI.
 
 ## Automatic checks
 

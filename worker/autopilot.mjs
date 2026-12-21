@@ -4,6 +4,7 @@ import {createHmac,createHash,timingSafeEqual,randomBytes,createCipheriv} from '
 import {agentRankings,forecastRecord,validForecast} from './forecast-record.mjs';
 import {validEstimates,paperDecision,publicTicket} from './paper-value.mjs';
 import {url,settle} from './trade-settlement.mjs';
+import {ACTIVE,OPENING_SLOTS} from '../scripts/desk-autopilot/astra/policy.mjs';
 import {validOpeningRisk} from './portfolio.mjs';
 import {baseline} from './terminal-baseline.generated.mjs';
 const prefix='/api/desk-autopilot/';
@@ -258,8 +259,8 @@ function validEdition(e,day,now){
    if(!validOpeningRisk(e)||watch.some(p=>p.stake>10))return false;
  }
  if(e.decision==='pass')return !e.positions.length&&!watch.length&&e.cash===100;
- return e.decision==='allocate'&&e.positions.length>=(e.riskPolicy?1:2)&&e.positions.length<=4&&new Set([...e.positions,...watch].map(p=>p.fixtureId)).size===e.positions.length+watch.length&&
-  e.positions.reduce((v,p)=>v+p.stake,e.riskPolicy?e.cash:0)===100&&[...e.positions,...watch].every(p=>id(p.fixtureId)&&['h2h','spreads','player_prop'].includes(p.kind)&&safe(p.selection,230)&&safe(p.reason)&&safe(p.risk)&&p.result==null&&url(p.sourceUrl)&&
+ return e.decision==='allocate'&&e.positions.length>=(e.riskPolicy?1:2)&&e.positions.length<=(e.riskPolicy===ACTIVE?OPENING_SLOTS:4)&&new Set([...e.positions,...watch].map(p=>p.fixtureId)).size===e.positions.length+watch.length&&
+  e.positions.reduce((v,p)=>v+p.stake,e.riskPolicy?e.cash:0)===100&&[...e.positions,...watch].every(p=>id(p.fixtureId)&&(['h2h','spreads','player_prop'].includes(p.kind)||e.riskPolicy===ACTIVE&&p.kind==='totals'&&/^pm:\d+$/.test(p.marketId))&&safe(p.selection,230)&&safe(p.reason)&&safe(p.risk)&&p.result==null&&url(p.sourceUrl)&&
     Date.parse(p.startsAt)>now&&Date.parse(p.sourceSeenAt)<=now+30000&&Date.parse(p.sourceSeenAt)>Date.parse(e.capturedAt)-360000&&Number.isInteger(p.stake)&&p.stake>0&&Number.isFinite(p.decimalPrice)&&p.decimalPrice>1&&Number.isFinite(p.probability)&&p.probability>0&&p.probability<1);
 }
 async function finish(db,b,now,secret,onAstraPublished){

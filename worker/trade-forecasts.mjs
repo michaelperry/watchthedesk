@@ -38,6 +38,11 @@ export function forecastFor(p,fixtures,picks,now){
  const estimates=rows.map(x=>estimate(p,f,x)).filter(v=>Number.isFinite(v)&&v>0&&v<1);
  const signal={};
  if(estimates.length>=3)Object.assign(signal,{estimates:estimates.length,medianProbability:median(estimates)});
+ if(p.kind==='totals'&&['over','under'].includes(p.side)&&Number.isFinite(p.line)){
+   const totals=rows.map(x=>x.awayScore+x.homeScore);
+   Object.assign(signal,{forecasts:rows.length,medianTotal:median(totals),
+     favor:totals.filter(t=>p.side==='over'?t>p.line:t<p.line).length});
+ }
  if(p.kind==='h2h'||p.kind==='spreads'){
    const margins=rows.map(x=>(x.awayScore-x.homeScore)*(p.side==='away'?1:-1));
    Object.assign(signal,{forecasts:rows.length,favor:margins.filter(m=>m+(p.line??0)>0).length,medianMargin:median(margins)});
@@ -71,8 +76,12 @@ export async function winnerSignals(db,day,now){
    if(!league||!f.homeTeamId||!f.awayTeamId||Date.parse(f.startsAt)<=now)continue;
    const game={espnEventId:f.espnEventId,teams:['home','away'].map(side=>({side,id:f[side+'TeamId']}))};
    const s=forecastFor({league,kind:'h2h',game,startsAt:f.startsAt,side:'away'},fixtures,picks,now);
-   if(s?.estimates)signals.push({league,event:String(f.espnEventId),startsAt:f.startsAt,away:String(f.awayTeamId),
-     home:String(f.homeTeamId),awayProbability:s.medianProbability,count:s.estimates});
+   if(s?.estimates){
+     const totals=forecastFor({league,kind:'totals',game,startsAt:f.startsAt,side:'over',line:0},fixtures,picks,now);
+     signals.push({league,event:String(f.espnEventId),startsAt:f.startsAt,away:String(f.awayTeamId),
+       home:String(f.homeTeamId),awayProbability:s.medianProbability,count:s.estimates,
+       awayMargin:s.medianMargin,total:totals?.medianTotal});
+   }
  }
  return signals;
 }

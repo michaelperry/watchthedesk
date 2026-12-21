@@ -1,5 +1,6 @@
 // Public, read-only settlement for paper editions. No order, wallet, key or paid feed.
 // Input fields and handling of pending rows are documented in SETTLEMENT.md.
+import {totalIndex} from './totals.mjs';
 const paths = {nba:'basketball/nba',nfl:'football/nfl',nhl:'hockey/nhl',
   ncaam:'basketball/mens-college-basketball',ncaaf:'football/college-football'};
 const cap = {nba:240,ncaam:240,nhl:30,nfl:120,ncaaf:160};
@@ -146,7 +147,8 @@ function contractIndex(p,m) {
   const outcomes=array(m.outcomes),tokens=array(m.version==='v2'?m.positionIds:m.clobTokenIds);
   if (outcomes.length!==2 || outcomes.some(o=>typeof o!=='string'||!o.trim()) || outcomes[0]===outcomes[1]) return -1;
   let selected=-1;
-  if (p.kind==='player_prop') {
+  if (p.kind==='totals') selected=totalIndex(p,m,outcomes);
+  else if (p.kind==='player_prop') {
     if (m.sportsMarketType!==p.metric || !norm(p.player) || !Number.isFinite(p.line) ||
         norm(String(m.question).split(':')[0])!==norm(p.player)) return -1;
     const threshold=p.metric==='anytime_touchdowns'?1:p.metric==='two_plus_touchdowns'?2:

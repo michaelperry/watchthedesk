@@ -1,5 +1,6 @@
 // Worker-compatible read-only market data for the Desk's pregame paper ledger.
 // Only Gamma market details and the public bulk CLOB book query are used.
+import {totalIndex} from '../scripts/desk-autopilot/astra/totals.mjs';
 const gamma='https://gamma-api.polymarket.com/markets/';
 const clob='https://clob.polymarket.com/books';
 const maxAge=120000, bookAge=90000, maxContracts=19;
@@ -28,6 +29,7 @@ function blocked(m){
 }
 function outcomeIndex(p,m,outcomes){
  if(outcomes.length!==2||outcomes.some(s=>typeof s!=='string'||!s.trim())||outcomes[0]===outcomes[1])return -1;
+ if(p.kind==='totals')return totalIndex(p,m,outcomes);
  if(p.kind==='player_prop'){
   const names=outcomes.map(s=>s.toLowerCase());
   const stat=m.sportsMarketType,threshold=stat==='anytime_touchdowns'?1:stat==='two_plus_touchdowns'?2:

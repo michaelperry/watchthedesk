@@ -76,7 +76,7 @@
       seen.add(e.id);
     }
     const open=s.positions.filter(p=>p.status==='open');
-    return open.length<=4&&same(s.cash+sum(open,'costBasis'),s.bankroll+s.realizedPnl);
+    return open.length<=(s.strategy==='active-v2'?20:4)&&same(s.cash+sum(open,'costBasis'),s.bankroll+s.realizedPnl);
   }
   function markable(p){
     const t=Date.parse(p.quoteAt);
@@ -179,7 +179,7 @@
     const game=window.deskTradeGame?.(p.fixtureId,p.startsAt,score);
     const competition=game?.league||(has(p.league)?p.league.toUpperCase():match?.league?.toUpperCase());
     const start=when(p.startsAt)?startTime.format(new Date(p.startsAt)):'';
-    const kind={h2h:'Winner',spreads:'Spread',player_prop:'Player prop'}[p.kind??match?.kind];
+    const kind={h2h:'Winner',spreads:'Spread',totals:'Game total',player_prop:'Player prop'}[p.kind??match?.kind];
     const caption=[competition,kind,start].filter(Boolean).join(' · ');
     const name=group('dt-instrument',el('strong','dt-selection',p.selection),el('span','dt-game',caption),score);
     const action=control('',key,()=>{},'dt-position-toggle');
@@ -208,6 +208,8 @@
     else if(!watch&&num(p.realizedPnl))panel.append(el('p','dt-facts','Realized '+signed(p.realizedPnl)+(num(p.exitPrice)?' · Exit '+price(p.exitPrice):'')));
     if(probability(estimate))panel.append(el('p','dt-meta','Astra estimate '+percent(estimate)+
       (!p.discovered&&probability(p.probability)&&p.probability!==estimate?' · Opened at '+percent(p.probability):'')));
+    const profit=marked?p.marketValue-p.costBasis:!open&&!watch?p.realizedPnl:null;
+    if(num(profit)&&p.costBasis>0)panel.append(el('p','dt-facts',(open?'Marked':'Realized')+' return on cost · '+roi(profit/p.costBasis)));
     if(available)panel.append(el('p','dt-facts','Latest buy price '+price(p.askCost)+' including fees · '+compact.format(p.askSize)+' shares offered · '+stamp(p.quoteAt)),
       el('p','dt-meta','Price and available size can change. The bid is the price used to value a sale.'));
     if(open&&num(p.shares))panel.append(el('p','dt-meta','If held to settlement · Win '+signed(p.shares-p.costBasis)+' · Loss '+signed(-p.costBasis)+' net'));
@@ -286,7 +288,10 @@
       if(a.action==='buy'&&num(a.amount))title.push(money(a.amount)+' proposed');
       if(['buy','sell'].includes(a.action)&&probability(a.limit))title.push(price(a.limit)+' limit');
       const detail=group('dt-action',el('strong','',title.join(' · ')),el('p','dt-meta',a.reason));
+      if(a.proposedAction==='buy'&&has(a.constraint))
+        detail.append(el('p','dt-meta','Buy withheld · '+a.constraint));
       const f=a.forecasts;
+      if(num(f?.medianTotal))detail.append(el('p','dt-meta','Median combined score · '+compact.format(f.medianTotal)));
       if(Number.isInteger(f?.forecasts)&&f.forecasts>=3&&f.forecasts<=5&&Number.isInteger(f.favor)&&f.favor>=0&&f.favor<=f.forecasts)
         detail.append(el('p','dt-meta',f.favor+' of '+f.forecasts+' Desk score forecasts favored this side.'));
       if(probability(f?.medianProbability)&&Number.isInteger(f.estimates)&&f.estimates>=3&&f.estimates<=5)
@@ -308,7 +313,7 @@
           detail.append(el('p','dt-meta','Minimum order · '+compact.format(a.minimumShares)+' '+(a.minimumShares===1?'share':'shares')+
             ' for '+money(a.minimumCost)+' including fees'));
         if(num(a.riskLimit)&&a.riskLimit>=0&&a.riskLimit<=10)
-          detail.append(el('p','dt-meta','Game exposure limit at review · '+money(a.riskLimit)));
+          detail.append(el('p','dt-meta',(review.strategy==='active-v2'?'Contract limit at review · ':'Game exposure limit at review · ')+money(a.riskLimit)));
       }
       // Preserve the original model response and label any ambiguous venue wording.
       if(/\b\d{1,3}-\d{1,3}(?:-\d{1,3})?\s+(?:at home|on the road|away)\b/i.test(a.reason)){
@@ -345,7 +350,7 @@
     if(live?.state==='paused'&&live.enabled&&when(live.nextReviewAt))next.append(el('span','dt-meta','Last review unavailable. No order carried forward.'));
     return group('dt-decisions',last,next);
   }
-  const scanKinds=[['h2h','Game winners'],['spreads','Spreads'],['player_prop','Player props']];
+  const scanKinds=[['h2h','Game winners'],['spreads','Spreads'],['totals','Game totals'],['player_prop','Player props']];
   const scanStates={reviewed:'Reviewed',scanned:'Scan only',held:'Review held'};
   function scanView(scan,offline=false){
     const unavailable=()=>el('p','dt-meta dt-scan-empty','Market scan coverage unavailable.');
@@ -356,6 +361,7 @@
     const stats=el('dl','dt-scan-counts');
     let sent=false;
     for(const [key,label] of scanKinds){
+      if(key==='totals'&&scan.eligible?.totals==null&&scan.reviewed?.totals==null)continue;
       const eligible=scan.eligible?.[key],reviewed=scan.reviewed?.[key];
       if(!Number.isSafeInteger(eligible)||!Number.isSafeInteger(reviewed)||reviewed<0||reviewed>eligible)return unavailable();
       if(reviewed>0)sent=true;
@@ -392,6 +398,57 @@
     button.setAttribute('aria-expanded',String(ui.recordOpen));button.setAttribute('aria-controls','dt-performance');
     return button;
   }
+  // A dollar can be traded multiple times. Attribute every receipt to
+  // its funded contract, never to a watch slot or an unfilled proposal.
+  function performance(s,open,ui){
+    const byKind=new Map([...scanKinds,['other','Other']].map(([k,label])=>
+      [k,{label,bought:0,returned:0,open:0,pnl:0}]));
+    const total={label:'All markets',bought:0,returned:0,open:0,pnl:0};
+    for(const e of ui.receipts){
+      const bucket=byKind.get(s.positions[e.index].kind)??byKind.get('other');
+      for(const row of [bucket,total]){
+        if(e.type==='OPEN'||e.type==='BUY')row.bought+=e.amount;
+        else {row.returned+=e.amount;row.pnl+=e.pnl;}
+      }
+    }
+    for(const p of open){
+      (byKind.get(p.kind)??byKind.get('other')).open+=p.costBasis;
+      total.open+=p.costBasis;
+    }
+    const resources=s.cash+total.open;
+    const closed=total.bought-total.open;
+    const toggle=control('Returns by market','returns',()=>{},'dt-record-btn');
+    const headline=group('dt-line dt-performance-line',group('dt-inline',
+      el('strong','',percent(resources?total.open/resources:0)+' deployed'),
+      el('span','dt-meta',money(total.bought)+' in buys'),
+      el('span','dt-meta',money(total.returned)+' returned'),
+      el('span','dt-meta',closed>.00001?roi(total.pnl/closed)+' closed ROI':'No closed trades')),toggle);
+    const columns=['Bought','Open cost','Returned','Closed P&L','Closed ROI'];
+    const table=el('table','dt-returns');
+    table.setAttribute('aria-label','Paper trading returns by market');
+    const head=el('thead'),header=el('tr'),body=el('tbody');
+    for(const name of ['Market',...columns]){
+      const th=el('th','',name);th.scope='col';header.append(th);
+    }
+    head.append(header);
+    for(const [k,row] of [...byKind,['total',total]]){
+      if(k==='other'&&!row.bought)continue;
+      const tr=el('tr'),th=el('th','',row.label);th.scope='row';tr.append(th);
+      const basis=row.bought-row.open,done=basis>.00001;
+      const values=[money(row.bought),money(row.open),money(row.returned),done?signed(row.pnl):'—',done?roi(row.pnl/basis):'—'];
+      values.forEach((v,i)=>{
+        const cell=el('td',i>=3?tone(row.pnl):'',v);
+        cell.dataset.label=columns[i];
+        tr.append(cell);
+      });
+      body.append(tr);
+    }
+    table.append(head,body);
+    const detail=group('dt-performance-detail',table,
+      el('p','dt-meta','Deployed is open cost divided by cash plus open cost. Bought counts every entry and addition, including reused cash. Returned includes principal from sales and payouts. Closed ROI divides realized P&L by the cost of closed trades. Day return uses the $100 start.'));
+    disclosureButton(toggle,detail,'returns',ui);
+    return group('dt-performance',headline,detail);
+  }
   function summary(s,open,offline,ui){
     const cost=sum(open,'costBasis'),priced=offline?[]:open.filter(markable);
     const covered=priced.length===open.length&&num(s.equity)&&num(s.unrealizedPnl)&&
@@ -415,7 +472,7 @@
     allocation.setAttribute('aria-label','Open positions at cost and uninvested cash');
     for(const [i,p] of [...open,{costBasis:s.cash,selection:'Cash'}].entries()){
       if(!p.costBasis)continue;
-      const bar=el('span','dt-segment');bar.dataset.slot=i===open.length?'cash':String(i);
+      const bar=el('span','dt-segment');bar.dataset.slot=i===open.length?'cash':String(i%4);
       bar.style?.setProperty('flex',String(p.costBasis));
       bar.title=p.selection+' · '+money(p.costBasis);allocation.append(bar);
     }
@@ -429,7 +486,7 @@
       el('span','dt-meta dt-asof','Updated '+shortStamp(s.asOf)));
     const bar=group('dt-line dt-summary-title',group('dt-inline',el('h2','dt-section','Astra’s account'),
       el('span','dt-small',money(s.bankroll)+' start · '+shortDate.format(new Date(s.day))+' PT')),recordButton(ui));
-    return group('dt-summary',bar,ledger,allocation,meta);
+    return group('dt-summary',bar,ledger,allocation,meta,performance(s,open,ui));
   }
   function renderRecord(container,days){
     const title=el('h3','dt-section','Last 7 days');
@@ -763,7 +820,9 @@
     const activity=activityView(timeline,s,ui,opened);
     const review=group('dt-review-card',decision);
     if(latestReview)review.append(el('p','dt-reason dt-brief',activityBrief(timeline)));
-    const scan=group('dt-scan-body',scanView(live?.scan,offline),el('p','dt-meta dt-key','New paper positions require at least 5% estimated net ROI after fees, trading friction and a 2¢ stress buffer. Astra risks at most a quarter of the Kelly estimate, capped at $10 per game including additions. Unused funds stay in cash. Older positions may exceed the cap.'));
+    const scan=group('dt-scan-body',scanView(live?.scan,offline),el('p','dt-meta dt-key',
+      s.strategy==='active-v2'?'Astra ranks approved pregame trades by estimated return. Entries require 3% after fees, a 1¢ buffer and a quarter of the net bid–ask gap. Target sizes run from $4 to $10, limited by 30 shares, available cash and market depth. Up to 20 open positions can share the $100 account. Each game has $15 across one team position, one total and distinct players. Sales use the full net bid. Cash can be reused until the session ends.':
+      'New paper positions require at least 5% estimated net ROI after fees, trading friction and a 2¢ stress buffer. Astra risks at most a quarter of the Kelly estimate, capped at $10 per game including additions. Unused funds stay in cash. Older positions may exceed the cap.'));
     const scanBtn=control('Scan & risk rules','scan',()=>{},'dt-scan-btn');
     disclosureButton(scanBtn,scan,'scan',ui);
     review.append(scanBtn,scan);

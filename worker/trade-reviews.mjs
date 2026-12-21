@@ -2,6 +2,7 @@
 // The opening job has its own $1 limit and picks have a separate $9 limit.
 // Reserve up to $10 more per Pacific day. Timeouts keep the full reservation.
 import {unprotectCredential} from './scenario-production.mjs';
+import {ACTIVE,activeBook,activeLimit,activeRoi,activeThreshold,remainingRisk} from '../scripts/desk-autopilot/astra/policy.mjs';
 import {entryRoi,entryThreshold,tradeRiskLimit} from './portfolio.mjs';
 import {prepareReview,reviewChanges,runReview} from './trade-model.mjs';
 import {tradeForecasts} from './trade-forecasts.mjs';
@@ -70,20 +71,23 @@ export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.
       !Number.isSafeInteger(inputTokens)||!Number.isSafeInteger(outputTokens)||inputTokens<=0||outputTokens<=0||
       !Number.isFinite(Date.parse(review.at))||Date.parse(review.at)<now||Date.parse(review.at)>end||!review.actions?.length)throw Error('invalid_receipt');
    const valid=dayOf(end)===day&&end-now<=180000;
+   const diversified=activeBook(edition,snapshot),all=[...edition.positions,...(edition.watchlist??[])];
    const actions=review.actions.map(a=>{
      const p=snapshot.positions[a.index],q=quotes?.[a.index];
      const priced=q&&plan.indices?.includes(a.index);
-     return {...a,marketId:p.marketId,selection:p.selection,
+     const cap=diversified?Math.min(remainingRisk(all[a.index],snapshot.positions,all,a.index),
+       a.index<snapshot.initialCount?Infinity:p.stake):10;
+     return {...a,marketId:p.marketId,selection:p.selection,...(diversified?{kind:all[a.index].kind}:{}),
        ...(priced?{askCost:q.askCost,bidNet:q.bidNet,priceAt:q.at,
-         requiredProbability:p.addedAt?null:entryThreshold(q,p.costBasis),
+         requiredProbability:p.addedAt?null:diversified?activeThreshold(q,p.costBasis,cap):entryThreshold(q,p.costBasis),
          ...(signals[a.index]?{forecasts:signals[a.index]}:{})}:{}),
        ...(priced&&['skip','buy'].includes(a.action)?{
-       estimatedNetRoi:entryRoi(a.probability,q.askCost,q.bidNet),
+       estimatedNetRoi:(diversified?activeRoi:entryRoi)(a.probability,q.askCost,q.bidNet),
        minimumShares:q.minSize,minimumCost:Math.ceil(q.minSize*q.askCost*100-1e-8)/100,
-       riskLimit:tradeRiskLimit(a.probability,q.askCost,q.bidNet)
+       riskLimit:diversified?Math.min(cap,activeLimit(a.probability,q.askCost,q.bidNet)):tradeRiskLimit(a.probability,q.askCost,q.bidNet)
      }:{})};
    });
-   const decision={id,at:review.at,model,summary:review.summary,actions,trigger:changes?.trigger??'scheduled'};
+   const decision={id,at:review.at,model,...(diversified?{strategy:ACTIVE}:{}),summary:review.summary,actions,trigger:changes?.trigger??'scheduled'};
    received=true;
    await sql(db,"UPDATE desk_trade_reviews SET decision=?,micros=?,state=?,input_tokens=?,output_tokens=?,completed=? WHERE id=? AND state='claimed'",JSON.stringify(decision),costMicros,valid?'ready':'expired',inputTokens,outputTokens,end,id).run();
    if(valid)await sql(db,'UPDATE desk_trade_books SET next_check=0 WHERE day=? AND lease IS NULL',day).run();
@@ -147,7 +151,7 @@ export async function liveView(db,day,snapshot,now=Date.now()){
  if(scan){
    const receipt=rows.results.find(x=>x.slot===scan.slot),decision=reviews.find(x=>x.id===receipt?.id);
    const extra=reviews.find(x=>x.id===day+':'+(scan.slot+followUpDelay));
-   const reviewed={h2h:0,spreads:0,player_prop:0};
+   const reviewed={h2h:0,spreads:0,player_prop:0,...(scan.eligible.totals!=null?{totals:0}:{})};
    if(decision)for(const entry of scan.entries){
      if([decision,extra].some(r=>r?.actions.some(a=>a.index===entry.index)))reviewed[entry.kind]++;
    }

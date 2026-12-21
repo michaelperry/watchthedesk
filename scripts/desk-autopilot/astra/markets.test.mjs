@@ -240,3 +240,15 @@ test('intraday research skips held games and reserved markets before player look
  assert.equal(stale.coverage.props.researchExclusions.no_intraday_fill,1);
  assert.equal(stale.coverage.props.requestedPlayers,0);
 });
+
+test('verified half-point game totals require matching teams, both outcomes and written payout thresholds',async()=>{
+ const total={...base,id:'40',sportsMarketType:'totals',line:211.5,question:'Otters vs. Hawks: O/U 211.5',
+   outcomes:['Over','Under'],clobTokenIds:['400','401'],
+   description:'This market will resolve to "Over" if the Otters and Hawks combine to score 212 or more points in this game. If the combined total is less than 212, this market will resolve to "Under".'};
+ const scan=async patch=>(await run({change:d=>d.events[0].markets.push({...total,...patch})})).pm.filter(p=>p.kind==='totals');
+ const [m]=await scan({});
+ assert.deepEqual(m.outcomes.map(o=>[o.side,o.line,o.tokenId]),[['over',211.5,'400'],['under',211.5,'401']]);
+ for(const patch of [{question:'Otters vs. Bears: O/U 211.5'},{line:212.5},{outcomes:['Yes','No']},
+   {description:total.description.replace('less than 212','less than 215')},{description:total.description.replace('Otters','Others')},
+   {question:'1H Otters vs. Hawks: O/U 211.5'}])assert.deepEqual(await scan(patch),[]);
+});

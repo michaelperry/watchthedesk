@@ -2,8 +2,10 @@
 // Source: Watchthedesk market-discovery, executable-book and player-research
 // validation routines. Keep this file portable for the isolated Node runner.
 // Verified read-only Gamma discovery. No provider credentials or model calls.
+import {totalLine} from './totals.mjs';
+import {CONTRACT_CAP} from './policy.mjs';
 export const SPORTS_SERIES={nba:'10345',nfl:'12185',nhl:'10346'};
-export const MAX_PAPER_GAME_RISK=10;
+export const MAX_PAPER_GAME_RISK=CONTRACT_CAP;
 const PROP_TYPES=new Set(['points','rebounds','assists','threes','steals','blocks','passing_yards','rushing_yards','receiving_yards','receptions','passing_touchdowns','anytime_touchdowns','two_plus_touchdowns','longest_reception','first_touchdowns']);
 const asArray=value=>{if(Array.isArray(value))return value;try{const a=JSON.parse(value);return Array.isArray(a)?a:[]}catch{return []}};
 const norm=value=>String(value??'').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu,' ').toLowerCase().trim();
@@ -174,7 +176,7 @@ const teamSide=(name,f)=>{
 };
 const matched=(teams,f)=>Array.isArray(teams)&&teams.length===2&&teams.every(t=>teamSide(t,f))&&teamSide(teams[0],f)!==teamSide(teams[1],f);
 const safeId=v=>typeof v==='string'&&/^[a-z0-9:_-]{1,160}$/i.test(v);
-const supported=['moneyline','spreads',...PROP_TYPES];
+const supported=['moneyline','spreads','totals',...PROP_TYPES];
 const propUnits={
  points:/\bpoints?\b/i,rebounds:/\brebounds?\b/i,assists:/\bassists?\b/i,threes:/\b((?:3|three)[- ]point(?:ers?)?|threes?)\b/i,
  steals:/\bsteals?\b/i,blocks:/\bblocks?\b/i,passing_yards:/\bpass(?:ing)? yards?\b/i,
@@ -236,6 +238,11 @@ function selections(m,f,prop){
   if(!['No','Yes','Under','Over'].includes(labels[0]))return null;
   return labels.map(outcome=>({side:outcome.toLowerCase(),outcome,line:prop.line}));
  }
+ if(m.sportsMarketType==='totals'){
+  const line=totalLine(m.question,m.description,m.line,f.away,f.home);
+  if(line===null||!labels.includes('Over')||!labels.includes('Under'))return null;
+  return labels.map(outcome=>({side:outcome.toLowerCase(),outcome,line}));
+ }
  const isSpread=m.sportsMarketType==='spreads';
  let target=null,line=null;
  if(isSpread){
@@ -276,7 +283,7 @@ function parseMarket(m,e,teams,league,fixtures,now,end,skip){
  if(tokens.length!==2||tokens.some(x=>typeof x!=='string'||!/^\d{1,100}$/.test(x))||tokens[0]===tokens[1])return skip('invalid_tokens');
  const fee=m.feesEnabled===false?{rate:0,exponent:1}:m.feeSchedule;
  if(!fee||!Number.isFinite(fee.rate)||fee.rate<0||fee.rate>1||!Number.isFinite(fee.exponent)||fee.exponent<0)return skip('unknown_fees');
- const kind=type==='moneyline'?'h2h':type==='spreads'?'spreads':'player_prop';
+ const kind=type==='moneyline'?'h2h':type==='spreads'?'spreads':type==='totals'?'totals':'player_prop';
  const contractUrl='https://gamma-api.polymarket.com/markets/'+encodeURIComponent(m.id);
  return {id:'pm:'+m.id,marketId:String(m.id),fixtureId:f.id,league,away:f.away,home:f.home,startsAt:iso(kickoff),kind,player:prop?.playerName||null,metric:prop?.stat||null,
   source:'Polymarket international',sourceUrl:safeId(e.slug)?'https://polymarket.com/event/'+e.slug:contractUrl,contractUrl,
@@ -572,19 +579,26 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const candidatesForLogs=pricedProps.filter(m=>{
   if(intraday){
    if(excluded.has(m.id)||held.has(m.fixtureId)||heldEvents.has(eventIds.get(m.fixtureId))){count(reasons,'already_covered');return false;}
-   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.ceil(o.minStake)<=Math.min(MAX_PAPER_GAME_RISK,Math.floor(o.maxStake)))){
+   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&o.minStake<=Math.min(MAX_PAPER_GAME_RISK,o.maxStake))){
     count(reasons,'no_intraday_fill');return false;
    }
   }
   if(!verified.has(m.fixtureId)){count(reasons,'missing_game');return false;}
   if(m.sourceTriggerDiffers&&!hasVerifiedPropTiming(m)){count(reasons,'unverified_resolution_trigger');return false;}
   if(Date.parse(m.expiresAt)<researchAt+52000){count(reasons,'near_expiry');return false;}
-  if(!m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(99,Math.floor(o.maxStake)))){count(reasons,'no_whole_dollar_fill');return false;}
+  if(!intraday&&!m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(99,Math.floor(o.maxStake)))){count(reasons,'no_whole_dollar_fill');return false;}
   if(m.sourceTriggerDiffers)diagnostics.verifiedLaterTriggers++;
   return true;
  });
- const props=tieredPlayers(candidatesForLogs,researchAt,verified,24,true)
-  .map(m=>({playerName:m.player,stat:m.metric,marketId:m.marketId,fixtureId:m.fixtureId,league:m.league,teamNames:[m.away,m.home],startsAt:m.startsAt}));
+ // Keep the most liquid athletes in view, cycling the remaining research
+ // capacity through the slate instead of querying the same 24 all day.
+ const rankedPlayers=tieredPlayers(candidatesForLogs,researchAt,verified,intraday?candidatesForLogs.length:24,true);
+ let selectedPlayers=rankedPlayers.slice(0,24);
+ if(Number.isSafeInteger(intraday?.slot)&&rankedPlayers.length>24){
+   const rotation=rankedPlayers.slice(12),start=(Math.floor(intraday.slot/900000)*12)%rotation.length;
+   selectedPlayers=[...rankedPlayers.slice(0,12),...Array.from({length:12},(_,i)=>rotation[(start+i)%rotation.length])];
+ }
+ const props=selectedPlayers.map(m=>({playerName:m.player,stat:m.metric,marketId:m.marketId,fixtureId:m.fixtureId,league:m.league,teamNames:[m.away,m.home],startsAt:m.startsAt}));
  const {players,coverage}=research&&props.length?await collectPlayerResearch(evidence,props,request,clock()).catch(()=>({players:[],coverage:{failureCounts:{research_unavailable:1}}})):{players:[]};
  Object.assign(diagnostics,{priced:pricedProps.length,researchCandidates:candidatesForLogs.length,requestedPlayers:research?props.length:0,
   researched:players.length,availability:countBy(players,p=>p.availability),researchFailures:coverage?.failureCounts||{},researchRequests:coverage?.requests||0});
