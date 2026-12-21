@@ -1,5 +1,5 @@
 import {protectCredential,unprotectCredential} from './scenario-production.mjs';
-import {resendAdapter} from './email-delivery.mjs';
+import {resendAdapter,sameOriginEmailForm} from './email-delivery.mjs';
 import {verifyDeliveryEmailWebhook} from './daily-delivery-resend.mjs';
 import {stripeConfigured,stripeRequest,validateMonthlyPrice,verifyStripeWebhook} from './daily-delivery-stripe.mjs';
 
@@ -10,6 +10,16 @@ const PLAN=Object.freeze({id:'daily-email',amount:1000,currency:'usd',interval:'
 const q=(env,sql,...args)=>env.DB.prepare(sql).bind(...args);
 const hash=async value=>Buffer.from(await crypto.subtle.digest('SHA-256',enc.encode(value))).toString('hex');
 const random=()=>Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+// Keep the browser and Worker in sync. Only infer +1 for a complete North American number.
+function normalizePhone(value){
+ if(typeof value!=='string'||value.length>32)return '';
+ const raw=value.trim().replace(/[ \u00a0\u202f]+/g,' ');
+ if(!/^\+?(?:\d|\(\d{1,5}\))(?:[ .-]?(?:\d|\(\d{1,5}\)))*$/.test(raw))return '';
+ const compact=raw.replace(/[ ().-]/g,'');
+ if(/^\+[2-9]\d{7,14}$/.test(compact))return compact;
+ const local=compact.replace(/^\+?1(?=\d{10}$)/,'');
+ return /^[2-9]\d{2}[2-9]\d{6}$/.test(local)?'+1'+local:'';
+}
 const key=env=>env.DESK_DELIVERY_TOKEN_KEY||env.DESK_SCENARIO_TOKEN_KEY;
 const hasKey=env=>/^[a-f0-9]{64}$/i.test(key(env)||'');
 const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',...extra}});
@@ -49,22 +59,38 @@ async function activateSavedInterests(env,now){
 }
 async function startContact(request,env,now){
  if(!sameOrigin(request))return json({error:'Open The Desk directly and try again.'},403);const b=await body(request);if(!exact(b,['channel','email','phone','consent'])||b.consent!==true||!['email','sms'].includes(b.channel))return json({error:'Choose a contact channel and explicitly request the daily edition.'},400);
- const address=b.channel==='email'&&typeof b.email==='string'?b.email.trim().toLowerCase():typeof b.phone==='string'?b.phone.trim().replace(/[()\s.-]/g,''):b.phone;
- if(b.channel==='email'?b.phone!==undefined||!validEmail(address):b.email!==undefined||typeof address!=='string'||!/^\+[1-9]\d{7,14}$/.test(address))return json({error:'Enter a valid email or international phone number.'},400);
+ const address=b.channel==='email'?(typeof b.email==='string'?b.email.trim().toLowerCase():''):normalizePhone(b.phone);
+ if(b.channel==='email'?b.phone!==undefined||!validEmail(address):b.email!==undefined||!address)return json({error:'Enter a valid email, US phone number or international number with its country code.'},400);
  if(!env.DB||!hasKey(env))return json({error:'Interest signup is temporarily unavailable.'},503);
  const hour=Math.floor(now/3600000),rate=await q(env,"INSERT INTO desk_delivery_rate(id,hour,attempts) VALUES('signup',?,1) ON CONFLICT(id) DO UPDATE SET hour=excluded.hour,attempts=CASE WHEN desk_delivery_rate.hour=excluded.hour THEN desk_delivery_rate.attempts+1 ELSE 1 END WHERE desk_delivery_rate.hour<excluded.hour OR (desk_delivery_rate.hour=excluded.hour AND desk_delivery_rate.attempts<200) RETURNING attempts",hour).first();if(!rate)return json({error:'Too many requests. Try later.'},429);
  const addressHash=await mac(env,'daily-contact:'+b.channel+':'+address);let contact=await q(env,'SELECT * FROM desk_delivery_contacts WHERE address_hash=?',addressHash).first();
- if(!contact){const id=crypto.randomUUID(),memberId=b.channel==='email'?crypto.randomUUID():null,unsubscribeToken=random();if(memberId)await q(env,'INSERT INTO desk_delivery_members(id,created_at,updated_at) VALUES(?,?,?)',memberId,now,now).run();await q(env,'INSERT OR IGNORE INTO desk_delivery_contacts(id,member_id,channel,address_hash,address,consent_version,created_at,opted_at,enabled,unsubscribe_hash) VALUES(?,?,?,?,?,?,?,?,0,?)',id,memberId,b.channel,addressHash,await protectCredential(JSON.stringify({address,unsubscribeToken}),key(env),'desk-daily-contact:'+id),b.channel==='email'?EMAIL_CONSENT:SMS_CONSENT,now,now,await hash(unsubscribeToken)).run();contact=await q(env,'SELECT * FROM desk_delivery_contacts WHERE address_hash=?',addressHash).first();}
+ if(!contact){
+  const id=crypto.randomUUID(),memberId=b.channel==='email'?crypto.randomUUID():null,unsubscribeToken=random();
+  const encrypted=await protectCredential(JSON.stringify({address,unsubscribeToken}),key(env),'desk-daily-contact:'+id);
+  // Another request may have saved this address during encryption. Atomically
+  // claim the contact and create a member only for the request that wins.
+  const writes=[];
+  if(memberId)writes.push(q(env,'INSERT INTO desk_delivery_members(id,created_at,updated_at) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM desk_delivery_contacts WHERE address_hash=?)',memberId,now,now,addressHash));
+  writes.push(q(env,'INSERT INTO desk_delivery_contacts(id,member_id,channel,address_hash,address,consent_version,created_at,opted_at,enabled,unsubscribe_hash) VALUES(?,?,?,?,?,?,?,?,0,?) ON CONFLICT(address_hash) DO NOTHING',id,memberId,b.channel,addressHash,encrypted,b.channel==='email'?EMAIL_CONSENT:SMS_CONSENT,now,now,await hash(unsubscribeToken)));
+  const saved=await env.DB.batch(writes);
+  if(saved.length!==writes.length||saved.some(x=>!x.success))throw Error('interest_write_failed');
+  contact=await q(env,'SELECT * FROM desk_delivery_contacts WHERE address_hash=?',addressHash).first();
+ }
+ if(!contact||contact.channel!==b.channel||!contact.address)throw Error('interest_not_confirmed');
+ // The explicit waitlist intent stays interest-only even if email settings
+ // change between rendering the page and submitting the form.
+ const waitlist=request.headers.get('X-Desk-Intent')==='waitlist';
+ if(waitlist)return json({state:'saved_interest',channel:b.channel},202);
  if(b.channel==='email'&&mailConfigured(env)&&(!contact.last_confirmation||now-contact.last_confirmation>=DAY))await queueConfirmation(env,contact,address,now);
  return json(interestResponse(b.channel,mailConfigured(env)),202);
 }
 function formPage(message,action,token,button,status=200){return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Desk</title><main><h1>The Desk</h1><p>'+escape(message)+'</p><form method="post" action="'+PATH+'/'+action+'"><input type="hidden" name="token" value="'+token+'"><button>'+button+'</button></form></main></html>',{status,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});}
-async function confirmContact(request,env,now){const url=new URL(request.url);let token=url.searchParams.get('t');if(request.method==='POST'){if(!sameOrigin(request))return json({error:'Open the confirmation link directly.'},403);const b=await body(request);if(!exact(b,['token','t']))return json({error:'Invalid confirmation'},400);token=b.token||b.t;}if(!TOKEN.test(token||'')||!env.DB||!hasKey(env))return json({error:'This confirmation link is invalid or expired.'},400);
+async function confirmContact(request,env,now){const url=new URL(request.url);let token=url.searchParams.get('t');if(request.method==='POST'){if(!sameOriginEmailForm(request))return json({error:'Open the confirmation link directly.'},403);const b=await body(request);if(!exact(b,['token','t']))return json({error:'Invalid confirmation'},400);token=b.token||b.t;}if(!TOKEN.test(token||'')||!env.DB||!hasKey(env))return json({error:'This confirmation link is invalid or expired.'},400);
  const tokenHash=await hash(token),contact=await q(env,"SELECT * FROM desk_delivery_contacts WHERE confirmation_hash=? AND confirmation_expires>? AND channel='email'",tokenHash,now).first();if(!contact)return json({error:'This confirmation link is invalid or expired.'},400);if(request.method==='GET')return formPage('Confirm your requested daily-email address. A paid subscription requires a separate checkout.','confirm',token,'Confirm email');
  const updated=await q(env,'UPDATE desk_delivery_contacts SET verified_at=?,opted_at=?,enabled=1,opted_out_at=NULL,consent_version=?,confirmation_hash=NULL,confirmation_expires=NULL WHERE id=? AND confirmation_hash=? AND confirmation_expires>? RETURNING member_id',now,now,EMAIL_CONSENT,contact.id,tokenHash,now).first();if(!updated)return json({error:'This confirmation link was already used.'},400);
  const sessionToken=random();await q(env,'INSERT INTO desk_delivery_sessions(token_hash,member_id,created_at,expires_at) VALUES(?,?,?,?)',await hash(sessionToken),updated.member_id,now,now+30*DAY).run();const headers={'Set-Cookie':COOKIE+'='+sessionToken+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+30*86400};if(request.headers.get('accept')?.includes('application/json'))return json({state:'verified',message:'Email confirmed. No subscription or charge has been created.'},200,headers);return new Response(null,{status:303,headers:{...headers,Location:BASE+'/#simulator','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
 }
-async function unsubscribeContact(request,env,now){const url=new URL(request.url),oneClick=request.method==='POST'&&url.searchParams.has('t');let token=url.searchParams.get('t');if(request.method==='POST'){const b=await body(request);if(oneClick){if(b['List-Unsubscribe']!=='One-Click'||!exact(b,['List-Unsubscribe']))return json({error:'Invalid unsubscribe request'},400);}else{if(!sameOrigin(request)||!exact(b,['token','t']))return json({error:'Open the unsubscribe link directly.'},403);token=b.token||b.t;}}if(!TOKEN.test(token||'')||!env.DB)return json({error:'Invalid unsubscribe link'},400);const contact=await q(env,'SELECT id FROM desk_delivery_contacts WHERE unsubscribe_hash=?',await hash(token)).first();if(!contact)return json({error:'Invalid unsubscribe link'},400);if(request.method==='GET')return formPage('Turn off daily emails? This does not cancel billing; manage your subscription separately.','unsubscribe',token,'Turn off daily emails');await q(env,'UPDATE desk_delivery_contacts SET enabled=0,opted_out_at=? WHERE id=?',now,contact.id).run();return oneClick?new Response(null,{status:204}):json({state:'unsubscribed',message:'Daily emails are off. Your paid subscription, if any, remains active; use Manage billing to cancel it.'});}
+async function unsubscribeContact(request,env,now){const url=new URL(request.url),oneClick=request.method==='POST'&&url.searchParams.has('t');let token=url.searchParams.get('t');if(request.method==='POST'){const b=await body(request);if(oneClick){if(b['List-Unsubscribe']!=='One-Click'||!exact(b,['List-Unsubscribe']))return json({error:'Invalid unsubscribe request'},400);}else{if(!sameOriginEmailForm(request)||!exact(b,['token','t']))return json({error:'Open the unsubscribe link directly.'},403);token=b.token||b.t;}}if(!TOKEN.test(token||'')||!env.DB)return json({error:'Invalid unsubscribe link'},400);const contact=await q(env,'SELECT id FROM desk_delivery_contacts WHERE unsubscribe_hash=?',await hash(token)).first();if(!contact)return json({error:'Invalid unsubscribe link'},400);if(request.method==='GET')return formPage('Turn off daily emails? This does not cancel billing; manage your subscription separately.','unsubscribe',token,'Turn off daily emails');await q(env,'UPDATE desk_delivery_contacts SET enabled=0,opted_out_at=? WHERE id=?',now,contact.id).run();return oneClick?new Response(null,{status:204}):json({state:'unsubscribed',message:'Daily emails are off. Your paid subscription, if any, remains active; use Manage billing to cancel it.'});}
 function validStripeURL(value,host){try{const url=new URL(value);return url.protocol==='https:'&&url.hostname===host&&!url.username&&!url.password?url.toString():null}catch{return null}}
 async function checkout(request,env,now,get){if(!deliveryCapability(env).capabilities.checkout)return json({error:'Paid daily-email checkout is not available yet. No subscription or charge was created.'},503);const s=await authorized(request,env,now);if(!s)return json({error:'Confirm your email and use this browser to continue.'},403);const b=await body(request);if(!exact(b,['plan'])||b.plan!=='daily-email')return json({error:'Choose the daily-email plan.'},400);const c=await contactFor(env,s.member.id);if(!c?.verified_at||c.enabled!==1||c.suppressed_at)return json({error:'A confirmed, enabled email address is required.'},409);if(s.member.stripe_subscription&&!['none','canceled','incomplete_expired'].includes(s.member.billing_status))return json({error:'Manage your existing subscription instead of creating another.'},409);
  await validateMonthlyPrice(env,get);let member=s.member;if(member.checkout_key&&member.checkout_expires>now&&member.price_id!==env.DESK_DELIVERY_STRIPE_PRICE_ID)return json({error:'An earlier checkout is still open. Try again after it expires.'},409);if(member.checkout_url&&member.checkout_expires>now)return json({url:member.checkout_url});

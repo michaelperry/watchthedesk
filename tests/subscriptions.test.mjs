@@ -78,11 +78,30 @@ test('rejects malformed, unsupported, oversize, honeypot and cross-origin submis
     signup('a'.repeat(2000)),
     signup('reader@example.invalid', { body: 'raw text' }),
     signup('reader@example.invalid', { body: new URLSearchParams('email=reader%40example.invalid&email=another%40example.invalid') }),
+    signup('reader@example.invalid', { body: new URLSearchParams('email=reader%40example.invalid&website=&website=spam') }),
   ]) assert.equal((await subscriptionRoute(req, { DB })).status, 400);
   assert.equal((await subscriptionRoute(signup('reader@example.invalid', { origin: 'https://elsewhere.invalid' }), { DB })).status, 403);
   assert.equal((await subscriptionRoute(signup('reader@example.invalid', { extra: { 'Sec-Fetch-Site': 'cross-site' } }), { DB })).status, 403);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM email_subscribers').get().n, 0);
   sqlite.close();
+});
+
+test('a no-referrer native form POST requires browser proof of same origin when Origin is null', async t => {
+  const { sqlite, DB } = database();
+  t.after(() => sqlite.close());
+  const native = (origin, siteHeader) => signup('native@example.invalid', {
+    origin, extra: { Accept: 'text/html', ...(siteHeader && { 'Sec-Fetch-Site': siteHeader }) },
+  });
+  for (const request of [
+    native('null'), native('null', 'cross-site'), native('null', 'same-site'), native('null', 'none'),
+    native('https://elsewhere.invalid', 'same-origin'), native(site, 'same-site'),
+  ]) assert.equal((await subscriptionRoute(request, { DB })).status, 403);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM email_subscribers').get().n, 0);
+  const response = await subscriptionRoute(native('null', 'same-origin'), { DB });
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /request was saved/i);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM email_subscribers').get().n, 1);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM email_outbox').get().n, 0);
 });
 
 test('returns no success if D1 is absent, unavailable or reports a failed write', async () => {
@@ -287,4 +306,31 @@ test('late confirmation offers the live episode directly, without enrolling in a
   assert.equal((await (await a.publish(a.next)).json()).queued, 0);
   await a.admin('drain', {});
   assert.equal(a.sent.length, 1);
+});
+
+test('private episode links accept native no-referrer forms only with same-origin evidence and a valid token', async t => {
+  const a = setup(t);
+  await a.submit('form@example.invalid', 'next', a.today);
+  async function use(message, action, fields = {}) {
+    const { url, t: token } = a.fromEmail(message, action);
+    const submit = (origin, siteHeader, value = token) => subscriptionRoute(new Request(site + url.pathname, {
+      method: 'POST',
+      headers: { Origin: origin, ...(siteHeader && { 'Sec-Fetch-Site': siteHeader }) },
+      body: new URLSearchParams({ t: value, ...fields }),
+    }), a.env);
+    assert.equal((await a.visit(url)).headers.get('Referrer-Policy'), 'no-referrer');
+    for (const evidence of [undefined, 'same-site', 'none', 'cross-site']) {
+      assert.equal((await submit('null', evidence)).status, 403);
+    }
+    assert.equal((await submit('https://other.invalid', 'same-origin')).status, 403);
+    assert.equal((await submit('null', 'same-origin', 'invalid')).status, 400);
+    assert.equal((await submit('null', 'same-origin')).status, 200);
+  }
+  await use(a.sent[0], 'confirm');
+  assert.equal((await (await a.publish()).json()).queued, 1);
+  await a.admin('drain', {});
+  await use(a.sent[1], 'preferences', { preference: 'all' });
+  assert.equal(a.sqlite.prepare('SELECT preference FROM email_subscribers').get().preference, 'all');
+  await use(a.sent[1], 'unsubscribe');
+  assert.equal(a.sqlite.prepare('SELECT status FROM email_subscribers').get().status, 'unsubscribed');
 });

@@ -12,15 +12,15 @@ function snapshot({bankroll=250}={}){return {id:'daily-run',createdAt:CAPTURE,st
 function edition(run=snapshot(),date=DATE){return {id:'edition-'+date,date,capturedAt:CAPTURE,publishedAt:'2026-12-07T14:10:00Z',scopeLabel:'All open sports contracts',snapshot:run,snapshotHash:'captured-hash'};}
 const wrapper=value=>({today:DATE,selectedDate:DATE,timezone:'America/Los_Angeles',bankroll:250,state:'published',edition:edition(),...value});
 const deliveryStatus=value=>({plan:{id:'daily-email',amount:1000,currency:'usd',interval:'month',label:'$10/month'},capabilities:{email:false,checkout:false,sms:false},sms:{available:false,interestOnly:true},member:null,csrfToken:null,...value});
-async function mounted({daily=wrapper(),delivery=deliveryStatus(),search='',respond,clipboardDenied=false}={}){
+async function mounted({daily=wrapper(),delivery=deliveryStatus(),search='',respond,clipboardDenied=false,combo}={}){
  const root=new Element('section');root.id='simulator';let url=new URL('https://watchthedesk.com/'+search+'#simulator');const calls=[],navigations=[],copied=[],timers=new Map(),timerDelays=[];let timerId=0;
- const location={get href(){return url.href},get search(){return url.search},assign:value=>navigations.push(value)},history={replaceState:(state,title,value)=>{url=new URL(value,url);},pushState:(state,title,value)=>{url=new URL(value,url);}},window={location,history,addEventListener(){}};
- const get=async(path,init={})=>{calls.push({path,method:init.method||'GET',init});let data=respond?await respond(path,init):undefined;if(data===undefined)data=path.startsWith('/api/desk-daily/latest')?daily:path==='/api/desk-daily/archive'?{dates:[{date:DATE},{date:'2026-12-06'}]}:path==='/api/desk-delivery/status'?delivery:assert.fail('Unexpected request: '+path);return {ok:data?.__error!==true,json:async()=>data};};
+ const location={get href(){return url.href},get search(){return url.search},assign:value=>navigations.push(value)},history={replaceState:(state,title,value)=>{url=new URL(value,url);},pushState:(state,title,value)=>{url=new URL(value,url);}},window={location,history,DeskCombo:combo,addEventListener(){}};
+ const get=async(path,init={})=>{calls.push({path,method:init.method||'GET',init});let data=respond?await respond(path,init):undefined;if(data===undefined)data=path.startsWith('/api/desk-daily/latest')?daily:path==='/api/desk-paper/v1/archive'?{dates:[]}:path.startsWith('/api/desk-paper/v1/latest')?{state:'unavailable',today:DATE,edition:null}:path==='/api/desk-daily/archive'?{dates:[{date:DATE},{date:'2026-12-06'}]}:path==='/api/desk-delivery/status'?delivery:assert.fail('Unexpected request: '+path);return {ok:data?.__error!==true,status:data?.__status??(path==='/api/desk-delivery/start'?202:200),json:async()=>data};};
  runInNewContext(source,{window,location,navigator:{clipboard:{writeText:async value=>{if(clipboardDenied)throw Error('Permission denied');copied.push(value);}}},document:{readyState:'complete',getElementById:id=>id===root.id?root:null,createElement:tag=>new Element(tag)},fetch:get,URL,URLSearchParams,Intl,Date,AbortController,setTimeout:(fn,ms)=>{const id=++timerId;timerDelays.push(ms);timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id)});
  await flush();await flush();return {root,window,location,calls,navigations,copied,timers,timerDelays};
 }
 test('the real simulator root mounts the daily view once, shows five validated cards, and never starts visitor analysis',async()=>{
- const ui=await mounted();assert.equal(ui.root.dataset.dailyMounted,'1');assert.equal(byClass(ui.root,'dd-card').length,5);assert.equal(byClass(ui.root,'dd-card-state').filter(node=>node.textContent.includes('Held cash')).length,5);assert.match(ui.root.textContent,/\$250.*paper bankroll per Anchor/);assert.match(ui.root.textContent,/6,142/);assert.match(ui.root.textContent,/Monday, December 7/);assert.equal(byClass(ui.root,'dd-disclosure').length,2);assert.match(ui.root.textContent,/Why Claude held cash/);assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));assert.ok(!descendants(ui.root).some(node=>node.tagName==='button'&&/Simulate|Run free|Retry|invite/i.test(node.textContent)));
+ const ui=await mounted();assert.equal(ui.root.dataset.dailyMounted,'1');assert.equal(byClass(ui.root,'dd-card').length,5);assert.equal(byClass(ui.root,'dd-card-state').filter(node=>node.textContent.includes('Held cash')).length,5);assert.match(ui.root.textContent,/\$250.*paper bankroll per Anchor/);assert.match(ui.root.textContent,/6,142/);assert.match(ui.root.textContent,/Monday, December 7/);assert.equal(byClass(ui.root,'dd-disclosure').length,1);assert.match(ui.root.textContent,/Why Claude held cash/);assert.ok(ui.calls.every(call=>call.method==='GET'));assert.ok(!ui.calls.some(call=>/^\/api\/desk-scenario/.test(call.path)));assert.ok(!descendants(ui.root).some(node=>node.tagName==='button'&&/Simulate|Run free|Retry|invite/i.test(node.textContent)));
  const before=ui.calls.length;ui.window.deskScenario.mount(ui.root);await flush();assert.equal(ui.calls.length,before);assert.ok(index.includes('desk-daily.js'));assert.ok(index.includes('desk-daily.css'));assert.ok(!/src="\.\/desk-scenario(?:-notifications)?\.js/.test(index));
 });
 test('portfolio ROI uses fee-inclusive captured spend and does not turn historical win rates or PASS into bet ROI',async()=>{
@@ -39,7 +39,7 @@ test('Saturday has no daily cards until the visitor explicitly opens the Dec 8 a
  const archive=byId(ui.root,'dd-edition-date');
  assert.equal(archive.value,today);assert.ok(archive.children.some(option=>option.value===prior));
  assert.match(ui.root.textContent,/Saturday, December 12.*Not published/);
- assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
+ assert.equal(byClass(ui.root,'dd-reports')[0].tagName,'details');assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
  assert.equal(byClass(ui.root,'dd-card').length,0);assert.doesNotMatch(ui.root.textContent,/Held cash|Awaiting edition/);
  assert.ok(byClass(ui.root,'dd-bankroll')[0].hidden);
  archive.value=prior;await archive.handlers.change();await flush();
@@ -87,11 +87,11 @@ test('capture start and each selected price observation retain their distinct re
 });
 test('manual verification is public and shareable with its real capture time and explicit exclusion from scheduled mail',async()=>{
  const run=snapshot();run.createdAt='2026-12-07T18:15:31Z';run.options.operatorQA=true;run.options.noDelivery=true;const verification={...edition(run),kind:'verification',capturedAt:run.createdAt,publishedAt:'2026-12-07T18:27:31Z'};
- const ui=await mounted({daily:wrapper({edition:verification})}),bar=byClass(ui.root,'dd-edition-bar')[0];assert.match(bar.textContent,/Manual verification edition/);assert.match(bar.textContent,/Capture started Dec 7, 10:15 AM PST/);assert.match(ui.root.textContent,/5 of 5 Anchors checked in/);assert.match(ui.root.textContent,/not the scheduled 6:00 a\.m\. edition/);assert.match(ui.root.textContent,/This verification report will not be emailed/);assert.match(byId(ui.root,'dd-edition-date').textContent,/Manual verification/);assert.equal(byText(ui.root,'Share edition').disabled,false);await byText(ui.root,'Share edition').handlers.click();assert.equal(new URL(ui.copied[0]).searchParams.get('edition'),DATE);assert.equal(new URL(ui.copied[0]).hash,'#simulator');assert.ok(ui.calls.every(call=>call.method==='GET'));
+ const ui=await mounted({daily:wrapper({edition:verification})}),bar=byClass(ui.root,'dd-edition-bar')[0];assert.match(bar.textContent,/Manual verification edition/);assert.match(bar.textContent,/Capture started Dec 7, 10:15 AM PST/);assert.match(ui.root.textContent,/5 of 5 Anchors checked in/);assert.match(ui.root.textContent,/not the scheduled 6:00 a\.m\. edition/);assert.match(ui.root.textContent,/This verification report will not be emailed/);assert.match(byId(ui.root,'dd-edition-date').textContent,/Manual verification/);assert.equal(byText(ui.root,'Share edition').disabled,false);await byText(ui.root,'Share edition').handlers.click();assert.equal(new URL(ui.copied[0]).searchParams.get('edition'),DATE);assert.equal(new URL(ui.copied[0]).pathname,'/trades');assert.equal(new URL(ui.copied[0]).hash,'');assert.ok(ui.calls.every(call=>call.method==='GET'));
 });
 
 test('sharing remains usable when clipboard access is denied and never carries member query values',async()=>{
- const ui=await mounted({clipboardDenied:true,search:'?member_token=private-key-string&delivery=checkout-return'});await byText(ui.root,'Share edition').handlers.click();const link=descendants(ui.root).find(node=>node.attributes['aria-label']==='Edition link');assert.ok(link);assert.equal(link.readOnly,true);assert.equal(link.value,'https://watchthedesk.com/?edition='+DATE+'#simulator');assert.equal(ui.copied.length,0);assert.match(byClass(ui.root,'dd-share-status')[0].textContent,/Copy this edition link/);assert.ok(!ui.root.textContent.includes('Could not share'));assert.ok(!link.value.includes('private-key-string'));assert.ok(ui.calls.every(call=>call.method==='GET'));
+ const ui=await mounted({clipboardDenied:true,search:'?member_token=private-key-string&delivery=checkout-return'});await byText(ui.root,'Share edition').handlers.click();const link=descendants(ui.root).find(node=>node.attributes['aria-label']==='Edition link');assert.ok(link);assert.equal(link.readOnly,true);assert.equal(link.value,'https://watchthedesk.com/trades?edition='+DATE);assert.equal(ui.copied.length,0);assert.match(byClass(ui.root,'dd-share-status')[0].textContent,/Copy this edition link/);assert.ok(!ui.root.textContent.includes('Could not share'));assert.ok(!link.value.includes('private-key-string'));assert.ok(ui.calls.every(call=>call.method==='GET'));
 });
 
 test('bounded daily edition shows five actual paper bets without invoking generation or labeling a bet required',async()=>{
@@ -159,35 +159,18 @@ test('successful sportsbook paper edition shows all five real statuses and uses 
 test('solo Astra paper preview is discoverable without changing the five-Anchor edition',async()=>{
  const ui=await mounted();
  const link=descendants(ui.root).find(node=>node.href==='/astra-paper-test-dec12');
- assert.equal(link?.textContent,'View simulation details');
+ assert.equal(link?.textContent,'Read the December 12, 2026 example');
  const landing=byClass(ui.root,'dd-hero')[0].textContent;
- assert.match(landing,/ASTRA 6.3 · DEC 12, 2026.*No real money/);
- assert.doesNotMatch(landing,/250|Share edition|Held cash/);
- assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
- const linked=await mounted({search:'?edition='+DATE});
- assert.equal(byClass(linked.root,'dd-reports')[0].open,true);
+ assert.doesNotMatch(landing,/ASTRA|Chiefs|Cook|Pending/);
+ const reports=byClass(ui.root,'dd-reports')[0],example=byClass(ui.root,'dd-example')[0];
+ assert.equal(reports.tagName,'details');assert.equal(reports.open,false);assert.ok(ui.root.children.indexOf(reports)<ui.root.children.indexOf(example));
+ assert.equal(example.tagName,'details');assert.ok(!example.open);assert.match(example.textContent,/Historical example/);
  assert.equal(byClass(ui.root,'dd-card').length,5);
  assert.ok(ui.calls.every(call=>call.method==='GET'));
  const html=readFileSync(new URL('../public/astra-paper-test-dec12.html',import.meta.url),'utf8');
- for(const [,value] of html.matchAll(/data-metric="[^"]+">([^<]+)/g))assert.ok(landing.includes(value));
- for(const [,position,stake] of html.matchAll(/<h2>([^<]+)<\/h2>\s*<p>(\$\d+) paper stake/g))assert.ok(landing.includes(stake+' '+position));
- const plain=html.replace(/<[^>]+>/g,'');
- assert.ok(plain.includes('If both picks win: +66.76% (+$66.76)'));
- assert.ok(plain.includes('If neither pick wins: −100% (−$100)'));
- assert.deepEqual(byClass(ui.root,'dd-outcome').map(x=>x.textContent),['Both win +66.76% +$66.76','Both lose −100% −$100']);
- const signup=byClass(ui.root,'dd-signup')[0];
- assert.equal(signup.tagName,'a');assert.equal(signup.href,'#subscribe');assert.equal(signup.dataset.subscribeReset,'');
- assert.equal(signup.textContent,'Sign up to receive updates');
- assert.match(index,/Join the waitlist for episode updates. Email sending is still being set up/);
- for(const text of [plain,landing]){
-  assert.ok(text.includes('Only Cook scores: +2% (+$2.00)'));
-  assert.ok(text.includes('Only the Chiefs win: −35.24% (−$35.24)'));
-
-  assert.ok(text.includes('Refunds change these outcomes.'));
-  assert.ok(text.includes('Estimated average: +5.80% (+$5.80)'));
-  assert.match(text,/before extra fees/i);
-  assert.match(text,/Realized ROI: Pending/);
- }
+ assert.match(html,/HISTORICAL EXAMPLE/);
+ assert.match(html,/No verified settlement recorded/);
+ assert.equal(byClass(ui.root,'dd-signup')[0].attributes['aria-controls'],'dd-report-delivery');
  const stakeRows=[[38,.61,142],[62,.65,155]];
  // At these prices the sign of net profit depends on Cook alone. No joint probability assumption.
  const [kc,cook]=stakeRows;
@@ -199,7 +182,161 @@ test('solo Astra paper preview is discoverable without changing the five-Anchor 
  assert.match(html,/if both picks are graded, before extra fees/);
  const expected=stakeRows.reduce((sum,[size,p,price])=>sum+size*(p*100/price-(1-p)),0);
  assert.match(html,new RegExp('data-metric="projected-roi">\\+'+expected.toFixed(2).replace('.','\\.')+'%'));
- assert.match(html,/data-metric="realized-roi">Pending/);
+ assert.match(html,/data-metric="realized-roi">No verified settlement recorded/);
  assert.equal((html.match(/\$(?:38|62) paper stake/g)??[]).length,2);
  assert.ok(html.indexOf('projected-roi')<html.indexOf('<details>'));
+});
+
+test('daily combo mounts once above the collapsed five-Anchor archive, with the example last',async()=>{
+ const mountedNodes=[];
+ const ui=await mounted({combo:{mount:root=>mountedNodes.push(root)},daily:wrapper({state:'unavailable',edition:null}),
+  respond:path=>path==='/api/desk-paper/v1/latest'?{state:'unavailable',today:DATE,reason:'incomplete'}:undefined});
+ assert.equal(byId(ui.root,'game-room-title').textContent,'Live Trades');
+ assert.equal(byClass(ui.root,'dd-paper-badge')[0].textContent,'Paper trading');
+ assert.match(byClass(ui.root,'dd-trade-description')[0].textContent,/Astra 6.3 trades a daily \$100 simulation.*No real money changes hands/);
+ assert.equal(ui.root.children[1].id,'desk-trade-log');
+ assert.deepEqual(mountedNodes,[ui.root.children[2]]);
+ assert.equal(mountedNodes[0].id,'desk-combo-root');
+ assert.equal(ui.root.children[3].className,'dd-delivery');
+ assert.equal(ui.root.children[4].className,'dd-reports');assert.equal(ui.root.children[4].open,false);
+ assert.match(ui.root.textContent,/window closed before all five/);
+ assert.equal(byClass(ui.root,'dd-card').length,0);
+ ui.window.deskDaily.mount(ui.root);assert.equal(mountedNodes.length,1);
+});
+test('a failed combination and an unknown display code cannot hide the report or leak private errors',async()=>{
+ const ui=await mounted({combo:{mount(){throw Error('sensitive error');}},daily:wrapper({state:'unavailable',edition:null}),
+  respond:path=>path==='/api/desk-paper/v1/latest'?{state:'unavailable',today:DATE,reason:'sensitive error'}:undefined});
+ assert.doesNotMatch(ui.root.textContent,/sensitive error/);
+ assert.match(ui.root.textContent,/temporarily unavailable/);assert.match(ui.root.textContent,/No verified five-Anchor report/);
+});
+test('dated paper links resolve after midnight and display the archived date',async()=>{
+ const prior='2026-12-06';
+ const report={state:'published',today:DATE,selectedDate:prior,edition:{day:prior,paperOnly:true,bankroll:250,basis:'sportsbook-moneyline-paper-v1',
+  source:'Fixture provider',capturedAt:CAPTURE,publishedAt:CAPTURE,settlement:'Paper only.',marketCount:1,
+  anchors:IDS.map(anchor=>({anchor,model:anchor,decision:'pass',reason:'Mock reason',staked:0,cash:250,expectedProfit:0,expectedRoi:null,plays:[]}))}};
+ const ui=await mounted({search:'?edition='+prior,respond:path=>path==='/api/desk-paper/v1/latest?date='+prior?report:undefined});
+ assert.equal(byClass(ui.root,'dd-reports')[0].open,true);assert.match(ui.root.textContent,/Archive · Sunday, December 6/);assert.equal(byClass(ui.root,'dd-card').length,5);
+ assert.equal(byId(ui.root,'dd-edition-date').value,prior);assert.ok(ui.calls.every(c=>c.method==='GET'));
+});
+test('refresh status reads the edition again without starting paid analysis',async()=>{
+ const ui=await mounted({daily:wrapper({state:'disabled',edition:null})});
+ const before=ui.calls.length;
+ await byText(ui.root,'Refresh status').handlers.click();await flush();
+ assert.ok(ui.calls.length>before);assert.ok(ui.calls.every(c=>c.method==='GET'));
+ assert.ok([...ui.timers.values()].some(t=>t.ms===300000));
+});
+
+test('report waitlist stays visible outside the archive and the header shortcut never targets episode alerts',async()=>{
+ const ui=await mounted(),panel=byId(ui.root,'dd-report-delivery'),shortcut=byText(ui.root,'Five-Anchor report waitlist');
+ assert.ok(ui.root.children.includes(panel));
+ assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
+ assert.ok(byId(panel,'dd-delivery-email'));
+ assert.match(panel.textContent,/\$10\/month.*five AI Anchors.*Astra 6\.3.*free and separate/);
+ assert.match(panel.textContent,/interest only.*No subscription or payment/);
+ assert.match(panel.textContent,/does not sign me up for episode alerts/);
+ assert.ok(!descendants(ui.root).some(node=>node.href==='#subscribe'||node.dataset.subscribeReset!==undefined));
+ assert.equal(shortcut.attributes['aria-controls'],panel.id);
+ let focused=false,scrolled=false;
+ panel.focus=()=>{focused=true;};panel.scrollIntoView=()=>{scrolled=true;};
+ shortcut.handlers.click();
+ assert.ok(focused&&scrolled);
+ assert.equal(new URL(ui.location.href).hash,'#simulator');
+ assert.ok(ui.calls.every(c=>c.method==='GET'));
+});
+
+test('billing returns offer a server-verified portal and distinguish pausing mail from cancellation',async()=>{
+ const status=deliveryStatus({member:{verifiedEmail:true,subscribed:true,emailEnabled:true},csrfToken:'unit-csrf'});
+ const ui=await mounted({search:'?delivery=checkout-return',delivery:status,respond:(path,init)=>{
+  if(path==='/api/desk-delivery/portal')return {url:'https://billing.stripe.com/p/session/unit'};
+  if(path==='/api/desk-delivery/preferences'){status.member.emailEnabled=JSON.parse(init.body).emailEnabled;return {ok:true};}
+ }});
+ const panel=byId(ui.root,'dd-report-delivery');
+ assert.ok(byText(ui.root,'Manage report and billing'));assert.ok(byText(panel,'Manage subscription'));
+ assert.match(panel.textContent,/Pausing email does not cancel billing/);
+ assert.equal(byClass(ui.root,'dd-reports')[0].open,false);
+ assert.ok(ui.calls.every(c=>c.method==='GET'));
+ await byText(panel,'Pause daily email').handlers.click();
+ assert.ok(byText(panel,'Resume daily email'));assert.equal(ui.navigations.length,0);
+ await byText(panel,'Manage subscription').handlers.click();
+ const posts=ui.calls.filter(c=>c.method==='POST');
+ assert.deepEqual(posts.map(c=>c.path),['/api/desk-delivery/preferences','/api/desk-delivery/portal']);
+ assert.ok(posts.every(c=>c.init.headers['X-Desk-CSRF']==='unit-csrf'));
+ assert.deepEqual(ui.navigations,['https://billing.stripe.com/p/session/unit']);
+});
+
+test('a return flag cannot prove payment and a pending checkout can be rechecked without a new purchase',async()=>{
+ const status=deliveryStatus({member:{verifiedEmail:true,subscribed:false},capabilities:{email:true,checkout:true},csrfToken:'test'});
+ const ui=await mounted({search:'?delivery=checkout-return',delivery:status});
+ const panel=byId(ui.root,'dd-report-delivery');
+ assert.match(panel.textContent,/haven’t confirmed/);assert.equal(byText(ui.root,'Subscribe for $10/month'),undefined);
+ status.member.subscribed=true;
+ await byText(panel,'Check report status').handlers.click();
+ assert.ok(byText(panel,'Manage subscription'));assert.ok(ui.calls.every(c=>c.method==='GET'));
+});
+
+test('an inactive billing account gets management, and disabled interest storage cannot invite a signup',async()=>{
+ const inactive=await mounted({delivery:deliveryStatus({member:{verifiedEmail:true,subscribed:false,billingStatus:'past_due'},capabilities:{checkout:true,email:true},csrfToken:'test'})});
+ assert.ok(byText(inactive.root,'Manage subscription'));assert.equal(byText(inactive.root,'Subscribe for $10/month'),undefined);
+ const off=await mounted({delivery:deliveryStatus({capabilities:{interest:false,email:false,checkout:false}})});
+ assert.match(off.root.textContent,/signups are temporarily unavailable/);assert.equal(byId(off.root,'dd-delivery-email'),undefined);
+ assert.ok(off.calls.every(c=>c.method==='GET'));
+});
+
+function waitlistForm(ui){
+ const form=byClass(ui.root,'dd-delivery-form')[0];
+ return {form,input:byId(ui.root,'dd-delivery-email')||byId(ui.root,'dd-delivery-phone'),
+  consent:descendants(form).find(node=>node.type==='checkbox'),submit:()=>form.handlers.submit({preventDefault(){}})};
+}
+test('the report waitlist validates before sending and confirms only a saved entry from the selected channel',async()=>{
+ let release;
+ const ui=await mounted({search:'?ref=private',respond:async path=>{
+  if(path==='/api/desk-delivery/start')return new Promise(resolve=>{release=resolve;});
+ }});
+ const {input,consent,submit}=waitlistForm(ui);
+ input.value='not-a-valid@email';consent.checked=true;await submit();
+ assert.match(ui.root.textContent,/Enter a valid email address/);assert.equal(input.attributes['aria-invalid'],'true');
+ input.value='Reader@example.org';consent.checked=false;await submit();assert.match(ui.root.textContent,/Check the box/);
+ assert.equal(ui.calls.filter(c=>c.method==='POST').length,0);
+ consent.checked=true;const inFlight=submit();await submit();
+ const posts=ui.calls.filter(c=>c.method==='POST');assert.equal(posts.length,1);
+ const init=posts[0].init;assert.equal(init.mode,'same-origin');assert.equal(init.referrerPolicy,'same-origin');
+ assert.equal(init.referrer,'https://watchthedesk.com/');assert.equal(init.redirect,'error');
+ assert.equal(init.headers['X-Desk-Intent'],'waitlist');
+ assert.equal(input.disabled,true);assert.equal(consent.disabled,true);
+ release({state:'saved_interest',channel:'email'});await inFlight;
+ assert.match(ui.root.textContent,/You’re on the Five-Anchor waitlist.*Repeat requests count as one entry/);
+ assert.equal(byId(ui.root,'dd-delivery-email'),undefined);
+ await submit();assert.equal(ui.calls.filter(c=>c.method==='POST').length,1);
+ byText(ui.root,'Use another email').handlers.click();
+ assert.ok(byId(ui.root,'dd-delivery-email'));assert.equal(waitlistForm(ui).consent.checked,false);
+});
+test('unexpected responses preserve the form and never invent confirmation or display raw service errors',async()=>{
+ for(const reply of [{},{state:'pending_confirmation'},{state:'saved_interest',channel:'sms'},
+   {__status:200,state:'saved_interest'},{__error:true,__status:429,error:'sensitive failure'},null]){
+  const ui=await mounted({respond:path=>{if(path==='/api/desk-delivery/start'){if(!reply)throw Error('sensitive network failure');return reply;}}});
+  const {input,consent,submit}=waitlistForm(ui);input.value='reader@example.org';consent.checked=true;
+  await submit();assert.match(ui.root.textContent,/couldn’t confirm your waitlist entry|Too many requests/);
+  assert.doesNotMatch(ui.root.textContent,/sensitive|You’re on the Five-Anchor waitlist|Check your inbox/);
+  assert.equal(input.value,'reader@example.org');assert.equal(consent.checked,true);
+  assert.equal(byText(ui.root,'Join the email waitlist').disabled,false);
+ }
+});
+
+test('the report and homepage share phone normalization and require explicit launch interest',async()=>{
+ const ui=await mounted({respond:path=>path==='/api/desk-delivery/start'?{state:'saved_interest',channel:'sms'}:undefined});
+ const normalize=ui.window.deskReportWaitlist.normalizePhone;
+ for(const value of ['(415) 555-0123','4155550123','1-415-555-0123','+1 415.555.0123'])assert.equal(normalize(value),'+14155550123');
+ assert.equal(normalize('+44 7700 900123'),'+447700900123');
+ for(const value of [null,4155550123,'123','415-055-0123','415-555-0123 ext 1','+0 415 555 0123','+1-415-555-012','++14155550123'])assert.equal(normalize(value),'');
+ byText(ui.root,'Text interest').handlers.click();
+ const {input,consent,submit}=waitlistForm(ui);
+ assert.match(ui.root.textContent,/one-time notice/);
+ input.value='415-555-012';await submit();assert.match(ui.root.textContent,/10-digit US number/);
+ input.value='(415) 555-0123';await submit();assert.match(ui.root.textContent,/Check the box/);
+ assert.equal(ui.calls.filter(c=>c.method==='POST').length,0);
+ consent.checked=true;await submit();
+ const posts=ui.calls.filter(c=>c.method==='POST');assert.equal(posts.length,1);
+ assert.equal(posts[0].init.headers['X-Desk-Intent'],'waitlist');
+ assert.deepEqual(JSON.parse(posts[0].init.body),{channel:'sms',phone:'+14155550123',consent:true});
+ assert.match(ui.root.textContent,/Text interest saved.*No text was sent/);
 });

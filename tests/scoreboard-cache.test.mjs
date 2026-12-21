@@ -127,3 +127,147 @@ test("NFL Washington alias still requires an exact game time and orientation",as
  assert.deepEqual(scoreboardRows(body,"nfl",[{...game,start:"2026-12-13T18:01:00Z"}]),[]);
  assert.deepEqual(scoreboardRows(body,"nhl",[game]),[]);
 });
+
+// A daily-only matchup uses the actual public board format, including mascots
+// in both names and the neutral-site team's provider IDs.
+const dailyGame={
+ id:'ncaaf-espn-401932016',fixtureId:'ncaaf-espn-401932016',league:'NCAA football',
+ startsAt:'2026-12-17T00:30:00.000Z',awayCode:'USA',homeCode:'FRES',
+ away:'South Alabama Jaguars',home:'Fresno State Bulldogs',awayTeamId:'6',homeTeamId:'278',
+ order:'vs',sourceFixtureId:'401932016',espnEventId:'401932016'
+};
+const liveAt=Date.parse(dailyGame.startsAt)+60_000;
+const dayRequest=new Request('https://watchthedesk.com/api/desk-scoreboard?day=2026-12-16');
+function dailyDB(fixtures=[dailyGame]){
+ const db=database();
+ db.prepare('CREATE TABLE desk_auto_days(day TEXT PRIMARY KEY, fixtures TEXT)').bind().run();
+ db.prepare('INSERT INTO desk_auto_days(day,fixtures) VALUES(?,?)').bind('2026-12-16',JSON.stringify(fixtures)).run();
+ return db;
+}
+function eventFor(f=dailyGame){
+ const c={id:f.espnEventId,date:f.startsAt,neutralSite:f.order==='vs',
+   competitors:[{homeAway:'away',team:{id:f.awayTeamId,abbreviation:f.awayCode},score:'0'},
+    {homeAway:'home',team:{id:f.homeTeamId,abbreviation:f.homeCode},score:'7'}],
+   status:{displayClock:'12:59',period:1,type:{state:'in',completed:false,name:'STATUS_IN_PROGRESS'}}};
+ return {id:c.id,date:c.date,competitions:[c]};
+}
+async function requestScores(db,events,at=liveAt,embedded=[],urls=[]){
+ return (await scoreboardCacheRoute(dayRequest,{DB:db},embedded,at,async url=>{
+   urls.push(url);
+   if(!events)throw Error('connection lost');
+   return Response.json({events});
+ })).json();
+}
+test('daily fixtures use verified event and team IDs, one fixed URL, correct neutral orientation and no private fields',async()=>{
+ const urls=[], e=eventFor(), db=dailyDB([{...dailyGame,source:'https://example.invalid/private',identitySignature:'private'}]);
+ const c=e.competitions[0];
+ [c.competitors[0].homeAway,c.competitors[1].homeAway]=['home','away'];
+ const data=await requestScores(db,[e],liveAt,[],urls);
+ assert.deepEqual(urls,['https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=20261216&limit=500&groups=80']);
+ assert.deepEqual(data.games,[{id:dailyGame.id,away:'USA',home:'FRES',awayScore:0,homeScore:7,startsAt:dailyGame.startsAt,
+  state:'live',league:'NCAAF',source:'ESPN',checkedAt:new Date(liveAt).toISOString(),stale:false,phase:'Q1 · 12:59'}]);
+ assert.doesNotMatch(JSON.stringify(data),/private/);
+});
+test('dynamic scoreboard rejects changed IDs, starts, duplicate events, venue and status conflicts',async()=>{
+ for(const corrupt of [
+  (e,c)=>{c.id='111'},(e,c)=>{e.id=c.id='111'},(e,c)=>{c.competitors[0].team.id='7'},
+  (e,c)=>{c.date=new Date(liveAt).toISOString()},(e,c)=>{c.neutralSite=false},
+  (e,c)=>{e.status={type:{state:'post',completed:true,name:'STATUS_FINAL'}}},
+  (e,c)=>{c.status.type={state:'in',completed:true,name:'STATUS_FINAL'}}
+ ]){
+  const e=eventFor();corrupt(e,e.competitions[0]);
+  assert.deepEqual((await requestScores(dailyDB(),[e])).games,[]);
+ }
+ assert.deepEqual((await requestScores(dailyDB(),[eventFor(),eventFor()])).games,[]);
+});
+test('the daily binding supplements a static fixture without duplicate rows or timestamp changes',async()=>{
+ const embedded={id:dailyGame.sourceFixtureId,publicId:dailyGame.id,league:'ncaaf',away:'USA',home:'FRES',
+    start:dailyGame.startsAt.replace('.000',''),neutral:true};
+ const data=await requestScores(dailyDB(),[eventFor()],liveAt,[embedded]);
+ assert.equal(data.games.length,1);
+ assert.equal(data.games[0].startsAt,embedded.start);
+});
+test('each interruption clears points and the game clock after live play',async()=>{
+ for(const state of ['postponed','delayed','suspended','canceled']){
+  const db=dailyDB(),e=eventFor();
+  const first=await requestScores(db,[e]);
+  assert.equal(first.games[0].state,'live');
+  e.competitions[0].status.type={state:'in',completed:false,name:'STATUS_'+state.toUpperCase()};
+  const changed=await requestScores(db,[e],liveAt+15_000);
+  assert.equal(changed.games[0].state,state);
+  assert.equal(changed.games[0].awayScore,null);
+  assert.equal(changed.games[0].homeScore,null);
+  assert.equal(changed.games[0].phase,undefined);
+ }
+});
+test('the active cache shares 15-second checks, flags failed reads across viewers and clears stale on recovery',async()=>{
+ const db=dailyDB(),e=eventFor(),urls=[];
+ const read=(events,elapsed)=>requestScores(db,events,liveAt+elapsed,[],urls);
+ const first=await read([e],0);
+ await read([e],14_999);assert.equal(urls.length,1);
+ const outage=await read(null,15_000);assert.equal(urls.length,2);
+ assert.equal(outage.games[0].stale,true);
+ assert.equal(outage.games[0].checkedAt,first.games[0].checkedAt);
+ assert.equal((await read([e],18_000)).games[0].stale,true);assert.equal(urls.length,2);
+ e.competitions[0].status.type={state:'post',completed:true,name:'STATUS_FINAL_OVERTIME'};
+ const final=await read([e],45_000);
+ assert.equal(final.games[0].state,'final');assert.equal(final.games[0].stale,false);
+ assert.equal(final.games[0].phase,undefined);assert.equal(urls.length,3);
+});
+test('only sanitized clocks and period labels reach the live board',async()=>{
+ const e=eventFor(),status=e.competitions[0].status;
+ const phase=async()=> (await requestScores(dailyDB(),[e])).games[0].phase;
+ status.displayClock='<script>';status.type.shortDetail='<img>';
+ assert.equal(await phase(),'Q1');
+ status.type.name='STATUS_HALFTIME';assert.equal(await phase(),'Halftime');
+ status.type.name='STATUS_END_PERIOD';status.period=4;assert.equal(await phase(),'End Q4');
+ status.type.name='STATUS_IN_PROGRESS';status.period=5;status.displayClock='0.5';
+ assert.equal(await phase(),'OT · 0.5');
+});
+test('a completed early game does not hold a new start behind the 15-minute finals cache',async()=>{
+ const second={...dailyGame,id:'ncaaf-espn-222',fixtureId:'ncaaf-espn-222',espnEventId:'222',sourceFixtureId:'222',
+  startsAt:new Date(liveAt+11*60_000).toISOString(),awayCode:'AAA',homeCode:'BBB',awayTeamId:'1',homeTeamId:'2'};
+ const db=dailyDB([dailyGame,second]),early=eventFor(),late=eventFor(second);
+ early.competitions[0].status.type={state:'post',completed:true,name:'STATUS_FINAL'};
+ const first=await requestScores(db,[early]);
+ assert.equal(first.games[0].state,'final');
+ const next=await requestScores(db,[early,late],Date.parse(second.startsAt)+1);
+ assert.equal(next.games.length,2);
+ assert.equal(next.games[1].state,'live');
+});
+
+test('ESPN last-play chances follow the same neutral-site orientation as the score, never persist through outage or final', async()=>{
+ const db=dailyDB(),e=eventFor(),c=e.competitions[0];
+ [c.competitors[0].homeAway,c.competitors[1].homeAway]=['home','away'];
+ c.situation={lastPlay:{id:e.id+'123',team:{id:dailyGame.homeTeamId},probability:{
+   homeWinPercentage:.32,awayWinPercentage:.68,tiePercentage:0}}};
+ const a=await requestScores(db,[e]);
+ assert.deepEqual(a.games[0].chance,{away:.32,home:.68,tie:0});
+ const b=await requestScores(db,null,liveAt+15000);
+ assert.equal(b.games[0].chance,undefined);
+ assert.equal(b.games[0].stale,true);
+ c.status.type={state:'post',name:'STATUS_FINAL',completed:true};
+ const final=await requestScores(db,[e],liveAt+45000);
+ assert.equal(final.games[0].state,'final');
+ assert.equal(final.games[0].chance,undefined);
+});
+test('unrelated, malformed or missing play estimates never hide good points',async()=>{
+ const p={homeWinPercentage:.77,awayWinPercentage:.23,tiePercentage:0};
+ for(const patch of [{id:'9000000000000'},{team:{id:'9999'}},{awayScore:5},{period:{number:2}},
+   {probability:null},{probability:{...p,awayWinPercentage:1.1}},{probability:{...p,awayWinPercentage:.08}},
+   {probability:{...p,homeWinPercentage:'0.77'}},{probability:{...p,awayWinPercentage:.22,tiePercentage:.01}}]){
+  const e=eventFor();
+  e.competitions[0].situation={lastPlay:{id:e.id+'789',probability:p,...patch}};
+  const data=await requestScores(dailyDB(),[e]);
+  assert.equal(data.games[0].homeScore,7);assert.equal(data.games[0].chance,undefined);
+ }
+});
+test('NFL odds preserve ties, and invalid finals never settle display results',async()=>{
+ const f={...dailyGame,league:'NFL'},e=eventFor(f);
+ e.competitions[0].situation={lastPlay:{id:e.id+'789',probability:{homeWinPercentage:.51,awayWinPercentage:.48,tiePercentage:.01}}};
+ const data=await requestScores(dailyDB([f]),[e]);
+ assert.deepEqual(data.games[0].chance,{away:.48,home:.51,tie:.01});
+ for(const [league,awayScore,homeScore] of [['nba',0,109],['ncaam',60,0],['nhl',1,70],['nfl',50,250]]){
+   assert.equal(scoreSnapshot({...fixture,league},{...row,state:'final',awayScore,homeScore},now),null);
+ }
+});
