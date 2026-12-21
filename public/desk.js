@@ -2819,15 +2819,42 @@ function renderFeature(day,now) {
     const video=node("video");
     video.controls=true;
     video.playsInline=true;
-    video.preload="none";
+    const home=["/","/index.html"].includes(window.location.pathname) &&
+      ["","#board","#games-panel"].includes(window.location.hash);
+    if(home) {
+      video.defaultMuted=true;
+      video.muted=true;
+      video.autoplay=true;
+    } else video.preload="none";
     video.poster=ep.poster;
     if (window.setDeskEpisodeSource && ep.hls) window.setDeskEpisodeSource(video,ep);
     else video.src=ep.video;
     video.setAttribute("aria-label","Play "+ep.title);
     const captions=node("track");
     captions.kind="captions"; captions.srclang="en"; captions.label="English"; captions.src=ep.captions;
+    captions.default=home;
     if(ep.captions) video.append(captions);
     featureMedia.append(video);
+    if(home) {
+      const sound=node("button","Tap for sound","feature-play feature-sound");
+      sound.type="button";
+      const syncSound=()=>{sound.hidden=!video.muted || video.ended;};
+      video.addEventListener("volumechange",syncSound);
+      video.addEventListener("play",syncSound);
+      video.addEventListener("ended",syncSound);
+      sound.addEventListener("click",()=>{
+        video.muted=false;
+        video.controls=true;
+        Promise.resolve(video.play()).catch(()=>{
+          if(video.paused) {
+            video.muted=true;
+            sound.textContent="Retry sound";
+            syncSound();
+          }
+        });
+      });
+      featureMedia.append(sound);
+    }
     const pilotSubject={"2026-11-30":"panthers-bucs-nov30","2026-11-29":"seahawks-49ers-nov29","2026-11-28":"76ers-rockets-nov28"}[day];
     if(pilotSubject) window.deskMarketPilot?.watchPlayer(video,pilotSubject);
     const link=node("a","Watch episode","daily-game-link");

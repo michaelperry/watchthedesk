@@ -32,6 +32,7 @@
 .desk-board-app .feature-actions .episode-destination:not(:first-child){background:none;padding-inline:0;color:#e5e5e4;font-weight:550;font-size:.94rem;text-decoration:underline;text-decoration-color:#737b72}
 .desk-board-app .feature-actions a:hover,.feature-play:hover{filter:brightness(1.09)}
 .feature-play{position:absolute;bottom:1rem;left:1rem;padding:.73rem 1.1rem;background:#f8faf5;color:#111;box-shadow:0 2px 14px #0007}
+.feature-play.feature-sound{top:.7rem;bottom:auto;left:.7rem;background:var(--accent)}
 .feature-play svg{width:18px;height:18px}
 .desk-board-app #daily-feature:not(:has(video)) {display:flex;justify-content:space-between;align-items:center;flex-direction:row-reverse}
 .desk-board-app #daily-feature:not(:has(video)) .daily-feature-media{width:auto;aspect-ratio:auto;display:block;background:none;padding:0 1.1rem}
