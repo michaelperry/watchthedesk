@@ -67,9 +67,9 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
       assert.ok(!req.body.includes('fixture-test-only'));
       const b=JSON.parse(req.body);
       if(provider==='openai') assert.equal(b.model,'gpt-6.3-astra');
-      if(provider==='neon') assert.equal(b.generationConfig.thinkingConfig.thinkingLevel,'MEDIUM');
-      else assert.equal((provider==='claude'?b.output_config:b.reasoning).effort,'medium');
-      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?4096:provider==='neon'?4864:provider==='muse'?3584:2224);
+      if(provider==='neon') assert.equal(b.generationConfig.thinkingConfig.thinkingLevel,'HIGH');
+      else assert.equal((provider==='claude'?b.output_config:b.reasoning).effort,'high');
+      assert.equal(b.max_output_tokens??b.max_tokens??b.generationConfig.maxOutputTokens,provider==='grok'?5120:provider==='neon'?6912:provider==='muse'?5632:4272);
       assert.ok(req.body.includes('counterpoint'));
       assert.ok(req.body.includes('nba-1'));
       assert.ok(!req.body.includes('example.org'));
@@ -181,7 +181,7 @@ test('a longer Muse scorecard still requires an exact reservation and a complete
   const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));
   const config=opts('muse',{fixtures:games});
   const q=quoteBatch(config);
-  assert.equal(q.maxOutputTokens,5120);
+  assert.equal(q.maxOutputTokens,7168);
   const raw=bodyFor('muse',games.map(f=>row.with(0,f.id)));
   raw.usage.output_tokens=3100;
   const result=await collectBatch({...config,...q,fetchImpl:async()=>Response.json(raw)});
@@ -196,11 +196,11 @@ test('score-only requests are isolated, fully priced and still require scores, d
   assert.deepEqual(batches.filter(x=>x.provider==='muse').map(x=>x.fixtures.length),[2,1,1]);
   assert.deepEqual(batches.filter(x=>x.provider==='openai').map(x=>x.fixtures.length),[4]);
   const cfg=opts('muse',{fixtures:games.slice(0,1)}),quote=quoteBatch(cfg);
-  assert.equal(quote.maxOutputTokens,6144);assert.notEqual(quote.requestSha256,quoteBatch(opts('muse')).requestSha256);
+  assert.equal(quote.maxOutputTokens,8192);assert.notEqual(quote.requestSha256,quoteBatch(opts('muse')).requestSha256);
   assert.throws(()=>quoteBatch({...cfg,fixtures:[games[0],games[3]]}),/ineligible_batch/);
   const get=async answer=>collectBatch({...cfg,...quote,fetchImpl:async(_,r)=>{
     const {input,max_output_tokens}=JSON.parse(r.body);
-    assert.equal(max_output_tokens,6144);assert.doesNotMatch(input,/spreadTeamOrSU|propPct/);
+    assert.equal(max_output_tokens,8192);assert.doesNotMatch(input,/spreadTeamOrSU|propPct/);
     return Response.json(bodyFor('muse',[answer]));
   }});
   const good=[...row,59],result=await get(good);
@@ -215,15 +215,15 @@ test('Neon reserves its full combined thinking and answer ceiling before dispatc
   const config=opts('neon',{fixtures:games,fetchImpl:async(_,req)=>{
     calls++;
     const {generationConfig}=JSON.parse(req.body);
-    assert.equal(generationConfig.maxOutputTokens,7168);
-    assert.equal(generationConfig.thinkingConfig.thinkingLevel,'MEDIUM');
+    assert.equal(generationConfig.maxOutputTokens,9216);
+    assert.equal(generationConfig.thinkingConfig.thinkingLevel,'HIGH');
     const raw=bodyFor('neon',games.map(f=>row.with(0,f.id)));
     raw.usageMetadata={promptTokenCount:500,candidatesTokenCount:900,thoughtsTokenCount:3000,totalTokenCount:4400};
     return Response.json(raw);
   }});
   const q=quoteBatch(config);
-  assert.equal(q.maxOutputTokens,7168);
-  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(7168*9.25)+500);
+  assert.equal(q.maxOutputTokens,9216);
+  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(9216*9.25)+500);
   await assert.rejects(()=>collectBatch({...config,maxCostMicros:q.maxCostMicros-1}),/reservation_too_small/);
   assert.equal(calls,0);
   const result=await collectBatch({...config,...q});
@@ -243,7 +243,7 @@ test('Neon accounts for all output using the tool-free total when the candidate 
 test('Neon thinking-only truncation is metered exactly once and never published as a pick',async()=>{
   for (const counts of [{},{candidatesTokenCount:0}]) {
     const raw=bodyFor('neon');
-    raw.usageMetadata={promptTokenCount:237,thoughtsTokenCount:4864,totalTokenCount:5101,...counts};
+    raw.usageMetadata={promptTokenCount:237,thoughtsTokenCount:6912,totalTokenCount:7149,...counts};
     raw.candidates=[{finishReason:'MAX_TOKENS'}];
     let attempts=0;
     const result=await collectBatch(opts('neon',{fetchImpl:async()=>{attempts++;return Response.json(raw);}}));
@@ -251,8 +251,8 @@ test('Neon thinking-only truncation is metered exactly once and never published 
     assert.equal(result.complete,false);
     assert.equal(result.accepted.length,0);
     assert.equal(result.rejected[0].reason,'incomplete_response');
-    assert.equal(result.receipt.outputTokens,4864);
-    assert.equal(result.receipt.costMicros,Math.ceil(237*2.5)+Math.ceil(4864*9.25)+500);
+    assert.equal(result.receipt.outputTokens,6912);
+    assert.equal(result.receipt.costMicros,Math.ceil(237*2.5)+Math.ceil(6912*9.25)+500);
   }
 });
 test('Neon rejects missing, contradictory, tool-bearing or over-limit usage without retrying',async()=>{
@@ -263,7 +263,7 @@ test('Neon rejects missing, contradictory, tool-bearing or over-limit usage with
     {promptTokenCount:237,thoughtsTokenCount:30,candidatesTokenCount:67,totalTokenCount:300},
     {promptTokenCount:237,thoughtsTokenCount:30,candidatesTokenCount:0,totalTokenCount:334},
     {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:334,toolUsePromptTokenCount:3},
-    {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:5102}
+    {promptTokenCount:237,thoughtsTokenCount:30,totalTokenCount:7150}
   ]) {
     let attempts=0;
     const args=opts('neon',{fetchImpl:async()=>{
@@ -298,7 +298,7 @@ test('fail closed before dispatch for stale, missing or mismatched prices, caps,
   let n=0;
   const o=opts('muse',{fetchImpl:async()=>{n++;}});
   const q=quoteBatch(o),p=pricing.muse;
-  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(3584*9.25)+500);
+  assert.equal(q.maxCostMicros,Math.ceil(q.maxInputTokens*2.5)+Math.ceil(5632*9.25)+500);
   for (const change of [{pricing:undefined},{pricing:{...p,model:'other'}},{pricing:{...p,validUntil:'2026-12-16T15:00:10Z'}},
     {pricing:{...p,verifiedAt:'2026-12-17T01:00:00Z'}},{pricing:{...p,inputUsdPerMillion:0}},
     {pricing:{...p,outputUsdPerMillion:Infinity}},{pricing:{...p,requestMicros:-1}},{apiKey:''},
@@ -310,7 +310,7 @@ test('fail closed before dispatch for stale, missing or mismatched prices, caps,
 });
 test('native identity, receipt ID, and numeric usage are mandatory; over-reservation usage is flagged',async()=>{
   for (const change of [{model:'wrong'},{id:''},{usage:{}},{usage:{input_tokens:-1,output_tokens:30}},
-    {usage:{input_tokens:10,output_tokens:1,total_tokens:3}},{usage:{input_tokens:10,output_tokens:3585}}]) {
+    {usage:{input_tokens:10,output_tokens:1,total_tokens:3}},{usage:{input_tokens:10,output_tokens:5633}}]) {
     await assert.rejects(()=>collectBatch(opts('muse',{fetchImpl:async()=>Response.json({...bodyFor('muse'),...change})})),
       e=>e.dispatched===true && Boolean(e.receipt?.receiptSha256));
   }
@@ -382,7 +382,7 @@ test('Grok reserves extra metered reasoning before dispatch and rejects overages
  const conf=opts('grok'),q=quoteBatch(conf);
  const batch=(tokens,reservation)=>collectBatch({...conf,maxCostMicros:reservation,fetchImpl:async(_,init)=>{
   calls++;
-  assert.equal(JSON.parse(init.body).max_output_tokens,4096);
+  assert.equal(JSON.parse(init.body).max_output_tokens,5120);
   return Response.json({...bodyFor('grok'),usage:{input_tokens:270,output_tokens:800,total_tokens:270+tokens}});
  }});
  await assert.rejects(batch(6000,q.maxCostMicros-1),/reservation_too_small/);

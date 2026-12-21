@@ -112,9 +112,9 @@ function grokScoreFormat({fixtureId,away,home,league,facts}) {
   return {type:'json_schema',name:'pregame_score',schema:tuple({anyOf:[...predictions,pass]})};
 }
 function request(provider,model,input,n,rows) {
-  if (provider === 'claude') return {model,max_tokens:n,thinking:{type:'adaptive'},output_config:{effort:'medium'},messages:[{role:'user',content:input}]};
-  if (provider === 'neon') return {contents:[{parts:[{text:input}]}],generationConfig:{maxOutputTokens:n,thinkingConfig:{thinkingLevel:'MEDIUM'},responseMimeType:'application/json'}};
-  const body={model,max_output_tokens:n,reasoning:{effort:'medium'},input,store:false};
+  if (provider === 'claude') return {model,max_tokens:n,thinking:{type:'adaptive'},output_config:{effort:'high'},messages:[{role:'user',content:input}]};
+  if (provider === 'neon') return {contents:[{parts:[{text:input}]}],generationConfig:{maxOutputTokens:n,thinkingConfig:{thinkingLevel:'HIGH'},responseMimeType:'application/json'}};
+  const body={model,max_output_tokens:n,reasoning:{effort:'high'},input,store:false};
   if (provider==='openai') body.service_tier='default';
   if (provider==='grok' && format(rows[0],provider)==='single') body.text={format:grokScoreFormat(rows[0])};
   return body;
@@ -141,8 +141,8 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   if (Buffer.byteLength(input)>MAX_BYTES) fail('batch_too_large');
   // Leave room for reasoning and all 15 forecast fields. Reserve the entire
   // limit before dispatch, including for a single-game repair.
-  const outputLimit = provider==='grok'?4096:provider==='neon'?4096+768*rows.length:
-    provider==='muse'?(score?6144:3072+512*rows.length):1824+rows.length*400;
+  const outputLimit = provider==='grok'?5120:provider==='neon'?6144+768*rows.length:
+    provider==='muse'?(score?8192:5120+512*rows.length):3872+rows.length*400;
   // Reserve additional headroom for Grok reasoning without increasing the
   // generation request or the shared day cap. Reject usage beyond this quote.
   const maxOutputTokens=outputLimit+(provider==='grok'?8192:0);
