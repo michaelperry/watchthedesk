@@ -145,7 +145,11 @@ function eligibility(existing,f,day,today,now){
  if(hasBowlForm(f)&&reasons.includes('pass')&&reasons.every(r=>r==='pass'||recoverable.has(r)))return 'review';
 }
 // Reserve $3 for the 25 legacy calls made before migration (run 49815839767).
-const pickBudget=now=>dayAt(now)==='2026-12-16'?600:900;
+function pickBudget(now){
+ const day=dayAt(now);
+ if(day==='2026-12-16')return 600;
+ return day<'2026-12-21'?900:1500;
+}
 // Both the private balance and the serialized insert must charge the same amount.
 // The signed collector verifies usage (including reasoning and cache writes).
 // Only release headroom for a sealed, completed receipt matching the applicable
@@ -223,6 +227,7 @@ async function slate(db,b,now,secret){
 async function claim(db,b,now){
  const {kind,day,provider,slots,maxCents,key,requestSha256}=b,sim=kind==='astra',today=dayAt(now);
  let overlaps=0;
+ // Per-job schema limit, independent of the aggregate Pacific day budget.
  if(!hex(requestSha256)||!Array.isArray(slots)||!Number.isSafeInteger(maxCents)||maxCents<1||maxCents>(sim?100:900)||!safe(key,180))return fail('invalid_claim');
  if(sim){
    if(key!=='astra:'+today||day!==today||provider!=='astra'||slots.length||Number(hour.format(now))<6||Number(hour.format(now))>=20)return fail('locked');
