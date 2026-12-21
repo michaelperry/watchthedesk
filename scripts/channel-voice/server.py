@@ -18,6 +18,9 @@ from piper_tts import PiperVoice, PiperConfig, SynthesisConfig
 CAST = {'alex': 0, 'grok': 3, 'claude': 6}
 RATE = 22050
 lock = Lock()
+# Serve completed clips without waiting on another speaker's inference.
+ready = {}
+ready_lock = Lock()
 opts = ort.SessionOptions()
 opts.intra_op_num_threads = opts.inter_op_num_threads = 1
 opts.enable_cpu_mem_arena = opts.enable_mem_pattern = False
@@ -56,17 +59,33 @@ def program(start):
     return {c['at']: (c['who'], c['text']) for c in data['cues'] if 'who' in c}
 
 
+def recording(start, at):
+    key = (start, at)
+    with ready_lock:
+        if key in ready:
+            return ready[key]
+    with lock:
+        with ready_lock:
+            if key in ready:
+                return ready[key]
+        clip = render(*program(start)[at])
+        with ready_lock:
+            ready[key] = clip
+            if len(ready) > 24:
+                del ready[next(iter(ready))]
+        return clip
+
+
 def prepare(start, after):
     # Render one minute at most, using the same cache and serialized model
     # as listener requests. Never generate when no one has requested a show.
     for at, line in sorted(program(start).items()):
         if at <= after or time.time()*1000 >= start+(at+10)*1000:
             continue
-        with lock:
-            try:
-                render(*line)
-            except Exception as exc:
-                print(type(exc).__name__, flush=True)
+        try:
+            recording(start, at)
+        except Exception as exc:
+            print(type(exc).__name__, flush=True)
         time.sleep(.05)  # Let waiting HTTP handlers collect completed clips.
 
 
@@ -89,9 +108,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         start, at = int(match[1]), int(match[2])
         try:
-            with lock:
-                clip = render(*program(start)[at])
-                schedule(start)
+            clip = recording(start, at)
+            schedule(start)
         except (KeyError, ValueError):
             self.send_error(404)
             return
