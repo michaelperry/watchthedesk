@@ -1,7 +1,7 @@
 """Shared channel audio. Only published Desk cues can be rendered."""
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock
+from threading import Lock, Thread
 from urllib.request import urlopen
 import json
 import os
@@ -56,6 +56,26 @@ def program(start):
     return {c['at']: (c['who'], c['text']) for c in data['cues'] if 'who' in c}
 
 
+def prepare(start, after):
+    # Render one minute at most, using the same cache and serialized model
+    # as listener requests. Never generate when no one has requested a show.
+    for at, line in sorted(program(start).items()):
+        if at <= after or time.time()*1000 >= start+(at+10)*1000:
+            continue
+        with lock:
+            try:
+                render(*line)
+            except Exception as exc:
+                print(type(exc).__name__, flush=True)
+        time.sleep(.05)  # Let waiting HTTP handlers collect completed clips.
+
+
+@lru_cache(maxsize=3)
+def schedule(start):
+    after = max(0, int((time.time()*1000-start)//10000)*10)
+    Thread(target=prepare, args=(start, after), daemon=True).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/healthz':
@@ -67,9 +87,11 @@ class Handler(BaseHTTPRequestHandler):
         if not match or int(match[1]) % 60000 or not -15000 <= now-int(match[1]) < 60000:
             self.send_error(404)
             return
+        start, at = int(match[1]), int(match[2])
         try:
             with lock:
-                clip = render(*program(int(match[1]))[int(match[2])])
+                clip = render(*program(start)[at])
+                schedule(start)
         except (KeyError, ValueError):
             self.send_error(404)
             return
@@ -84,7 +106,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'public, max-age=120, immutable')
         self.send_header('Content-Length', str(len(clip)))
         self.end_headers()
-        self.wfile.write(clip)
+        try:
+            self.wfile.write(clip)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
 
 if __name__ == '__main__':
