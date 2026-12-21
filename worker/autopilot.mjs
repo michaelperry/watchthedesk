@@ -30,7 +30,7 @@ function seal(raw,key,claim){
 const q=(db,s,...args)=>db.prepare(s).bind(...args);
 const all=async(db,s,...args)=>(await q(db,s,...args).all()).results;
 const dayRow=(db,d)=>q(db,'SELECT * FROM desk_auto_days WHERE day=?',d).first();
-const jobs=(db,d)=>all(db,'SELECT job_key,provider,state,slots,accepted,rejected,code,created,result,spend_day,request_hash FROM desk_auto_jobs WHERE day=? AND kind=?',d,'picks');
+const jobs=(db,d)=>all(db,'SELECT job_key,provider,state,slots,accepted,rejected,code,created,completed,result,spend_day,request_hash,(receipt IS NULL AND sealed IS NULL) AS no_response FROM desk_auto_jobs WHERE day=? AND kind=?',d,'picks');
 function omit(x,keys){return Object.fromEntries(Object.entries(x).filter(([k])=>!keys.includes(k)))}
 export async function readBoard(db,day,privateData=false){
  const [row,claims]=await Promise.all([dayRow(db,day),jobs(db,day)]);
@@ -67,15 +67,40 @@ const embedded=(day,slot,p)=>baseline.days.find(x=>x.day===day)?.games.find(g=>g
 const recoverable=new Set(['omitted','duplicate','invalid_response','invalid_shape','invalid_score','winner_mismatch','invalid_explanation','invalid_evidence','incomplete_response']);
 // This provider returned a metered response which failed validation. Retain
 // its full reservation. A separately funded, larger request may be made once.
-// Unknown acknowledgements, timeouts, explicit passes and accepted picks stay locked.
+// Unknown acknowledgements, explicit passes and accepted picks stay locked.
 const meteredFailure=j=>j.provider==='grok'&&j.state==='failed'&&j.code==='usage_exceeds_reservation';
+const receiptWindow=15*60_000;
+const singleSuffix=':score:single';
 const attempts=(claims,p,id)=>claims.filter(j=>j.provider===p&&parse(j.slots).includes(id));
 function hasBowlForm(f){
  return f.collegeEvidence==='bowl'&&['NCAAF','NCAA football'].includes(f.league)&&
    [f.awayTeamId,f.homeTeamId].every(team=>f.sources.some(s=>s.startsWith('https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+team+'/schedule?season=')&&s.endsWith('&seasontype=2')));
 }
-function eligibility(existing,f,day,today){
+// A fresh game-day reading, separately funded and restricted to one game.
+// The old reservation is never released. Require a later schedule observation
+// and a terminal job, not a client-side guess about a missing acknowledgment.
+function allowSingle(existing,f,day,today,now){
+ const observed=Date.parse(f.observedAt);
+ if(day!==today||existing.length>3||observed>now+30000||existing.some(j=>
+    !Number.isSafeInteger(j.completed)||j.completed<j.created||j.completed>=observed||j.completed>now||
+    parse(j.accepted).some(p=>p.fixtureId===f.id)))return false;
+ const [last,...earlier]=[...existing].sort((a,b)=>b.completed-a.completed);
+ const reason=j=>j.state==='published'&&parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason;
+ if(last.provider==='grok'&&last.state==='failed'&&last.code==='provider_timeout'){
+   return last.no_response===1&&last.created<now-receiptWindow&&earlier.length<=1&&
+     earlier.every(j=>j.completed<=last.created&&recoverable.has(reason(j)));
+ }
+ if(reason(last)!=='winner_mismatch')return false;
+ // Older bowl reviews may have one overnight abstention before the two
+ // contradictory scores. A pass on current evidence always stays final.
+ const pass=earlier.filter(j=>reason(j)==='pass');
+ return earlier.length-pass.length<=1&&earlier.every(j=>recoverable.has(reason(j))||
+   (pass.length===1&&reason(j)==='pass'&&j.spend_day===plus(day,-1)&&!j.job_key.includes(':score')&&hasBowlForm(f)));
+}
+function eligibility(existing,f,day,today,now){
  if(!existing.length)return 'standard';
+ if(existing.some(j=>j.job_key.endsWith(singleSuffix)))return;
+ if(allowSingle(existing,f,day,today,now))return 'single';
  if(existing.length===1&&meteredFailure(existing[0]))return 'standard';
  if(existing.length>2||existing.some(j=>j.state!=='published'||parse(j.accepted).some(p=>p.fixtureId===f.id)))return;
  const reasons=existing.map(j=>parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason);
@@ -126,18 +151,19 @@ async function state(db,day,now){
  q(db,"SELECT "+reservedCents+" AS total FROM desk_auto_jobs WHERE spend_day=? AND kind='picks'",dayAt(now)).first(),
  all(db,"SELECT day FROM desk_auto_jobs WHERE kind='astra' AND state='published' AND day>=? AND json_array_length(result,'$.positions')+coalesce(json_array_length(result,'$.watchlist'),0)+coalesce((SELECT json_extract(t.snapshot,'$.scanFills') FROM desk_trade_books t WHERE t.day=desk_auto_jobs.day),0)>json_array_length(results) ORDER BY day DESC",plus(dayAt(now),-30))]);
  const byAnchor=()=>Object.fromEntries(anchors.map(p=>[p,[]]));
- const available=byAnchor(),scoreOnly=byAnchor(),today=dayAt(now);
+ const available=byAnchor(),scoreOnly=byAnchor(),single=byAnchor(),today=dayAt(now);
  for(const f of board.fixtures){
    if(!(f.state==='scheduled'&&hex(f.identitySignature)&&f.facts?.length>=2&&f.sources?.length&&Date.parse(f.observedAt)>now-1800000&&Date.parse(f.startsAt)>now+120000))continue;
    for(const p of anchors){
      if(embedded(day,f.id,p))continue;
-     const mode=eligibility(attempts(board.claims,p,f.id),f,day,today);
+     const mode=eligibility(attempts(board.claims,p,f.id),f,day,today,now);
      if(!mode)continue;
      available[p].push(f.id);
-     if(mode==='review'||mode==='repair'&&p==='muse'||f.collegeEvidence)scoreOnly[p].push(f.id);
+     if(mode==='single')single[p].push(f.id);
+     else if(mode==='review'||mode==='repair'&&p==='muse'||f.collegeEvidence)scoreOnly[p].push(f.id);
    }
  }
- return {ok:true,...omit(board,['claims','hold']),available,scoreOnly,repair:board.claims.filter(j=>j.state==='published'||meteredFailure(j)).map(j=>j.job_key),remainingPickCents:Math.max(0,pickBudget(now)-cost.total),astraState:a.state,astraCode:a.code,edition:a.edition,results:a.results,unsettled:unsettled.map(x=>x.day)};
+ return {ok:true,...omit(board,['claims','hold']),available,scoreOnly,single,repair:board.claims.filter(j=>j.state==='published'||meteredFailure(j)).map(j=>j.job_key),remainingPickCents:Math.max(0,pickBudget(now)-cost.total),astraState:a.state,astraCode:a.code,edition:a.edition,results:a.results,unsettled:unsettled.map(x=>x.day)};
 }
 async function slate(db,b,now,secret){
  const {day,fixtures,finals,reports}=b;
@@ -168,15 +194,19 @@ async function claim(db,b,now){
  if(sim){
    if(key!=='astra:'+today||day!==today||provider!=='astra'||slots.length||Number(hour.format(now))<6||Number(hour.format(now))>=20)return fail('locked');
  }else{
-   if(kind!=='picks'||!anchors.includes(provider)||!key.startsWith('picks:'+day+':'+provider+':')||!slots.length||slots.length>4||slots.some(x=>!id(x))||new Set(slots).size!==slots.length)return fail('invalid_claim');
+   if(kind!=='picks'||!anchors.includes(provider)||!key.startsWith('picks:'+day+':'+provider+':')||!slots.length||slots.length>(provider==='grok'?2:4)||slots.some(x=>!id(x))||new Set(slots).size!==slots.length)return fail('invalid_claim');
    if(day!==today&&!(day===plus(today,1)&&Number(hour.format(now))>=19))return fail('locked');
    const [current,sl]=await Promise.all([jobs(db,day),dayRow(db,day)]);
    const fixtures=parse(sl?.fixtures??'[]');
    for(const slot of slots){
     const f=fixtures.find(g=>g.id===slot);
     if(!f||f.state!=='scheduled'||!f.sources?.length||!(f.facts?.length>=2)||!hex(f.identitySignature)||!(Date.parse(f.startsAt)>now+120000)||!(Date.parse(f.observedAt)>now-1800000))return fail('ineligible');
-    const prior=attempts(current,provider,slot),mode=eligibility(prior,f,day,today);
+    const prior=attempts(current,provider,slot),mode=eligibility(prior,f,day,today,now);
     if(embedded(day,slot,provider)||!mode||mode==='review'&&(!key.endsWith(':score')||prior.some(j=>j.request_hash===requestSha256)))return fail('duplicate');
+    if(mode==='single'){
+      if(slots.length!==1||key!=='picks:'+day+':'+provider+':'+sha(stringify([day,provider,slots]))+singleSuffix||
+         prior.some(j=>j.request_hash===requestSha256))return fail('duplicate');
+    }else if(key.includes(singleSuffix))return fail('ineligible');
     if(f.collegeEvidence&&!key.includes(':score'))return fail('ineligible');
     if(prior.some(meteredFailure)&&maxCents<4)return fail('insufficient_reservation');
     overlaps+=prior.length;
@@ -209,7 +239,7 @@ async function finish(db,b,now,secret,onAstraPublished){
  const j=await q(db,'SELECT job_key,state,kind,provider,day,request_hash,slots,receipt,max_cents,created FROM desk_auto_jobs WHERE job_key=?',key).first();
  if(!j||j.day!==day||j.provider!==provider||j.kind!==kind)return fail('unknown_job');
  if(j.state==='published'&&parse(j.receipt).receiptSha256===r?.receiptSha256)return ok;
- if(j.state!=='claimed'||j.created<now-900000||!r||r.costMicros<0||r.model!==models[provider]||r.requestSha256!==j.request_hash||!hex(r.receiptSha256)||
+ if(j.state!=='claimed'||j.created<now-receiptWindow||!r||r.costMicros<0||r.model!==models[provider]||r.requestSha256!==j.request_hash||!hex(r.receiptSha256)||
     !safe(r.providerResponseId,256)||!Number.isSafeInteger(r.costMicros)||r.costMicros>j.max_cents*10000||typeof b.rawBase64!=='string')return fail('invalid_receipt');
  const bytes=Buffer.from(b.rawBase64,'base64');if(bytes.length>524288||sha(bytes)!==r.receiptSha256)return fail('receipt_mismatch');
  const sim=kind==='astra',accepted=sim?[]:b.accepted,rejected=sim?[]:b.rejected;

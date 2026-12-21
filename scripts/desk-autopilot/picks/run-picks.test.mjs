@@ -55,10 +55,27 @@ test('a score request uses its own key and never widens the writer allowlist or 
   assert.equal(s.calls[0].claim.key,claimKey(day,'muse',['game-1'])+':score');
   assert.equal(s.writes.find(w=>w.action==='finish').body.accepted[0].winnerProbability,.58);
 });
+test('the authenticated single-game list changes only the requested provider and never authorizes new slots',async()=>{
+  const board={day,games:[],picks:[all('grok','game-4')],available:{grok:['game-1','game-2','game-3','game-4'],openai:['game-1']},
+    single:{grok:['game-1','game-2','game-4','game-5'],openai:['game-1'],neon:['game-2']}};
+  const s=setup({count:5,board,modifyRows:(p,rows)=>rows.map(r=>r[0]==='game-3'?r:
+    [r[0],'DEF',105,'ABC',102,r[5],r[4],1,0,57])});
+  const result=await runPicks(s.args);
+  assert.equal(result.accepted,4);assert.equal(result.alreadyFiled,1);
+  assert.deepEqual(s.calls.map(c=>c.provider+':'+c.ids.join(',')).sort(),
+    ['grok:game-1','grok:game-2','grok:game-3','openai:game-1']);
+  for(const c of s.calls){
+    assert.equal(c.claim.key,claimKey(day,c.provider,c.ids)+(c.ids[0]==='game-3'?'':':score:single'));
+    const f=s.writes.find(w=>w.action==='finish'&&w.body.key===c.claim.key);
+    assert.equal(f.body.receipt.requestSha256,c.claim.requestSha256);
+    assert.equal(f.body.accepted[0].winner,c.ids[0]==='game-3'?'ABC':'DEF');
+  }
+});
 test('all five agents make one paid call per claimed batch with private receipt handoff, bounded concurrency and deterministic keys',async()=>{
   const s=setup({count:17}),r=await runPicks(s.args);
-  assert.equal(r.complete,true);assert.equal(r.accepted,85);assert.equal(r.jobs.length,25);assert.equal(r.claimed,25);
-  assert.equal(s.calls.length,25);assert.ok(s.stats.peak<=3);assert.equal(s.stats.overlap,false);
+  assert.equal(r.complete,true);assert.equal(r.accepted,85);assert.equal(r.jobs.length,29);assert.equal(r.claimed,29);
+  assert.equal(s.calls.length,29);assert.ok(s.stats.peak<=3);assert.equal(s.stats.overlap,false);
+  assert.ok(s.calls.every(c=>c.ids.length<=(c.provider==='grok'?2:4)));
   assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,85);
   for (const c of s.calls) {
     assert.equal(c.claim.provider,c.provider);assert.equal(c.claim.kind,'picks');
@@ -131,15 +148,15 @@ test('two simultaneous workers can only buy the same durable slot once',async()=
   };
   const a=setup({count:5,writer}),b=setup({count:5,writer});
   const results=await Promise.all([runPicks(a.args),runPicks(b.args)]);
-  assert.equal(locks.size,25);assert.equal(a.calls.length+b.calls.length,10);
+  assert.equal(locks.size,25);assert.equal(a.calls.length+b.calls.length,11);
   assert.equal(results[0].accepted+results[1].accepted,25);
 });
 test('partial and omitted rows are persisted as failures of coverage without an in-wave retry',async()=>{
   const s=setup({count:4,modifyRows:(p,rows)=>p==='grok'?[]:p==='claude'?rows.slice(1):rows});
   const r=await runPicks(s.args);assert.equal(r.accepted,15);assert.equal(r.rejected,5);assert.equal(Object.values(r.rejectionCounts).reduce((a,b)=>a+b,0),5);assert.equal(r.remaining,5);
-  assert.equal(r.ok,false);assert.equal(s.calls.length,5);
-  const grok=s.writes.find(w=>w.action==='finish'&&w.body.provider==='grok');
-  assert.equal(grok.body.rejected.length,4);assert.equal(grok.body.accepted.length,0);
+  assert.equal(r.ok,false);assert.equal(s.calls.length,6);
+  const grok=s.writes.filter(w=>w.action==='finish'&&w.body.provider==='grok');
+  assert.equal(grok.length,2);assert.ok(grok.every(w=>w.body.rejected.length===2&&!w.body.accepted.length));
 });
 test('a slow Grok call does not stall independent agents or overlap a second Grok call',async()=>{
   const waiting=Promise.withResolvers(),reached=Promise.withResolvers();
@@ -161,10 +178,10 @@ test('the shared run deadline leaves unclaimed work for another tick and seals a
   const s=setup({count:8,now:()=>clock,claimDeadline:now+1000,respond:async()=>{clock=now+1000;}});
   const result=await runPicks(s.args);
   assert.equal(result.claimed,3);
-  assert.equal(result.accepted,12);
+  assert.equal(result.accepted,10);
   assert.equal(s.writes.filter(w=>w.action==='finish').length,3);
   assert.ok(result.issues.some(i=>i.code==='run_deadline'));
-  assert.equal(result.remaining,28);
+  assert.equal(result.remaining,30);
 });
 test('unfunded provider stops once and records a failure without blocking independent siblings',async()=>{
   const s=setup({count:9,respond:async p=>p==='neon'?new Response('',{status:402}):null});
@@ -200,7 +217,7 @@ function limitedSlate(count,options={}){
 }
 test('confirmed savings fund only untouched pairs in the same run, for at most three rounds',async()=>{
   const s=limitedSlate(8),r=await runPicks(s.args);
-  assert.equal(r.rounds,2);assert.equal(r.accepted,40);assert.equal(r.complete,true);
+  assert.equal(r.rounds,3);assert.equal(r.accepted,40);assert.equal(r.complete,true);
   assert.equal(r.issues.some(i=>i.code==='budget'),false);
   assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,40);
   const big=limitedSlate(20),limited=await runPicks(big.args);
@@ -211,7 +228,7 @@ test('a fresh balance and allowlist constrain subsequent rounds, with no specula
   for (const update of [{remainingPickCents:0},{available:{}},{picks:slate(8).flatMap(f=>PROVIDERS.map(p=>all(p,f.id)))}]){
     const s=limitedSlate(8);
     const r=await runPicks({...s.args,refreshBoard:async()=>({...s.args.board,...update})});
-    assert.equal(r.rounds,1);assert.equal(r.accepted,32);
+    assert.equal(r.rounds,1);assert.equal(r.accepted,24);
     assert.equal(r.plannedFirstPicks,8);assert.ok(r.reservedCents<=10);
   }
   const bad=limitedSlate(8,{refreshBoard:async()=>({day,picks:[],remainingPickCents:NaN})});
@@ -222,7 +239,7 @@ test('funding rounds never retry a failed provider, a partial answer or an unkno
   const s=limitedSlate(8,{respond:async p=>p==='neon'?new Response('',{status:402}):null,
     modifyRows:(p,rows)=>p==='grok'?rows.slice(0,1):rows});
   const r=await runPicks(s.args);
-  assert.equal(r.rounds,2);assert.equal(s.calls.filter(c=>c.provider==='neon').length,1);
+  assert.equal(r.rounds,3);assert.equal(s.calls.filter(c=>c.provider==='neon').length,1);
   const ids=s.calls.flatMap(c=>c.ids.map(id=>c.provider+id));
   assert.equal(new Set(ids).size,ids.length);assert.ok(r.rejected>0);
   const unknown=limitedSlate(8,{writer:async(a,b)=>{if(a==='finish'&&b.provider==='grok')throw Error('lost')},

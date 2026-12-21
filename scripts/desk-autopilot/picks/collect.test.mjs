@@ -24,10 +24,12 @@ const opts=(provider='openai',changes={})=>({provider,fixtures,datePT,now,pricin
   maxCostMicros:provider==='grok'?200_000:100_000,fetchImpl:async()=>Response.json(bodyFor(provider)),...changes});
 const withRows=(rows,changes={})=>collectBatch(opts('openai',{fetchImpl:async()=>Response.json(bodyFor('openai',rows)),...changes}));
 
-test('five independent jobs per group of four, Pacific midnight, only missing pairs, no late dispatch',()=>{
+test('two games per Grok request, four for others, Pacific midnight, only missing pairs, no late dispatch',()=>{
   const slate=Array.from({length:17},(_,i)=>({...base,id:'game-'+i}));
   const plans=planBatches({datePT,fixtures:slate,now});
-  assert.equal(plans.length,25);
+  assert.equal(plans.length,29);
+  assert.deepEqual(plans.filter(p=>p.provider==='grok').map(p=>p.fixtures.length),[2,2,2,2,2,2,2,2,1]);
+  assert.throws(()=>quoteBatch(opts('grok',{fixtures:slate.slice(0,3)})),/ineligible_batch/);
   assert.equal(new Set(plans.flatMap(p=>p.fixtures.map(f=>p.provider+':'+f.fixtureId))).size,85);
   assert.ok(plans.every(p=>p.fixtures.length<=4));
   assert.deepEqual(plans.slice(0,5).map(p=>p.provider),PROVIDERS);
@@ -89,12 +91,60 @@ for (const provider of PROVIDERS) test(provider+' verifies model, usage, native 
   assert.deepEqual(result.accepted[0].factIndices,[0,1]);
   assert.ok(!JSON.stringify(result).includes('fixture-test-only'));
 });
-test('Grok can finish after 75 seconds only with a price card covering the full timeout',async()=>{
-  const valid=opts('grok',{timeoutMs:150_000});
+test('Grok has three minutes only with a price card covering the full timeout',async()=>{
+  const valid=opts('grok',{timeoutMs:180_000});
   assert.equal((await collectBatch(valid)).accepted.length,1);
-  await assert.rejects(collectBatch({...valid,timeoutMs:150_001}),/invalid_runtime/);
-  await assert.rejects(collectBatch({...valid,pricing:{...pricing.grok,validUntil:new Date(now+140_000).toISOString()}}),/unverified_pricing/);
+  await assert.rejects(collectBatch({...valid,timeoutMs:180_001}),/invalid_runtime/);
+  await assert.rejects(collectBatch({...valid,pricing:{...pricing.grok,validUntil:new Date(now+175_000).toISOString()}}),/unverified_pricing/);
   await assert.rejects(collectBatch(opts('openai',{timeoutMs:75_001})),/invalid_runtime/);
+});
+test('a slow Grok request can still finish after 150 seconds but never waits through kickoff',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const testRequest=(untilStart,delay)=>{
+    let calls=0,elapsed=0;
+    const pending=collectBatch(opts('grok',{now:()=>now+elapsed,
+      fixtures:[{...base,startsAt:new Date(now+untilStart).toISOString()}],
+      fetchImpl:async(url,init)=>{
+        calls++;
+        await new Promise((resolve,reject)=>{
+          setTimeout(resolve,delay);
+          init.signal.addEventListener('abort',()=>reject(Error('aborted')));
+        });
+        return Response.json(bodyFor('grok'));
+      }}));
+    elapsed=delay;t.mock.timers.tick(delay);
+    assert.equal(calls,1);return pending;
+  };
+  assert.equal((await testRequest(400000,160000)).accepted.length,1);
+  await assert.rejects(testRequest(400000,180001),/provider_timeout/);
+  await assert.rejects(testRequest(130000,116000),/provider_timeout/);
+});
+test('one-game assessments are isolated and verify both named teams, the winner, scores, evidence and probability',async()=>{
+  const single=['grok','openai'],games=two.map(f=>({...f,single}));
+  const plans=planBatches({datePT,fixtures:games,now});
+  assert.equal(plans.filter(b=>b.provider==='muse').length,1);
+  for(const p of single){
+    const cfg=opts(p,{fixtures:[games[0]]}),quote=quoteBatch(cfg);
+    assert.equal(plans.filter(b=>b.provider===p).length,2);
+    assert.throws(()=>quoteBatch({...cfg,fixtures:games}),/ineligible_batch/);
+    assert.notEqual(quote.requestSha256,quoteBatch(opts(p)).requestSha256);
+    const get=rows=>collectBatch({...cfg,...quote,fetchImpl:async(url,r)=>{
+      const payload=JSON.parse(r.body);
+      assert.equal(payload.store,false);assert.match(payload.input,/winnerCode,winnerPoints,loserCode,loserPoints/);
+      return Response.json(bodyFor(p,rows));
+    }});
+    const home=['nba-1','BBB',110,'AAA',103,row[5],row[4],1,0,58];
+    const result=await get([home]);
+    assert.equal(result.accepted[0].winner,'BBB');assert.equal(result.accepted[0].homeScore,110);
+    assert.equal(result.accepted[0].awayScore,103);assert.equal(result.accepted[0].winnerProbability,.58);
+    assert.equal(result.accepted[0].call.kind,'straight_up');
+    assert.equal((await get([home.with(1,'AAA').with(3,'BBB')])).accepted[0].awayScore,110);
+    for(const [answer,why] of [[home.with(4,111),'winner_mismatch'],[home.with(3,'BBB'),'winner_mismatch'],
+      [home.with(1,'ZZZ'),'winner_mismatch'],[home.with(2,103),'invalid_score'],[home.with(9,101),'invalid_shape'],
+      [home.with(8,1),'invalid_evidence'],[row,'invalid_shape'],[['nba-1','PASS','Insufficient evidence.'],'pass']])
+      assert.equal((await get([answer])).rejected[0].reason,why);
+    assert.equal((await get([home,home.with(0,'extra')])).accepted.length,0);
+  }
 });
 test('a longer Muse scorecard still requires an exact reservation and a complete response',async()=>{
   const games=Array.from({length:4},(_,i)=>({...base,id:'nba-'+(i+1)}));

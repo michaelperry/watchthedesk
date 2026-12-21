@@ -83,8 +83,9 @@ function jobsFor(rows,day,pricing,at) {
   return batches.map(batch=>{
     const quote=quoteBatch({...batch,pricing:pricing[batch.provider],now:at});
     const slots=batch.fixtures.map(f=>f.fixtureId).sort();
-    const score=batch.fixtures[0].scoreOnly.includes(batch.provider);
-    return {batch,quote,slots,key:claimKey(day,batch.provider,slots)+(score?':score':''),maxCents:Math.ceil(quote.maxCostMicros/10000)};
+    const first=batch.fixtures[0],p=batch.provider;
+    const suffix=first.single.includes(p)?':score:single':first.scoreOnly.includes(p)?':score':'';
+    return {batch,quote,slots,key:claimKey(day,p,slots)+suffix,maxCents:Math.ceil(quote.maxCostMicros/10000)};
   });
 }
 // Optimize whole-game coverage before allocating any residual budget to games
@@ -188,7 +189,8 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
     let fixture;
     try {
       const scoreOnly=PROVIDERS.filter(p=>Array.isArray(board.scoreOnly?.[p])&&board.scoreOnly[p].includes(id));
-      const first=planBatches({datePT:day,fixtures:[{...f,scoreOnly}],now:at})[0];
+      const single=PROVIDERS.filter(p=>Array.isArray(board.single?.[p])&&board.single[p].includes(id));
+      const first=planBatches({datePT:day,fixtures:[{...f,scoreOnly,single}],now:at})[0];
       if (first && (f.state==null || f.state==='scheduled')) fixture=first.fixtures[0];
     } catch {}
     const missing=[],allowed=[],costs={};
