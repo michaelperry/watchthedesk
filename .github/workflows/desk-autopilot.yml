@@ -1,9 +1,11 @@
 name: Desk live picks and Astra
 on:
-  # Reconcile immediately when the owner releases a new schedule reader.
+  # Verify the deployed reader and refresh the board without paid calls.
   push:
     branches: [main]
     paths:
+      - '.github/workflows/desk-autopilot.yml'
+      - 'scripts/desk-autopilot/driver.mjs'
       - 'scripts/desk-autopilot/schedule.mjs'
   schedule:
     - cron: '7,37 * * * *'
@@ -59,7 +61,7 @@ jobs:
         run: node --test scripts/desk-autopilot/*.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs
       - name: Reconcile schedules, forecasts and Astra
         env:
-          DESK_MODE: ${{ github.event_name != 'workflow_dispatch' && 'all' || inputs.mode }}
+          DESK_MODE: ${{ github.event_name == 'push' && 'check' || github.event_name != 'workflow_dispatch' && 'all' || inputs.mode }}
           DESK_AUTOPILOT_SIGNING_KEY: ${{ secrets.DESK_AUTOPILOT_SIGNING_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

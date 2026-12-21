@@ -155,6 +155,12 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
   const todayTask=guarded('slate',day,()=>refresh(day));
   const nextTask=doPicks||doAstra?guarded('slate',tomorrow,()=>refresh(tomorrow)):Promise.resolve(null);
   const priorTask=doSettle||doPicks?guarded('slate',yesterday,()=>refresh(yesterday)):Promise.resolve(null);
+  // At midnight Pacific the terminal immediately exposes a new second day.
+  // Stage its signed fixtures in the last hour, even when the static catalog
+  // has ended. Only today and tomorrow can enter the forecast loop below.
+  const nextBoardDay=shift(day,2);
+  const rolloverTask=doPicks && hourOf(started)===23
+    ?guarded('slate',nextBoardDay,()=>refresh(nextBoardDay)):null;
   const inWindow=()=>dayOf(now())===day && hourOf(now())>=6 && hourOf(now())<20;
   const paidGet=(url,init)=>{
     if (dayOf(now())!==day) fail('day_changed');
@@ -300,7 +306,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const {astraState}=current.stored;
     if (!check && !['pending','held'].includes(astraState)) {emit('astra',day,astraState==='published'?'skipped':'blocked',{reason:clean(current.stored.astraCode||astraState,'unavailable')});return;}
     if (!check && !inWindow()) {emit('astra',day,'outside_window');return;}
-    const more=await Promise.all([nextTask,...[2,3].map(i=>guarded('lookahead',shift(day,i),()=>refresh(shift(day,i),false)))]);
+    const more=await Promise.all([nextTask,
+      rolloverTask??guarded('lookahead',nextBoardDay,()=>refresh(nextBoardDay,false)),
+      guarded('lookahead',shift(day,3),()=>refresh(shift(day,3),false))]);
     const fixtures=[current,...more].filter(Boolean).flatMap(x=>x.slate.fixtures);
     let plan,capture;
     try {
@@ -360,7 +368,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     await guarded('picks',day,async()=>picks(day,await todayTask));
     if (dayOf(now())===day && (check || hourOf(now())>=19)) await guarded('picks',tomorrow,async()=>picks(tomorrow,await nextTask));
   }
-  await Promise.all([todayTask,nextTask,priorTask,doPicks&&forecasts(),doAstra&&guarded('astra',day,astra),
+  await Promise.all([todayTask,nextTask,priorTask,rolloverTask,doPicks&&forecasts(),doAstra&&guarded('astra',day,astra),
     doSettle&&guarded('paper_grades',day,gradePaper),
     mode==='settle'&&guarded('paper',day,async()=>priceBoard(day,(await todayTask).stored)),
     doSettle&&guarded('settlement_scan',day,settle)]);
