@@ -464,6 +464,34 @@ test('overnight passes require fresh bowl form, a new receipt and a single atomi
   assert.doesNotMatch(pub.text,/scoreOnly|collegeEvidence|request_hash|inputFacts|:score/);
 });
 
+test('only a contradictory first bowl score after an overnight pass has one validation correction',async t=>{
+  const {post,slate,state}=setup(t),prep=Date.parse('2026-12-16T04:00Z');
+  const f=signed({...fixture(),league:'NCAA football',observedAt:iso(prep)});
+  const reject=async(c,at,reason)=>{
+    const r=finish(c,[],at+1000);
+    r.rejected=[{anchor:c.provider,fixtureId:f.id,reason}];
+    assert.ok((await post('claim',c,{at})).claimed);
+    assert.ok((await post('finish',r,{at:at+2000})).ok);
+  };
+  await slate([f],{at:prep});
+  const first=claim('openai',[f]),other=claim('neon',[f]);
+  await reject(first,prep,'pass');await reject(other,prep,'pass');
+  f.observedAt=iso(now);f.collegeEvidence='bowl';
+  f.sources.push(...[f.awayTeamId,f.homeTeamId].map(id=>'https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+id+'/schedule?season=2026&seasontype=2'));
+  await slate([f]);
+  const review={...first,key:first.key+':score',requestSha256:sha('new season scores')};
+  await reject(review,now,'winner_mismatch');
+  await reject({...other,key:other.key+':score',requestSha256:sha('another read')},now,'pass');
+  const s=await state(day,now+3000);
+  assert.deepEqual(s.available.neon,[]);assert.deepEqual(s.available.openai,[f.id]);
+  assert.deepEqual(s.scoreOnly.openai,[f.id]);assert.ok(s.repair.includes(review.key));
+  assert.equal(s.picks.length,0);
+  const repair={...review,key:review.key+':repair',requestSha256:sha('verify winner and score')};
+  await reject(repair,now+4000,'winner_mismatch');
+  assert.deepEqual((await state(day,now+7000)).available.openai,[]);
+  assert.equal((await post('claim',{...repair,key:repair.key+':again'},{at:now+7000})).code,'duplicate');
+});
+
 test('only exhausted overnight Muse truncations can receive one compact review, even if it fails',async t=>{
   const {post,slate,state}=setup(t),prep=Date.parse('2026-12-16T04:00Z');
   const f={...fixture(),observedAt:iso(prep)},c=claim('muse',[f]);
