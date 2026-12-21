@@ -79,6 +79,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(200)
         self.send_header('Content-Type', 'audio/mpeg')
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
         self.send_header('Cache-Control', 'public, max-age=120, immutable')
         self.send_header('Content-Length', str(len(clip)))
         self.end_headers()
