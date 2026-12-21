@@ -79,6 +79,7 @@ export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.
          ...(signals[a.index]?{forecasts:signals[a.index]}:{})}:{}),
        ...(priced&&['skip','buy'].includes(a.action)?{
        estimatedNetRoi:entryRoi(a.probability,q.askCost,q.bidNet),
+       minimumShares:q.minSize,minimumCost:Math.ceil(q.minSize*q.askCost*100-1e-8)/100,
        riskLimit:tradeRiskLimit(a.probability,q.askCost,q.bidNet)
      }:{})};
    });

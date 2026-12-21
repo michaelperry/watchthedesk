@@ -185,6 +185,18 @@ test('activity separates repeat reviews from markets and explains a missed entry
  assert.match(v.root.textContent,/4 of 5 Desk score forecasts.*Median estimate from 5 agents · 58%.*Minimum win probability for entry · 65%/);
  v.stop();
 });
+test('a positive return with too little buying capacity explains the market minimum in dollars',async()=>{
+ const r=report(),entry=review('size',iso(-2000),'skip');
+ Object.assign(entry.actions[0],{marketId:'pm:42',selection:'St. Louis Blues',estimatedNetRoi:.05647,
+   askCost:.320695,priceAt:iso(-4000),minimumCost:1.61,minimumShares:5,riskLimit:.66,
+   probability:.39,requiredProbability:.415638});
+ r.live={reviews:[entry]};
+ const v=view(r);await flush();
+ assert.match(v.root.textContent,/smallest order cost \$1.61 and Astra’s risk limit was \$0.66/);
+ choose(v,'feed-reviews');
+ assert.match(v.root.textContent,/Minimum order · 5 shares for \$1.61 including fees/);
+ v.stop();
+});
 test('new entry estimates are attached to the original price and a missed scan is labeled',async()=>{
  const r=report(),entry=review('prop',iso(-2000),'skip');
  Object.assign(entry.actions[0],{selection:'Player over 10.5',estimatedNetRoi:.035,askCost:.50,priceAt:iso(-4000)});

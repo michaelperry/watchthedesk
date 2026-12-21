@@ -635,6 +635,9 @@ test('a better executable quote unlocks one new Astra purchase without replaying
  assert.equal(v.scan.reviewed.h2h,1,'same contract is counted only once');
  assert.ok(v.reviews[1].actions[0].requiredProbability>.59);
  assert.ok(v.reviews[0].actions[0].requiredProbability<.59);
+ assert.equal(v.reviews[0].actions[0].minimumCost,2.30);
+ assert.equal(v.reviews[1].actions[0].minimumCost,2.55);
+ assert.equal(v.reviews[0].actions[0].minimumShares,5);
 });
 test('the extra review reserve cannot consume the regular review budget',async t=>{
  const x=setup(t);await applySale(x);
