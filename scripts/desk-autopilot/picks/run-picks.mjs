@@ -161,7 +161,7 @@ function allocate(rows,day,rates,at,cap) {
   return [...base,...extras];
 }
 const safeCode=(code,fallback)=>typeof code==='string'&&/^[a-z0-9_]{1,60}$/.test(code)?code:fallback;
-export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,now=Date.now,env=process.env,fetchImpl=fetch}) {
+export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,now=Date.now,env=process.env,fetchImpl=fetch,claimDeadline=Infinity}) {
   const at=time(now);
   if (typeof write!=='function' || !Array.isArray(fixtures) || fixtures.length>500 || !Number.isSafeInteger(at) ||
       !Array.isArray(board?.picks) || !Array.isArray(board?.games) || !/^\d{4}-\d\d-\d\d$/.test(day) ||
@@ -281,15 +281,22 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
     if (!queue.length) break;
     summary.rounds++;
     const before=summary.claimed;
-    while (queue.length && !stop) {
-      const used=new Set(),wave=[];
-      for (let i=0;i<queue.length && wave.length<WIDTH;) {
-        const p=queue[i].batch.provider;
-        if (used.has(p)) {i++;continue;}
-        used.add(p);wave.push(queue.splice(i,1)[0]);
+    // Keep other providers moving while a slow response is in flight. Only
+    // one outstanding claim per provider, with the same global width limit.
+    const busy=new Set();
+    async function drain() {
+      while (queue.length && !stop) {
+        const index=queue.findIndex(j=>!busy.has(j.batch.provider));
+        if (index<0) return;
+        if (time(now)>=claimDeadline) {
+          stop=true; summary.issues.push({code:'run_deadline'}); return;
+        }
+        const [job]=queue.splice(index,1);
+        busy.add(job.batch.provider);
+        try {await execute(job);} finally {busy.delete(job.batch.provider);}
       }
-      await Promise.all(wave.map(execute));
     }
+    await Promise.all(Array.from({length:WIDTH},drain));
     if (stop) {summary.issues.push({code:'dispatch_stopped',unclaimedBatches:queue.length});break;}
     if (!pending.length || !refreshBoard || summary.rounds>=3 || summary.claimed===before) break;
     current=await refreshBoard();

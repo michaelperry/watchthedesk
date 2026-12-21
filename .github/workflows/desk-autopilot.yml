@@ -28,9 +28,6 @@ on:
         options: [check, all, astra, picks, settle]
 permissions:
   contents: read
-concurrency:
-  group: desk-autopilot
-  cancel-in-progress: false
 jobs:
   refresh:
     if: >-
@@ -43,6 +40,10 @@ jobs:
         github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.run_attempt == 1) ||
        (github.event_name == 'workflow_dispatch' && github.actor == 'michaelperry' &&
         github.triggering_actor == 'michaelperry'))
+    # Skipped upstream events must not displace a queued reconciliation.
+    concurrency:
+      group: desk-autopilot
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: desk-ballots
     timeout-minutes: 28

@@ -93,7 +93,7 @@ const operations={discoverSlate,runPicks,enrichEvidence,attachLines,attachProps,
 export async function runDriver({env=process.env,get=fetch,now=Date.now,log=value=>console.log(JSON.stringify(value)),ops={},writer}={}) {
   const mode=env.DESK_MODE||'check';
   if (!['all','picks','astra','settle','check'].includes(mode)) fail('invalid_mode');
-  const active={...operations,...ops}, day=dayOf(now()),tomorrow=shift(day,1),yesterday=shift(day,-1);
+  const started=now(),active={...operations,...ops},day=dayOf(started),tomorrow=shift(day,1),yesterday=shift(day,-1);
   const check=mode==='check', doPicks=check||mode==='all'||mode==='picks',
     doAstra=check||mode==='all'||mode==='astra', doSettle=mode==='all'||mode==='settle';
   const secret=env.DESK_AUTOPILOT_SIGNING_KEY, identityKey=secret;
@@ -281,6 +281,9 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     }
     const summary=await active.runPicks({day:date,fixtures,board:{day:date,picks:live.picks,games,
       available:live.available,repair:live.repair,remainingPickCents},pricing:PRICES,write:proxy,now,env,
+      // The 28-minute job must finish in-flight receipts and read them back.
+      // Both Pacific dates share this cutoff. Unclaimed work stays available.
+      claimDeadline:started+23*60_000,
       refreshBoard:check?undefined:refreshBoard,fetchImpl:check?async()=>fail('check_mode_inference_blocked'):paidGet});
     const after=await readback();
     await guarded('paper',date,()=>priceBoard(date,after));

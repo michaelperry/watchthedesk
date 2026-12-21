@@ -132,6 +132,31 @@ test('partial and omitted rows are persisted as failures of coverage without an 
   const grok=s.writes.find(w=>w.action==='finish'&&w.body.provider==='grok');
   assert.equal(grok.body.rejected.length,4);assert.equal(grok.body.accepted.length,0);
 });
+test('a slow Grok call does not stall independent agents or overlap a second Grok call',async()=>{
+  const waiting=Promise.withResolvers(),reached=Promise.withResolvers();
+  const s=setup({count:8,respond:async p=>{
+    if(p==='grok') await waiting.promise;
+    if(p==='neon') reached.resolve();
+  }});
+  const task=runPicks(s.args);
+  let timeout;
+  try {
+    await Promise.race([reached.promise,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('stalled')),2000);})]);
+    assert.equal(s.calls.filter(c=>c.provider==='grok').length,1);
+  } finally {clearTimeout(timeout);waiting.resolve();}
+  assert.equal((await task).accepted,40);
+  assert.ok(s.stats.peak<=3);assert.equal(s.stats.overlap,false);
+});
+test('the shared run deadline leaves unclaimed work for another tick and seals active receipts',async()=>{
+  let clock=now;
+  const s=setup({count:8,now:()=>clock,claimDeadline:now+1000,respond:async()=>{clock=now+1000;}});
+  const result=await runPicks(s.args);
+  assert.equal(result.claimed,3);
+  assert.equal(result.accepted,12);
+  assert.equal(s.writes.filter(w=>w.action==='finish').length,3);
+  assert.ok(result.issues.some(i=>i.code==='run_deadline'));
+  assert.equal(result.remaining,28);
+});
 test('unfunded provider stops once and records a failure without blocking independent siblings',async()=>{
   const s=setup({count:9,respond:async p=>p==='neon'?new Response('',{status:402}):null});
   const r=await runPicks(s.args);
