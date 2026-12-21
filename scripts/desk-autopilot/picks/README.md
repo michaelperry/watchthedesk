@@ -15,6 +15,10 @@ Requests use the five model IDs and endpoint shapes from the December 16 recover
 
 ## Schedule integration
 
+The main workflow requests a full reconciliation at minutes 7 and 37 each hour. Scheduled completions of the evidence, morning show, sportsbook, credential and coverage workflows can also wake it. GitHub can delay these events. All runs share one queue. An owner release of the reader, driver or workflow runs a signed schedule check without model calls.
+
+From 11 PM to midnight Pacific the picks runner also stores the fixtures needed for the next day's two-day board. It reads them back before finishing. This extra day is for schedule display only. Tomorrow's picks first become eligible at 7 PM Pacific, subject to existing receipts and spending limits.
+
 Run `node check-feeds.mjs YYYY-MM-DD` for a read-only feed check. To replay a captured feed, append the capture directory and optional path to the Desk schedule script. Name files `NBA-YYYYMMDD.json`, `NHL-YYYYMMDD.json`, `NFL-YYYYMMDD.json`, `NCAAM-YYYYMMDD.json` and `NCAAF-YYYYMMDD.json` for both that date and the next one. The script prints aggregate coverage and flags gaps. An exit status of 2 indicates partial or unavailable coverage.
 
 Call `discoverSlate({datePT, existing, identityKey})` separately for each Pacific date. Merge the static verified schedule and private persisted rows by Desk ID first, preferring the signed row. The source is ESPN's public scoreboard, using Division I men's basketball and FBS football filters. Two adjacent feed dates are filtered to the exact Pacific day. The adapter handles league failures independently. Reports distinguish an empty feed from missing coverage. A complete discovery check only describes the requested sources. It says nothing about forecast completion.

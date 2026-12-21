@@ -132,6 +132,30 @@ test('tomorrow never jumps today and uses the smaller real current-day budget',a
   const b=setup({mode:'picks',at:night});await runDriver(b.args);
   assert.deepEqual(b.models.map(m=>m.id),[...Array(5).fill(id(day)),...Array(5).fill(id(tomorrow))]);
 });
+test('late Pacific runs stage the next board before midnight without spending on the extra day',async()=>{
+  const after='2026-12-18';
+  for(const [at,stage] of [['2026-12-17T06:59:59Z',false],['2026-12-17T07:00:00Z',true],['2026-12-17T07:59:59Z',true]]){
+    for(const mode of ['all','check','picks','settle']){
+      const s=setup({mode,at:Date.parse(at)});
+      const discover=s.args.ops.discoverSlate,seen=[];
+      s.args.ops.discoverSlate=async opts=>{
+        seen.push(opts.datePT);
+        const result=await discover(opts);
+        if(opts.datePT===day)result.fixtures=[];
+        return result;
+      };
+      const result=await runDriver(s.args);
+      assert.equal(result.ok,true);
+      const expected=stage&&mode!=='settle';
+      assert.equal(s.calls.filter(c=>c.action==='slate'&&c.day===after).length,Number(expected));
+      assert.equal(seen.filter(d=>d===after).length,Number(expected||mode==='check'));
+      if(expected)assert.equal(s.storage.get(after).fixtures[0].id,id(after));
+      assert.ok(s.calls.every(c=>c.day!==after||['state','slate'].includes(c.action)));
+      assert.ok(s.models.every(m=>m.id===id(tomorrow)));
+      assert.equal(s.models.length,['all','picks'].includes(mode)?5:0);
+    }
+  }
+});
 test('Astra holds without a reservation, skips outside the window, and never retries an ambiguous purchase',async()=>{
   const hold=setup({mode:'astra',overrides:{prepareAstra:()=>{throw Object.assign(Error('no evidence'),{code:'missing_evidence'});}}});
   await runDriver(hold.args);assert.ok(!hold.calls.some(c=>c.action==='claim'));assert.equal(hold.storage.get(day).astraState,'held');
