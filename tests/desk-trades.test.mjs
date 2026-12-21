@@ -438,10 +438,45 @@ test('active book shows turnover, closed ROI and market breakdown even with more
  const [summary]=find(v.root,'summary');
  assert.match(summary.textContent,/Day P&L \+\$1.00 \+1.00% return/);
  assert.match(summary.textContent,/49% deployed \$60.00 in buys \$12.00 returned \+20.00% closed ROI/);
- assert.match(summary.textContent,/Game totals \$50.00 \$50.00 \$0.00 — — Player props \$10.00 \$0.00 \$12.00 \+\$2.00 \+20.00%/);
+ assert.ok(summary.textContent.includes('Game totals $50.00 $0.00 $50.00 -$1.00 -2.00% $0.00 — —'));
+ assert.ok(summary.textContent.includes('Player props $10.00 $12.00 $0.00 — — $10.00 +$2.00 +20.00%'));
  assert.match(v.root.textContent,/Up to 20 open positions/);
  assert.equal(find(v.root,'performance-detail')[0].hidden,true);
  choose(v,'returns');assert.equal(find(v.root,'performance-detail')[0].hidden,false);
  await v.tick();assert.equal(find(v.root,'performance-detail')[0].hidden,false);
+ v.stop();
+});
+
+test('the current quote gap explains the mark without a second charge and disappears with shallow or expired quotes',async()=>{
+ const data=report(),s=data.snapshot;
+ Object.assign(s.positions[0],{kind:'player_prop',askCost:.52,askSize:100});
+ const v=view(data);await flush();
+ const summary=()=>find(v.root,'summary')[0].textContent;
+ assert.ok(summary().includes('Buying the same shares now would cost $52.00. Selling would return $49.00. The $3.00 gap includes spreads and fees.'));
+ assert.ok(summary().includes('Paper balance $104.00 Marked equity Day P&L +$4.00'));
+ assert.ok(summary().includes('Player props $45.00 $0.00 $45.00 +$4.00 +8.89% $0.00 — —'));
+ s.positions[0].askSize=99;
+ await v.tick();
+ assert.doesNotMatch(summary(),/Buying the same shares/);
+ assert.ok(summary().includes('Open P&L +$4.00'));
+ v.move(90001);await v.tick();
+ assert.ok(summary().includes('Player props $45.00 $0.00 $45.00 Pending — $0.00 — —'));
+ assert.doesNotMatch(summary(),/8.89%|Buying the same shares/);
+ v.stop();
+});
+
+test('one missing bid hides the portfolio mark but preserves returns for fully priced markets',async()=>{
+ const data=report(),s=data.snapshot;
+ Object.assign(s,{cash:45,equity:null,unrealizedPnl:null});
+ s.positions[0].kind='h2h';
+ s.positions.push({...position,index:1,kind:'spreads',shares:20,costBasis:10,entryPrice:.5,
+   quoteStatus:'missing',markPrice:null,marketValue:null,quoteAt:null});
+ s.events.push({...first,index:1,id:'2',amount:10,price:.5,shares:20});
+ const v=view(data);await flush();
+ const text=find(v.root,'summary')[0].textContent;
+ assert.ok(text.includes('Day P&L Pending'));
+ assert.ok(text.includes('Game winners $45.00 $0.00 $45.00 +$4.00 +8.89% $0.00 — —'));
+ assert.ok(text.includes('Spreads $10.00 $0.00 $10.00 Pending — $0.00 — —'));
+ assert.ok(text.includes('All markets $55.00 $0.00 $55.00 Pending — $0.00 — —'));
  v.stop();
 });

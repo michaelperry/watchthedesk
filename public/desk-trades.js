@@ -400,10 +400,11 @@
   }
   // A dollar can be traded multiple times. Attribute every receipt to
   // its funded contract, never to a watch slot or an unfilled proposal.
-  function performance(s,open,ui){
-    const byKind=new Map([...scanKinds,['other','Other']].map(([k,label])=>
-      [k,{label,bought:0,returned:0,open:0,pnl:0}]));
-    const total={label:'All markets',bought:0,returned:0,open:0,pnl:0};
+  function performance(s,open,priced,covered,ui){
+    const empty=label=>({label,bought:0,returned:0,open:0,pnl:0,value:0,priced:true});
+    const byKind=new Map([...scanKinds,['other','Other']].map(([k,label])=>[k,empty(label)]));
+    const total=empty('All markets');
+    total.priced=covered;
     for(const e of ui.receipts){
       const bucket=byKind.get(s.positions[e.index].kind)??byKind.get('other');
       for(const row of [bucket,total]){
@@ -412,8 +413,11 @@
       }
     }
     for(const p of open){
-      (byKind.get(p.kind)??byKind.get('other')).open+=p.costBasis;
-      total.open+=p.costBasis;
+      for(const row of [byKind.get(p.kind)??byKind.get('other'),total]){
+        row.open+=p.costBasis;
+        if(priced.includes(p))row.value+=p.marketValue;
+        else row.priced=false;
+      }
     }
     const resources=s.cash+total.open;
     const closed=total.bought-total.open;
@@ -423,7 +427,7 @@
       el('span','dt-meta',money(total.bought)+' in buys'),
       el('span','dt-meta',money(total.returned)+' returned'),
       el('span','dt-meta',closed>.00001?roi(total.pnl/closed)+' closed ROI':'No closed trades')),toggle);
-    const columns=['Bought','Open cost','Returned','Closed P&L','Closed ROI'];
+    const columns=['Bought','Returned','Open cost','Open P&L','Open ROI','Closed cost','Closed P&L','Closed ROI'];
     const table=el('table','dt-returns');
     table.setAttribute('aria-label','Paper trading returns by market');
     const head=el('thead'),header=el('tr'),body=el('tbody');
@@ -434,10 +438,14 @@
     for(const [k,row] of [...byKind,['total',total]]){
       if(k==='other'&&!row.bought)continue;
       const tr=el('tr'),th=el('th','',row.label);th.scope='row';tr.append(th);
-      const basis=row.bought-row.open,done=basis>.00001;
-      const values=[money(row.bought),money(row.open),money(row.returned),done?signed(row.pnl):'—',done?roi(row.pnl/basis):'—'];
+      const basis=round(row.bought-row.open),done=basis>.00001,holding=row.open>.00001;
+      const unrealized=round(row.value-row.open),marked=holding&&row.priced;
+      const values=[money(row.bought),money(row.returned),money(row.open),
+        marked?signed(unrealized):holding?'Pending':'—',marked?roi(unrealized/row.open):'—',
+        money(done?basis:0),done?signed(row.pnl):'—',done?roi(row.pnl/basis):'—'];
       values.forEach((v,i)=>{
-        const cell=el('td',i>=3?tone(row.pnl):'',v);
+        const color=marked&&(i===3||i===4)?tone(unrealized):done&&i>=6?tone(row.pnl):'';
+        const cell=el('td',color,v);
         cell.dataset.label=columns[i];
         tr.append(cell);
       });
@@ -445,7 +453,7 @@
     }
     table.append(head,body);
     const detail=group('dt-performance-detail',table,
-      el('p','dt-meta','Deployed is open cost divided by cash plus open cost. Bought counts every entry and addition, including reused cash. Returned includes principal from sales and payouts. Closed ROI divides realized P&L by the cost of closed trades. Day return uses the $100 start.'));
+      el('p','dt-meta','Deployed is open cost divided by cash plus open cost. Bought counts every entry and addition, including reused cash. Returned includes principal from sales and payouts. Open ROI uses current bids after fees and requires a fresh price for every holding in that row. Closed ROI divides realized P&L by the cost of closed trades. Day return uses the $100 start.'));
     disclosureButton(toggle,detail,'returns',ui);
     return group('dt-performance',headline,detail);
   }
@@ -460,7 +468,7 @@
     const day=metric('Day P&L',covered?signed(pnl):'Pending',covered?tone(pnl):'dt-unpriced');
     day.append(el('span','dt-small',covered?roi(pnl/s.bankroll)+' return':priced.length+' of '+open.length+' priced'));
     const realized=metric('Realized P&L',signed(s.realizedPnl),tone(s.realizedPnl));
-    realized.append(el('span','dt-small',roi(s.realizedPnl/s.bankroll)+' realized ROI'));
+    realized.append(el('span','dt-small',roi(s.realizedPnl/s.bankroll)+' realized ROI on $100'));
     const invested=metric('Open cost',money(cost));
     invested.append(el('span','dt-small',open.length+' open'));
     const available=metric('Cash',money(s.cash));
@@ -478,15 +486,22 @@
     }
     const partial=priced.length&&priced.length<open.length?
       ' Priced positions only · '+signed(sum(priced,'marketValue')-sum(priced,'costBasis'))+'.':'';
+    // Compare current two-sided prices for the whole position. The gap is
+    // already in the mark. It is never deducted from the account again.
+    const twoSided=covered&&open.length>0&&open.every(p=>askAvailable(p,offline)&&
+      p.askSize>=p.shares&&p.askCost>p.markPrice);
+    const replacement=twoSided?round(open.reduce((v,p)=>v+p.shares*p.askCost,0)):null;
+    const proceeds=sum(priced,'marketValue');
     const explanation=offline?'Showing the last saved balances.'+(open.length?' Open positions are shown at cost until the feed recovers.':' The full balance was in cash.'):
       !open.length?(exits?'All positions closed. Cash includes every payout and sale.':'The full balance is in cash.'):
-      covered?'Cash plus '+money(sum(priced,'marketValue'))+' at current bids after fees. The bar shows cash and open cost.':
+      twoSided?'Buying the same shares now would cost '+money(replacement)+'. Selling would return '+money(proceeds)+'. The '+money(replacement-proceeds)+' gap includes spreads and fees.':
+      covered?'Cash plus '+money(proceeds)+' at current bids after fees. The bar shows cash and open cost.':
       'Cash plus open cost until every pick has a fresh bid or final result.'+partial;
     const meta=group('dt-line dt-balance-meta',el('p',offline?'dt-caution':'dt-meta',explanation),
       el('span','dt-meta dt-asof','Updated '+shortStamp(s.asOf)));
     const bar=group('dt-line dt-summary-title',group('dt-inline',el('h2','dt-section','Astra’s account'),
       el('span','dt-small',money(s.bankroll)+' start · '+shortDate.format(new Date(s.day))+' PT')),recordButton(ui));
-    return group('dt-summary',bar,ledger,allocation,meta,performance(s,open,ui));
+    return group('dt-summary',bar,ledger,allocation,meta,performance(s,open,priced,covered,ui));
   }
   function renderRecord(container,days){
     const title=el('h3','dt-section','Last 7 days');
