@@ -124,12 +124,12 @@ test('reject wrong day, expired pricing, stale quote, absent key and changed pla
  await assert.rejects(run(p,picks(p),{get,now:()=>Date.parse(VALID_UNTIL)}),{code:'pricing_expired'});
  assert.equal(count,0);
 });
-test('fails closed for invented quotes, invalid allocation, stake limits, repeated games and weak evidence',async()=>{
+test('fails closed for invented quotes, invalid allocation, stake limits and weak evidence',async()=>{
  for(const [edit,code] of [
    [a=>a.positions[0].id='C999','unknown_choice'],[a=>a.positions[0].line=4,'invalid_plan'],
    [a=>a.positions[0].stake=11,'invalid_stake'],[a=>a.positions[2].stake=36,'invalid_stake'],
    [a=>a.positions[2].stake=2,'invalid_stake'],[a=>a.positions[0].probability=0,'invalid_probability'],
-   [a=>a.positions[0].probability=1.2,'invalid_probability'],[a=>a.positions[0].id=a.positions[1].id,'duplicate_game'],
+   [a=>a.positions[0].probability=1.2,'invalid_probability'],
    [a=>a.positions.length=0,'invalid_plan'],[a=>a.decision='pass','invalid_plan'],[a=>a.summary='Because','invalid_plan'],
    [a=>a.positions[0].reason='Get rich at https://example.com','invalid_plan']
  ]){
@@ -257,9 +257,33 @@ test('a DNP cannot supply an edge and scarce or weak samples cap optimistic play
 test('one duplicate game cannot be funded twice through different fixture aliases',async()=>{
  const c=capture();c.markets[2].evidence.game.espnEventId=1001;
  const p=prepare(c);
- await assert.rejects(run(p,picks(p)),{code:'duplicate_game',dispatched:true});
+ const {edition}=await run(p,picks(p));
+ assert.deepEqual(edition.positions.map(x=>x.fixtureId),['game-1','game-2']);
+ assert.equal(edition.cash,80);
+ assert.match(edition.summary,/Duplicate selections/);
 });
 
+test('opening duplicates preserve the first qualifying side, other games, cash and the original receipt',async()=>{
+ const p=prepare(),answer=picks(p),first=answer.positions[0];
+ const opposite=p.choices.find(c=>c.market.kind==='h2h'&&c.id!==first.id);
+ answer.positions.splice(1,0,{...first,stake:5},{...first,id:opposite.id});
+ const {edition,rawBase64,receipt}=await run(p,answer);
+ assert.deepEqual(edition.positions.map(x=>[x.fixtureId,x.stake]),[['game-1',10],['game-2',10],['game-3',10]]);
+ assert.equal(edition.positions[0].side,p.choices.find(c=>c.id===first.id).outcome.side);
+ assert.equal(edition.cash,70);
+ const bytes=Buffer.from(rawBase64,'base64');
+ assert.deepEqual(JSON.parse(bytes.toString()),raw(answer));
+ assert.equal(receipt.receiptSha256,sha(bytes));
+});
+test('a pick that fails the price test cannot crowd out a later qualifying side',async()=>{
+ const p=prepare(),answer=picks(p),first=answer.positions[0];
+ const other=p.choices.find(c=>c.market.kind==='h2h'&&c.id!==first.id);
+ answer.positions=[{...first,probability:.1},{...first,id:other.id,probability:.84}];
+ const {edition}=await run(p,answer);
+ assert.equal(edition.positions.length,1);
+ assert.equal(edition.positions[0].side,other.outcome.side);
+ assert.equal(edition.cash,100-edition.positions[0].stake);
+});
 test('a diversified daily opening may fund eight independent games and retains the remainder for trading',async()=>{
  const makePlan=()=>prepare({capturedAt:iso(t),markets:Array.from({length:9},(_,i)=>market(i+1))});
  const plan=makePlan();

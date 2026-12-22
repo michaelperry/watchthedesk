@@ -450,24 +450,30 @@ function editionFor(plan,answer,receivedAt) {
  if(!(exact(answer,'decision summary positions')||exact(answer,'decision summary positions watchlist'))||!editorial(answer.summary,420,20)||!Array.isArray(answer.positions))fail('invalid_plan',true);
  const pass=answer.decision==='pass',rows=answer.positions;
  if(pass?rows.length>0:answer.decision!=='allocate'||rows.length<1||rows.length>OPENING_SLOTS)fail('invalid_plan',true);
- const positions=[],fixtures=new Set(),events=new Set();
- let total=0;
+ const positions=[],fixtures=new Set(),events=new Set(),offered=[];
+ let total=0,duplicates=0;
  for(const pick of rows){
    if(!exact(pick,'id stake probability reason risk')||!editorial(pick.reason,240,12)||!editorial(pick.risk,240,12)||
      pick.reason.trim().toLowerCase()===pick.risk.trim().toLowerCase())fail('invalid_plan',true);
    const choice=plan.choices.find(c=>c.id===pick.id);
    if(!choice)fail('unknown_choice',true);
    const {market:m}=choice;
-   if(fixtures.has(m.fixtureId)||events.has(String(m.evidence.game.espnEventId)))fail('duplicate_game',true);
    if(ms(m.startsAt)<=receivedAt)fail('game_started',true);
    if(!positiveInt(pick.stake)||pick.stake<choice.minStake||pick.stake>choice.maxStake)fail('invalid_stake',true);
    if(!num(pick.probability,.001,.999))fail('invalid_probability',true);
-   fixtures.add(m.fixtureId);events.add(String(m.evidence.game.espnEventId));
+   // Preserve Astra's ranking. Only a qualifying, funded pick occupies a
+   // game. A later duplicate cannot displace it or cancel unrelated picks.
+   const event=String(m.evidence.game.espnEventId);
+   offered.push([m.fixtureId,event]);
+   if(fixtures.has(m.fixtureId)||events.has(event)){duplicates++;continue;}
    const funded=openingPosition(choice,pick,receivedAt);
    if(!funded)continue;
+   fixtures.add(m.fixtureId);events.add(event);
    total+=funded.stake;
    positions.push(funded);
  }
+ // The standby list must still exclude all proposed opening games.
+ for(const [fixture,event] of offered){fixtures.add(fixture);events.add(event);}
  // Never let a malformed standby idea take down a valid opening allocation.
  const watchlist=[];
  if(positions.length&&Array.isArray(answer.watchlist))for(const row of answer.watchlist.slice(0,5)){
@@ -481,6 +487,7 @@ function editionFor(plan,answer,receivedAt) {
  // Do not describe unfunded proposals as accepted positions.
  const summary=pass?answer.summary.trim():!positions.length?
    'Holding all paper cash. No proposed position cleared the price, risk and minimum size checks.':
+   duplicates?'Kept the first qualifying pick for each game. Duplicate selections were skipped and unused cash is available for later trades.':
    positions.length<rows.length?'Only the listed selections met the net return and size requirements. Remaining cash is uninvested.':
    answer.summary.trim();
  return {day:plan.day,model:MODEL,publishedAt:iso(receivedAt),capturedAt:plan.capturedAt,bankroll,riskPolicy,
