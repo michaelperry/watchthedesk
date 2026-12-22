@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex, primaryKey } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const subscribers = sqliteTable('subscribers', {
   id: integer().primaryKey({ autoIncrement: true }),
@@ -60,6 +60,47 @@ export const scorePilot = sqliteTable('desk_score_pilot', {
 });
 
 
+// Morning email requires its own opt-in and a frozen daily edition.
+export const emailMorningContacts = sqliteTable('email_morning_contacts', {
+  id: integer().primaryKey({ autoIncrement: true }),
+  email: text().notNull().unique(),
+  cycle: text().notNull().unique(),
+  status: text().notNull(),
+  requestedAt: integer('requested_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  confirmedAt: integer('confirmed_at'),
+  withdrawnAt: integer('withdrawn_at'),
+  consentVersion: text('consent_version').notNull(),
+}, (t) => [
+  check('email_morning_contacts_status', sql`${t.status} IN ('pending', 'active', 'unsubscribed')`),
+]);
+
+export const emailMorningEditions = sqliteTable('email_morning_editions', {
+  day: text().primaryKey(),
+  payload: text().notNull(),
+  frozenAt: integer('frozen_at').notNull(),
+  publishKey: text('publish_key').notNull().unique(),
+});
+
+export const emailMorningOutbox = sqliteTable('email_morning_outbox', {
+  id: text().primaryKey(),
+  contactId: integer('contact_id').notNull().references(() => emailMorningContacts.id),
+  cycle: text().notNull(),
+  kind: text().notNull(),
+  day: text().references(() => emailMorningEditions.day),
+  createdAt: integer('created_at').notNull(),
+  nextAt: integer('next_at').notNull(),
+  attempts: integer().notNull().default(0),
+  state: text().notNull(),
+  lease: text(),
+  error: text(),
+  providerId: text('provider_id'),
+}, (t) => [
+  check('email_morning_outbox_kind', sql`${t.kind} IN ('confirm', 'edition')`),
+  index('email_morning_due').on(t.state, t.nextAt),
+  index('email_morning_contact_jobs').on(t.contactId, t.kind, t.createdAt),
+]);
+
 // Public paper simulations: browser-owned runs, one model request per Anchor, explicit sharing.
 export const scenarioConfig = sqliteTable('desk_public_config', {
  id:text().primaryKey(), encrypted:text().notNull(), created:integer().notNull(),
@@ -117,3 +158,250 @@ export const dailyDeliveryRate = sqliteTable('desk_delivery_rate', {
 export const dailyDeliveryMailEvents = sqliteTable('desk_delivery_mail_events', {
  id:text().primaryKey().notNull(),type:text().notNull(),providerId:text('provider_id').notNull(),receivedAt:integer('received_at').notNull(),processedAt:integer('processed_at'),
 },t=>[index('desk_delivery_mail_events_pending').on(t.processedAt,t.receivedAt)]);
+
+// Existing budget and paper-simulator tables from migrations 0009 and 0010.
+export const modelBudgetReservations = sqliteTable('desk_model_budget_reservations', {
+  id: text().primaryKey(),
+  day: text().notNull(),
+  kind: text().notNull(),
+  maxCents: integer('max_cents').notNull(),
+  createdMs: integer('created_ms').notNull(),
+}, (t) => [
+  check('desk_model_max_cents', sql`${t.maxCents} BETWEEN 1 AND 1000`),
+  index('desk_model_budget_day').on(t.day),
+  uniqueIndex('desk_lean_once_per_day').on(t.day).where(sql`${t.kind} = 'lean-daily'`),
+]);
+
+export const modelAttemptEvents = sqliteTable('desk_model_attempt_events', {
+  reservationId: text('reservation_id').notNull().references(() => modelBudgetReservations.id),
+  anchor: text().notNull(),
+  stage: text().notNull(),
+  atMs: integer('at_ms').notNull(),
+  model: text().notNull(),
+  httpStatus: integer('http_status'),
+  requestId: text('request_id'),
+  usageJson: text('usage_json'),
+}, (t) => [primaryKey({columns: [t.reservationId, t.anchor, t.stage]})]);
+
+export const leanDailyEditions = sqliteTable('desk_lean_daily_editions', {
+  day: text().primaryKey(),
+  id: text().notNull().unique(),
+  capturedMs: integer('captured_ms').notNull(),
+  publishedMs: integer('published_ms').notNull(),
+  snapshot: text().notNull(),
+  snapshotHash: text('snapshot_hash').notNull(),
+});
+
+export const leanDailyReadiness = sqliteTable('desk_lean_daily_readiness', {
+  day: text().primaryKey(),
+  checkedMs: integer('checked_ms').notNull(),
+  expiresMs: integer('expires_ms').notNull(),
+  sourcePolicyId: text('source_policy_id').notNull(),
+  ratesSha256: text('rates_sha256').notNull(),
+  budgetScope: text('budget_scope').notNull(),
+  verifiedCanaryId: text('verified_canary_id').notNull(),
+}, (t) => [
+  check('desk_lean_readiness_expiry', sql`${t.expiresMs} > ${t.checkedMs}`),
+  check('desk_lean_readiness_scope', sql`${t.budgetScope} = 'all-desk-metered'`),
+]);
+
+export const budgetCutover = sqliteTable('desk_budget_cutover', {
+  day: text().primaryKey(),
+  verifiedMs: integer('verified_ms').notNull(),
+  expiresMs: integer('expires_ms').notNull(),
+  evidenceSha256: text('evidence_sha256').notNull(),
+  historicalMaxCents: integer('historical_max_cents').notNull(),
+  sourcesIsolated: integer('sources_isolated').notNull(),
+}, (t) => [
+  check('desk_budget_historical_max_cents', sql`${t.historicalMaxCents} >= 0`),
+  check('desk_budget_sources_isolated', sql`${t.sourcesIsolated} = 1`),
+]);
+
+export const sportsbookPaperPending = sqliteTable('desk_sportsbook_paper_pending', {
+  id: text().primaryKey(),
+  day: text().notNull().unique(),
+  expiresMs: integer('expires_ms').notNull(),
+  packet: text().notNull(),
+  frozenSha: text('frozen_sha').notNull(),
+});
+
+export const sportsbookPaperEditions = sqliteTable('desk_sportsbook_paper_editions', {
+  day: text().primaryKey(),
+  id: text().notNull().unique(),
+  publishedMs: integer('published_ms').notNull(),
+  payload: text().notNull(),
+  sha256: text().notNull(),
+});
+
+// Recurring Picks staging shares reservations with the paper simulator.
+export const picksWaves = sqliteTable('desk_picks_waves', {
+  targetDay: text('target_day').notNull(),
+  wave: text().notNull(),
+  claimedMs: integer('claimed_ms').notNull(),
+  manifestSha: text('manifest_sha').notNull(),
+}, (t) => [primaryKey({columns: [t.targetDay, t.wave]})]);
+
+export const picksBatches = sqliteTable('desk_picks_batches', {
+  id: text().primaryKey().references(() => modelBudgetReservations.id),
+  targetDay: text('target_day').notNull(),
+  wave: text().notNull(),
+  anchor: text().notNull(),
+  state: text().notNull(),
+  requestIds: text('request_ids').notNull(),
+  providerRequest: text('provider_request'),
+  terminalMs: integer('terminal_ms'),
+});
+
+export const picksSlotHolds = sqliteTable('desk_picks_slot_holds', {
+  targetDay: text('target_day').notNull(),
+  fixtureId: text('fixture_id').notNull(),
+  anchor: text().notNull(),
+  batchId: text('batch_id').notNull().references(() => picksBatches.id),
+}, (t) => [primaryKey({columns: [t.targetDay, t.fixtureId, t.anchor]})]);
+
+export const picksInbox = sqliteTable('desk_picks_inbox', {
+  fixtureId: text('fixture_id').notNull(),
+  day: text().notNull(),
+  anchor: text().notNull(),
+  startsMs: integer('starts_ms').notNull(),
+  receiptMs: integer('receipt_ms').notNull(),
+  batchId: text('batch_id').notNull().references(() => picksBatches.id),
+  manifestSha: text('manifest_sha').notNull(),
+  pickJson: text('pick_json').notNull(),
+}, (t) => [
+  primaryKey({columns: [t.fixtureId, t.day, t.anchor]}),
+  index('desk_picks_inbox_by_day').on(t.day, t.fixtureId),
+]);
+
+// Autopilot jobs can run on a different Pacific date from the slate they cover.
+export const autoDays = sqliteTable('desk_auto_days', {
+  day: text().primaryKey(),
+  fixtures: text().notNull().default('[]'),
+  finals: text().notNull().default('[]'),
+  reports: text().notNull().default('[]'),
+  holdCode: text('hold_code'),
+  updated: integer().notNull(),
+});
+
+export const autoJobs = sqliteTable('desk_auto_jobs', {
+  jobKey: text('job_key').primaryKey(),
+  day: text().notNull(),
+  spendDay: text('spend_day').notNull(),
+  kind: text().notNull(),
+  provider: text().notNull(),
+  slots: text().notNull(),
+  requestHash: text('request_hash').notNull(),
+  maxCents: integer('max_cents').notNull(),
+  created: integer().notNull(),
+  state: text().notNull(),
+  code: text(),
+  accepted: text().notNull().default('[]'),
+  rejected: text().notNull().default('[]'),
+  receipt: text(),
+  sealed: text(),
+  result: text(),
+  results: text().notNull().default('[]'),
+  completed: integer(),
+}, (t) => [
+  check('desk_auto_jobs_kind', sql`${t.kind} IN ('picks', 'astra')`),
+  check('desk_auto_jobs_max_cents', sql`${t.maxCents} BETWEEN 1 AND 900`),
+  check('desk_auto_jobs_state', sql`${t.state} IN ('claimed', 'failed', 'published')`),
+  index('desk_auto_jobs_daily').on(t.day, t.kind, t.provider),
+  index('desk_auto_jobs_spending').on(t.spendDay, t.kind),
+]);
+
+export const growthEvents = sqliteTable('desk_growth_events', {
+  visit: text().notNull(),
+  event: text().notNull(),
+  page: text().notNull(),
+  landing: text().notNull(),
+  source: text().notNull(),
+  medium: text().notNull(),
+  campaign: text().notNull(),
+  content: text().notNull(),
+  scope: text().notNull().default(''),
+  occurredMs: integer('occurred_ms').notNull(),
+  confirmationKey: text('confirmation_key'),
+  // Historical events predate this classification and retain NULL.
+  newContact: integer('new_contact'),
+}, (t) => [
+  primaryKey({ columns: [t.visit, t.event, t.page, t.scope] }),
+  check('desk_growth_events_event', sql`${t.event} IN (
+    'page_view', 'video_start', 'video_half', 'cta_view', 'share_intent',
+    'signup_attempt', 'saved_no_email', 'check_email', 'confirmed'
+  )`),
+  check('desk_growth_events_scope', sql`${t.scope} IN ('', 'all', 'next')`),
+  check('desk_growth_events_new_contact', sql`${t.newContact} IN (0, 1)`),
+  index('desk_growth_expiry').on(t.occurredMs),
+  index('desk_growth_confirmation').on(t.confirmationKey).where(sql`${t.confirmationKey} IS NOT NULL`),
+]);
+
+export const tradeBooks = sqliteTable('desk_trade_books', {
+  day: text().primaryKey(),
+  snapshot: text(),
+  revision: integer().notNull().default(0),
+  nextCheck: integer('next_check').notNull().default(0),
+  lease: text(),
+  updated: integer().notNull().default(0),
+  triggerSource: text('trigger_source'),
+});
+
+export const quoteSamples = sqliteTable('desk_quote_samples', {
+  day: text().primaryKey(),
+  samples: text().notNull(),
+  observed: integer().notNull(),
+});
+
+export const tradeReviews = sqliteTable('desk_trade_reviews', {
+  id: text().primaryKey(),
+  day: text().notNull(),
+  slot: integer().notNull(),
+  state: text().notNull(),
+  micros: integer().notNull(),
+  created: integer().notNull(),
+  completed: integer(),
+  code: text(),
+  inputTokens: integer('input_tokens'),
+  outputTokens: integer('output_tokens'),
+  decision: text(),
+}, (t) => [
+  check('desk_trade_reviews_state', sql`${t.state} IN ('claimed', 'ready', 'failed', 'applied', 'expired')`),
+  check('desk_trade_reviews_micros', sql`${t.micros} BETWEEN 1 AND 10000000`),
+  unique().on(t.day, t.slot),
+  index('desk_trade_reviews_by_day').on(t.day, t.state, t.slot),
+]);
+
+export const tradeRecaps = sqliteTable('desk_trade_recaps', {
+  day: text().primaryKey(),
+  created: integer().notNull(),
+  recap: text().notNull(),
+});
+
+export const pushSubscriptions = sqliteTable('desk_push_subscriptions', {
+  id: text().primaryKey(),
+  endpoint: text().notNull().unique(),
+  p256dh: text().notNull(),
+  auth: text().notNull(),
+  created: integer().notNull(),
+  cadence: text().notNull(),
+  tested: integer(),
+}, (t) => [
+  check('desk_push_subscriptions_cadence', sql`${t.cadence} IN ('all', 'recap')`),
+  index('desk_push_by_created').on(t.created),
+]);
+
+export const pushDeliveries = sqliteTable('desk_push_deliveries', {
+  subscriber: text().notNull().references(() => pushSubscriptions.id, { onDelete: 'cascade' }),
+  eventId: text('event_id').notNull(),
+  attempted: integer().notNull(),
+  state: text().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.subscriber, t.eventId] }),
+  index('desk_push_attempted').on(t.attempted),
+]);
+
+export const pushLimits = sqliteTable('desk_push_limits', {
+  bucket: text().primaryKey(),
+  hour: integer().notNull(),
+  attempts: integer().notNull(),
+}, (t) => [index('desk_push_limits_hour').on(t.hour)]);

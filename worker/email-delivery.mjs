@@ -5,6 +5,17 @@ const LEASE = 120_000;
 const ENCODER = new TextEncoder();
 const CONFIRM_CONSENT = 'desk-episode-email-v2';
 
+// Native forms on signed-link pages deliberately suppress referrers so the
+// token never travels in a Referer header. Browsers can then send Origin: null.
+// Only accept that case with browser-supplied proof of the exact same origin.
+// Each caller still verifies the signed or single-use token independently.
+export function sameOriginEmailForm(request) {
+  const origin = request.headers.get('Origin');
+  const site = request.headers.get('Sec-Fetch-Site');
+  if (site !== null && site !== 'same-origin') return false;
+  return origin === new URL(request.url).origin || (origin === 'null' && site === 'same-origin');
+}
+
 export function deliveryEnabled(env) {
   return env.DESK_EMAIL_ENABLED === 'true' &&
     typeof env.DESK_RESEND_API_KEY === 'string' && env.DESK_RESEND_API_KEY.length > 0 &&
@@ -55,21 +66,27 @@ async function write(db, q, ...args) {
 
 export async function savePreference(env, email, preference, episode, now) {
   const db = env.DB;
-  await write(db, `INSERT INTO email_subscribers (email, cycle, preference, episode, status, requested_at, updated_at, consent_version)
-    VALUES (?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT(email) DO UPDATE SET cycle = excluded.cycle,
-    preference = excluded.preference, episode = excluded.episode, status = 'pending',
-    requested_at = excluded.requested_at, updated_at = excluded.updated_at,
-    confirmed_at = NULL, unsubscribed_at = NULL, consent_version = excluded.consent_version
-    WHERE (email_subscribers.status = 'unsubscribed' AND email_subscribers.updated_at <= ?)
-       OR (email_subscribers.status = 'pending' AND email_subscribers.requested_at <= ?)`,
-    email, crypto.randomUUID(), preference, episode, now, now, CONFIRM_CONSENT, now - DAY, now - 3 * DAY);
-  if (!deliveryEnabled(env)) return;
+  // D1 batches are atomic. Separate first insertion from consent renewal so
+  // existing addresses, including eligible renewals, cannot count as new.
+  const cycle = crypto.randomUUID();
+  const [inserted, renewed] = await db.batch([
+    sql(db, `INSERT INTO email_subscribers (email, cycle, preference, episode, status, requested_at, updated_at, consent_version)
+      VALUES (?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT(email) DO NOTHING`,
+      email, cycle, preference, episode, now, now, CONFIRM_CONSENT),
+    sql(db, `UPDATE email_subscribers SET cycle = ?, preference = ?, episode = ?, status = 'pending',
+      requested_at = ?, updated_at = ?, confirmed_at = NULL, unsubscribed_at = NULL, consent_version = ?
+      WHERE email = ? AND ((status = 'unsubscribed' AND updated_at <= ?) OR (status = 'pending' AND requested_at <= ?))`,
+      cycle, preference, episode, now, now, CONFIRM_CONSENT, email, now - DAY, now - 3 * DAY)
+  ]);
+  if (!inserted.success || !renewed.success) throw new Error('Database write failed');
+  const result = { newContact: inserted.meta.changes === 1, cycle: null };
+  if (!deliveryEnabled(env)) return result;
   const subscriber = await sql(db, 'SELECT id, cycle, status FROM email_subscribers WHERE email = ?', email).first();
   if (subscriber?.status === 'pending') {
     // One attempt to request confirmation per address per rolling 24 hours.
     // Duplicate submissions never upgrade or change an existing preference.
     const job = 'confirm_' + subscriber.cycle + '_' + now;
-    await write(db, `INSERT OR IGNORE INTO email_outbox
+    const queued = await write(db, `INSERT OR IGNORE INTO email_outbox
       (id, subscriber_id, cycle, kind, created_at, state, attempts, next_at)
       SELECT ?, id, cycle, 'confirm', ?, 'pending', 0, ? FROM email_subscribers s
       WHERE id = ? AND cycle = ? AND status = 'pending' AND NOT EXISTS (
@@ -79,7 +96,10 @@ export async function savePreference(env, email, preference, episode, now) {
     // Try only this signup's job. No fan-out from a public request. An eventual
     // failed send or retry remains explicit in the durable outbox.
     await drainOutbox(env, { id: job, now });
+    // Internal only. This random consent cycle never appears in analytics or responses.
+    if (queued) result.cycle = subscriber.cycle;
   }
+  return result;
 }
 
 export async function getPreference(env, cycle) {

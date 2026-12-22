@@ -1,5 +1,6 @@
-import {morningEmailRoute} from './morning-email.mjs';
-import { confirmPreference, dateKey, deliveryEnabled, drainOutbox, enqueueEpisode, getPreference, getPublishedEpisode, managePreference, savePreference, unsubscribe, validEpisode, verifyLink } from './email-delivery.mjs';
+import { morningEmailRoute } from './morning-email.mjs';
+import { sameOriginEmailForm, confirmPreference, dateKey, deliveryEnabled, drainOutbox, enqueueEpisode, getPreference, getPublishedEpisode, managePreference, savePreference, unsubscribe, validEpisode, verifyLink } from './email-delivery.mjs';
+import { signupMetric, confirmedMetric } from './growth-metrics.mjs';
 
 const EMAIL = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const LIMIT_BYTES = 1024;
@@ -61,16 +62,27 @@ async function parseForm(request, allowMultipart = false) {
   }
 }
 
-async function subscribe(request, env) {
+async function backgroundMetric(ctx, task) {
+  try {
+    if (ctx?.waitUntil) ctx.waitUntil(task);
+    else await task;
+  } catch { /* Analytics must never change the outcome of a signup. */ }
+}
+
+async function subscribe(request, env, ctx) {
   const send = (message, status, extra, flowStatus) => result(request, message, status, extra, flowStatus);
   if (request.method !== 'POST') return send('Use the signup form on The Desk.', 405, { Allow: 'POST' });
-  if (request.headers.get('Origin') !== new URL(request.url).origin ||
-      request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+  const origin = request.headers.get('Origin');
+  const site = request.headers.get('Sec-Fetch-Site');
+  // A native POST from the board's no-referrer document can serialize its
+  // Origin as "null". Only the browser's same-origin metadata can vouch for it.
+  const sameOrigin = origin === new URL(request.url).origin || (origin === 'null' && site === 'same-origin');
+  if (!sameOrigin || (site !== null && site !== 'same-origin')) {
     return send('Open The Desk directly and try again.', 403);
   }
   const form = await parseForm(request);
   const email = form?.get('email')?.trim().toLowerCase() ?? '';
-  if (form?.getAll('email').length !== 1 || form?.get('website') || email.length > 254 ||
+  if (form?.getAll('email').length !== 1 || form?.getAll('website').length > 1 || form?.get('website') || email.length > 254 ||
       !EMAIL.test(email) || email.split('@')[0].startsWith('.') ||
       email.split('@')[0].endsWith('.') || email.split('@')[0].includes('..')) {
     return send('Enter a valid email address and try again.', 400);
@@ -95,7 +107,9 @@ async function subscribe(request, env) {
     ).bind(hour, HOURLY_CAP).run();
     if (!limit.success) throw new Error('Limit write failed');
     if (!limit.meta.changes) return send('Too many signup requests. Please try again later.', 429, { 'Retry-After': String(3600 - Math.floor(ts.getTime() / 1000) % 3600) });
-    await savePreference(env, email, preference, preference === 'next' ? episode : null, ts.getTime());
+    const { cycle, newContact } = await savePreference(env, email, preference, preference === 'next' ? episode : null, ts.getTime());
+    const outcome = deliveryEnabled(env) ? 'check_email' : 'saved_no_email';
+    await backgroundMetric(ctx, signupMetric(request, env, preference, outcome, cycle, ts.getTime(), newContact));
     // Keep public responses identical for all addresses under the same runtime
     // settings. Configuration failure is distinct from per-address delivery.
     return deliveryEnabled(env)
@@ -110,14 +124,14 @@ function formMarkup(action, token, button, input = '') {
   return `<form method="post" action="/email/${action}"><input type="hidden" name="t" value="${token}">${input}<button type="submit">${button}</button></form>`;
 }
 
-async function linkPage(request, env, action) {
+async function linkPage(request, env, action, ctx) {
   const url = new URL(request.url);
   const purpose = action === 'preferences' ? 'manage' : action;
   if (!['GET', 'POST'].includes(request.method)) return page('Open the link from your email.', 405, { Allow: 'GET, POST' });
   const oneClick = action === 'unsubscribe' && request.method === 'POST' && url.searchParams.has('t');
   // RFC 8058 providers POST without a browser Origin; the opaque signed URL is
   // the authority. Ordinary browser form submissions are same-origin only.
-  if (request.method === 'POST' && !oneClick && request.headers.get('Origin') !== url.origin) {
+  if (request.method === 'POST' && !oneClick && !sameOriginEmailForm(request)) {
     return page('Open the link from your email.', 403);
   }
   const fields = request.method === 'POST' ? await parseForm(request, oneClick) : url.searchParams;
@@ -156,6 +170,7 @@ async function linkPage(request, env, action) {
       }
       if (action === 'confirm' && current.status === 'pending') {
         if (await confirmPreference(env, cycle, now)) {
+          await backgroundMetric(ctx, confirmedMetric(request, env, cycle, current.preference, now));
           if (current.preference === 'next') {
             const release = await getPublishedEpisode(env, current.episode);
             if (release) return page('Email confirmed. The episode you requested is already live, so no alert will be sent for it.', 200, {}, `<p><a href="${release.path}">Watch the episode</a></p>`);
@@ -219,12 +234,12 @@ async function publishAction(request, env, action) {
   }
 }
 
-export function subscriptionRoute(request, env) {
+export function subscriptionRoute(request, env, ctx = undefined) {
   const morning = morningEmailRoute(request, env);
   if (morning) return morning;
   const { pathname } = new URL(request.url);
-  if (pathname === '/api/subscribe') return subscribe(request, env);
-  if (pathname === '/email/confirm') return linkPage(request, env, 'confirm');
+  if (pathname === '/api/subscribe') return subscribe(request, env, ctx);
+  if (pathname === '/email/confirm') return linkPage(request, env, 'confirm', ctx);
   if (pathname === '/email/unsubscribe') return linkPage(request, env, 'unsubscribe');
   if (pathname === '/email/preferences') return linkPage(request, env, 'preferences');
   if (pathname === '/api/email/publish') return publishAction(request, env, 'publish');

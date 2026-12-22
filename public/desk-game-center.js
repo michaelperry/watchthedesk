@@ -117,6 +117,13 @@
     }
   };
   const badge=(text)=>tag("p",text,"gcx-kicker");
+  function appendPrimary(node,item){
+    const p=item.primary;
+    node.append(tag("p",[p.projection,item.forecast].filter(Boolean).join(" · "),"gc-muted"));
+    if(p.line)node.append(window.deskPrimaryCalls.lineLink(p));
+    node.append(tag("p",p.reason));
+    if(item.reason&&item.reason!==p.reason)node.append(tag("p","Why "+item.winner+" outright · "+item.reason));
+  }
   function featureCard(label,value,note,style=""){
     const box=tag("div",null,"gcx-stat"+(style?" "+style:""));
     box.append(badge(label),tag("strong",value));
@@ -193,10 +200,12 @@
       const head=tag("summary");
       const anchor=tag("span",item.name,"gcx-anchor");
       if(item.key==="neon")anchor.append(tag("small","Benchmark"));
-      head.append(anchor,tag("span",item.forecast??(item.pick||"Market call"),"gcx-forecast"));
-      if(item.result)head.append(tag("span",item.result,item.result==="Correct"?"gcx-grade gcx-correct":"gcx-grade"));
+      head.append(anchor,tag("span",item.primary?.label??item.forecast??(item.pick||"Market call"),"gcx-forecast"));
+      const result=item.primary?item.primary.result:item.result;
+      if(result)head.append(tag("span",result,["Won","Correct"].includes(result)?"gcx-grade gcx-correct":"gcx-grade"));
       const detail=tag("div",null,"gcx-detail");
-      if(item.reason)detail.append(tag("p",item.reason));
+      if(item.primary)appendPrimary(detail,item);
+      else if(item.reason)detail.append(tag("p",item.reason));
       if(item.counterpoint)detail.append(tag("p","What could flip it: "+item.counterpoint));
       if(item.model)detail.append(tag("small",item.model));
       if(item.market)detail.append(item.market);
@@ -210,13 +219,13 @@
   let featuredRenderKey, stopLive, liveGeneration=0;
   function attachLive(panel, view){
     const generation=liveGeneration;
-    import('/desk-live-read.js').then(({mount})=>{
+    import('/desk-live-read.js?v=dec09-score-panel').then(({mount})=>{
       if(generation===liveGeneration)stopLive=mount(panel,view);
     }).catch(()=>{});
   }
   function render(panel, view, id) {
     const enhanced=featured[id]&&view;
-    const key=enhanced?JSON.stringify([Date.now()>=Date.parse(view.startsAt),view.final,view.picks.map(p=>[p.name,p.forecast,p.result])]):JSON.stringify(view?.final??null);
+    const key=JSON.stringify([enhanced&&Date.now()>=Date.parse(view.startsAt),view?.final,view?.picks.map(p=>[p.name,p.forecast,p.result,p.primary])]);
     if(activePanel===panel&&currentId===id&&featuredRenderKey===key)return;
     const same=activePanel===panel&&currentId===id;
     featuredRenderKey=key;
@@ -275,12 +284,16 @@
       for(const item of view.picks){
         const card=tag("article",null,"gc-pick"), h=tag("h3",item.name);
         const label=tag("div",null,"gc-pick-head");label.append(h);
-        if(item.result)label.append(tag("strong",item.result,"gc-result"));
+        const result=item.primary?item.primary.result:item.result;
+        if(result)label.append(tag("strong",result,"gc-result"));
         card.append(label);
         if(item.pick){
-          card.append(tag("p",item.pick,"gc-call"));
-          if(item.forecast)card.append(tag("p",item.forecast,"gc-muted"));
-          card.append(tag("p",item.reason));
+          card.append(tag("p",item.primary?.label??item.pick,"gc-call"));
+          if(item.primary)appendPrimary(card,item);
+          else{
+            if(item.forecast)card.append(tag("p",item.forecast,"gc-muted"));
+            card.append(tag("p",item.reason));
+          }
           if(item.counterpoint)card.append(tag("p","What could flip it: "+item.counterpoint,"gc-muted"));
           if(item.model)card.append(tag("p",item.model,"gc-receipt"));
           if(Number.isFinite(Date.parse(item.filed)))card.append(timed("Filed "+displayTime(item.filed),item.filed));

@@ -12,4 +12,31 @@
 
 .market-pilot-status{margin:.7rem 0 .35rem;color:#b8c1b3;font-size:.78rem;line-height:1.35}
 
-.market-pilot-link[hidden]{display:none}
+.market-pilot-link[hidden],.market-pilot-payout[hidden]{display:none}
+
+.desk-sportsbook-panel{border-block-start:1px solid #394335;margin:.55rem 0 .2rem;min-width:0}
+.desk-sportsbook-panel[hidden],.market-pilot-status[hidden]{display:none}
+.desk-sportsbook-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.18rem .65rem;padding:.52rem 0 .4rem}
+.desk-sportsbook-head h4{margin:0;font-size:.875rem;line-height:1.3;color:#e9f1e4}
+.desk-sportsbook-body{display:grid;gap:.42rem;padding:0 0 .55rem;color:#dce8d5;font-size:.81rem;line-height:1.4}
+.desk-sportsbook-market{background:#151d13;border:1px solid #394335;border-radius:.4rem;padding:.45rem .6rem;min-width:0}
+.desk-sportsbook-market h5{margin:0 0 .3rem;font-size:.81rem;color:#e9f1e4}
+.desk-sportsbook-market dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.22rem .55rem;margin:0}
+.desk-sportsbook-market dd{margin:0;color:#c4ed9d;font-weight:650;font-variant-numeric:tabular-nums}
+.desk-sportsbook-market dt{min-width:0;overflow-wrap:anywhere}
+.desk-sportsbook-source,.desk-sportsbook-note{margin:0;color:#b8c1b3;font-size:.72rem}
+.desk-sportsbook-market .desk-sportsbook-source{margin-top:.35rem}
+
+.has-best-price .market-pilot-status{display:none}
+.desk-best-price-body{padding:0 0 .55rem;color:#dce8d5;font-size:.81rem;line-height:1.4}
+.desk-best-price table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.desk-best-price th,.desk-best-price td{padding:.4rem .5rem .4rem 0;border-bottom:1px solid #394335;text-align:right;font-weight:400;vertical-align:top}
+.desk-best-price th:first-child{text-align:left;overflow-wrap:anywhere}
+.desk-best-price th[scope=row]{color:#e9f1e4}
+.desk-best-price th small{display:block;color:#b8c1b3;font-size:.72rem}
+.desk-best-price td.is-best{color:#c4ed9d;font-weight:700}
+.desk-best-price-links{display:flex;flex-wrap:wrap;gap:0 1.2rem;margin:.2rem 0 0}
+.tile-best-price{margin:0;padding:0 1rem .8rem;color:#b8c1b3;font-size:.72rem;line-height:1.35}
+.tile-best-price[hidden]{display:none}
+.match-tile:has(.tile-best-price:not([hidden])){display:flex;flex-direction:column}
+.match-tile:has(.tile-best-price:not([hidden])) .tile-link{height:auto;flex:1}

@@ -1,0 +1,441 @@
+/* Live Trades shares the board's type, dark surface and lime signal colour. */
+#simulator.dd {
+  --dt-ink:#f1f4ee; --dt-sub:#b3beb8; --dt-dim:#9ea9a4; --dt-muted:#bcc6be;
+  --dt-line:#303833; --dt-bg:#111513; --dt-lime:#ccf691; --dt-sky:#a3ceff;
+  --dt-mono:"IBM Plex Mono","SFMono-Regular",Consolas,monospace;
+  padding-top:23px; scroll-margin-top:82px;
+}
+#simulator .dd-hero {padding:0 0 20px;gap:14px 18px}
+#simulator .dd-trade-brand {gap:5px;flex:1 1 440px}
+#simulator .dd-trade-title .dd-title {font-size:clamp(2rem,3.3vw,2.65rem);line-height:1.16;letter-spacing:-.045em}
+#simulator .dd-trade-description {color:var(--dt-sub);font-size:.95rem;line-height:1.45}
+#simulator .dd-paper-badge {color:var(--dt-lime);font-size:.8125rem;line-height:1.4;background:#1a2419;border-color:#405635;border-radius:5px}
+#simulator .dd-x,#simulator .dd-trade-controls :is(button,select) {display:inline-flex;align-items:center;justify-content:center;min-height:42px;color:var(--dt-ink);background-color:#141714;border:1px solid #3c463f;font:550 .94rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-decoration:none;border-radius:7px}
+#simulator .dd-trade-controls select {appearance:none;background-image:linear-gradient(45deg,transparent 50%,#c7d1c7 50%),linear-gradient(135deg,#c7d1c7 50%,transparent 50%);background-position:calc(100% - 17px) 51%,calc(100% - 12px) 51%;background-size:5px 5px;background-repeat:no-repeat}
+#simulator .dd-x {padding:9px 17px;background:var(--dt-ink);border-color:transparent;color:#101411;font-weight:650;white-space:nowrap}
+#simulator .dd-x:hover {background:var(--dt-lime)}
+#simulator .dd-trade-more {display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 16px;align-items:center}
+#simulator .dd-trade-more :is(a,button) {font-size:.92rem;margin:0;padding:6px 0;min-height:42px;text-decoration:underline;text-underline-offset:4px;color:var(--dt-sub);border:0;background:none}
+#simulator .dd-trade-more :is(a,button):hover{color:var(--dt-lime)}
+#simulator .dt-panel {
+  color:var(--dt-ink);font:1rem/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0;
+  display:flex;flex-direction:column;container:trades / inline-size;
+}
+.dt-panel * {box-sizing:border-box;min-width:0}
+.dt-panel [hidden] {display:none!important}
+.dt-panel :is(p,h2,h3,h4,dl,dd,dt) {margin:0}
+#simulator .dt-panel button {font:inherit;letter-spacing:normal;color:inherit;cursor:pointer;border:none;text-align:left;padding:0;margin:0;background:none;box-shadow:none;white-space:normal;text-transform:none}
+#simulator :focus-visible {outline:2px solid var(--dt-lime);outline-offset:3px}
+.dt-panel :is(.dt-line,.dt-inline){display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.dt-panel .dt-inline {justify-content:start;gap:5px 12px}
+#simulator .dt-panel .dt-section {font-size:1.3rem;line-height:1.25;letter-spacing:-.035em;font-weight:650;color:var(--dt-ink)}
+.dt-panel .dt-meta,.dt-panel .dt-small,.dt-panel .dt-game {color:var(--dt-sub);font-size:.885rem;line-height:1.45}
+.dt-panel .dt-small {color:var(--dt-dim)}
+.dt-panel .dt-head {order:3;padding:7px 0}
+.dt-panel :is(.dt-link,.dt-share) {display:inline-flex;align-items:center;min-height:36px;font-size:.91rem;color:var(--dt-lime);text-underline-offset:4px}
+.dt-panel .dt-caution,.dt-panel .dt-note {font-size:.94rem;color:#ffd2a5;margin:0 0 10px}
+.dt-panel .dt-note:empty {display:none}
+.dt-panel .dt-note:not(:empty)+.dt-body:not(:has(.dt-summary)) {padding:18px;background:var(--dt-bg);border:1px solid var(--dt-line);border-radius:10px}
+.dt-panel .dt-gain {color:var(--dt-lime)}
+.dt-panel .dt-loss {color:#ffa598}
+.dt-panel .dt-label,.dt-panel .dt-table-labels {font:550 .795rem/1.45 var(--dt-mono);text-transform:uppercase;color:var(--dt-sub);letter-spacing:.05em}
+.dt-panel .dt-summary {background:linear-gradient(110deg,#172218,#121914 48%,#121714);border:1px solid #38483a;padding:15px 24px 16px;border-radius:12px}
+.dt-panel .dt-summary-title {margin-bottom:14px}
+#simulator .dt-panel :is(.dt-record-btn,.dt-scan-btn) {display:inline-flex;align-items:center;gap:10px;font-size:.92rem;font-weight:550;color:var(--dt-lime);min-height:34px;line-height:1.45}
+#simulator .dt-panel :is(.dt-record-btn,.dt-scan-btn):hover {text-decoration:underline;text-underline-offset:4px}
+.dt-panel .dt-caret,.dt-panel :is(.dt-record-btn,.dt-scan-btn):after {content:"";display:inline-block;width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.6px 1.6px 0;margin:0 3px 3px 1px;flex:none;justify-self:center}
+.dt-panel [aria-expanded=true] .dt-caret,.dt-panel :is(.dt-record-btn,.dt-scan-btn)[aria-expanded=true]:after {transform:rotate(225deg);margin-top:4px}
+.dt-panel .dt-ledger {display:grid;grid-template-columns:1.26fr repeat(5,1fr);gap:0;align-items:start}
+.dt-panel .dt-metric {display:grid;align-content:start;gap:5px}
+.dt-panel .dt-metric+.dt-metric {border-left:1px solid #3b473e;padding:0 0 0 clamp(12px,2cqw,26px)}
+.dt-panel .dt-metric strong {font-size:clamp(1.35rem,2.48cqw,1.95rem);line-height:1.2;font-weight:600;letter-spacing:-.035em}
+.dt-panel .dt-metric:first-child strong {font-size:clamp(1.6rem,3.05cqw,2.4rem);line-height:1.05;letter-spacing:-.04em}
+.dt-panel .dt-metric:first-child .dt-small {font-size:.85rem}
+.dt-panel .dt-allocation {display:flex;gap:4px;border-radius:3px;overflow:hidden;height:7px;margin:14px 0 10px}
+.dt-panel .dt-segment {background:var(--slot,#758078);min-width:2px}
+.dt-panel [data-slot="0"] {--slot:#c2ef88}
+.dt-panel [data-slot="1"] {--slot:#91c8f9}
+.dt-panel [data-slot="2"] {--slot:#e8ba87}
+.dt-panel [data-slot="3"] {--slot:#beabf3}
+.dt-panel .dt-balance-meta {gap:4px 20px}
+.dt-panel .dt-balance-meta .dt-caution {margin:0}
+.dt-panel .dt-asof {white-space:nowrap;color:var(--dt-dim)}
+.dt-panel .dt-layout {display:grid;grid-template-columns:minmax(0,1.82fr) minmax(340px,1fr);gap:20px;margin-top:20px;align-items:start}
+.dt-panel .dt-left,.dt-panel .dt-right {display:grid;gap:16px}
+.dt-panel :is(.dt-positions,.dt-recent,.dt-review-card,.dt-record,.dt-recap){border-radius:11px;border:1px solid var(--dt-line);background:var(--dt-bg)}
+.dt-panel .dt-column-title {padding:16px 20px 15px;gap:12px}
+.dt-panel .dt-switch {display:flex;align-items:center;background:#0c100e;border:1px solid var(--dt-line);padding:3px;border-radius:8px;gap:2px}
+#simulator .dt-panel .dt-choice {font-size:.91rem;line-height:1.3;font-weight:500;text-align:center;min-height:33px;padding:5px 11px;border-radius:5px;color:var(--dt-sub)}
+#simulator .dt-panel .dt-choice:hover {color:white;background:#1a211c}
+#simulator .dt-panel .dt-choice[aria-pressed=true] {background:#2b3929;color:var(--dt-lime);font-weight:600}
+.dt-panel .dt-table-labels,#simulator .dt-panel .dt-position-toggle {display:grid;grid-template-columns:minmax(0,2.5fr) minmax(78px,.86fr) minmax(66px,.65fr) minmax(97px,.88fr) 12px;gap:14px;align-items:center;text-align:right;padding:10px 20px}
+.dt-panel .dt-table-labels {background:#161c18;border-block:1px solid var(--dt-line);font-size:.76rem}
+.dt-panel .dt-table-labels :first-child {text-align:left;padding-left:14px}
+#simulator .dt-panel .dt-position-toggle {width:100%;padding-block:19px;min-height:98px;border-radius:0}
+#simulator .dt-panel .dt-position-toggle:is(:hover,[aria-expanded=true]),#simulator .dt-panel .dt-fill-button:hover {background:#19201a}
+#simulator .dt-panel .dt-position-toggle:focus-visible {outline-offset:-3px}
+.dt-panel .dt-position+.dt-position {border-top:1px solid var(--dt-line)}
+.dt-panel .dt-instrument,.dt-panel .dt-price-block {display:grid;gap:5px;align-content:center}
+.dt-panel .dt-instrument {text-align:left;position:relative;padding-left:14px}
+.dt-panel .dt-instrument:before {position:absolute;content:"";background:var(--slot,#626e65);width:4px;border-radius:2px;inset:3px auto 3px 0}
+.dt-panel .dt-selection {font-size:1.01rem;line-height:1.35;letter-spacing:-.013em;font-weight:610}
+.dt-panel .dt-price-block strong {font-size:1.04rem;font-weight:600;letter-spacing:-.015em}
+.dt-panel .dt-price-block span,.dt-panel .dt-game {font-size:.82rem;color:var(--dt-sub);line-height:1.45}
+.dt-panel .dt-unpriced,.dt-panel .dt-caret {color:var(--dt-dim)}
+.dt-panel .dt-score {font:600 .855rem/1.45 var(--dt-mono);color:var(--dt-sky)}
+.dt-panel .dt-score[data-live=true] {color:var(--dt-lime)}
+.dt-panel .dt-drill {padding:15px 24px 16px 34px;border-top:1px solid var(--dt-line);background:#151c17}
+.dt-panel .dt-drill p {margin:3px 0}
+.dt-panel .dt-match {display:block;font-size:1rem;margin-bottom:6px}
+.dt-panel .dt-subhead {font-size:.9rem;line-height:1.4;margin-top:14px;color:var(--dt-lime)}
+.dt-panel .dt-facts,.dt-panel .dt-reason {color:#dce3de;font-size:.98rem;line-height:1.52}
+.dt-panel .dt-empty,.dt-panel .dt-hint {padding:20px;color:var(--dt-sub)}
+.dt-panel .dt-review-card {padding:18px 20px 10px;background:#141b1e;border-color:#35434b}
+.dt-panel .dt-decisions {display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+.dt-panel .dt-decision {display:grid;gap:4px;align-content:start}
+.dt-panel .dt-decision+.dt-decision {border-left:1px solid #3a484f;padding-left:18px}
+.dt-panel .dt-decision .dt-label {color:var(--dt-sky)}
+.dt-panel .dt-decision strong {font-size:1.05rem;line-height:1.35;letter-spacing:-.016em;font-weight:600}
+.dt-panel .dt-decision .dt-meta {font-size:.84rem}
+.dt-panel .dt-brief {margin-top:13px}
+#simulator .dt-panel .dt-scan-btn {color:var(--dt-sky);margin-top:3px}
+.dt-panel .dt-scan {border-top:1px solid #3a484f;padding:13px 0 6px;margin:5px 0 0}
+.dt-panel .dt-scan-state {color:var(--dt-sky);font-size:.88rem}
+.dt-panel .dt-scan-held {color:#ffd09e}
+.dt-panel .dt-scan-kind {display:flex;gap:4px 10px;justify-content:space-between;font-size:.925rem}
+.dt-panel .dt-scan-kind strong {color:var(--dt-lime)}
+.dt-panel .dt-scan-row {margin:9px 0}
+.dt-panel .dt-scan-counts {margin-top:6px}
+.dt-panel .dt-scan-empty {padding:6px 0}
+.dt-panel .dt-record,.dt-panel .dt-recap {padding:20px;display:grid;gap:10px}
+.dt-panel .dt-record {margin-top:16px}
+.dt-panel .dt-history-row {display:grid;grid-template-columns:1.3fr .6fr repeat(2,1fr) 1.2fr .9fr;gap:12px;min-height:54px;align-items:center;border-top:1px solid var(--dt-line);text-align:right;color:inherit;text-decoration:none;font-size:.96rem}
+.dt-panel .dt-history-row>:first-child {text-align:left}
+.dt-panel .dt-history-day {display:grid}
+.dt-panel .dt-history-day small {color:var(--dt-sub)}
+.dt-panel .dt-history-day strong {color:var(--dt-lime);text-decoration:underline;text-underline-offset:4px}
+.dt-panel .dt-history-header {color:var(--dt-sub);font-size:.875rem}
+.dt-panel a.dt-history-row:hover {background:#1e271f}
+.dt-panel .dt-recent .dt-column-title {padding-bottom:12px}
+.dt-panel .dt-tape {padding-inline:19px}
+.dt-panel .dt-event {border-top:1px solid var(--dt-line);display:grid;gap:5px}
+#simulator .dt-panel .dt-fill-button {display:grid;width:100%;gap:6px;grid-template-columns:1fr auto;align-items:baseline;padding:13px 0;column-gap:10px}
+.dt-panel .dt-fill-main {display:grid;gap:3px}
+.dt-panel .dt-verb {color:var(--dt-lime);font:600 .8rem/1.35 var(--dt-mono);letter-spacing:.035em;text-transform:uppercase}
+.dt-panel .dt-SELL {color:#f1bc88}
+.dt-panel .dt-SETTLE,.dt-panel .dt-review-tag {color:var(--dt-sky)}
+.dt-panel .dt-flow {font-size:.88rem;font-weight:550;white-space:nowrap;align-self:start}
+.dt-panel .dt-fill-sub {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.dt-panel .dt-fill-sub .dt-meta,.dt-panel .dt-pnl {font-size:.84rem}
+.dt-panel .dt-fill-details {padding:0 0 10px}
+.dt-panel .dt-fill-details .dt-reason {margin:5px 0}
+.dt-panel .dt-review {padding-block:12px}
+.dt-panel .dt-review time {font-size:.82rem}
+.dt-panel .dt-key {padding:9px 20px 16px;font-size:.84rem}
+.dt-panel .dt-event[data-new=true],.dt-panel .dt-target {border-left:3px solid var(--dt-lime);padding-left:12px;scroll-margin-top:100px}
+.dt-panel .dt-target {background:#192319}
+#simulator .dt-panel .dt-catchup {color:var(--dt-lime);padding:4px 20px 12px;font-size:.93rem}
+.dt-panel .dt-details summary {width:fit-content;min-height:40px;padding-block:9px;font-size:.92rem;line-height:1.4;color:var(--dt-lime);cursor:pointer}
+.dt-panel .dt-details summary:hover {text-decoration:underline;text-underline-offset:4px}
+.dt-panel .dt-action {padding:10px 12px;background:#1c241e;border-radius:6px;margin:4px 0;font-size:.93rem}
+.dt-panel .dt-action .dt-meta {margin-top:4px}
+@container trades (max-width:1050px) {
+  .dt-panel .dt-layout {grid-template-columns:minmax(0,1.65fr) minmax(308px,1fr);gap:14px}
+  .dt-panel .dt-column-title {padding:14px}
+  .dt-panel .dt-table-labels,#simulator .dt-panel .dt-position-toggle {grid-template-columns:minmax(0,2.1fr) 84px 64px 96px 12px;gap:9px;padding-inline:14px}
+  .dt-panel .dt-review-card {padding:15px 14px 9px}
+  #simulator .dt-panel .dt-choice {padding:5px 8px}
+  .dt-panel .dt-ledger {grid-template-columns:repeat(3,1fr);row-gap:15px}
+  .dt-panel .dt-metric:nth-child(4) {border-left:0;padding-left:0}
+  .dt-panel .dt-metric:first-child .dt-small {display:none}
+}
+@container trades (max-width:890px) {
+  .dt-panel .dt-layout {grid-template-columns:1fr;gap:14px;margin-top:14px}
+  .dt-panel .dt-right {display:contents}
+  .dt-panel .dt-review-card {grid-row:1;display:grid;grid-template-columns:1fr 1fr;gap:5px 22px;padding:14px 16px}
+  .dt-panel .dt-review-card .dt-brief {margin:0}
+  .dt-panel .dt-review-card .dt-scan {grid-column:1/-1}
+  .dt-panel .dt-review-card .dt-scan-btn {justify-self:start}
+  .dt-panel .dt-positions {grid-row:1}
+  .dt-panel .dt-summary {padding:12px 16px}
+  .dt-panel .dt-left {gap:14px}
+}
+@container trades (max-width:630px) {
+  .dt-panel .dt-review-card {display:block;padding:13px 14px 8px}
+  .dt-panel .dt-review-card .dt-brief {margin-top:9px}
+  .dt-panel .dt-table-labels {display:none}
+  #simulator .dt-panel .dt-position-toggle {grid-template-columns:1fr .83fr 1.2fr 10px;gap:10px 6px;padding:15px}
+  .dt-panel .dt-instrument {grid-column:1/4;grid-row:1;gap:3px}
+  .dt-panel .dt-caret {grid-column:4;grid-row:1}
+  .dt-panel .dt-price-block {text-align:left;gap:1px}
+  .dt-panel .dt-price-block:nth-child(4) {grid-column:3/-1;text-align:right}
+  .dt-panel .dt-price-block strong {font-size:1rem}
+  .dt-panel .dt-price-block:nth-child(2) {padding-left:14px}
+  .dt-panel .dt-drill {padding:12px 15px}
+  .dt-panel .dt-history-row {grid-template-columns:1.3fr 1fr .95fr 1fr;gap:6px;font-size:.85rem}
+  .dt-panel .dt-history-row>:is(:nth-child(2),:nth-child(6)) {display:none}
+  .dt-panel .dt-history-header {font-size:.78rem}
+  .dt-panel .dt-record {padding:14px}
+  .dt-panel .dt-metric strong,.dt-panel .dt-metric:first-child strong {font-size:clamp(1.05rem,4.8cqw,1.45rem);line-height:1.15}
+  .dt-panel .dt-metric .dt-label {font:500 .83rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:0;text-transform:none}
+  .dt-panel .dt-balance-meta .dt-meta {font-size:.85rem}
+  .dt-panel .dt-allocation {height:5px}
+  .dt-panel .dt-summary-title {gap:4px 9px;margin-bottom:9px}
+  .dt-panel .dt-summary-title .dt-inline {gap:2px 7px}
+  .dt-panel .dt-summary-title .dt-small {font-size:.82rem}
+  .dt-panel .dt-ledger {gap:14px 5px}
+  .dt-panel .dt-metric+.dt-metric {padding-left:8px}
+  .dt-panel .dt-metric:nth-child(4) {padding-left:0}
+  #simulator .dt-panel .dt-section {font-size:1.18rem}
+}
+@container trades (max-width:440px) {
+  .dt-panel .dt-positions .dt-switch {width:100%}
+  .dt-panel .dt-positions .dt-choice {flex:1 1 auto}
+  .dt-panel .dt-column-title {gap:10px}
+  .dt-panel .dt-summary-title .dt-inline {display:grid}
+  .dt-panel .dt-metric .dt-label {font-size:.78rem}
+  .dt-panel .dt-summary {padding-inline:12px}
+  .dt-panel .dt-positions .dt-column-title {padding-bottom:10px}
+}
+@media(max-width:930px) {
+  #simulator .dd-hero {gap:12px}
+  #simulator .dd-trade-brand {flex:1 1 100%}
+  #simulator .dd-trade-controls {order:2;flex:0 1 auto}
+  #simulator .dd-x {order:3}
+}
+@media(max-width:580px) {
+  #simulator.dd {padding-top:14px;scroll-margin-top:110px}
+  #simulator .dd-hero {display:grid;grid-template-columns:1fr auto;gap:12px 7px;padding-bottom:13px}
+  #simulator .dd-trade-brand {display:contents}
+  #simulator .dd-trade-description {grid-column:1/-1;grid-row:2;font-size:.91rem}
+  #simulator .dd-trade-title {gap:7px}
+  #simulator .dd-paper-badge {padding:3px 6px;font-size:.75rem}
+  #simulator .dd-trade-title .dd-title {font-size:1.83rem}
+  #simulator .dd-x {grid-row:1;grid-column:2;min-height:38px;padding:6px 10px;font-size:.87rem}
+  #simulator .dd-trade-controls {grid-column:1/-1;grid-row:3}
+  #simulator .dd-trade-controls :is(select,button) {font-size:.89rem}
+}
+#simulator .dd-trade-actions {display:flex;align-items:center;gap:10px}
+#simulator .dd-x {background:transparent;border-color:#425047;color:var(--dt-ink)}
+#simulator .dd-x:hover {background:#1d261e;color:var(--dt-lime)}
+#simulator .dd-trade-brand {flex-basis:360px}
+.dt-panel .dt-quick {display:none}
+.dt-panel .dt-recent {scroll-margin-top:108px}
+.dt-panel .dt-fill-button .dt-flow::after {display:inline-block;content:"";border:solid currentColor;border-width:0 1px 1px 0;width:6px;height:6px;transform:rotate(45deg);margin:0 3px 3px 11px}
+.dt-panel .dt-fill-button[aria-expanded=true] .dt-flow::after {transform:rotate(225deg);margin-bottom:0}
+@container trades (max-width:890px){
+  .dt-panel .dt-review-card {grid-row:auto}
+  .dt-panel .dt-quick {display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #3b473e;margin-top:9px;padding-top:6px}
+  #simulator .dt-panel .dt-jump {color:var(--dt-lime);font-size:.9rem;font-weight:600;min-height:32px}
+  .dt-panel .dt-quick .dt-meta {font-size:.86rem}
+  .dt-panel .dt-ledger .dt-metric:first-child .dt-small {display:block}
+  .dt-panel .dt-balance-meta .dt-asof {font-size:.82rem}
+}
+@media(max-width:1050px){
+  #simulator .dd-trade-brand {flex-basis:100%}
+  #simulator .dd-trade-actions {margin-left:auto;order:3}
+}
+@media(max-width:710px){
+  #simulator .dd-hero {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 6px;padding-bottom:13px}
+  #simulator .dd-trade-brand {display:contents}
+  #simulator .dd-trade-title {gap:7px}
+  #simulator .dd-trade-title .dd-title {font-size:1.75rem}
+  #simulator .dd-trade-description {grid-column:1/-1;grid-row:2;font-size:.9rem}
+  #simulator .dd-trade-controls {grid-column:1/-1;grid-row:3}
+  #simulator .dd-trade-controls select {flex:1 1 auto}
+  #simulator .dd-trade-actions {grid-column:2;grid-row:1;display:flex}
+  #simulator .dd-trade-actions .dd-x {display:none}
+}
+@media(max-width:440px) {
+  #simulator .dd-paper-badge {font:550 .78rem/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:4px 6px}
+  #simulator .dd-trade-brand .dd-title {font-size:1.65rem}
+  #simulator .dd-hero {gap:8px 3px}
+}
+@media(min-width:711px){#simulator .dd-x-mobile{display:none}}
+.dt-panel .dt-scan-body .dt-key {padding:0 0 9px}
+
+/* The latest change, holdings, and receipts have separate jobs on the page. */
+.dt-panel .dt-update {display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,auto);align-items:center;gap:20px;padding:19px 22px}
+.dt-panel .dt-update-main,.dt-panel .dt-update-side {display:grid;gap:4px;justify-items:start}
+.dt-panel .dt-update-main .dt-label {color:var(--dt-lime);display:flex;align-items:center;gap:9px}
+.dt-panel .dt-update-main .dt-label:before {content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.dt-panel .dt-just-traded {border-color:#789a51;background:linear-gradient(100deg,#1b2b18,#111b13)}
+#simulator .dt-panel .dt-update-title {color:var(--dt-ink);font-size:clamp(1.28rem,2.15cqw,1.65rem);line-height:1.23;letter-spacing:-.03em;font-weight:650}
+.dt-panel .dt-update .dt-meta {font-size:.97rem;color:#c3cdc6}
+.dt-panel .dt-update-side {min-height:65px;border-left:1px solid #37483a;padding-left:24px;gap:1px;align-content:center}
+.dt-panel .dt-update-side strong {font-size:1.15rem;letter-spacing:-.015em}
+#simulator .dt-panel .dt-crosslink {color:var(--dt-lime);font-size:.92rem;font-weight:550;line-height:1.45;text-decoration:none;min-height:26px}
+#simulator .dt-panel .dt-crosslink:hover {text-decoration:underline;text-underline-offset:3px}
+.dt-panel .dt-workspace {background:var(--dt-bg);border:1px solid var(--dt-line);border-radius:12px;scroll-margin-top:100px}
+.dt-panel .dt-switchbar {display:flex;align-items:center;justify-content:space-between;gap:10px 22px;flex-wrap:wrap;border-bottom:1px solid var(--dt-line);padding:0 20px;min-height:62px}
+.dt-panel .dt-navigation {display:flex;align-items:stretch;gap:28px;min-height:62px}
+#simulator .dt-panel .dt-navigation .dt-choice {display:flex;align-items:center;color:var(--dt-sub);background:transparent;border-bottom:3px solid transparent;border-radius:0;padding:3px 0 0;font-size:1.04rem;font-weight:570;letter-spacing:-.015em}
+#simulator .dt-panel .dt-navigation .dt-choice:hover {color:#fff}
+#simulator .dt-panel .dt-navigation .dt-choice[aria-pressed=true] {color:var(--dt-lime);border-bottom-color:currentColor}
+#simulator .dt-panel .dt-mix {color:var(--dt-sub);font-size:.92rem;min-height:36px}
+#simulator .dt-panel .dt-mix:before {content:"";display:inline-block;width:12px;height:12px;border:1px solid var(--dt-sub);border-radius:3px;margin:0 8px 0 0;vertical-align:middle}
+#simulator .dt-panel .dt-mix[aria-pressed=true]:before {background:var(--dt-lime);box-shadow:inset 0 0 0 2px var(--dt-bg);border-color:var(--dt-lime)}
+.dt-panel .dt-explain {padding:12px 21px;line-height:1.5;font-size:.92rem}
+.dt-panel .dt-held-since {color:#aab9ae;font-size:.815rem;line-height:1.32}
+.dt-panel .dt-workspace .dt-recent,.dt-panel .dt-workspace .dt-review-card {border:0;border-radius:0 0 12px 12px}
+.dt-panel .dt-workspace .dt-review-card {display:grid;grid-template-columns:minmax(290px,2fr) 3fr;gap:8px 24px}
+.dt-panel .dt-workspace .dt-review-card .dt-brief {margin-top:0}
+.dt-panel .dt-workspace .dt-scan-btn,.dt-panel .dt-workspace .dt-scan-body {grid-column:1/-1;justify-self:start}
+.dt-panel .dt-workspace .dt-receipt-note {display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;padding:0 0 13px}
+.dt-panel .dt-workspace .dt-receipt-note .dt-meta {font-size:.85rem}
+.dt-panel .dt-workspace .dt-event .dt-fill-button:has(+.dt-fill-details[hidden]) {padding-bottom:8px}
+.dt-panel .dt-body>.dt-recap {margin-top:18px}
+@container trades (min-width: 751px) {
+  .dt-panel .dt-workspace .dt-table-labels,#simulator .dt-panel .dt-workspace .dt-position-toggle {grid-template-columns:minmax(0,3fr) minmax(96px,1fr) minmax(85px,.9fr) minmax(110px,1fr) 12px;gap:15px}
+  .dt-panel .dt-workspace .dt-table-labels.dt-held,#simulator .dt-panel .dt-held .dt-position-toggle {grid-template-columns:minmax(0,2.65fr) minmax(108px,1fr) minmax(116px,1fr) minmax(85px,.84fr) minmax(106px,.95fr) 12px;gap:clamp(8px,1.55cqw,22px)}
+  #simulator .dt-panel .dt-workspace .dt-position-toggle {min-height:85px;padding-block:14px}
+  .dt-panel .dt-workspace .dt-instrument {gap:3px}
+  .dt-panel .dt-workspace .dt-selection {font-size:1.075rem}
+  .dt-panel .dt-workspace .dt-price-block strong {font-size:1.1rem}
+  .dt-panel .dt-workspace .dt-fill-main {display:grid;grid-template-columns:108px auto;align-items:baseline}
+  .dt-panel .dt-workspace .dt-fill-sub,.dt-panel .dt-workspace .dt-fill-details,.dt-panel .dt-workspace .dt-receipt-note {padding-left:111px}
+  .dt-panel .dt-workspace .dt-fill-details {max-width:860px}
+}
+@container trades (max-width: 850px) {
+  .dt-panel .dt-navigation {min-height:52px;gap:20px}
+  .dt-panel .dt-switchbar {padding-inline:15px;gap:6px 12px}
+  .dt-panel .dt-workspace .dt-review-card {display:block}
+  .dt-panel .dt-workspace .dt-review-card .dt-brief {margin-top:10px}
+}
+@container trades (max-width: 750px) {
+  .dt-panel .dt-update {padding:14px 15px;gap:12px}
+  .dt-panel .dt-update-side {min-height:0;padding-left:14px}
+  .dt-panel .dt-workspace .dt-navigation {justify-content:flex-start;gap:20px;width:100%;min-height:46px}
+  .dt-panel .dt-switchbar {padding-bottom:7px;gap:8px}
+  .dt-panel .dt-workspace .dt-table-labels {display:none}
+  .dt-panel .dt-workspace .dt-explain {padding:10px 15px;font-size:.89rem;border-bottom:1px solid var(--dt-line)}
+  .dt-panel .dt-workspace .dt-instrument {grid-column:1/-2;grid-row:1;gap:3px}
+  #simulator .dt-panel .dt-workspace .dt-position-toggle {grid-template-columns:repeat(3,1fr) 10px;gap:10px 8px;align-items:start;padding:14px 15px}
+  #simulator .dt-panel .dt-workspace .dt-held .dt-position-toggle {grid-template-columns:repeat(4,1fr) 10px}
+  .dt-panel .dt-workspace .dt-caret {grid-column:-2/-1;grid-row:1;margin-top:7px}
+  .dt-panel .dt-position .dt-price-block {grid-column:auto;grid-row:2;text-align:left;padding:0;gap:1px}
+  .dt-panel .dt-workspace .dt-held .dt-price-block:nth-child(4) {grid-column:3}
+  .dt-panel .dt-workspace .dt-price-block.dt-mark {grid-column:-3/-1;text-align:right}
+  .dt-panel .dt-workspace .dt-held-since {font-size:.8rem}
+  .dt-panel .dt-workspace .dt-instrument {padding-left:11px}
+  .dt-panel .dt-workspace .dt-switch {width:100%}
+  #simulator .dt-panel .dt-switch .dt-choice {flex:1 1 0}
+  .dt-panel .dt-switchbar:not(:has(.dt-switch:not([hidden]),.dt-mix:not([hidden]))) {min-height:auto;padding-bottom:0}
+}
+@container trades (max-width: 550px) {
+  .dt-panel .dt-update {grid-template-columns:1fr;gap:10px}
+  .dt-panel .dt-update-side {display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;border-left:0;border-top:1px solid #344638;padding:9px 0 0}
+  .dt-panel .dt-update-side .dt-label {font:450 .86rem/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-transform:none}
+  .dt-panel .dt-update-side strong {font-size:.9rem}
+  .dt-panel .dt-update-side .dt-crosslink {margin-left:auto}
+  #simulator .dt-panel .dt-update-side .dt-crosslink {font-size:.85rem}
+  .dt-panel .dt-update .dt-meta {font-size:.91rem}
+  .dt-panel .dt-workspace .dt-navigation {gap:10px;justify-content:space-between}
+  #simulator .dt-panel .dt-workspace .dt-navigation .dt-choice {font-size:clamp(.82rem,4.06cqw,.96rem);line-height:1.25}
+  .dt-panel .dt-workspace .dt-switchbar {padding-inline:12px}
+  .dt-panel .dt-workspace .dt-price-block strong {font-size:.97rem}
+  .dt-panel .dt-workspace .dt-price-block span {font-size:.775rem}
+  .dt-panel .dt-workspace .dt-ask span {max-width:90px}
+  .dt-panel .dt-workspace .dt-tape {padding-inline:15px}
+  #simulator .dt-panel .dt-workspace .dt-held .dt-position-toggle {grid-template-columns:1.04fr 1fr .79fr 1fr 6px;gap:10px 5px;padding-inline:12px}
+  #simulator .dt-panel .dt-workspace .dt-switch .dt-choice {padding:4px;font-size:.865rem}
+}
+@media(max-width:355px){
+  #simulator .dd-trade-controls select {font-size:.8rem;padding-left:6px;background-position:calc(100% - 13px) 51%,calc(100% - 8px) 51%}
+  #simulator .dd-trade-controls button {padding-inline:7px}
+}
+
+/* The balance stays in view as visitors switch between positions and scenarios. */
+.dt-panel .dt-summary {scroll-margin-top:105px}
+.dt-panel .dt-summary .dt-ledger {align-items:stretch}
+.dt-panel .dt-summary .dt-metric {grid-template-rows:auto 1fr auto;align-items:baseline}
+.dt-panel .dt-ledger .dt-metric .dt-small {display:block;font-size:.82rem}
+.dt-panel .dt-range {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:10px;padding-top:9px;border-top:1px solid #344337}
+.dt-panel .dt-range .dt-meta {color:var(--dt-ink);font-weight:500}
+.dt-panel .dt-after {color:var(--dt-sky);font-size:.86rem}
+#simulator .dt-panel .dt-position-fill {display:block;min-height:34px}
+.dt-panel :is(.dt-replay,.dt-scenarios) {padding:19px 21px}
+.dt-panel .dt-scenarios {display:grid;gap:13px}
+.dt-panel .dt-scenario-row {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(150px,.5fr);gap:12px;align-items:center;border-top:1px solid var(--dt-line);padding:15px 0 3px}
+.dt-panel :is(.dt-scenario-name,.dt-replay-note) {display:grid;gap:4px;justify-items:start}
+.dt-panel .dt-scenario-return {text-align:right}
+.dt-panel .dt-projection {display:grid;grid-template-columns:repeat(3,1fr);background:#19221b;border:1px solid #3a4a3d;padding:16px 18px;border-radius:8px;gap:12px}
+.dt-panel .dt-projection .dt-metric strong,.dt-panel .dt-readout .dt-metric strong {font-size:clamp(1rem,1.75cqw,1.35rem);line-height:1.3;letter-spacing:-.02em}
+#simulator .dt-panel .dt-preset {border:1px solid #435248;border-radius:6px;min-height:36px;min-width:36px;padding:5px 10px;text-align:center;font-size:.92rem;font-weight:550}
+#simulator .dt-panel .dt-preset:hover {color:var(--dt-lime);background:#212d22}
+#simulator .dt-panel button:disabled {opacity:.5;cursor:default}
+.dt-panel .dt-replay {border-bottom:1px solid var(--dt-line);display:grid;gap:14px}
+.dt-panel .dt-plot-scroll {overflow-x:auto;scrollbar-width:thin}
+.dt-panel .dt-plot-row {display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
+.dt-panel .dt-scale {display:flex;flex-direction:column;justify-content:space-between;padding-block:3px;text-align:right;align-self:stretch;font:500 .77rem/1.3 var(--dt-mono);color:var(--dt-sub)}
+.dt-panel .dt-plot {display:flex;background:repeating-linear-gradient(to top,#273028 0 1px,transparent 1px 25%);border-block:1px solid #273028}
+#simulator .dt-panel .dt-step {flex:1 0 25px;position:relative;height:112px;border-radius:0;outline-offset:-2px}
+#simulator .dt-panel .dt-step:is([aria-pressed=true],:hover) {background:#ccf6910d}
+.dt-panel .dt-step:not(:last-child)::before,.dt-panel .dt-step:not(:last-child)::after,.dt-panel .dt-dot {content:"";position:absolute;display:block;background:var(--dt-lime);z-index:1;pointer-events:none}
+.dt-panel .dt-step::before {bottom:calc(var(--level) - 1px);left:50%;width:calc(100% + 1px);height:2px}
+.dt-panel .dt-step::after {bottom:var(--base);left:calc(150% - 1px);height:var(--move);width:2px}
+.dt-panel .dt-dot {left:50%;bottom:var(--level);transform:translate(-50%,50%);border-radius:50%;width:9px;height:9px;border:2px solid #131b15;z-index:2}
+.dt-panel .dt-step:is(:hover,[aria-pressed=true]) .dt-dot {outline:2px solid var(--dt-lime);background:var(--dt-ink);width:12px;height:12px}
+.dt-panel .dt-readout {display:grid;grid-template-columns:2.2fr repeat(3,1fr);gap:14px;align-items:center}
+@container trades (max-width: 900px){
+  .dt-panel .dt-scenario-row {grid-template-columns:1fr auto}
+  .dt-panel .dt-scenario-return {grid-row:1;grid-column:2}
+  .dt-panel .dt-scenario-row .dt-outcomes {grid-row:2;grid-column:1/-1;justify-self:start}
+  .dt-panel .dt-readout {grid-template-columns:repeat(3,1fr)}
+  .dt-panel .dt-replay-note {grid-column:1/-1}
+  .dt-panel .dt-workspace .dt-switchbar {padding-block:0 9px;gap:5px 14px}
+}
+@container trades (max-width: 660px){
+  .dt-panel :is(.dt-replay,.dt-scenarios) {padding:15px}
+  .dt-panel .dt-projection {grid-template-columns:1fr;gap:9px;padding:12px}
+  .dt-panel .dt-projection .dt-metric {border:0;padding:0;grid-template-columns:auto 1fr;align-items:center;gap:10px}
+  .dt-panel .dt-projection .dt-metric strong {text-align:right}
+  .dt-panel .dt-scenario-row {grid-template-columns:1fr minmax(78px,36%);align-items:start}
+  .dt-panel .dt-scenario-row .dt-outcomes {justify-self:stretch}
+  .dt-panel .dt-workspace .dt-navigation {width:100%;gap:0;justify-content:space-between}
+  .dt-panel .dt-readout {gap:4px}
+  .dt-panel .dt-ledger .dt-metric .dt-small {font-size:.75rem}
+  .dt-panel .dt-summary .dt-ledger {grid-template-columns:1.12fr 1fr 1fr}
+  .dt-panel .dt-summary .dt-metric strong {font-size:clamp(1rem,4.6cqw,1.4rem)}
+  .dt-panel .dt-summary .dt-metric:first-child strong {font-size:clamp(1.1rem,5.2cqw,1.55rem)}
+  .dt-panel .dt-range .dt-meta {font-size:.84rem}
+  #simulator .dt-panel .dt-range .dt-crosslink {min-height:32px}
+}
+@container trades (max-width: 470px){
+  .dt-panel .dt-workspace .dt-navigation {display:grid;grid-template-columns:repeat(2,1fr);padding-top:6px}
+  #simulator .dt-panel .dt-navigation .dt-choice {justify-content:center;min-height:41px;font-size:.9rem}
+  #simulator .dt-panel .dt-navigation .dt-choice[aria-pressed=true] {background:#1b271d}
+  .dt-panel .dt-summary .dt-ledger {grid-template-columns:repeat(2,1fr);gap:12px}
+  .dt-panel .dt-summary .dt-metric {gap:2px}
+  .dt-panel .dt-summary .dt-metric:nth-child(odd) {padding-left:0;border-left:0}
+  .dt-panel .dt-summary .dt-metric:nth-child(even) {padding-left:13px;border-left:1px solid #3b473e}
+  .dt-panel .dt-summary .dt-metric:nth-child(-n+2) strong {font-size:clamp(1.45rem,6.6cqw,1.8rem)}
+  .dt-panel .dt-summary .dt-metric:nth-child(n+3) .dt-small {display:none}
+  .dt-panel .dt-scenario-row .dt-outcomes .dt-choice:last-child {flex-grow:1.6}
+  .dt-panel .dt-readout .dt-label {font-size:.74rem}
+  .dt-panel .dt-readout .dt-metric+.dt-metric {padding-left:8px}
+  .dt-panel .dt-replay .dt-inline {gap:8px}
+}
+
+/* Cumulative purchases can exceed the starting bankroll after exits. */
+.dt-panel .dt-performance {border-top:1px solid #344337;margin-top:10px;padding-top:6px}
+.dt-panel .dt-performance-line {gap:2px 14px}
+.dt-panel .dt-performance-line .dt-inline {gap:4px 18px;font-size:.92rem}
+.dt-panel .dt-performance-line strong {font-weight:620;color:var(--dt-lime)}
+.dt-panel .dt-returns {width:100%;border-collapse:collapse;font-size:.92rem;margin:6px 0 10px}
+.dt-panel .dt-returns :is(td,th) {padding:7px 0;text-align:right;white-space:nowrap;border-bottom:1px solid #303b34}
+.dt-panel .dt-returns th {font-weight:550}
+.dt-panel .dt-returns th:first-child {text-align:left}
+.dt-panel .dt-returns thead th {font-size:.875rem;color:var(--dt-sub)}
+.dt-panel .dt-returns tbody tr:last-child {font-weight:650}
+.dt-panel .dt-performance-detail {padding-bottom:8px}
+@container trades (max-width:910px) {
+  .dt-panel .dt-performance-line .dt-inline {gap:4px 12px}
+  .dt-panel .dt-returns thead {position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  .dt-panel .dt-returns, .dt-panel .dt-returns tbody {display:block;width:100%}
+  .dt-panel .dt-returns tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 8px;align-items:start;padding:9px 0;border-top:1px solid #344337}
+  .dt-panel .dt-returns tbody :is(td,th) {border:0;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:0}
+  .dt-panel .dt-returns :is(td,th):before {content:attr(data-label);display:block;color:var(--dt-sub);font-size:.8rem;font-weight:400}
+  .dt-panel .dt-returns tbody th:before {content:'Market'}
+}

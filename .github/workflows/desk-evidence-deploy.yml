@@ -1,0 +1,122 @@
+name: Deploy Desk sports evidence
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desk-evidence-deploy.yml'
+      - 'scripts/desk-evidence-sync.mjs'
+      - 'scripts/desk-channel-evidence.mjs'
+      - 'lib/availability-evidence.mjs'
+      - 'lib/market-discovery.mjs'
+      - 'lib/news-evidence.mjs'
+      - 'lib/nflverse-evidence.mjs'
+      - 'lib/player-research.mjs'
+      - 'lib/sportsbook-evidence.mjs'
+      - 'lib/sportsbook-fixture-identity.mjs'
+      - 'lib/venue-weather.mjs'
+      - 'package*.json'
+
+permissions: {}
+concurrency:
+  group: desk-evidence-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
+    steps:
+      # Render cron jobs always build the current branch tip, including after a queued push.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: source
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            lib
+            tests
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --check scripts/desk-evidence-sync.mjs
+      - name: Test evidence collection and integration offline
+        run: >-
+          node --test
+          tests/desk-channel-evidence.test.mjs
+          tests/desk-evidence-sync-props.test.mjs
+          tests/availability-evidence.test.mjs
+          tests/news-evidence.test.mjs
+          tests/nflverse-evidence.test.mjs
+          tests/player-research.test.mjs
+          tests/sportsbook-evidence.test.mjs
+          tests/market-discovery-full.test.mjs
+          tests/venue-weather.test.mjs
+          tests/evidence-integration.test.mjs
+          tests/sportsbook-reference-attachment.test.mjs
+          tests/special-market-discovery.test.mjs
+
+  deploy:
+    needs: check
+    if: github.run_attempt == 1 && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: desk-evidence-deploy
+    steps:
+      # No checkout or third-party actions in the job that holds the deployment key.
+      - name: Deploy and verify the evidence cron job
+        env:
+          REVISION: ${{ needs.check.outputs.revision }}
+          RENDER_KEY: ${{ secrets.RENDER_EVIDENCE_DEPLOY_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const { REVISION, RENDER_KEY } = process.env;
+          if (!RENDER_KEY || !/^[a-f0-9]{40}$/.test(REVISION)) throw Error('Missing deployment key or tested revision');
+          const endpoint = 'https://api.render.com/v1/services/crn-dc9oj9gu01pc73arl3vg/deploys';
+          async function request(path, method = 'GET') {
+            const response = await fetch(endpoint + path, {
+              method, redirect: 'error', signal: AbortSignal.timeout(20000),
+              headers: {Authorization: 'Bearer ' + RENDER_KEY, 'Content-Type': 'application/json'},
+              body: method === 'POST' ? '{}' : undefined
+            }).catch(() => { throw Error('No confirmation from Render. Check the deploy history before retrying.'); });
+            if (method === 'POST' && response.status === 202) return null;
+            if (response.status !== (method === 'POST' ? 201 : 200)) throw Error('Render returned HTTP ' + response.status);
+            return response.json().catch(() => { throw Error('Invalid Render deployment response'); });
+          }
+          async function latest() {
+            const rows = await request('?limit=1');
+            if (!Array.isArray(rows) || (rows.length && !rows[0]?.deploy?.id)) throw Error('Invalid Render deploy history');
+            return rows[0]?.deploy;
+          }
+
+          const active = new Set(['created','queued','build_in_progress','pre_deploy_in_progress','update_in_progress','live']);
+          const previous = await latest();
+          // Send at most one POST. A queued or lost response can still start a deployment.
+          let deploy = previous?.commit?.id === REVISION && active.has(previous.status)
+            ? previous : await request('', 'POST');
+          for (let attempt = 0; attempt < 36; attempt++) {
+            if (deploy) {
+              if (!/^dep-[a-z0-9]+$/.test(deploy.id)) throw Error('Invalid Render deploy ID');
+              if (!active.has(deploy.status)) throw Error('Render deployment failed or was superseded. Check ' + deploy.id);
+              if (deploy.status === 'live') {
+                if (deploy.commit?.id !== REVISION) throw Error('Live revision differs from the tested revision. Check ' + deploy.id);
+                console.log('Verified live evidence deployment', deploy.id, REVISION);
+                break;
+              }
+            }
+            if (attempt === 35) throw Error('Deployment still unconfirmed. Check Render before retrying.');
+            await new Promise(resolve => setTimeout(resolve, 5000));
+            if (deploy) {
+              deploy = await request('/' + deploy.id);
+            } else {
+              const current = await latest();
+              if (current && current.id !== previous?.id) deploy = current;
+            }
+          }
+          NODE

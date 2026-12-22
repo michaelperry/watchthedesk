@@ -1,0 +1,39 @@
+#astra-watch{min-width:0;padding:17px 18px 13px;border-bottom:1px solid var(--edge);background:linear-gradient(135deg,#172925,#131b1c 58%);color:var(--ink);font-size:14px;line-height:1.38;overflow-wrap:anywhere}
+#astra-watch .aw-row,#aw-account{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#astra-watch [hidden]{display:none}
+#astra-watch button,#aw-mode{background:#1c2829;color:inherit;border:1px solid #425650;border-radius:6px;font-weight:500;font-family:inherit;font-size:13px;padding:6px 8px;min-height:33px;cursor:pointer}
+#astra-watch button:hover:not(:disabled),#aw-mode:hover{border-color:var(--green)}
+#astra-watch button:disabled{opacity:.45;cursor:default}
+#astra-watch button:focus-visible,#aw-mode:focus-visible{outline:2px solid var(--green)}
+#astra-watch a,.aw-now,.aw-fill{color:var(--green)}
+#astra-watch a{font-weight:600;font-size:13px}
+#astra-watch a:hover{text-decoration:underline}
+#aw-account{font:600 13px var(--mono);color:var(--green);padding:11px 0 9px;border-bottom:1px solid #ffffff1c}
+#aw-account:empty{display:none}
+#aw-account .aw-loss,.aw-caution{color:#ffaf97}
+#aw-body{margin:11px 0 13px}
+#aw-body h3{font-size:17px;line-height:1.22;letter-spacing:-.02em;margin:5px 0}
+.aw-game,.aw-detail{color:var(--dim);font-size:13px}
+.aw-prices,.aw-result,.aw-now{font:500 12px/1.55 var(--mono);margin-top:5px}
+.aw-prices,.aw-call{color:#aed2ff}
+.aw-reason,.aw-caution{margin-top:7px}
+#astra-watch details{color:var(--dim);font-size:13px;margin-top:10px}
+#astra-watch summary{cursor:pointer;width:fit-content}
+#astra-watch details p{margin-top:6px}
+#aw-picks{border-top:1px solid var(--edge);padding-top:9px;margin-top:9px}
+.aw-pick{font-size:13px;margin-top:3px}
+.aw-pick::first-letter{text-transform:uppercase}
+#scores h2{font-size:16px;padding:14px 18px}
+#scores #games{position:relative;inset:auto;flex:1 1 0;min-height:156px;overflow:auto}
+@media(max-width:900px){
+ #scores #games{position:static;flex:auto;height:auto;max-height:55vh}
+ #astra-watch{padding:14px 16px}
+ #astra-watch button,#aw-mode{min-height:38px}
+}
+/* Keep the live picture in sight as a portrait viewer scrolls to a decision. */
+@media(max-width:900px) and (orientation:portrait){
+ #app .broadcast:has(#astra-watch){overflow:clip}
+ #app .broadcast:has(#astra-watch) #player{display:contents}
+ #app .broadcast:has(#astra-watch) #stage{position:sticky;top:0;z-index:4;box-shadow:0 3px 16px #0006}
+ #aw-body,#astra-watch button,#aw-mode{scroll-margin-top:57vw}
+}

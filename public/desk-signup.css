@@ -1,0 +1,95 @@
+/* A single inline invitation. The header link takes over below the form. */
+.desk-board-app:has(#games-panel:not([hidden]) #subscribe) .desk-email-link:not([data-past-signup]):not(:focus-visible) {
+  visibility:hidden;pointer-events:none
+}
+.desk-board-app [data-desk-growth="home"] {padding:0;margin:0 0 1.15rem;border:0}
+.desk-board-app #subscribe {
+  display:grid;grid-template-columns:auto auto minmax(0,1fr);
+  grid-template-areas:"copy channels form";gap:clamp(.8rem,2vw,1.5rem);align-items:center;
+  border:0;background:none;padding:0;text-align:left;line-height:1.4;
+}
+.desk-board-app #subscribe .signup-copy p {
+  position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap
+}
+.desk-board-app #games-panel .daily-header {padding-bottom:.95rem}
+#subscribe .signup-copy{grid-area:copy;min-width:0}
+.desk-board-app #subscribe h2 {color:#f4f8ef;font:650 1.1rem/1.2 var(--display);letter-spacing:-.03em;margin:0}
+.desk-board-app #subscribe p {font:.93rem/1.4 var(--display);color:#c2cebd;margin:.3rem 0 0}
+.desk-board-app #subscribe .desk-subscribe-status {color:var(--accent);font-weight:550;margin-top:.6rem}
+.desk-board-app #subscribe .desk-subscribe-status:empty {display:none}
+.desk-board-app #subscribe .desk-subscribe-status[data-error],
+.desk-board-app #subscribe form:has([aria-invalid=true]) .desk-subscribe-status {color:#ffc296}
+#subscribe #signup-channels {
+  grid-area:channels;display:flex;align-items:stretch;border:1px solid #485143;
+  background:#0e120d;border-radius:9px;padding:3px;gap:2px;
+}
+#signup-channels button {
+  flex:1;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:40px;
+  border:1px solid transparent;border-radius:6px;padding:0 .78rem;
+  font:600 .94rem/1.2 var(--display);color:#d3dacd;background:transparent;
+}
+#signup-channels button:hover {background:#232d21}
+#signup-channels button[aria-pressed=true] {color:var(--accent);border-color:#5d7850;background:#263820}
+#signup-channels svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.desk-board-app #subscribe form {grid-area:form;min-width:0;margin:0}
+.desk-board-app #subscribe [hidden] {display:none!important}
+#subscribe .signup-sr {position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}
+.desk-board-app #subscribe .desk-subscribe-fields > input {min-height:48px;padding:.6rem .82rem;border-color:#586151;border-radius:7px}
+.desk-board-app #subscribe .desk-subscribe-fields input::placeholder {color:#a7aea2}
+.desk-board-app #subscribe .desk-subscribe-fields button[type=submit] {
+  color:#111c0b;background:var(--accent);font:700 .98rem/1.2 var(--display);min-height:48px;
+  padding:.55rem 1.05rem;white-space:nowrap;border:1px solid var(--accent);border-radius:7px;
+}
+.desk-board-app #subscribe .desk-subscribe-fields button[type=submit]:hover {background:#daf9c2}
+.desk-board-app #subscribe .desk-subscribe-fields button:disabled {opacity:.65;cursor:wait}
+.desk-board-app #subscribe input[type=checkbox] {flex:none;width:18px;height:18px;min-height:18px;padding:0;margin:.08rem 0 0;accent-color:var(--accent)}
+.desk-board-app #subscribe form :is(.signup-consent,.desk-subscribe-choice) {
+  display:flex;align-items:flex-start;gap:.55rem;color:#d3ddce;cursor:pointer;
+  margin:.68rem 0 0;font:400 .9rem/1.4 var(--display);
+}
+.desk-board-app #subscribe :focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.desk-board-app #subscribe [aria-invalid=true] {outline:2px solid #ffb27d;outline-offset:2px}
+.desk-board-app .shell.masthead:has(#tab-record) .desk-nav .desk-email-link {
+  background:#121a10;border-color:#4c6442;color:var(--accent);font-weight:600;
+}
+.desk-board-app .shell.masthead:has(#tab-record) .desk-nav .desk-email-link:hover {background:#24351e}
+@media (min-width:960px) {
+  .desk-board-app #subscribe {grid-template-columns:minmax(10rem,1fr) auto minmax(23rem,1.55fr)}
+  .desk-board-app #subscribe h2 {font-size:1.2rem}
+}
+@media (max-width:850px) {
+  #signup-channels button {gap:.35rem;padding-inline:.55rem;font-size:.9rem}
+  #signup-channels svg {width:16px;height:16px}
+  .desk-board-app #subscribe .desk-subscribe-fields button[type=submit] {padding-inline:.75rem;font-size:.93rem}
+  .desk-board-app #subscribe .desk-subscribe-fields > input {padding-inline:.65rem}
+}
+@media (max-width:635px) {
+  .desk-board-app #subscribe {grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"copy channels" "form form";gap:.5rem}
+  .desk-board-app #subscribe h2 {letter-spacing:-.025em}
+  .desk-board-app #games-panel .daily-header {padding-bottom:.7rem}
+  #subscribe #signup-channels {padding:2px}
+  #signup-channels button {min-height:40px}
+}
+@media (max-width:370px) {
+  .desk-board-app #subscribe h2 {font-size:1rem}
+  #signup-channels svg {display:none}
+  #signup-channels button {padding-inline:.6rem}
+}
+.desk-board-app #episode-waitlist #subscribe {
+  grid-template-columns:minmax(0,1fr);grid-template-areas:"copy" "channels" "form";
+  gap:1rem;align-items:stretch;padding:0;margin:0;border:none;background:transparent;
+}
+.desk-board-app #episode-waitlist #subscribe h2 {font-size:1.55rem}
+.desk-board-app #episode-waitlist #subscribe .signup-copy p {
+  position:static;clip-path:none;width:auto;height:auto;white-space:normal;overflow:visible
+}
+.desk-board-app #episode-waitlist #subscribe .desk-subscribe-fields > :is(input,button) {flex:none;width:100%}
+/* Number, permission and submit stay in that tab order, including in the dialog. */
+.desk-board-app #subscribe .signup-phone-fields {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.6rem .5rem;
+}
+.desk-board-app #subscribe .signup-phone-fields #signup-phone {width:100%}
+.desk-board-app #subscribe .signup-phone-fields .signup-consent {grid-column:1/-1;grid-row:2;margin:0}
+.desk-board-app #subscribe .signup-phone-fields button {grid-row:1;grid-column:2}
+.desk-board-app #subscribe .signup-consent #signup-permission {width:18px;min-width:18px;max-width:18px;min-height:18px;flex:none;padding:0;border:0}
+.desk-board-app #episode-waitlist #subscribe .signup-phone-fields {display:flex;flex-direction:column}

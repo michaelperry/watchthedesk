@@ -35,6 +35,6 @@ The runner downloads artifacts under ignored `work/scenario-runs/`. Browser hist
 
 ## Verification
 
-Run `node --test tests/*.test.mjs` and `npm run build`. The scenario tests cover fee/depth arithmetic, budget and source validation, stale/started markets, direct provider identities for all five Anchors, no inference without authorization, sanitized display output, and natural-language amount parsing. Mock-provider tests do not establish production credential validity; a real protected workflow run is needed for that.
+Run `npm test` and `npm run build`. The scenario tests cover fee/depth arithmetic, budget and source validation, stale/started markets, direct provider identities for all five Anchors, no inference without authorization, sanitized display output, and natural-language amount parsing. Mock-provider tests do not establish production credential validity; a real protected workflow run is needed for that.
 
 Neon uses its supported low thinking setting and a 6,000-token combined output allowance to leave room for a complete JSON ballot. Incomplete provider responses remain held, with their originals encrypted.

@@ -20,7 +20,7 @@ function inputs(){
 }
 function harness(t){
  const sql=new DatabaseSync(':memory:');
- for(const f of ['0000_closed_aqueduct.sql','0001_dapper_mathemanic.sql','0011_desk_morning_email.sql'])sql.exec(readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8'));
+ for(const f of ['0000_closed_aqueduct.sql','0001_dapper_mathemanic.sql','0020_desk_morning_email.sql'])sql.exec(readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8'));
  sql.exec('PRAGMA foreign_keys=ON');
  const db={
   prepare(query){
@@ -48,12 +48,14 @@ function harness(t){
  return {sql,env,sent,provider,signup,formToken,confirm,call,tick,ref,setOutcome(fn){outcome=fn;}};
 }
 
-test('build manifest binds the approved episode to its actual exact fixture; Terminal output stays unchanged',()=>{
+test('morning manifest uses the Terminal fixture and adds its verified start time',()=>{
  const desk=readFileSync(new URL('../public/desk.js',import.meta.url),'utf8'),schedule=readFileSync(new URL('../public/desk-schedule.js',import.meta.url),'utf8');
  const records=terminalEditions(desk);
- assert.ok(records.some(r=>r.day==='2026-12-08'));assert.ok(records.every(r=>!('fixture' in r)));
+ const episode=records.find(r=>r.day==='2026-12-08');
+ assert.equal(episode.fixture,'ncaam-ncaa-6651424');
+ assert.ok(records.every(r=>!('startsAt' in r)));
  const manifest=morningEmailEditions(desk,schedule,new Date('2026-12-08T17:00:00Z'));
- const hou=manifest.episodes.find(x=>x.day==='2026-12-08');assert.equal(hou.fixture,'ncaam-ncaa-6651424');
+ const hou=manifest.episodes.find(x=>x.day==='2026-12-08');assert.equal(hou.fixture,episode.fixture);
  assert.match(hou.page,/houston-alabama-dec08/);assert.equal(hou.startsAt,'2026-12-08T23:30:00Z');
 });
 
