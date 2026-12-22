@@ -3,6 +3,21 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
+// The CLI tests mock both entry points. Also load the real worker and
+// the scanner's lazy imports before Render replaces the running instance.
+test('production worker and market discovery entry points load offline',async()=>{
+ const entries=[
+   [import('../scripts/desk-scenario-remote.mjs'),'runRemoteBackground'],
+   [import('../scripts/desk-autopilot/feed.mjs'),'runFeed'],
+   [import('../scripts/desk-autopilot/picks/fixtures.mjs'),'discoverSlate'],
+   [import('../scripts/desk-autopilot/astra/markets.mjs'),'captureMarkets'],
+   [import('../scripts/desk-autopilot/astra/analyze.mjs'),'prepareIntraday']
+ ];
+ await Promise.all(entries.map(async ([module,name])=>{
+   assert.equal(typeof (await module)[name],'function',name);
+ }));
+});
+
 // Exercise the actual CLI guard and signal handlers in an isolated process.
 const entry=fileURLToPath(new URL('../scripts/desk-scenario-background.mjs',import.meta.url));
 const harness=`
