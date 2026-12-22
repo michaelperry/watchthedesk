@@ -2,6 +2,14 @@
 
 The public simulator uses anonymous browser ownership. D1 execution claims prevent duplicate provider work. The dedicated Node worker assembles inputs, counts tokens and calls all five model APIs independently of browser requests. The Site handles short storage operations, visitor ownership and email delivery. The worker never invokes the paid-analysis retry route.
 
+## Scanner deployments
+
+The scanner and remote simulator run together in [the Render worker](https://dashboard.render.com/worker/srv-dcab5gek1f9s739ctnrg). Push or merge changes to `main` to deploy. The worker's [Blueprint](../render-scenario-background.yaml) lists the watched paths and runs the offline feed, discovery, trading and startup tests before switching versions. Keep the build filters in sync with any new dependency directories. Changes confined to `docs/` or `public/` do not restart the worker.
+
+Check the commit and live status in Render, then check the new instance's `paper_price_samples` logs for accepted quotes. For a scheduled discovery round, compare the `paper_market_scan` entry with the scan time and eligible counts on [Live Trades](https://watchthedesk.com/trades). An idle scan can mean the current quarter-hour has already been processed.
+
+## Running the worker
+
 Run the independent process with Node 22 or newer:
 
 ```sh
