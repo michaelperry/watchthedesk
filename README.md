@@ -21,7 +21,7 @@ npm run build
 
 ### Database upgrades
 
-Use one migration history per database. The Drizzle journal includes the ordered SQL migrations through `0017_trade_push`. For a database previously managed with individual SQL files, reconcile the migration history before switching to a journal-based runner. In particular, check for the `desk_growth_events.new_contact` column before applying `0015`. Replaying that migration on a database that already has the column will fail.
+Use one migration history per database. The [Drizzle journal](drizzle/meta/_journal.json) lists the SQL migrations in application order. For a database previously managed with individual SQL files, reconcile the migration history before switching to a journal-based runner. In particular, check for the `desk_growth_events.new_contact` column before applying `0015`. Replaying that migration on a database that already has the column will fail.
 
 The public source excludes production credentials, subscriber records, unpublished review assets, the hosted project ID and stored broadcast media. Morning Picks and its episode archive are retired. The production database binding is configured separately, and email is disabled unless explicitly configured.
 
