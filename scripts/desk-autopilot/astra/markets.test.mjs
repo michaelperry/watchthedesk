@@ -41,8 +41,10 @@ async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,of
  assert.ok(requests.every(([host,path,method])=>['site.api.espn.com','site.web.api.espn.com','gamma-api.polymarket.com','clob.polymarket.com'].includes(host)&&(method==='GET'||method==='POST'&&path==='/books')));
  return {...result,pm:result.markets.filter(x=>x.source==='Polymarket international'),espn:result.markets.filter(x=>x.source==='ESPN / DraftKings')};
 }
-test('intraday props above the $10 game ceiling never consume player research slots',async()=>{
- const x=await run({intraday:{slot:T},updateBooks:books=>books.map(b=>({...b,min_order_size:'20'}))});
+test('intraday props can cost above $10 but must fit the daily budget before research',async()=>{
+ const deep=await run({intraday:{slot:T},updateBooks:books=>books.map(b=>({...b,min_order_size:'20'}))});
+ assert.equal(deep.coverage.props.requestedPlayers,1);
+ const x=await run({intraday:{slot:T},updateBooks:books=>books.map(b=>({...b,min_order_size:'250'}))});
  assert.equal(x.coverage.props.researchExclusions.no_intraday_fill,1);
  assert.equal(x.coverage.props.requestedPlayers,0);assert.equal(x.coverage.props.researchRequests,0);
 });

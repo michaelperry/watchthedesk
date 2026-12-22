@@ -27,7 +27,9 @@ Use `await gradeEdition(edition, {get: fetch, now: Date.now()})` from `settle.mj
 
 Each Pacific day starts with $100. Older books keep their own cash and outstanding contracts until they close. Never rewrite an opening or transfer a late payout between days. A new active-v2 scan can manage an existing signed opening prospectively.
 
-The active policy sizes buys using estimated return at the fee-inclusive ask, with a one-cent allowance and a quarter of the bid-ask gap reserved for uncertainty. This estimate guides review and does not count as profit. Each order needs an explicit decision and a fresh price with enough size. Every new purchase, including each addition, must cost at least $5 including fees and satisfy the venue’s minimum share quantity. If the approved size, remaining risk, share cap, available cash or depth leaves less, skip the order. Earlier receipts stay unchanged. A sale credits the actual net bid once, even when the proceeds are below $5. Purchases may exceed $100 over a day only by reusing returned cash.
+Each trader chooses the dollar amount for each purchase. Count every OPEN and BUY, including additions and fees, toward that trader’s $100 daily budget. One qualifying pick can use the full budget. There is no separate dollar cap per game or contract and no fixed share limit. Each purchase requires at least $5, the venue’s minimum share quantity, a qualifying estimated return, and enough executable depth. Earlier receipts stay unchanged.
+
+Sale and settlement proceeds go back to cash exactly once and affect equity and P&L. They never restore the daily purchase budget. When less than $5 remains, the book can still be marked, sold or settled. Historical books that already spent more than $100 keep all receipts and have no budget left.
 
 Account return is the change in marked equity divided by the original $100. Show it only with complete marks. Closed ROI is realized profit divided by the basis of the contracts sold or settled. Use that same denominator within each market type. A pending grade has no place in closed ROI.
 

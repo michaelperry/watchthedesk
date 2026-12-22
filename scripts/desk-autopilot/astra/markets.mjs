@@ -4,10 +4,9 @@
 // Verified read-only Gamma discovery. No provider credentials or model calls.
 import {gamePhase,inWindow,LIVE_WINDOW} from './inplay.mjs';
 import {totalLine,schoolMatch} from './totals.mjs';
-import {CONTRACT_CAP,MIN_BUY,MAX_SHARES} from './policy.mjs';
+import {DAILY_BUDGET,MIN_BUY} from './policy.mjs';
 const liveCollege={ncaaf:'12756',ncaam:'10470'};
 export const SPORTS_SERIES={nba:'10345',nfl:'12185',nhl:'10346'};
-export const MAX_PAPER_GAME_RISK=CONTRACT_CAP;
 const PROP_TYPES=new Set(['points','rebounds','assists','threes','steals','blocks','passing_yards','rushing_yards','receiving_yards','receptions','passing_touchdowns','anytime_touchdowns','two_plus_touchdowns','longest_reception','first_touchdowns']);
 const asArray=value=>{if(Array.isArray(value))return value;try{const a=JSON.parse(value);return Array.isArray(a)?a:[]}catch{return []}};
 const norm=value=>String(value??'').normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu,' ').toLowerCase().trim();
@@ -590,14 +589,14 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const candidatesForLogs=pricedProps.filter(m=>{
   if(intraday){
    if(excluded.has(m.id)||held.has(m.fixtureId)||heldEvents.has(eventIds.get(m.fixtureId))){count(reasons,'already_covered');return false;}
-   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.max(MIN_BUY,o.minStake)<=Math.min(MAX_PAPER_GAME_RISK,o.maxStake,MAX_SHARES/o.decimalPrice))){
+   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.max(MIN_BUY,o.minStake)<=Math.min(DAILY_BUDGET,o.maxStake))){
     count(reasons,'no_intraday_fill');return false;
    }
   }
   if(!verified.has(m.fixtureId)){count(reasons,'missing_game');return false;}
   if(m.sourceTriggerDiffers&&!hasVerifiedPropTiming(m)){count(reasons,'unverified_resolution_trigger');return false;}
   if(Date.parse(m.expiresAt)<researchAt+52000){count(reasons,'near_expiry');return false;}
-  if(!intraday&&!m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(99,Math.floor(o.maxStake)))){count(reasons,'no_whole_dollar_fill');return false;}
+  if(!intraday&&!m.outcomes.some(o=>Math.ceil(o.minStake)<=Math.min(DAILY_BUDGET,Math.floor(o.maxStake)))){count(reasons,'no_whole_dollar_fill');return false;}
   if(m.sourceTriggerDiffers)diagnostics.verifiedLaterTriggers++;
   return true;
  });

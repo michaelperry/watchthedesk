@@ -48,7 +48,7 @@ test('balanced slate, both sides, source facts, recent player logs and a conserv
  const c=capture(),plan=prepare(c);
  assert.deepEqual(plan.coverage,{fixtureCount:3,h2h:1,spreads:1,player_prop:1});
  assert.equal(plan.choices.length,6);
- assert.equal(plan.choices[0].minStake,5);assert.equal(plan.choices[0].maxStake,10);
+ assert.equal(plan.choices[0].minStake,5);assert.equal(plan.choices[0].maxStake,35);
  assert.match(plan.prompt,/21,24,22,13,21,19/);assert.match(plan.prompt,/19-7/);
  assert.match(plan.prompt,/not_listed does not confirm/);
  assert.ok(plan.maxCents<=100);assert.equal(plan.maxCents,Math.ceil((28*plan.maxInputTokens+40*3200)/10000));
@@ -80,7 +80,7 @@ test('one exact Responses call binds quote fields, settlement identity, raw rece
  assert.deepEqual(edition.positions.map(p=>p.stake),[10,10,10]);
  assert.equal(edition.riskPolicy,'active-v2');
  assert.equal(body.text.format.schema.properties.positions.items.properties.stake.minimum,5);
- assert.equal(body.text.format.schema.properties.positions.items.properties.stake.maximum,10);
+ assert.equal(body.text.format.schema.properties.positions.items.properties.stake.maximum,100);
  assert.match(body.input,/1 to 8 singles/);assert.match(body.input,/3% return after entry fees/);
  const p=edition.positions[2];
  assert.ok(Math.abs(p.bidNet-.480004)<1e-8);
@@ -128,7 +128,7 @@ test('reject wrong day, expired pricing, stale quote, absent key and changed pla
 test('fails closed for invented quotes, invalid allocation, stake limits and weak evidence',async()=>{
  for(const [edit,code] of [
    [a=>a.positions[0].id='C999','unknown_choice'],[a=>a.positions[0].line=4,'invalid_plan'],
-   [a=>a.positions[0].stake=4,'invalid_stake'],[a=>a.positions[0].stake=11,'invalid_stake'],[a=>a.positions[2].stake=36,'invalid_stake'],
+   [a=>a.positions[0].stake=4,'invalid_stake'],[a=>a.positions[0].stake=101,'invalid_stake'],[a=>a.positions[2].stake=36,'invalid_stake'],
    [a=>a.positions[2].stake=2,'invalid_stake'],[a=>a.positions[0].probability=0,'invalid_probability'],
    [a=>a.positions[0].probability=1.2,'invalid_probability'],
    [a=>a.positions.length=0,'invalid_plan'],[a=>a.decision='pass','invalid_plan'],[a=>a.summary='Because','invalid_plan'],
@@ -177,7 +177,7 @@ test('verified reserve ideas carry a fair value but never count as opening stake
  answer.watchlist=[idea,idea,{...idea,id:'bogus'},{...idea,id:answer.positions[2].id}];
  const {edition}=await run(plan,answer);assert.equal(edition.positions.length,3);
  assert.equal(edition.positions.reduce((n,p)=>n+p.stake,0),30);assert.equal(edition.watchlist.length,1);
- assert.equal(edition.watchlist[0].marketId,'pm:14');assert.ok(edition.watchlist[0].probability<.49);assert.equal(edition.watchlist[0].stake,10);
+ assert.equal(edition.watchlist[0].marketId,'pm:14');assert.ok(edition.watchlist[0].probability<.49);assert.equal(edition.watchlist[0].stake,35);
 });
 
 function solo(plan,probability,id=plan.choices[0].id,stake=10){
@@ -185,8 +185,8 @@ function solo(plan,probability,id=plan.choices[0].id,stake=10){
   positions:[{id,probability,stake,reason:'The evidence supports this side after comparing both prices.',
     risk:'The margin can vanish if the team performs below its recent level.'}],watchlist:[]};
 }
-test('one single is sufficient, the size cannot exceed the model ceiling or ten and cash stays uninvested',async()=>{
- for(const [estimate,proposal,stake] of [[.7,10,10],[.7,5,5],[.999,10,10],[.61,10,6]]){
+test('Astra can choose the full daily budget for one opening or leave cash for later',async()=>{
+ for(const [estimate,proposal,stake] of [[.7,10,10],[.7,5,5],[.999,100,100],[.61,67,67]]){
    const plan=prepare({capturedAt:iso(t),markets:[market(1)]}),a=solo(plan,estimate,undefined,proposal);
    const {edition:e}=await run(plan,a);
    assert.equal(e.decision,'allocate');assert.equal(e.positions.length,1);
@@ -194,11 +194,10 @@ test('one single is sufficient, the size cannot exceed the model ceiling or ten 
    assert.equal(e.positions[0].bidNet,null);
    const p=e.positions[0],ask=1/p.decimalPrice,adjusted=p.probability-.01-.25*.005;
    assert.ok(adjusted/ask-1>=.03);
-   assert.ok(stake<=4+40*(adjusted/ask-1-.03)+1e-9);
  }
 });
 test('barely positive gross opinions cannot fund an opening, even if all eight slots are free',async()=>{
- for(const probability of [.1,.55,.56,.58]){
+ for(const probability of [.1,.55,.56]){
    const plan=prepare(),a=solo(plan,probability,plan.choices.find(c=>c.market.kind==='h2h').id);
    a.watchlist=[{...a.positions[0],id:'mystery'}];
    const {edition:e}=await run(plan,a);
@@ -212,21 +211,18 @@ test('barely positive gross opinions cannot fund an opening, even if all eight s
  assert.deepEqual(e.positions.map(p=>p.kind),['h2h']);assert.equal(e.cash,90);
  assert.doesNotMatch(e.summary,/Three/);
 });
-test('a cheap underdog must still support $5 within 30 shares before a paid opening',async()=>{
+test('a cheap underdog may use the budget even when it buys more than 30 shares',async()=>{
  const m=market(1);
  Object.assign(m.outcomes[0],{decimalPrice:1.05,americanOdds:-2000});
  Object.assign(m.outcomes[1],{decimalPrice:16,americanOdds:1500});
- assert.throws(()=>prepare({capturedAt:iso(t),markets:[m]}),{code:'insufficient_fixtures',dispatched:false});
- Object.assign(m.outcomes[0],{decimalPrice:1.2,americanOdds:-500});
- Object.assign(m.outcomes[1],{decimalPrice:6,americanOdds:500});
  const next=prepare({capturedAt:iso(t),markets:[m]});
  const e=(await run(next,solo(next,.35,next.choices.find(c=>c.outcome.side==='home').id))).edition;
- assert.equal(e.positions[0].side,'home');assert.equal(e.positions[0].stake,5);assert.equal(e.cash,95);
+ assert.equal(e.positions[0].side,'home');assert.equal(e.positions[0].stake,10);assert.equal(e.cash,90);assert.equal(e.positions[0].decimalPrice,16);
 });
 test('fee schedule, executable bid, cost identity, depth and discount are verified before funding',async()=>{
  for(const edit of [m=>delete m.fee,m=>m.fee.exponent=2,m=>m.fee.rate=.08,m=>delete m.outcomes[0].bid,
     m=>m.outcomes[0].bid=.5,m=>m.outcomes[0].bid=.38,m=>m.outcomes[0].bid='0.49',
-    m=>m.outcomes[1].feePerShare=0,m=>m.outcomes.forEach(o=>o.minStake=10.01)]){
+    m=>m.outcomes[1].feePerShare=0,m=>m.outcomes.forEach(o=>o.minStake=35.01)]){
    const c=capture();edit(c.markets[2]);assert.equal(prepare(c).coverage.player_prop,0);
  }
  const c=capture();c.markets[2].outcomes[0].bid=.4;
@@ -234,7 +230,7 @@ test('fee schedule, executable bid, cost identity, depth and discount are verifi
  assert.equal((await run(p,solo(p,.61))).edition.decision,'pass');
  const thin=capture();thin.markets[2].outcomes[0].minStake=6;
  const q=prepare(thin);
- assert.equal((await run(q,solo(q,.61))).edition.decision,'pass');
+ await assert.rejects(()=>run(q,solo(q,.8,undefined,5)),/invalid_stake/);
  const constrained=capture();constrained.markets[2].outcomes[0].maxStake=4.80;
  const r=prepare(constrained);
  assert.ok(!r.choices.some(o=>o.outcome.tokenId===constrained.markets[2].outcomes[0].tokenId));
@@ -300,4 +296,14 @@ test('a diversified daily opening may fund eight independent games and retains t
  assert.deepEqual(edition.positions.map(p=>p.stake),Array(8).fill(10));
  assert.equal(edition.cash,20);
  await assert.rejects(()=>run(makePlan(),{...solo(plan,.7),positions}),/invalid_plan/);
+});
+
+test('opening commitments consume one budget in rank order and never round up a small remainder',async()=>{
+ for(const [first,expected] of [[60,[60,40]],[95,[95,5]],[96,[96]],[100,[100]]]){
+   const plan=prepare(),answer=picks(plan);
+   answer.positions[0].stake=first;answer.positions[1].stake=75;
+   const {edition}=await run(plan,answer);
+   assert.deepEqual(edition.positions.map(p=>p.stake),expected);
+   assert.equal(edition.cash,100-expected.reduce((n,x)=>n+x,0));
+ }
 });

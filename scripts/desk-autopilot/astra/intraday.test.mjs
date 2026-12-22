@@ -43,7 +43,7 @@ test('one eligible contract per market, both sides screened, exact identity reta
  assert.equal(prop.selection,'Player 1 under 18.5 points');
  assert.equal(prop.side,'under');assert.equal(prop.tokenId,'11');
  assert.equal(prop.playerInfo.samples.length,12);assert.equal(p.evidence.player.samples.length,15);
- assert.equal(prop.stake,10);assert.equal(prop.probability,.642857);
+ assert.equal(prop.stake,58);assert.equal(prop.probability,.642857);
  assert.match(prop.reason,/Screen only.*12 of 12/);assert.match(prop.risk,/DNP resolves to Under/);
  assert.equal(spread.side,'home');assert.match(spread.reason,/66.7%/);
  assert.equal(spread.selection,'Home 3 +2.5');
@@ -59,10 +59,10 @@ test('one eligible contract per market, both sides screened, exact identity reta
 test('mismatched comparison lines never provide false evidence, and minimum/maximum stakes are enforced',()=>{
  const s=market(1,'spreads'),dk=reference(s);
  dk.outcomes[0].line=-4.5;dk.outcomes[1].line=4.5;
- s.outcomes[0].minStake=10.01;s.outcomes[1].maxStake=13.78;
+ s.outcomes[0].minStake=100.01;s.outcomes[0].maxStake=120;s.outcomes[1].maxStake=13.78;
  const {candidates}=scan([s,dk]);
  assert.equal(candidates.length,1);assert.equal(candidates[0].side,'home');
- assert.equal(candidates[0].stake,10);assert.equal(candidates[0].probability,.5);
+ assert.equal(candidates[0].stake,13.78);assert.equal(candidates[0].probability,.5);
  assert.doesNotMatch(candidates[0].reason,/DraftKings/);
  s.outcomes[1].maxStake=5.8;
  assert.equal(scan([s,dk]).candidates[0].stake,5.8,'intraday capacity can still include fractional dollars');
@@ -75,12 +75,12 @@ test('unaffordable minimums cannot crowd tradable markets out of the eight revie
  const markets=Array.from({length:12},(_,i)=>market(100+i));
  const first=new Set(scan(markets).candidates.map(p=>p.marketId));
  assert.equal(first.size,8);
- for(const m of markets)if(first.has(m.id))for(const o of m.outcomes)o.minStake=10.20;
+ for(const m of markets)if(first.has(m.id))for(const o of m.outcomes)Object.assign(o,{minStake:100.20,maxStake:140});
  const {eligible,candidates}=scan(markets);
  assert.equal(eligible.h2h,4);assert.equal(candidates.length,4);
- assert.ok(candidates.every(p=>!first.has(p.marketId)&&p.stake===10));
- for(const o of markets[0].outcomes)o.minStake=10;
- assert.ok(scan([markets[0]]).candidates.some(p=>p.stake===10));
+ assert.ok(candidates.every(p=>!first.has(p.marketId)&&p.stake===58));
+ for(const o of markets[0].outcomes)Object.assign(o,{minStake:100,maxStake:140});
+ assert.ok(scan([markets[0]]).candidates.some(p=>p.stake===100));
 });
 test('verified history and both books are mandatory; duplicates, held games and ESPN-only lines are excluded',()=>{
  const a=market(1,'player_prop'),b=market(2,'player_prop'),c=market(3),d=market(4),e=market(5),f=market(6),g=market(7),h=market(8);
@@ -137,7 +137,7 @@ test('skip impossible net returns, stale sides and normalized aliases of games a
   Object.assign(o,{price,bid:price-.01,decimalPrice:1/(price+fee),feePerShare:fee,minStake:Math.ceil(500*(price+fee))/100});
  }
  reprice(a,.96);reprice(b,.05);
- assert.equal(scan([m]).eligible.h2h,0,'the only otherwise buyable side fits less than $5 at the share cap');
+ assert.equal(scan([m]).candidates[0].side,'home','the cheap side has enough depth even at more than 30 shares');
  reprice(a,.84);reprice(b,.17);
  a.sourceSeenAt=iso(-91000);
  assert.equal(scan([m]).candidates[0].side,'home');
