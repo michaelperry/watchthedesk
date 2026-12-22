@@ -3,11 +3,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const yaml=readFileSync(new URL('../.github/workflows/desk-sportsbook-snapshot.yml',import.meta.url),'utf8');
 const body=yaml.split("          node --input-type=module <<'JS'\n")[1].split('\n          JS')[0]
- .split('\n').map(s=>s.slice(10)).join('\n').replace(/^main\(\).+$/m,'');
+ .split('\n').map(s=>s.slice(10)).join('\n').replace(/^main\(\).+$/m,'')
+ .replace("'./scripts/desk-autopilot/schedule.mjs'",JSON.stringify(new URL('../scripts/desk-autopilot/schedule.mjs',import.meta.url).href));
 const {captureSportsbookBatch,decodeFixtures}=await import('data:text/javascript;base64,'+Buffer.from(body).toString('base64'));
 const start='2026-12-12T01:00:00Z', now=Date.parse('2026-12-11T15:00:00Z');
 const cup={id:'0062600001',league:'NBA Cup',startsAt:start,away:'San Antonio Spurs',home:'Boston Celtics',sourceFixtureId:'0062600001',order:'vs',source:'nbaDec11-0062600001'};
-const fixtures=(...games)=>decodeFixtures(games.map(x=>'  '+JSON.stringify(x)+',').join('\n'));
+const fixtures=(...games)=>decodeFixtures('const publishedFixtures=Object.freeze('+JSON.stringify(games)+');');
+test('the sportsbook captures the same games from published and compact schedules',()=>{
+ const pretty='const publishedFixtures = Object.freeze([\n  '+JSON.stringify(cup)+',\n]);';
+ assert.deepEqual(decodeFixtures(pretty),fixtures(cup));
+ assert.throws(()=>fixtures(cup,cup),/invalid_schedule/);
+ assert.throws(()=>decodeFixtures('const publishedFixtures=Object.freeze([run()]);'),/invalid_schedule/);
+});
 const teams=[cup.away,cup.home];
 const event=(reverse=false,when=start)=>({id:'a'.repeat(32),sport_key:'basketball_nba',away_team:teams[reverse?1:0],home_team:teams[reverse?0:1],commence_time:when,
  bookmakers:[{key:'draftkings',title:'DraftKings',markets:[

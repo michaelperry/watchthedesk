@@ -1,4 +1,5 @@
 import {deflateRawSync} from 'node:zlib';
+import {checkChannelEvidence} from './desk-channel-evidence.mjs';
 import {discoverSportsMarkets} from '../lib/market-discovery.mjs';
 import {collectPlayerResearch} from '../lib/player-research.mjs';
 import {collectNflverseEvidence} from '../lib/nflverse-evidence.mjs';
@@ -62,5 +63,9 @@ if(process.argv[1]===new URL(import.meta.url).pathname){
  const capturedAt=new Date().toISOString(),team=await post('evidence',{capturedAt,evidence:data.evidence,sourcesStatus:data.sourcesStatus});
  for(const league of ['nba','nfl']){const players=data.players.filter(p=>p.league===league);if(!players.length)continue;const value={players,coverage:data.researchCoverage,failures:data.researchFailures.filter(f=>f.marketId&&String(f.marketId).length<120),discoveryCoverage:data.discoveryCoverage};const payload=deflateRawSync(Buffer.from(JSON.stringify(value))).toString('base64');if(Buffer.byteLength(payload)>1300000)throw Error('Compressed player research exceeds the protected upload bound. Existing feed was preserved.');const result=await post('research',{capturedAt,league,encoding:'deflate-base64-v1',payload});console.log(`Player research refreshed: ${league}, ${result.players} verified profiles.`)}
  console.log(`Sports evidence refreshed: ${team.records} future fixtures, ${data.players.length} player profiles; ${data.discoveryCoverage.marketsScreened} markets screened at ${capturedAt}. No model inference or wager sent.`);
- console.log(JSON.stringify({event:'evidence_sources',sources:data.sourcesStatus}));
+ // Identify the deployed revision that actually completed the scheduled upload.
+ const revision=process.env.RENDER_GIT_COMMIT||process.env.GITHUB_SHA;
+ console.log(JSON.stringify({event:'evidence_sources',revision:/^[a-f0-9]{40}$/.test(revision)?revision:undefined,sources:data.sourcesStatus}));
+ // Check the show only after the protected evidence uploads have succeeded.
+ console.log(JSON.stringify({event:'channel_price_check',...await checkChannelEvidence()}));
 }

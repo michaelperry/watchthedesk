@@ -62,7 +62,8 @@ export function sportsbookPaperProviders({env,rates,get=fetch,clock=Date.now,rec
    responseId=gem?x.responseId:x.id??res.headers.get('x-request-id');
    const u=gem?x.usageMetadata:x.usage;
    usage=gem?{inputTokens:u?.promptTokenCount,outputTokens:(u?.candidatesTokenCount??0)+(u?.thoughtsTokenCount??0)}:{inputTokens:u?.input_tokens,outputTokens:u?.output_tokens};
-   if(!done||servedModel!==trusted.model||!code(responseId)||!int(usage.inputTokens)||!int(usage.outputTokens)||
+   if(!done){verdict='provider_output_incomplete';throw Error(verdict);}
+    if(servedModel!==trusted.model||!code(responseId)||!int(usage.inputTokens)||!int(usage.outputTokens)||
     usage.inputTokens<1||usage.outputTokens<1||usage.outputTokens>maxOutputTokens)throw Error(verdict);
    const text=gem?x.candidates[0].content.parts.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join(''):
     cl?x.content.filter(p=>p.type==='text').map(p=>p.text).join(''):textOut(x);
@@ -78,3 +79,4 @@ export function sportsbookPaperProviders({env,rates,get=fetch,clock=Date.now,rec
  }
  return {prepare,dispatch};
 }
+

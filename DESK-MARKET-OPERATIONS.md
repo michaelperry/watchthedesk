@@ -9,3 +9,13 @@ Product contract: 100% of scheduled game cards get a market status, not necessar
 - **Operating cadence:** Reconcile before the Pacific day rollover, verify next slate by the 7 a.m. PT release check, then refresh verified pregame prices throughout the day. Gap recovery is a separate lookup of the venue catalog or price history, not a fallback to another game or another provider. The Nov 29–30 mapping is the initial delivered inventory; unattended discovery for future slates is not yet enabled.
 
 Primary venue references: [league events](https://docs.polymarket.us/api-reference/sports/get-events-by-league-slug), [price history](https://docs.polymarket.us/api-reference/price-history/get-price-history), and [BBO](https://docs.polymarket.us/api-reference/markets/get-market-bbo).
+
+## Best price: Kalshi and Polymarket US
+
+`/api/desk-best-price?day=YYYY-MM-DD` compares the same full-game winner contract on both venues for today and the next two Pacific days. It is off until `DESK_BEST_PRICE_DATA_RIGHTS` is `1`. Set it only after confirming the right to display both feeds. When off, no venue is contacted and the page shows nothing.
+
+- **Match:** Fixtures come from the published live board. Polymarket must share the exact start; Kalshi must share the Eastern game date. Both teams must match one way round, and exactly one fixture and one event may claim each other. Otherwise the game has no comparison.
+- **Price:** The Yes ask on each team plus the standard taker fee. Polymarket's rate is each market's `feeCoefficient`. Kalshi's is 0.07 times the series `fee_multiplier`; the 0.07 base is not in its API, so recheck it against Kalshi's fee schedule. Account tiers and promotions are ignored.
+- **Admission:** Two-sided books at most 10¢ wide. Kalshi must have $10 available at the ask. Polymarket's league feed has no size, so its depth is not checked.
+- **Label:** Under 1% apart is “about even”. This compares price only. It is not a prediction or an Anchor pick.
+- **Refresh:** Shared for two minutes. A failed league keeps its last prices with their original time for up to ten minutes. Everything disappears at the scheduled start.

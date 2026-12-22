@@ -9,8 +9,22 @@ services:
     region: oregon
     plan: 0.5c-512mb
     numInstances: 1
-    autoDeployTrigger: off
-    buildCommand: node --check scripts/desk-scenario-background.mjs
+    autoDeployTrigger: commit
+    # The scanner shares this process with the remote scenario executor.
+    buildFilter:
+      paths:
+        - render-scenario-background.yaml
+        - scripts/desk-scenario-*.mjs
+        - scripts/desk-autopilot/**
+        - lib/**
+        - worker/**
+        - tests/background-feed.test.mjs
+        - package*.json
+    buildCommand: >-
+      node --check scripts/desk-scenario-background.mjs &&
+      node --test tests/background-feed.test.mjs
+      scripts/desk-autopilot/feed.test.mjs scripts/desk-autopilot/discovery.test.mjs
+      scripts/desk-autopilot/astra/*.test.mjs
     startCommand: node scripts/desk-scenario-background.mjs
     maxShutdownDelaySeconds: 300
     envVars:

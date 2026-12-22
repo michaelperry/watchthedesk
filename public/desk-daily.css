@@ -51,7 +51,7 @@
 .dd .dd-card .dd-unavailable:empty,.dd .dd-share-status:empty{display:none}
 .dd .dd-disclosure{margin-top:.8rem;border-bottom:1px solid var(--dd-line);padding-bottom:.55rem}
 .dd .dd-disclosure>summary{cursor:pointer;padding:.38rem 0;font-size:.95rem;color:var(--dd-ink);font-weight:650}
-.dd .dd-disclosure .dd-coverage,.dd .dd-disclosure .dd-delivery{margin:.5rem 0 .3rem}
+.dd .dd-disclosure .dd-coverage{margin:.5rem 0 .3rem}
 .dd .dd-foot{margin-top:.85rem}
 @media(max-width:960px){.dd .dd-cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:620px){.dd .dd-cards{grid-template-columns:minmax(0,1fr)}.dd .dd-card{grid-column:auto}.dd .dd-edition-bar{align-items:stretch}.dd .dd-disclosure .dd-coverage>dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -63,3 +63,87 @@
 .dd .dd-projected-return .dd-muted{font-size:.875rem;line-height:1.38;margin-top:.24rem;overflow-wrap:anywhere}
 .dd .dd-projected-return .dd-return-positive{color:var(--dd-lime)}
 .dd .dd-projected-return .dd-return-negative{color:#ffaaa1}
+
+/* The Astra combination leads. Historical reports and examples stay secondary. */
+#desk-combo-root:empty{display:none}
+#simulator .dd-reports{border-top:1px solid var(--dd-line);padding-top:1.15rem;margin-top:1.25rem}
+#simulator .dd-report-title{color:var(--dd-muted);font-size:1rem;min-height:44px;font-weight:600;padding:.5rem 0}
+#simulator .dd-reports[open]>.dd-report-title{color:var(--dd-ink)}
+#simulator .dd-reports .dd-bankroll{display:inline-flex;gap:.55rem;align-items:baseline;flex-wrap:wrap;margin-bottom:1rem}
+#simulator .dd-reports .dd-edition-bar .dd-eyebrow{display:block}
+#simulator .dd-example{margin-top:1rem;border-top:1px solid var(--dd-line);padding-block:.75rem}
+#simulator .dd-example summary{color:var(--dd-muted);min-height:44px;padding-block:.55rem;font-weight:600}
+#simulator .dd-example p{margin-bottom:.6rem}
+#simulator .dd-example a{display:inline-block;padding-block:.6rem}
+#simulator .dd-signup{font-size:.9rem;color:var(--dd-lime);min-height:44px}
+#simulator .dd-delivery{scroll-margin-top:5rem;margin-top:1.5rem;padding:clamp(1rem,3vw,2rem);gap:clamp(1rem,3vw,2.75rem)}
+#simulator .dd-delivery-intro,#simulator .dd-delivery-content{min-width:0;overflow-wrap:anywhere}
+#simulator .dd-delivery h2{font-size:clamp(1.4rem,3vw,1.85rem)}
+#simulator .dd-delivery-content>.dd-muted{margin-bottom:.8rem}
+#simulator .dd-delivery-form .dd-button{align-self:flex-start}
+#simulator .dd-channel-tabs{flex-wrap:wrap}
+@media(max-width:620px){
+ #simulator .dd-delivery{grid-template-columns:minmax(0,1fr)}
+ #simulator .dd-delivery-form .dd-button{width:100%}
+}
+#simulator summary:focus-visible{outline:3px solid #fff;outline-offset:3px}
+
+/* Preserve the date picker above the journal while the opening portfolio folds away. */
+#simulator .dd-hero {display:flex;align-items:center;gap:15px 24px;flex-wrap:wrap;padding:8px 0 19px}
+#simulator .dd-trade-brand {display:grid;gap:9px;min-width:0;flex:1 1 460px}
+#simulator .dd-trade-title {display:flex;align-items:center;flex-wrap:wrap;gap:9px 15px}
+#simulator .dd-trade-description {font-size:clamp(.93rem,1.45vw,1.03rem);color:#c2ccc1;line-height:1.5;max-width:69ch}
+#simulator .dd-trade-brand .dd-title {font-size:clamp(2rem,4.5vw,3rem);margin:0!important;letter-spacing:-.055em}
+#simulator .dd-paper-badge {padding:4px 10px;border:1px solid #547040;border-radius:20px;background:#192516;color:#d5fa78;font:600 .8rem/1.4 ui-monospace,monospace}
+#simulator .dd-trade-controls {display:grid;gap:4px;min-width:0}
+#simulator .dd-trade-controls .dd-muted {font-size:.78rem}
+#simulator .dd-trade-controls .dc-tools {display:flex;align-items:center;gap:8px;min-width:0}
+#simulator .dd-trade-controls :is(select,button) {min-width:0;min-height:44px;padding:9px 13px;background-color:#171c17;border:1px solid #465544;color:var(--dd-ink);border-radius:7px;font-size:.92rem;line-height:1.35}
+#simulator .dd-trade-controls select {padding-right:34px;max-width:100%}
+#simulator .dd-trade-controls button:hover {border-color:var(--dd-lime)}
+#simulator .dd-hero .dd-signup {padding:6px 0;background:transparent;border:0;font-size:.86rem;text-underline-offset:4px}
+#simulator .dd-hero .dd-signup:hover {text-decoration:underline}
+#simulator>.dc-warning {font-size:.9rem;color:#ffd09e;margin-bottom:8px}
+#simulator>.dc-warning:empty {display:none}
+#simulator #desk-combo-root {scroll-margin-top:6rem;margin-bottom:12px}
+#desk-combo-root :is(.dd-original,.dd-whatif) {border-bottom:1px solid #364034;padding-block:3px}
+#desk-combo-root :is(.dd-original,.dd-whatif)>summary {cursor:pointer;min-height:48px;line-height:1.4;padding:13px 3px;font-size:1.08rem;font-weight:600;color:var(--dd-ink)}
+#desk-combo-root :is(.dd-original,.dd-whatif)>summary::marker {color:var(--dd-lime)}
+#desk-combo-root :is(.dd-original,.dd-whatif)>summary span {display:inline-block;margin-left:12px;color:var(--dd-muted);font-size:.87rem;font-weight:400}
+#desk-combo-root :is(.dd-original,.dd-whatif)[open] {padding-bottom:18px}
+#desk-combo-root .dd-whatif .dc-scenarios {margin:6px 0}
+@media(max-width:760px){
+ #simulator .dd-hero {gap:13px;align-items:center}
+ #simulator .dd-trade-controls {order:2;flex:1 1 330px}
+ #simulator .dd-hero .dd-signup {order:3}
+ #simulator .dd-trade-controls select {flex:1 1 auto}
+ #simulator .dd-trade-controls button {flex:none}
+ #simulator .dd-hero .dd-signup {min-height:36px}
+}
+@media(max-width:460px){
+ #simulator .dd-trade-brand {gap:7px}
+ #simulator .dd-hero {gap:6px 10px}
+ #simulator .dd-trade-controls :is(select,button) {font-size:.85rem;padding-inline-start:9px}
+ #simulator .dd-trade-controls button {padding-right:9px}
+ #desk-combo-root :is(.dd-original,.dd-whatif)>summary span {display:block;margin:4px 0 0 19px}
+}
+
+.dd-trade-follow{display:inline-block;color:inherit;font-size:13px;line-height:1.5;margin:6px 0 14px;text-underline-offset:4px}
+
+/* Waitlist validation and completed requests stay next to the submitted form. */
+#dd-report-delivery .dd-delivery-message:empty, #dd-report-delivery .dd-contact-feedback:empty {display:none}
+#dd-report-delivery :is(.dd-delivery-form,.dd-consent,.dd-delivery-content) {min-width:0;max-width:100%}
+#dd-report-delivery .dd-delivery-form :is(input:not([type=checkbox]),button) {min-width:0;max-width:100%;font-size:1rem}
+#dd-report-delivery .dd-delivery-form button {min-height:46px;white-space:normal}
+#dd-report-delivery .dd-consent {min-height:44px;cursor:pointer;align-items:flex-start}
+#dd-report-delivery .dd-consent input {margin:2px 0 0;min-width:20px;height:20px;flex:none}
+#dd-report-delivery .dd-contact-feedback {color:#ffb4a9;font-size:.93rem;line-height:1.45}
+#dd-report-delivery input[aria-invalid=true] {border-color:#ffb4a9;outline:2px solid #ffb4a9;outline-offset:2px}
+#dd-report-delivery .dd-interest-saved {border:1px solid #536d3e;background:#14230f;border-radius:8px;display:grid;gap:7px;padding:16px;scroll-margin-block:6rem 2rem}
+#dd-report-delivery .dd-interest-saved h3 {font-size:1.13rem;line-height:1.3;letter-spacing:-.02em;color:var(--dd-lime)}
+#dd-report-delivery .dd-interest-saved p {font-size:.93rem;color:var(--dd-ink)}
+#dd-report-delivery .dd-interest-saved p.dd-muted {color:var(--dd-muted);font-size:.88rem}
+@media(max-width:480px){
+ #dd-report-delivery .dd-channel-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dd-report-delivery .dd-channel {min-height:44px;padding:8px}
+}

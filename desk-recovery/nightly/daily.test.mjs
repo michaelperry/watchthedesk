@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runDaily} from './daily.mjs';
+import {dayAt,offsetDay} from './readiness.mjs';
+import {runSummary} from '../../scripts/desk-autopilot/driver.mjs';
+
+const start=Date.parse('2026-12-21T13:30:00Z'),day=dayAt(start),tomorrow=offsetDay(day,1);
+const incomplete=(fields={})=>({stage:'picks',status:'incomplete',day,remaining:1,remainingPickCents:100,
+  codes:[],confirmed:0,rejectionCounts:{},...fields});
+const success={stage:'picks',day,status:'verified',remaining:0,confirmed:1};
+const rejected=incomplete({rejectionCounts:{invalid_evidence:1}});
+const timeout=incomplete({codes:['provider_timeout'],recheckAt:start+905000});
+function view(missing=0,date=day) {
+  return {ready:!missing,scheduledCheck:{healthyFeed:true,verifiedSchedule:true},status:[day,tomorrow].map(d=>{
+    const gap=d===date?missing:0;
+    return {day:d,gate:gap?'picks_incomplete':d===day?'complete':'not_due',dueMissing:gap,eligible:1,
+      duePicks:5,postedValidatedPicks:5-gap,fullCoverageFixtures:gap?0:1,staleEligible:0,
+      completeByAnchor:{grok:1-gap,dot:1,muse:1,neon:1,claude:1},
+      earliestIncompleteStart:gap?'2026-12-21T16:00:00Z':null};
+  })};
+}
+async function simulate(replies,views,{mode='all',at=start,jump=0}={}) {
+  const runs=[],reads=[],waits=[],events=[];
+  let clock=at;
+  const r=await runDaily({env:{DESK_MODE:mode},now:()=>clock,wait:async ms=>{waits.push(ms);clock+=ms+jump;},
+    log:e=>events.push(e),
+    drive:async({env,claimDeadline})=>{
+      runs.push([env.DESK_MODE,clock,claimDeadline]);
+      const stages=replies[runs.length-1];assert.ok(stages,'unexpected reconciliation');
+      return {stages,day:dayAt(clock),ok:stages.every(s=>s.status==='verified')};
+    },
+    verify:async x=>{
+      reads.push(x);
+      const v=views[reads.length-1];if(v instanceof Error)throw v;
+      return v;
+    }});
+  return {r,reads,runs,waits,events};
+}
+test('a complete public day costs one signed pass and no extra claims, including an idempotent rerun',async()=>{
+  for(const mode of ['all','picks']){
+    const {r,runs,reads,waits}=await simulate([[success]],[view()],{mode});
+    assert.equal(r.ok,true);assert.equal(runs.length,1);assert.deepEqual(waits,[]);
+    assert.equal(reads[0].postRollover,true);
+    assert.match(runSummary(r),/1 of 1 games with five picks, 5 of 5 published/);
+  }
+});
+test('check, settle and Astra retain their exact scope',async()=>{
+  for(const mode of ['check','settle','astra']){
+    const {runs,reads}=await simulate([[rejected]],[],{mode});
+    assert.deepEqual(runs.map(x=>x[0]),[mode]);assert.equal(reads.length,0);
+  }
+});
+test('a validation rejection, released funds or interrupted wave can start a fresh picks-only pass',async()=>{
+  for(const gap of [rejected,incomplete({codes:['budget'],confirmed:20}),
+      incomplete({codes:['run_deadline','dispatch_stopped']})]){
+    const {r,runs}=await simulate([[gap],[success]],[view(1),view()]);
+    assert.equal(r.ok,true);assert.deepEqual(runs.map(x=>x[0]),['all','picks']);
+    assert.equal(runs[0][2],runs[1][2]);
+    assert.match(runSummary(r),/grok missing 1, earliest incomplete start 2026-12-21T16:00:00.000Z/);
+  }
+});
+test('an acknowledged timeout is revisited after the receipt window, including if other work was available first',async()=>{
+  const direct=await simulate([[timeout],[success]],[view(1),view()]);
+  assert.equal(direct.r.ok,true);assert.deepEqual(direct.waits,[905000]);
+  const queued=await simulate([[{...timeout,notAttempted:4}],[incomplete()],[success]],[view(1),view(1),view()]);
+  assert.deepEqual(queued.runs.map(x=>x[0]),['all','picks','picks']);
+  assert.ok(queued.runs[1][1]<timeout.recheckAt);assert.equal(queued.runs[2][1],timeout.recheckAt);
+  assert.equal(queued.r.ok,true);
+});
+test('a late public projection is read twice with no duplicate purchase, and missing readback fails closed',async()=>{
+  for(const first of [view(1),new Error('private error')]){
+    const {r,runs,reads}=await simulate([[success]],[first,view()]);
+    assert.equal(r.ok,true);assert.equal(reads.length,2);assert.equal(runs.length,1);
+    const fail=await simulate([[success]],[first,first]);
+    assert.equal(fail.r.ok,false);assert.equal(fail.runs.length,1);
+    assert.doesNotMatch(JSON.stringify(fail.events),/private error/);
+  }
+});
+test('no follow-up on ambiguous writes, passes, hard provider errors, exhausted budgets or locked slots',async()=>{
+  for(const fields of [{},{codes:['provider_timeout']},{rejectionCounts:{pass:1}},
+     {...rejected,remainingPickCents:0},...['unknown_ack','provider_http_402','dispatch_stopped','unverified_receipt',
+      'missing_environment_key','unverified_pricing'].map(code=>({...rejected,codes:[code]}))]){
+    const {r,runs,waits}=await simulate([[incomplete(fields)]],[view(1)]);
+    assert.equal(r.ok,false);assert.equal(runs.length,1);assert.equal(waits.length,0);
+  }
+});
+test('unhealthy sources, an unmatched fixture or stale eligibility never authorize more calls',async()=>{
+  for(const defect of ['healthyFeed','verifiedSchedule','stale']){
+    const bad=view(1);
+    if(defect==='stale')bad.status[0].staleEligible=1;
+    else bad.scheduledCheck[defect]=false;
+    const {r,runs}=await simulate([[rejected]],[bad,bad]);
+    assert.equal(r.ok,false);assert.equal(runs.length,1);
+  }
+});
+test('a later completed game cannot conceal a failed settlement or Astra stage',async()=>{
+  const error={stage:'settle',day,status:'error',code:'settle_readback_mismatch'};
+  const {r}=await simulate([[rejected,error],[success]],[view(1),view()]);
+  assert.equal(r.ok,false);assert.ok(r.stages.includes(error));
+});
+test('bounded passes never borrow a new Pacific budget or continue after the shared cutoff',async()=>{
+  const midnight=Date.parse('2026-12-22T08:00:00Z');
+  const late=await simulate([[{...timeout,recheckAt:midnight+1000}]],[view(1)],{at:midnight-300000});
+  assert.equal(late.runs.length,1);assert.equal(late.waits.length,0);
+  const over=await simulate([[rejected]],[view(1)],{jump:46*60000});
+  assert.equal(over.runs.length,1);
+  const bounded=await simulate([[rejected],[rejected],[rejected]],[view(1),view(1),view(1)]);
+  assert.equal(bounded.runs.length,3);assert.equal(bounded.r.ok,false);
+});
+test('overnight work needs a due next-day gap and never sleeps on a future game-day review',async()=>{
+  const at=Date.parse('2026-12-22T04:30:00Z');
+  const deferred=await simulate([[{...timeout,day:tomorrow}]],[view(1,tomorrow)],{at});
+  assert.equal(deferred.runs.length,1);assert.equal(deferred.waits.length,0);
+  const due=await simulate([[{...rejected,day:tomorrow}],[{...success,day:tomorrow}]],[view(1,tomorrow),view()],{at});
+  assert.equal(due.r.ok,true);assert.equal(due.runs.length,2);
+});
+
+test('a confirmed usage hold cannot strand other slots, but an uncertain one blocks new spending',async()=>{
+  const gap=incomplete({codes:['budget','provider_timeout','unverified_usage'],confirmed:273,notAttempted:122,
+    quarantinedUsage:[{provider:'neon',reason:'inconsistent_total'}]});
+  const healthy=await simulate([[gap],[success]],[view(1),view()]);
+  assert.equal(healthy.r.ok,true);
+  assert.deepEqual(healthy.runs.map(x=>x[0]),['all','picks']);
+  assert.match(runSummary(healthy.r),/neon held inconsistent_total/);
+  for(const fields of [{quarantinedUsage:undefined},{quarantinedUsage:[]},{quarantinedUsage:[{provider:'grok'}]},
+      {codes:['unverified_usage','dispatch_stopped']},{remainingPickCents:0}]){
+    const blocked=await simulate([[{...gap,...fields}]],[view(1)]);
+    assert.equal(blocked.runs.length,1);
+    assert.equal(blocked.r.ok,false);
+  }
+});
+test('an evening review waits out the receipt window only for a due signed follow-up before midnight',async()=>{
+  const at=Date.parse('2026-12-22T04:30Z');
+  const gap={...timeout,day:tomorrow,recheckAt:at+905000,prepReview:true};
+  const done=await simulate([[gap],[success]],[view(1,tomorrow),view()],{at});
+  assert.equal(done.r.ok,true);assert.deepEqual(done.waits,[905000]);
+  const late=await simulate([[{...gap,recheckAt:Date.parse('2026-12-22T08:01Z')}]], [view(1,tomorrow)],{at});
+  assert.equal(late.runs.length,1);
+});
