@@ -8,6 +8,7 @@ import {attachLines} from './picks/lines.mjs';
 import {createHmac} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {discoverSlate} from './picks/fixtures.mjs';
+import {reviewFinals} from './picks/review-finals.mjs';
 import {runPicks} from './picks/run-picks.mjs';
 import {PRICES} from './picks/prices.mjs';
 import {captureMarkets} from './astra/markets.mjs';
@@ -26,7 +27,8 @@ const dayOK=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 const clean=(x,otherwise='stage_failed')=>typeof x==='string'&&/^[a-z][a-z0-9_]{0,59}$/.test(x)?x:otherwise;
 const msg=e=>clean(e?.code);
-const actions=new Set(['state','slate','claim','finish','fail','hold','settle','pending-paper','grade-paper','paper']);
+const actions=new Set(['state','slate','claim','finish','fail','hold','settle','pending-paper','grade-paper','paper',
+  'pending-finals','review-finals']);
 const ok=x=>{if (x?.ok!==true) fail(clean(x?.code,'writer_rejected'));return x;};
 const fid=f=>f?.fixtureId??f?.id;
 const identity=p=>JSON.stringify([fid(p),p.anchor==='dot'?'openai':p.anchor]);
@@ -156,6 +158,14 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
   const todayTask=guarded('slate',day,()=>refresh(day));
   const nextTask=doPicks||doAstra?guarded('slate',tomorrow,()=>refresh(tomorrow)):Promise.resolve(null);
   const priorTask=doSettle||doPicks?guarded('slate',yesterday,()=>refresh(yesterday)):Promise.resolve(null);
+  async function recoverFinals(){
+    // Let ordinary final writes finish first. Review older filings even
+    // when a current schedule feed was unavailable.
+    await Promise.all([todayTask,priorTask]);
+    if(dayOf(now())!==day)return;
+    const stats=await reviewFinals({day,now,preview:check,write:async(action,body)=>ok(await write(action,body))});
+    emit('forecast_finals',day,stats.overdue?'review':stats.waiting.length||stats.deferred?'pending':'checked',stats);
+  }
   // At midnight Pacific the terminal immediately exposes a new second day.
   // Stage its signed fixtures in the last hour, even when the static catalog
   // has ended. Only today and tomorrow can enter the forecast loop below.
@@ -415,6 +425,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     if (dayOf(now())===day && (check || hourOf(now())>=19)) await guarded('picks',tomorrow,async()=>picks(tomorrow,await nextTask));
   }
   await Promise.all([todayTask,nextTask,priorTask,rolloverTask,doPicks&&forecasts(),doAstra&&guarded('astra',day,astra),
+    (doSettle||check)&&guarded('forecast_finals',day,recoverFinals),
     doSettle&&guarded('paper_grades',day,gradePaper),
     mode==='settle'&&guarded('paper',day,async()=>priceBoard(day,(await todayTask).stored)),
     doSettle&&guarded('settlement_scan',day,settle)]);
@@ -443,6 +454,14 @@ export function runSummary({stages}) {
     if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');
     if(s.stage==='paper')details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' passes']));
     if(s.stage==='paper_grades')details.push(n(s.graded)+' props graded');
+    if(s.stage==='forecast_finals'&&s.status!=='error'){
+      details.push(n(s.checked)+' overdue games checked',n(s.graded)+' finals added',n(s.picks)+' forecasts graded');
+      if(s.verified)details.push(n(s.verified)+' ready in check mode');
+      if(s.deferred)details.push(n(s.deferred)+' deferred to a later pass');
+      if(s.overdue)details.push(n(s.overdue)+' pending over 8h');
+      for(const g of s.waiting??[])if(dayOK(g.day)&&typeof g.id==='string'&&/^[a-z0-9._-]{1,100}$/i.test(g.id))
+        details.push(g.day+' '+g.id+' '+clean(g.code));
+    }
     if(s.stage==='coverage'&&s.status!=='error'){
       if(s.status==='not_due')details.push(n(s.eligible)+' games before prep');
       else{

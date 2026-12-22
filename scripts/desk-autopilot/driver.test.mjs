@@ -48,6 +48,7 @@ function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,serv
     const s=state(b.day); const custom=await alterWrite?.(action,b,s);
     if(custom!==undefined)return custom;
     if(action==='state')return structuredClone(s);
+    if(action==='pending-finals')return {ok:true,games:[]};
     if(action==='slate')s.fixtures=b.fixtures;
     if(action==='claim'){if(b.kind==='astra')s.astraState='claimed';return {ok:true,claimed:true};}
     if(action==='finish'&&b.kind==='picks')s.picks.push(...b.accepted);
@@ -115,13 +116,37 @@ test('no retry on lost claim, unauthorized state or explicit duplicate',async()=
 test('missing mode defaults to check, with no claim, hold, grade or provider call',async()=>{
   const s=setup(),r=await runDriver(s.args);
   assert.equal(r.mode,'check');assert.equal(r.ok,true);assert.equal(s.models.length,0);
-  assert.ok(s.calls.every(c=>['state','slate'].includes(c.action)));
+  assert.ok(s.calls.every(c=>['state','slate','pending-finals'].includes(c.action)));
   assert.equal(s.events.find(e=>e.stage==='pick_preflight'&&e.day===day).proposedSlots,5);
   const plan=s.events.find(e=>e.stage==='pick_preflight'&&e.day===day);
   assert.equal(plan.initiallyEmpty,1);assert.equal(plan.plannedFirstPicks,1);
   assert.equal(s.captures[0].hours,72);assert.equal(s.captures[0].ids.length,4);
   assert.ok(s.calls.filter(c=>c.action==='slate').every(c=>[yesterday,day,tomorrow].includes(c.day)));
 });
+test('scheduled and settlement runs recover older finals after refresh while check only previews',async()=>{
+  const {runSummary}=await import('./driver.mjs');
+  const slate='2026-12-12';
+  for(const mode of ['check','all','settle','picks','astra']){
+    const ctx=setup({mode,alterWrite(action,b){
+      if(action==='pending-finals')return {ok:true,games:['old-1','old-2'].map(id=>({id,day:slate,startsAt:slate+'T20:00:00Z'}))};
+      if(action==='review-finals')return {ok:true,results:[{id:'old-1',code:b.preview?'verified':'graded',picks:5},
+        {id:'old-2',code:'score_mismatch',picks:3,reason:'PRIVATE'}]};
+    }});
+    const result=await runDriver(ctx.args);
+    assert.equal(result.ok,true);
+    const actions=ctx.calls.filter(c=>c.action==='review-finals');
+    if(['picks','astra'].includes(mode)){assert.equal(actions.length,0);continue;}
+    assert.deepEqual(actions,[{action:'review-finals',day,slate,ids:['old-1','old-2'],preview:mode==='check'}]);
+    for(const d of [day,yesterday])assert.ok(ctx.calls.findIndex(c=>c.action==='slate'&&c.day===d)<ctx.calls.indexOf(actions[0]));
+    const stage=result.stages.find(s=>s.stage==='forecast_finals');
+    assert.equal(stage.status,'review');assert.equal(stage.overdue,1);
+    assert.equal(stage.picks,mode==='check'?0:5);
+    const summary=runSummary(result);
+    assert.match(summary,/2026-12-12 old-2 score_mismatch/);assert.doesNotMatch(summary,/PRIVATE/);
+    if(mode!=='all')assert.equal(ctx.models.length,0);
+  }
+});
+
 test('normal run persists every forecast and Astra once, settles a prior edition and verifies readback',async()=>{
   const compact='"use strict";const publishedSources=Object.freeze({});const publishedFixtures=Object.freeze('+
     JSON.stringify([fixture(day),fixture(tomorrow)])+');';

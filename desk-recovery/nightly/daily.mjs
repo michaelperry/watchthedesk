@@ -105,6 +105,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(Date.parse(VALID_UNTIL)-Date.now()<7*86400000)
     console.log('::warning::Verify the forecast rate card before '+VALID_UNTIL+'. Stale rates block purchases.');
   runDaily().then(result=>{
+    for(const s of result.stages)if(s.stage==='forecast_finals'&&s.overdue>0)
+      console.log('::warning::'+s.overdue+' games still lack verified finals after 8 hours. See forecast_finals in the run summary. Future runs will retry.');
     if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY,runSummary(result));
     if(!result.ok)process.exitCode=2;
