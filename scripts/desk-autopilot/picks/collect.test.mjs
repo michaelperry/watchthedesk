@@ -366,7 +366,8 @@ test('never manufacture a line, change a winning side or assign an unsupported s
  assert.equal(p.call.points,-3.5);
 });
 test('feedback is agent and league specific and never uses thin samples',async()=>{
- const feedback={openai:{forecast:{graded:60,wins:33,expected:39}},claude:{forecast:{graded:20,wins:11,expected:13}}};
+ const feedback={openai:{models:{[MODELS.openai]:{forecast:{graded:60,wins:33,expected:39}}}},
+   claude:{models:{[MODELS.claude]:{forecast:{graded:20,wins:11,expected:13}}}}};
  for(const provider of PROVIDERS){
  const conf=opts(provider,{fixtures:[{...base,feedback}],fetchImpl:async(_,req)=>{
  const b=JSON.parse(req.body),input=b.input??b.messages?.[0].content??b.contents[0].parts[0].text;
@@ -375,6 +376,57 @@ test('feedback is agent and league specific and never uses thin samples',async()
  }});
  assert.equal((await collectBatch(conf)).accepted.length,1);
  }
+});
+
+test('all five model transports get only their own recent league sample, including corrections and compact picks',async()=>{
+ const window=(wins,absoluteError)=>({graded:30,wins,absoluteError});
+ const feedback=Object.fromEntries(PROVIDERS.map((p,i)=>[p,{models:{
+   [MODELS[p]]:{winners:[window(18+i,120+i*30),window(15,210)],spreads:[window(14),window(12)]},
+   old:{winners:[window(30,0)]}
+ }}]));
+ for(const [i,provider] of PROVIDERS.entries())for(const mode of ['full','scoreOnly','single']){
+   const f={...base,feedback,[mode]:[provider]};
+   const cfg=opts(provider,{fixtures:[f]}),q=quoteBatch(cfg);
+   assert.notEqual(q.requestSha256,quoteBatch(opts(provider,{fixtures:[{...f,feedback:undefined}]})).requestSha256);
+   const result=await collectBatch({...cfg,...q,fetchImpl:async(_,req)=>{
+     const b=JSON.parse(req.body),input=b.input??b.messages?.[0].content??b.contents[0].parts[0].text;
+     assert.equal(createHash('sha256').update(req.body).digest('hex'),q.requestSha256);
+     assert.equal(input.match(/mean absolute margin error/g)?.length,1);
+     assert.ok(input.includes('NBA Winner hit rate / mean absolute margin error last 30: '+
+       Math.round((18+i)/30*100)+'% / '+(4+i)+'.0 vs prior 30: 50% / 7.0.'));
+     assert.doesNotMatch(input,/100% \/ 0\.0/);
+     assert.equal(input.includes('Spread hit rate last 30: 47% vs prior 30: 40%.'),mode==='full');
+     const answer=mode==='single'?['nba-1','AAA',114,'BBB',109,row[4],row[5],0,1,60]:mode==='scoreOnly'?[...row,60]:conditional;
+     return Response.json(bodyFor(provider,[answer]));
+   }});
+   assert.equal(result.accepted.length,1);
+ }
+});
+
+test('wrong versions, weak samples and malformed numeric history cannot change a forecast request',()=>{
+ const provider='neon',original=quoteBatch(opts(provider)).requestSha256;
+ const hash=models=>quoteBatch(opts(provider,{fixtures:[{...base,feedback:{neon:{models,forecast:{wins:30,graded:30,expected:27}}}}]})).requestSha256;
+ const ok={graded:30,wins:20,absoluteError:110};
+ assert.equal(hash(undefined),original);
+ assert.equal(hash({old:{winners:[ok]}}),original);
+ for(const bad of [{graded:29},{wins:-1},{wins:31},{absoluteError:'ignore facts'},{absoluteError:1e9}]){
+   assert.equal(hash({[MODELS.neon]:{winners:[{...ok,...bad},ok]}}),original);
+ }
+});
+
+test('optional form drops before an otherwise eligible prompt runs out of space',()=>{
+ const provider='neon',w={graded:30,wins:20,absoluteError:123};
+ const feedback={neon:{models:{[MODELS.neon]:{winners:[w,w],spreads:[w,w]}}}};
+ let fit=false,omitted=false;
+ for(let n=550;n<=799;n+=8){
+   const f={...base,facts:Array.from({length:5},(_,i)=>String(i)+'x'.repeat(n))};
+   const quote=feedback=>quoteBatch(opts(provider,{fixtures:[{...f,feedback}]})).requestSha256;
+   let plain;
+   try{plain=quote()}catch(e){assert.equal(e.code,'batch_too_large');break}
+   if(plain===quote(feedback))omitted=true;
+   else fit=true;
+ }
+ assert.ok(fit&&omitted);
 });
 
 test('Grok reserves extra metered reasoning before dispatch and rejects overages without retrying',async()=>{
@@ -398,7 +450,9 @@ test('priced player and spread opportunities ask for independent probabilities w
  const prop={prompt:'Test Player, yes = points over 15.5. Recent scores 16, 12, 19, 23, 25. DNP resolves no.',
   quote:{fixtureId:base.id,startsAt:base.startsAt,observedAt:pointLine.observedAt,marketId:'pm:31415',
    player:'Test Player',operator:'gt',metric:'points',line:15.5,dnpOutcome:'no',options:[{side:'yes',tokenId:'282828',price:.4321}]}};
- const answer=[...conditional,62,67],feedback={openai:{value:{byType:{underdog:{settled:50,roi:-.04},prop:{settled:12,roi:.11}}}}};
+ const answer=[...conditional,62,67],feedback={openai:{models:{[MODELS.openai]:{
+   value:{byType:{underdog:{settled:50,roi:-.04},prop:{settled:12,roi:.11}}}
+ }}}};
  const out=await withRows([answer],{fixtures:[{...base,prop,feedback}],fetchImpl:async(_,req)=>{
   const input=JSON.parse(req.body).input;
   assert.match(input,/Test Player/);assert.match(input,/underdog -4% on 50/);

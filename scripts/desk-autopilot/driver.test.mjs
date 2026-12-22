@@ -67,7 +67,7 @@ function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,serv
     const body=JSON.parse(opts.body),prompt=body.input??body.messages?.[0].content??body.contents[0].parts[0].text;
     const rows=JSON.parse(prompt.split('\n').at(-1));
     const text=JSON.stringify(rows.map(([x])=>[x,'AAA',101,100,'AAA has won three in a row.','BBB remains unbeaten at home.',0,1]));
-    models.push({p,id:rows[0][0]});
+    models.push({p,id:rows[0][0],prompt});
     const native={id:'req-test',model:MODELS[p],usage:{input_tokens:200,output_tokens:80}};
     if (p==='claude')return Response.json({...native,stop_reason:'end_turn',content:[{type:'text',text}]});
     if (p==='neon')return Response.json({modelVersion:MODELS[p],responseId:'test',usageMetadata:{promptTokenCount:200,candidatesTokenCount:80},candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
@@ -315,6 +315,33 @@ test('a missing key or unresolved paid claim cannot be reported as a healthy run
     assert.equal((await runDriver(b.args)).ok,false);
     assert.equal(b.models.length,0);
   }
+});
+
+test('the scheduled job supplies only current strategy, date, league and agent feedback and tolerates outages',async()=>{
+ const league=error=>Object.fromEntries(PROVIDERS.map((p,i)=>[p,{models:{[MODELS[p]]:{
+   winners:[{graded:30,wins:18,absoluteError:30*(error+i)}]
+ }}}]));
+ const record={strategy:'independent-v2',through:day,leagues:{NBA:league(4),NHL:league(20)}};
+ for(const sample of [record,{...record,through:yesterday},{...record,strategy:'other'},null]){
+   const pass=async rows=>rows;
+   const ctx=setup({mode:'picks',overrides:{attachProps:pass,attachLines:pass,enrichEvidence:pass},
+     servePublic:url=>url.endsWith('/forecast-record')?
+       sample?Response.json(sample):new Response('',{status:503}):undefined});
+   const discover=ctx.args.ops.discoverSlate;
+   ctx.args.ops.discoverSlate=async o=>{
+     const slate=await discover(o);
+     for(const f of slate.fixtures)f.espnEventId='123456';
+     return slate;
+   };
+   assert.equal((await runDriver(ctx.args)).ok,true);
+   assert.equal(ctx.models.length,5);
+   for(const {p,prompt} of ctx.models){
+     const expected='NBA Winner hit rate / mean absolute margin error last 30: 60% / '+(4+PROVIDERS.indexOf(p))+'.0.';
+     assert.equal(prompt.includes(expected),sample===record);
+     assert.equal(prompt.match(/mean absolute margin error/g)?.length??0,sample===record?1:0);
+   }
+   assert.equal(ctx.storage.get(day).fixtures[0].feedback,undefined);
+ }
 });
 
 test('only unclaimed games get evidence and line research, with one independent model request per anchor',async()=>{

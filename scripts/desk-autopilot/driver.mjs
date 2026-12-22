@@ -238,6 +238,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       ]);
       const index=rows=>new Map(rows.map(f=>[fid(f),f]));
       const a=index(research),b=index(markets),c=index(props);
+      const history=record?.strategy==='independent-v2'&&record.through===day?record.leagues:null;
       let expanded=0,lines=0,benchmarks=0;
       fixtures=fixtures.map(f=>{
         const data=a.get(fid(f)),market=b.get(fid(f));
@@ -246,10 +247,11 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
         if(facts.length>f.facts.length)expanded++;
         if(market.line)lines++;
         if(market.benchmark)benchmarks++;
-        const feedback=record?.strategy==='independent-v2'?record.leagues?.[f.league]:undefined;
+        const feedback=history?.[f.league];
         return {...f,facts,sources,evidenceAt,prop:c.get(fid(f))?.prop,line:market.line,benchmark:market.benchmark,feedback};
       });
-      emit('forecast_inputs',date,'checked',{eligible:due.length,expanded,lines,benchmarks,props:props.filter(f=>f.prop).length,history:record?.strategy==='independent-v2'});
+      emit('forecast_inputs',date,'checked',{eligible:due.length,expanded,lines,benchmarks,props:props.filter(f=>f.prop).length,
+        history:!!history});
     }
     const expected=[];let proposedCents=0,proposedSlots=0;
     const proxy=async(action,body)=>{

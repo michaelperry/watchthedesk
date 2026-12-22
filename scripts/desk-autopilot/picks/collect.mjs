@@ -1,6 +1,6 @@
 // Node 22+. One authenticated POST per invocation. The caller owns the durable
 // reservation, shared daily budget, publication and any explicit gap repair.
-import {strategyPrompt as prompt,decideCall} from './strategy.mjs';
+import {strategyPrompt,decideCall} from './strategy.mjs';
 import {createHash} from 'node:crypto';
 
 export const MODELS = Object.freeze({
@@ -22,6 +22,12 @@ const leagues = new Map([
   ['NCAAF',160], ['NCAA men’s basketball',240], ["NCAA men's basketball",240], ['NCAA football',160]
 ]);
 const LIMIT = 4, MAX_BYTES = 5400, MAX_RAW = 512 * 1024, LEAD = 120_000;
+// Optional feedback can never make an otherwise eligible game too large.
+// Planning, pricing and dispatch all use the exact same request bytes.
+function prompt(rows,provider){
+  const input=strategyPrompt(rows,provider,MODELS[provider]);
+  return Buffer.byteLength(input)<=MAX_BYTES?input:strategyPrompt(rows,provider,MODELS[provider],false);
+}
 // Limit the number of games exposed to a slow response. The timer also
 // leaves room for the signed receipt before kickoff and the workflow cutoff.
 const transportLimit = provider => provider==='grok' ? 180_000 : 75_000;
