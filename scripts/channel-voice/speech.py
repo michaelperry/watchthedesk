@@ -25,7 +25,28 @@ opts.enable_mem_pattern = False
 voice = ort.InferenceSession('voice.onnx', sess_options=opts, providers=['CPUExecutionProvider'])
 
 
+# Explicit spellings only. Several schools (e.g. UTEP) use a spoken
+# word. Expanding every capitalized word also breaks ordinary team names.
+INITIALISMS = frozenset("""
+    UNLV USC UCLA BYU SMU TCU LSU UCF UMBC UTSA VCU UC IU UT NC
+    UNM UNC UNCG UNCW UNF UNH UNR UTRGV UAB UIC UCI UCSB UCSD
+    USF FIU FAU FSU FDU CSU OSU PSU ASU WSU MSU KSU ISU NDSU
+    SDSU SJSU NMSU WVU JMU WKU MTSU ECU ETSU SIU UAPB ULM
+    UALR UTA SFA UWM LIU NJIT UMKC IUPUI UCD
+    NFL NBA NHL MLB WNBA NCAA ESPN AFC NFC SEC ACC AAC MVP OT
+""".split())
+INITIALS = re.compile(r'\b[A-Z]{2,6}\b')
+
+
+def spoken_text(text):
+    text = INITIALS.sub(lambda m: ' '.join(m[0]) if m[0] in INITIALISMS else m[0], text)
+    text = re.sub(r'\bvs\.?(?=\s)', 'versus', text, flags=re.I)
+    text = re.sub(r'\b(\d+)\.0\b', r'\1', text)
+    return text
+
+
 def phonemes(text):
+    text = spoken_text(text)
     text = re.sub(r'(?<=\d)%', ' percent', text).replace('’', "'").replace('−', '-')
     text = re.sub(r'\b(\d+)¢', r'\1 cents', text)
     text = re.sub(r'(?<=\d)[–-](?=\d)', ' to ', text)

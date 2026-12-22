@@ -1,7 +1,7 @@
 import re
 import unittest
 
-from speech import CAST, phonemes, render, timing_track
+from speech import CAST, phonemes, render, timing_track, spoken_text
 
 
 class SpeechTest(unittest.TestCase):
@@ -30,6 +30,15 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(phonemes('I had them at 55%.'), phonemes('I had them at 55 percent.'))
         self.assertEqual(phonemes('The price was 61¢.'), phonemes('The price was 61 cents.'))
         self.assertEqual(timing_track('pmf', [2, 3, 4, 5, 6]), 'x2m7f5x6')
+
+    def test_college_names(self):
+        for school in ('UNLV', 'BYU', 'UCLA', 'USC', 'SMU', 'TCU', 'UMBC', 'UTSA'):
+            with self.subTest(school=school):
+                self.assertEqual(phonemes(school + ' wins.'), phonemes(' '.join(school) + ' wins.'))
+        self.assertEqual(phonemes("UNLV’s defense"), phonemes("U N L V's defense"))
+        self.assertEqual(spoken_text('UNLV vs. USC'), 'U N L V versus U S C')
+        self.assertEqual(spoken_text('UTEP, UConn, UNLVX and Miami (OH)'), 'UTEP, UConn, UNLVX and Miami (OH)')
+        self.assertEqual(spoken_text('62.0 points, 62.05 percent'), '62 points, 62.05 percent')
 
     def test_invalid_line(self):
         for who, line in [('other', 'hello'), ('alex', ''), ('grok', 'a'*361)]:
