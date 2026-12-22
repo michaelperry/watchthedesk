@@ -1,0 +1,51 @@
+name: Deploy the market scanner
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desk-scanner.yml'
+      - 'render-scenario-background.yaml'
+      - 'scripts/desk-scenario-*.mjs'
+      - 'scripts/desk-autopilot/**'
+      - 'lib/**'
+      - 'worker/**'
+      - 'tests/background-feed.test.mjs'
+      - 'package*.json'
+permissions: {}
+concurrency:
+  group: desk-scanner-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Render builds main and runs the worker's offline tests before rollout.
+      # Never check out or execute repository code in the job with the hook.
+      - name: Request the scanner deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_SCANNER_DEPLOY_HOOK }}
+        run: |
+          node --input-type=module <<'NODE'
+          let url;
+          try { url = new URL(process.env.DEPLOY_HOOK); } catch { throw Error('Missing or invalid scanner deploy hook'); }
+          if (url?.origin !== 'https://api.render.com' || url.pathname !== '/deploy/srv-dcab5gek1f9s739ctnrg' ||
+              !url.searchParams.get('key') || url.username || url.password || url.hash ||
+              [...url.searchParams.keys()].some(k => k !== 'key')) {
+            throw Error('Missing or invalid scanner deploy hook');
+          }
+          // A lost response can still mean a deploy started. Do not retry.
+          const response = await fetch(url, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000)
+          }).catch(() => { throw Error('No confirmation. Check Render for an existing deploy.'); });
+          if (response.status === 202) {
+            console.log('Render queued the next scanner deployment.');
+          } else if (response.status === 200) {
+            const id = (await response.json().catch(() => null))?.deploy?.id;
+            if (!/^dep-[a-z0-9]+$/.test(id)) throw Error('Missing deploy ID. Check Render before retrying.');
+            console.log('Render started scanner deployment', id);
+          } else {
+            throw Error('Render rejected the deploy with HTTP ' + response.status);
+          }
+          NODE
