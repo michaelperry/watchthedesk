@@ -451,3 +451,43 @@ test('a Neon receipt never substitutes a partial answer, contradictory total, hi
   for(const reply of invalid)await assert.rejects(collectBatch(opts('neon',{fetchImpl:async()=>Response.json(reply)})),
     e=>e.code==='unverified_usage'&&!!e.usageProblem&&e.dispatched&&e.receipt?.receiptSha256===createHash('sha256').update(JSON.stringify(reply)).digest('hex'));
 });
+
+test('Grok pairs require one row per ordered ID, retain full calls and passes, and reserve the exact schema',async()=>{
+  for (const compact of [false,true]) {
+    const games=[{...base,prop:{prompt:'Player question'}},{...two[1],awayCode:'CCC',homeCode:'DDD'}]
+      .map(f=>compact?{...f,scoreOnly:['grok']}:f);
+    const cfg=opts('grok',{fixtures:games}),quote=quoteBatch(cfg);
+    const first=compact?[...row,57]:[...row,57,'SU',null,null,null,53,'I expect a narrow five-point finish.'];
+    const collect=second=>collectBatch({...cfg,...quote,fetchImpl:async(_,req)=>{
+      assert.equal(quote.requestSha256,createHash('sha256').update(req.body).digest('hex'));
+      assert.equal(quote.maxInputTokens,Buffer.byteLength(req.body)+8192);
+      const {type,schema}=JSON.parse(req.body).text.format;
+      assert.equal(type,'json_schema');
+      assert.equal(schema.minItems,2);assert.equal(schema.maxItems,2);
+      for(const [i,item] of schema.prefixItems.entries()){
+        const f=games[i],options=item.anyOf;
+        assert.deepEqual(options.map(x=>x.minItems),compact?[9,3]:[15,15,3]);
+        for(const t of options){
+          assert.equal(t.minItems,t.maxItems);
+          assert.equal(t.prefixItems[0].const,f.id);
+        }
+        assert.deepEqual(options[0].prefixItems[1].enum,[f.awayCode,f.homeCode]);
+        assert.equal(options.at(-1).prefixItems[1].const,'PASS');
+        if (!compact) {
+          assert.equal(options[0].prefixItems[9].const,'SU');
+          assert.deepEqual(options[1].prefixItems[9].enum,[f.awayCode,f.homeCode]);
+          assert.equal(options[0].prefixItems[13].anyOf?.[0].maximum,i?undefined:99);
+          if(i)assert.equal(options[1].prefixItems[13].type,'null');
+        }
+      }
+      return Response.json(bodyFor('grok',[first,second]));
+    }});
+    const result=await collect(['nba-2','PASS','Insufficient evidence for this matchup.']);
+    assert.equal(result.accepted[0].fixtureId,'nba-1');
+    assert.equal(result.accepted[0].winnerProbability,.57);
+    assert.equal(result.rejected[0].reason,'pass');
+    // Do not trust the provider to enforce the schema, and never infer an ID from position.
+    assert.equal((await collect(first.with(0,'wrong-id'))).rejected[0].reason,'omitted');
+    assert.equal((await collect(first.with(0,'nba-2').with(1,'CCC').with(7,0))).rejected[0].reason,'invalid_evidence');
+  }
+});

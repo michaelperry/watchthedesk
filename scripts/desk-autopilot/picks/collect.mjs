@@ -96,11 +96,33 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
   }
   return plan.sort((a,b)=>a.slot-b.slot || PROVIDERS.indexOf(a.provider)-PROVIDERS.indexOf(b.provider));
 }
+const tuple=(...prefixItems)=>({type:'array',prefixItems,minItems:prefixItems.length,maxItems:prefixItems.length});
+// A free-form pair can omit both IDs. Bind each position to its fixture,
+// including a genuine pass option. The usual local checks still apply.
+function grokPairFormat(rows) {
+  const text=maxLength=>({type:'string',minLength:12,maxLength});
+  const pct={type:'integer',minimum:50,maximum:99},none={type:'null'};
+  const entries=rows.map(f=>{
+    const id={const:f.fixtureId},team={type:'string',enum:[f.away,f.home]};
+    const score={type:'integer',minimum:0,maximum:leagues.get(f.league)};
+    const fact={type:'integer',minimum:0,maximum:f.facts.length-1};
+    const pass=tuple(id,{const:'PASS'},{type:'string',minLength:5,maxLength:220});
+    if (format(f,'grok')==='score')
+      return {anyOf:[tuple(id,team,score,score,text(150),text(150),fact,fact,pct),pass]};
+    const core=[id,team,score,score,text(95),text(160),fact,fact,pct];
+    const prop=f.prop?.prompt?{anyOf:[{type:'integer',minimum:1,maximum:99},none]}:none;
+    return {anyOf:[
+      tuple(...core,{const:'SU'},none,none,none,prop,text(70)),
+      tuple(...core,team,{type:'number'},text(150),pct,prop,text(70)),
+      pass
+    ]};
+  });
+  return {type:'json_schema',name:'pregame_pair',schema:tuple(...entries)};
+}
 // Grok Responses supports draft 2020-12 tuples. Each branch names a real
 // reason fact and limits the counterpoint to different evidence. The local
 // validator still checks the complete response, including the score order.
 function grokScoreFormat({fixtureId,away,home,league,facts}) {
-  const tuple=(...prefixItems)=>({type:'array',prefixItems,minItems:prefixItems.length,maxItems:prefixItems.length});
   const id={const:fixtureId},team={type:'string',enum:[away,home]};
   const score={type:'integer',minimum:0,maximum:leagues.get(league)};
   const explanation={type:'string',minLength:12,maxLength:150};
@@ -121,6 +143,7 @@ function request(provider,model,input,n,rows) {
   const body={model,max_output_tokens:n,reasoning:{effort:provider==='grok'&&paced?'low':'high'},input,store:false};
   if (provider==='openai') body.service_tier='default';
   if (provider==='grok' && format(rows[0],provider)==='single') body.text={format:grokScoreFormat(rows[0])};
+  if (provider==='grok' && rows.length===2) body.text={format:grokPairFormat(rows)};
   return body;
 }
 function rates(provider,pricing,t) {
