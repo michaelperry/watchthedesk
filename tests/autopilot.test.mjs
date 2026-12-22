@@ -933,3 +933,26 @@ test('paper price comparison rejects adverse line changes, a stale pair and weak
  assert.equal(price(prices(f,[-110,-110],'spread',6),{condition}),null);
  assert.equal(price(prices(f,[-110,-110],'spread',7.5)),null);
 });
+
+for(const accepted of [5,100])test('the signed writer enforces the minimum and day budget and accepts $'+accepted,async t=>{
+  const {post,slate,state}=setup(t),f=fixture(),c=astraClaim();
+  await slate([f]);assert.equal((await post('claim',c)).claimed,true);
+  const publish=stake=>{
+    const draft=astraFinish(c);
+    const p={fixtureId:f.id,marketId:'pm:21',kind:'h2h',startsAt:f.startsAt,selection:f.away,
+      source:'Polymarket international',sourceUrl:'https://polymarket.com/event/test',sourceSeenAt:iso(now-2000),
+      stake,probability:.75,decimalPrice:2,bidNet:.47,reason:'The visitors have won three straight games.',risk:'The hosts can defend.'};
+    const summary='The visiting record supports a paper entry.';
+    Object.assign(draft.edition,{decision:'allocate',riskPolicy:'active-v2',positions:[p],cash:100-stake,summary});
+    const raw=JSON.parse(Buffer.from(draft.rawBase64,'base64'));
+    raw.output[0].content[0].text=JSON.stringify({decision:'allocate',summary,positions:[
+      {id:'C1',stake,probability:p.probability,reason:p.reason,risk:p.risk}],watchlist:[]});
+    draft.rawBase64=Buffer.from(JSON.stringify(raw)).toString('base64');draft.receipt.receiptSha256=sha(JSON.stringify(raw));
+    return post('finish',draft,{at:now+2000});
+  };
+  assert.equal((await publish(4)).code,'invalid_edition');
+  assert.equal((await state(day,now+2000)).astraState,'claimed');
+  assert.equal((await publish(101)).code,'invalid_edition');
+  assert.equal((await publish(accepted)).ok,true);
+  assert.equal((await state(day,now+3000)).edition.cash,100-accepted);
+});

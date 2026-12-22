@@ -3,7 +3,7 @@
 // Reserve up to $10 more per Pacific day. Timeouts keep the full reservation.
 import {unprotectCredential} from './scenario-production.mjs';
 import {tradableLive,samePlay,LIVE_TTL} from '../scripts/desk-autopilot/astra/inplay.mjs';
-import {ACTIVE,activeBook,activeLimit,activeRoi,activeThreshold,remainingRisk} from '../scripts/desk-autopilot/astra/policy.mjs';
+import {ACTIVE,minimumCost,activeBook,activeRoi,activeThreshold,buyCapacity,purchaseBudget} from '../scripts/desk-autopilot/astra/policy.mjs';
 import {entryRoi,entryThreshold,tradeRiskLimit} from './portfolio.mjs';
 import {prepareReview,reviewChanges,runReview} from './trade-model.mjs';
 import {tradeForecasts} from './trade-forecasts.mjs';
@@ -118,21 +118,21 @@ export async function maybeReview(env,{day,edition,snapshot,quotes},{clock=Date.
       !Number.isFinite(Date.parse(review.at))||Date.parse(review.at)<now||Date.parse(review.at)>end||!review.actions?.length)throw Error('invalid_receipt');
    const valid=dayOf(end)===dayOf(now)&&end-now<=180000;
    const diversified=activeBook(edition,snapshot),all=[...edition.positions,...(edition.watchlist??[])];
+   const spendable=diversified?purchaseBudget(snapshot).buyingPower:0;
    const actions=review.actions.map(a=>{
      const p=snapshot.positions[a.index],q=quotes?.[a.index];
      const priced=q&&plan.indices?.includes(a.index);
-     const cap=diversified?Math.min(remainingRisk(all[a.index],snapshot.positions,all,a.index),
-       a.index<snapshot.initialCount?Infinity:p.stake):10;
+     const available=diversified&&priced?buyCapacity(q,p.shares,spendable):0;
      return {...a,marketId:p.marketId,selection:p.selection,
        ...(q?.live?{away:all[a.index].away,home:all[a.index].home,league:all[a.index].league}:{}),...(diversified?{kind:all[a.index].kind}:{}),
        ...(priced?{askCost:q.askCost,bidNet:q.bidNet,priceAt:q.at,
          ...(q.live?{live:q.live}:{}),
-         requiredProbability:p.addedAt?null:diversified?activeThreshold(q,p.costBasis,cap):entryThreshold(q,p.costBasis),
+         requiredProbability:diversified?activeThreshold(q,available):p.addedAt?null:entryThreshold(q,p.costBasis),
          ...(signals[a.index]?{forecasts:signals[a.index]}:{})}:{}),
        ...(priced&&['skip','buy'].includes(a.action)?{
        estimatedNetRoi:(diversified?activeRoi:entryRoi)(a.probability,q.askCost,q.bidNet),
-       minimumShares:q.minSize,minimumCost:Math.ceil(q.minSize*q.askCost*100-1e-8)/100,
-       riskLimit:diversified?Math.min(cap,activeLimit(a.probability,q.askCost,q.bidNet)):tradeRiskLimit(a.probability,q.askCost,q.bidNet)
+       minimumShares:q.minSize,minimumCost:minimumCost(q),
+       ...(diversified?{availableToBuy:available}:{riskLimit:tradeRiskLimit(a.probability,q.askCost,q.bidNet)})
      }:{})};
    });
    const decision={id,at:review.at,model,...(diversified?{strategy:ACTIVE}:{}),summary:review.summary,actions,trigger:changes?.trigger??'scheduled'};

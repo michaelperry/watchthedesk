@@ -62,7 +62,7 @@ test('forecast evidence requires matching identities, independent agents and the
 test('the entry floor covers both the return test and a whole minimum lot including existing cost',()=>{
  for(const q of [book(),book({askCost:.15,bidNet:.13}),book({askCost:.80,bidNet:.77,minSize:1})]){
    for(const basis of [0,1.25]){
-     const floor=entryThreshold(q,basis),min=Math.ceil(q.askCost*q.minSize*100-1e-8)/100;
+     const floor=entryThreshold(q,basis),min=Math.max(5,Math.ceil(q.askCost*q.minSize*100-1e-8)/100);
      assert.ok(tradeRiskLimit(floor,q.askCost,q.bidNet)>=min+basis-1e-8);
      assert.ok(tradeRiskLimit(floor-.00001,q.askCost,q.bidNet)<min+basis);
    }
@@ -95,7 +95,7 @@ test('one standard-tier tool-free request, exact budget, fresh evidence, no cred
  assert.match(request.input,/quarter-Kelly/);assert.match(request.input,/No allocation or category quota/);
  const fields=request.text.format.schema.properties.actions.properties;
  assert.equal(fields.position_2.properties.amount.maximum,10);
- assert.equal(fields.position_2.properties.amount.minimum,2.55);
+ assert.equal(fields.position_2.properties.amount.minimum,5);
  assert.deepEqual(fields.position_0.properties.action.enum,['hold','sell']);
  assert.match(request.input,/awayTeamOverall,homeTeam,homeTeamOverall/);
  assert.match(request.input,/19-7/);assert.match(request.input,/0.61,0.65/);assert.match(request.input,/Away 0/);
@@ -246,7 +246,7 @@ test('position keys prevent renumbering and reject unknown identities in sparse 
  await assert.rejects(simulate(prepareReview(x),{...data,actions:{...data.actions,position_1:hold}}),{code:'invalid_fields'});
 });
 
-test('a single cash-backed opening can receive a smaller addition without a forced sale',async()=>{
+test('a historical $4 opening is preserved and only a qualifying addition can fill',async()=>{
  const c=state(),p={...position(0,4),probability:.62,bidNet:.48};
  c.edition={...c.edition,riskPolicy:'net-roi-v1',positions:[p],watchlist:[],cash:96};
  c.quotes=[book()];c.snapshot=advance(null,c.edition,c.quotes,now,{managed:true});
@@ -254,8 +254,12 @@ test('a single cash-backed opening can receive a smaller addition without a forc
  assert.deepEqual(fields.position_0.properties.action.enum,['hold','sell','buy']);
  assert.equal(fields.position_0.properties.amount.maximum,6);
  const {review}=await simulate(plan,answer([{...buy,index:0,amount:6,probability:.70}]));
- const updated=advance(c.snapshot,c.edition,c.quotes,now+100,{managed:true,review});
- assert.equal(updated.positions[0].costBasis,7.14);
- assert.equal(updated.cash,92.86);assert.equal(updated.events[1].amount,3.14);
+ const held=advance(c.snapshot,c.edition,c.quotes,now+100,{managed:true,review});
+ assert.equal(held.cash,96);assert.equal(held.positions[0].costBasis,4);
+ assert.deepEqual(held.events,c.snapshot.events);
+ const larger=await simulate(prepareReview(c),answer([{...buy,index:0,amount:6,probability:.74}]));
+ const updated=advance(c.snapshot,c.edition,c.quotes,now+100,{managed:true,review:larger.review});
+ assert.equal(updated.positions[0].costBasis,9.18);
+ assert.equal(updated.cash,90.82);assert.equal(updated.events[1].amount,5.18);
  assert.deepEqual(updated.events.map(x=>x.type),['OPEN','BUY']);
 });

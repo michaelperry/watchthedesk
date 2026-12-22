@@ -7,7 +7,7 @@ const position=(n,overrides={})=>({fixtureId:'event-'+n,marketId:'pm:'+n,selecti
   startsAt:iso(start+3600000),stake:50,probability:.55,decimalPrice:2,source:'Polymarket international',
   sourceUrl:'https://polymarket.com/event/team-'+n,tokenId:'private-token-'+n,...overrides});
 const edition=()=>({day:'2026-12-16',bankroll:100,publishedAt:iso(start),decision:'allocate',
-  positions:[position(1),position(2)],watchlist:[position(3,{probability:.65}),position(4,{stake:10,probability:.60})]});
+  positions:[position(1),position(2)],watchlist:[position(3,{probability:.67}),position(4,{stake:10,probability:.66})]});
 const book=(changes={})=>({bid:.49,ask:.5,bidNet:.48,askCost:.51,bidSize:500,askSize:500,minSize:5,at:iso(now),...changes});
 const exit=(changes={})=>book({bid:.62,bidNet:.61,ask:.63,askCost:.64,...changes});
 const later=(q,t)=>({...q,at:iso(t)});
@@ -32,8 +32,8 @@ test('equity is cash plus fresh executable net bids, never midpoint or expired m
 test('whole exit plus purchases rank by fee-adjusted ROI, cap new risk and cannot replay',()=>{
  const d=edition(),qs=[exit(),book(),book(),book({minSize:1})],s=advance(null,d,qs,now);
  assert.deepEqual(s.events.map(e=>e.type),['OPEN','OPEN','SELL','BUY','BUY']);
- assert.deepEqual(flow(s,'BUY').map(e=>[e.index,e.amount]),[[2,4.59],[3,2.04]]);
- assert.equal(s.cash,54.37);assert.equal(s.realizedPnl,11);assert.equal(s.positions[0].shares,0);
+ assert.deepEqual(flow(s,'BUY').map(e=>[e.index,e.amount]),[[2,5.61],[3,5.1]]);
+ assert.equal(s.cash,50.29);assert.equal(s.realizedPnl,11);assert.equal(s.positions[0].shares,0);
  assert.equal(s.positions[0].filledShares,100);assert.equal(s.positions[2].entryPrice,.51);assert.equal(s.positions[2].markPrice,.48);
  assert.equal(s.events[2].price,.61);assert.equal(s.events[2].pnl,11);assert.equal(s.events[2].amount,61);
  assert.match(s.events[2].reason,/61.00¢.*55.00¢/);assert.match(s.events[3].reason,/Expected return/);
@@ -60,8 +60,8 @@ test('unfavorable all-in spread, minimum order and repeated games block realloca
  const s=advance(null,d,[exit(),book(),book({bidNet:.34}),book({minSize:30}),book(),book()],now);
  assert.equal(s.cash,61);assert.equal(flow(s,'BUY').length,0);assert.equal(s.equity,109);
  const t=now+5000;
- const next=advance(s,d,[null,later(book(),t),later(book({askSize:8}),t),null,null,null],t);
- assert.equal(flow(next,'BUY').length,1);assert.equal(next.positions[2].shares,8);assert.equal(next.positions[2].costBasis,4.08);
+ const next=advance(s,d,[null,later(book(),t),later(book({askSize:10}),t),null,null,null],t);
+ assert.equal(flow(next,'BUY').length,1);assert.equal(next.positions[2].shares,10);assert.equal(next.positions[2].costBasis,5.1);
 });
 test('sold watchlist positions never reopen, even if attractive quotes return',()=>{
  const d=edition(),s=advance(null,d,[exit(),book(),book(),null],now),t=now+10000;
@@ -77,7 +77,7 @@ test('at kickoff trading and mark updates stop, and only held shares settle once
  d.positions[0].result='win';d.positions[1].result='loss';d.watchlist[0].result='win';d.watchlist[1].result='win';
  const done=advance(closed,d,[],kick+3600000);
  assert.equal(flow(done,'SETTLE').length,2);assert.equal(done.positions[0].status,'sold');
- assert.equal(done.positions[2].result,'win');assert.equal(done.cash,65.41);assert.equal(done.realizedPnl,-34.59);
+ assert.equal(done.positions[2].result,'win');assert.equal(done.cash,66.39);assert.equal(done.realizedPnl,-33.61);
  assert.equal(done.equity,done.cash);assert.equal(done.unrealizedPnl,0);
  const replay=advance(done,d,[],kick+7200000);assert.equal(replay.cash,done.cash);assert.deepEqual(replay.events,done.events);
 });
@@ -103,7 +103,7 @@ test('an unfilled but still executable ask can receive later sale proceeds exact
  const d=edition(),initial=advance(null,d,[book(),book(),book(),null],now);
  const t=now+15000,qs=[later(exit(),t),book(),book(),null];
  const rotated=advance(initial,d,qs,t);
- assert.equal(flow(rotated,'BUY').length,1);assert.equal(rotated.positions[2].costBasis,4.59);
+ assert.equal(flow(rotated,'BUY').length,1);assert.equal(rotated.positions[2].costBasis,5.61);
  assert.equal(rotated.positions[2].quoteAt,iso(now));
  assert.deepEqual(advance(rotated,d,qs,t+1000).events,rotated.events);
  const k=now+QUOTE_TTL_MS+1;
@@ -131,18 +131,18 @@ test('an edition with four active games and no watchlist can move exit cash into
 });
 test('the entire adjusted holding must fit the book and each game may receive just one increase',()=>{
  const d=four();
- for(const depth of [{bidSize:12},{askSize:12},{bidSize:8},{askSize:0}]){
+ for(const depth of [{bidSize:12},{bidSize:18},{askSize:12},{bidSize:8},{askSize:0}]){
    const s=advance(null,d,[exit(),discount(depth),null,null],now);
    assert.equal(flow(s,'BUY').length,0);assert.equal(s.positions[1].costBasis,4);
  }
- const shallow=advance(null,d,[exit(),discount({bidSize:18}),null,null],now);
- assert.equal(flow(shallow,'BUY')[0].amount,4);assert.equal(flow(shallow,'BUY')[0].shares,10);
- assert.equal(shallow.positions[1].shares,18);assert.equal(shallow.positions[1].entryPrice,8/18);
+ const shallow=advance(null,d,[exit(),discount({bidSize:21}),null,null],now);
+ assert.equal(flow(shallow,'BUY')[0].amount,5.2);assert.equal(flow(shallow,'BUY')[0].shares,13);
+ assert.equal(shallow.positions[1].shares,21);assert.equal(shallow.positions[1].entryPrice,9.2/21);
  const t=now+1000,deep=advance(shallow,d,[null,later(discount(),t),null,null],t);
- assert.equal(flow(deep,'BUY').length,1);assert.equal(deep.positions[1].costBasis,8);
+ assert.equal(flow(deep,'BUY').length,1);assert.equal(deep.positions[1].costBasis,9.2);
  const t2=t+1000,closed=advance(deep,d,[null,exit({bid:.74,bidNet:.73,ask:.75,askCost:.76,at:iso(t2)}),null,null],t2);
- assert.equal(flow(closed,'SELL')[1].shares,18);assert.equal(flow(closed,'SELL')[1].amount,13.14);
- assert.equal(closed.positions[1].realizedPnl,5.14);
+ assert.equal(flow(closed,'SELL')[1].shares,21);assert.equal(flow(closed,'SELL')[1].amount,15.33);
+ assert.equal(closed.positions[1].realizedPnl,6.13);
  const replay=advance(closed,d,[discount({at:iso(t2+1000)}),discount({at:iso(t2+1000)}),null,null],t2+1000);
  assert.equal(flow(replay,'BUY').length,1);assert.equal(replay.positions[1].status,'sold');
 });
@@ -210,7 +210,7 @@ test('a fresh reviewed loss sale funds an explicit watchlist buy on a previously
  assert.deepEqual(s.events.map(e=>e.type),['OPEN','OPEN','SELL','BUY']);
  assert.equal(s.cash,41.37);assert.equal(s.realizedPnl,-2);assert.equal(s.positions[1].status,'open');
  assert.equal(s.positions[2].shares,13);assert.equal(s.positions[2].costBasis,6.63);
- assert.equal(s.positions[2].probability,.65);assert.equal(s.positions[2].latestProbability,.69);
+ assert.equal(s.positions[2].probability,.67);assert.equal(s.positions[2].latestProbability,.69);
  assert.equal(s.positions[0].probability,.55);assert.equal(s.positions[0].latestProbability,.3);
  assert.equal(s.events[2].price,.48);assert.equal(s.events[2].amount,48);assert.equal(s.events[2].reason,sell.reason);
  assert.equal(s.events[3].reviewId,act.id);assert.equal(s.events[3].reviewAt,act.at);
@@ -272,17 +272,17 @@ test('only new reviewed probability with at least five percent return after fric
  d.watchlist[0].probability=.40;
  const subminimum=managed(null,d,qs,now,review([sell,choice(2,'buy',{probability:.60})]));
  assert.equal(flow(subminimum,'BUY').length,0);assert.equal(subminimum.cash,61);
- const s=managed(null,d,qs,now,review([sell,choice(2,'buy',{probability:.62})]));
- assert.equal(flow(s,'BUY').length,1);assert.equal(s.positions[2].costBasis,3.06);assert.equal(s.positions[3].status,'watching');
+ const s=managed(null,d,qs,now,review([sell,choice(2,'buy',{probability:.66})]));
+ assert.equal(flow(s,'BUY').length,1);assert.equal(s.positions[2].costBasis,5.1);assert.equal(s.positions[3].status,'watching');
 });
 test('reviewed adds respect requested budget, minimum size, whole-position depth, cap and one-add rule',()=>{
  const d=four(),qs=[exit(),discount(),discount(),book()];
  const act=(amount,at=now,id='first')=>review([choice(0,'sell'),choice(1,'buy',{limit:.40,amount})],at,id);
- const s=managed(null,d,qs,now,act(4));assert.equal(s.positions[1].costBasis,8);
- assert.equal(s.positions[1].shares,18);assert.equal(s.positions[1].entryPrice,8/18);
- assert.equal(flow(s,'BUY')[0].shares,10);assert.equal(s.positions[2].costBasis,35);
+ const s=managed(null,d,qs,now,act(5));assert.equal(s.positions[1].costBasis,9);
+ assert.equal(s.positions[1].shares,20.5);assert.equal(s.positions[1].entryPrice,9/20.5);
+ assert.equal(flow(s,'BUY')[0].shares,12.5);assert.equal(s.positions[2].costBasis,35);
  const t=now+5000,again=managed(s,d,qs.map(q=>later(q,t)),t,act(6,t,'second'));
- assert.equal(flow(again,'BUY').length,1);assert.equal(again.positions[1].costBasis,8);
+ assert.equal(flow(again,'BUY').length,1);assert.equal(again.positions[1].costBasis,9);
  assert.equal(managed(null,d,qs,now,act(20)).positions[1].costBasis,10);
  assert.equal(managed(null,d,qs,now,act(1)).positions[1].costBasis,4);
  assert.equal(managed(null,d,[exit(),discount({bidSize:12}),null,null],now,act(10)).positions[1].costBasis,4);
@@ -371,11 +371,11 @@ test('the 5% hurdle and quarter-Kelly target both use net prices. Small position
  for(const args of [[.9,.4,.4],[.9,.4,null],[.9,1,.3],[NaN,.5,.49],[1,.5,.49]])assert.equal(tradeRiskLimit(...args),0);
 });
 test('the price at execution can shrink or cancel a reviewed buy and never prevents a valid sale',()=>{
- const d=edition(),r=review([choice(0,'sell'),choice(2,'buy',{amount:10,probability:.62,limit:.55})]);
+ const d=edition(),r=review([choice(0,'sell'),choice(2,'buy',{amount:10,probability:.69,limit:.55})]);
  const fill=q=>managed(null,d,[exit(),book(),q,null],now,r);
  const base=fill(book()),smaller=fill(book({ask:.51,askCost:.52,minSize:1}));
- assert.equal(base.positions[2].costBasis,3.06);assert.equal(smaller.positions[2].costBasis,2.08);
- for(const q of [book({ask:.51,askCost:.52}),book({ask:.53,askCost:.54}),book({at:iso(now-90001)})]){
+ assert.equal(base.positions[2].costBasis,6.63);assert.equal(smaller.positions[2].costBasis,5.72);
+ for(const q of [book({ask:.51,askCost:.52,minSize:12}),book({ask:.52,askCost:.53}),book({ask:.53,askCost:.54}),book({at:iso(now-90001)})]){
    const s=fill(q);assert.equal(s.cash,61);assert.equal(s.positions[0].status,'sold');assert.equal(s.positions[2].status,'watching');
    assert.deepEqual(s.events.map(e=>e.type),['OPEN','OPEN','SELL']);
  }

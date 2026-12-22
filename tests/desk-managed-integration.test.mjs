@@ -609,8 +609,8 @@ test('a better executable quote unlocks one new Astra purchase without replaying
    calls++;
    const action=calls===1?'skip':'buy';
    return {review:{id:plan.id,at:iso(at),summary:'The new price changes the risk estimate.',
-     actions:[{index:0,action,probability:.59,reason:'Projected margin compared with the current offer.',
-       limit:calls===1?null:.46,amount:calls===1?null:2.3}]},
+     actions:[{index:0,action,probability:.64,reason:'Projected margin compared with the current offer.',
+       limit:calls===1?null:.46,amount:calls===1?null:5.06}]},
      costMicros:25000,inputTokens:1000,outputTokens:400};
  }};
  const beat=()=>modelHeartbeat(x.env,{clock:options.clock,review:(env,input)=>maybeReview(env,input,options)});
@@ -630,13 +630,13 @@ test('a better executable quote unlocks one new Astra purchase without replaying
  assert.equal(calls,2);
  const s=x.getBook(),v=await liveView(x.DB,day,s,at);
  assert.deepEqual(s.events.map(e=>e.type),['BUY']);
- assert.equal(s.cash,97.7);assert.equal(s.positions[0].shares,5);
+ assert.equal(s.cash,94.94);assert.equal(s.positions[0].shares,11);
  assert.deepEqual(v.reviews.map(r=>r.trigger),['price_move','scheduled']);
  assert.equal(v.scan.reviewed.h2h,1,'same contract is counted only once');
- assert.ok(v.reviews[1].actions[0].requiredProbability>.59);
- assert.ok(v.reviews[0].actions[0].requiredProbability<.59);
- assert.equal(v.reviews[0].actions[0].minimumCost,2.30);
- assert.equal(v.reviews[1].actions[0].minimumCost,2.55);
+ assert.ok(v.reviews[1].actions[0].requiredProbability>.64);
+ assert.ok(v.reviews[0].actions[0].requiredProbability<.64);
+ assert.equal(v.reviews[0].actions[0].minimumCost,5);
+ assert.equal(v.reviews[1].actions[0].minimumCost,5);
  assert.equal(v.reviews[0].actions[0].minimumShares,5);
 });
 test('the extra review reserve cannot consume the regular review budget',async t=>{
@@ -746,7 +746,7 @@ test('an existing $2 opening can diversify on the next scan, across totals and p
  const {scan}=await relay(x,{action:'discovery'});
  assert.equal(scan.totals,true);assert.deepEqual(scan.excludedFixtures,[]);
  assert.deepEqual(scan.occupied,['nba-espn-301|team']);
- const prop={...research(301,'player_prop'),marketId:'pm:901',tokenId:'999901',
+ const prop={...research(301,'player_prop'),marketId:'pm:901',tokenId:'999901',stake:100,
    contractUrl:'https://gamma-api.polymarket.com/markets/901'};
  const total={...research(301,'h2h'),kind:'totals',marketId:'pm:902',tokenId:'999902',
    selection:'Visitors 301 at Hosts 301 · over 210.5',question:'Visitors 301 vs. Hosts 301: O/U 210.5',
@@ -754,6 +754,7 @@ test('an existing $2 opening can diversify on the next scan, across totals and p
    rules:'This market will resolve to "Over" if the Visitors 301 and Hosts 301 combine to score 211 or more points in this game. If the combined total is less than 211, this market will resolve to "Under".'};
  const data=packet([prop,total,...[400,401,402,403,404].map(i=>research(i,'h2h'))]);
  data.eligible.totals=1;
+ assert.equal((await relay(x,packet([{...prop,stake:100.01}]))).ok,false);
  assert.equal((await relay(x,data)).accepted,7);
  const {positions}= (await relay(x,{action:'contracts'})).sets[0];
  const samples=positions.map(p=>({marketId:p.marketId,tokenId:p.tokenId,quote:books(now)[1]}));
@@ -764,7 +765,7 @@ test('an existing $2 opening can diversify on the next scan, across totals and p
  const clock=()=>now+200;
  const review=(env,input)=>maybeReview(env,input,{clock,keyFor:async()=>key,run:(plan,opts)=>
    runReview(plan,{...opts,get:async()=>{
-     const actions=Object.fromEntries(plan.indices.map(i=>['position_'+i,{action:i?'buy':'hold',probability:i===1?.57:.75,reason:'The current test probability supports this decision.'}]));
+     const actions=Object.fromEntries(plan.indices.map(i=>['position_'+i,{action:i?'buy':'hold',amount:i?10:0,probability:i===1?.57:.75,reason:'The current test probability supports this decision.'}]));
      return Response.json({model,id:'resp_portfolio',status:'completed',usage:{input_tokens:1800,output_tokens:500},
        output:[{type:'message',role:'assistant',content:[{type:'output_text',text:JSON.stringify({summary:'Compare the new prices with the estimates.',actions})}]}]});
    }})});
@@ -774,15 +775,18 @@ test('an existing $2 opening can diversify on the next scan, across totals and p
  assert.equal(s.strategy,'active-v2');
  assert.deepEqual(s.events[0],first);
  assert.equal(s.positions[0].costBasis,2);
- assert.equal(s.positions[2].costBasis,10);assert.equal(s.positions[1].costBasis,3);
- assert.equal(s.cash,35);assert.equal(s.reviewIds.length,1);
+ assert.equal(s.positions[2].costBasis,10);assert.equal(s.positions[1].costBasis,10);
+ assert.equal(s.cash,28);assert.equal(s.reviewIds.length,1);
  assert.equal(auditLedger(s,day,e).open,8);
- assert.equal((await liveView(x.DB,day,s,clock())).scan.reviewed.totals,1);
+ const view=await liveView(x.DB,day,s,clock());
+ assert.equal(view.scan.reviewed.totals,1);
+ assert.equal(view.reviews[0].actions.find(a=>a.marketId===prop.marketId).availableToBuy,98);
  const {tradeHistory}=await import('../worker/trade-history.mjs');
  const history=await (await tradeHistory(new Request(apiUrl('trade-history')),x.env,clock())).json();
- assert.equal(history.days[0].openCount,8);assert.equal(history.days[0].openCost,65);
+ assert.equal(history.days[0].openCount,8);assert.equal(history.days[0].openCost,72);
  const next=await relay(x,{action:'discovery'},now+quarter);
- assert.ok(next.scan.excludedFixtures.includes('nba-espn-301'));
+ assert.ok(!next.scan.excludedFixtures.includes('nba-espn-301'));
+ assert.ok(next.scan.occupied.includes('nba-espn-301|total'));
  assert.equal((await relay(x,packet([],now+quarter),now+quarter)).ok,true);
  assert.deepEqual(x.getBook().events,s.events);
 });

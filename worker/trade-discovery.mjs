@@ -1,7 +1,7 @@
 // Fresh research is a private part of the same versioned paper book. Slots
 // with a fill are permanent. Only never-funded suggestions can be recycled.
 import {inWindow} from '../scripts/desk-autopilot/astra/inplay.mjs';
-import {ACTIVE,GAME_CAP,gameKey,exposureKey} from '../scripts/desk-autopilot/astra/policy.mjs';
+import {ACTIVE,DAILY_BUDGET,exposureKey} from '../scripts/desk-autopilot/astra/policy.mjs';
 import {totalLine} from '../scripts/desk-autopilot/astra/totals.mjs';
 import {watchRow} from './portfolio.mjs';
 import {timing} from './trade-reviews.mjs';
@@ -31,18 +31,14 @@ export async function funded(db,day){
 const active=e=>e.riskPolicy===ACTIVE||e.riskPolicy==='net-roi-v1';
 function exclusions(e,s){
  const fixed=base(e),all=[...fixed,...(s.scanPool??[])],exclude=[],excludedFixtures=new Set();
- const occupied=new Set(),basis=new Map();
+ const occupied=new Set();
  for(const [i,p] of all.entries()){
   const filled=s.positions[i]?.filledShares>0;
   if(i<fixed.length||filled)exclude.push(p.marketId);
-  if(filled&&active(e)){
-   if(s.positions[i].status!=='open')continue;
-   occupied.add(exposureKey(p));
-   const key=gameKey(p);
-   basis.set(key,(basis.get(key)??0)+s.positions[i].costBasis);
-   if(basis.get(key)<GAME_CAP-1e-8)continue;
-  }
-  if(filled){
+  if(!filled)continue;
+  if(active(e)){
+   if(s.positions[i].status==='open')occupied.add(exposureKey(p));
+  }else{
    excludedFixtures.add(p.fixtureId);
    if(p.game?.espnEventId)excludedFixtures.add(p.league+'-espn-'+p.game.espnEventId);
   }
@@ -66,7 +62,7 @@ function valid(p,at){
     !Number.isFinite(p.decimalPrice)||p.decimalPrice<=1||p.decimalPrice>1001||
     Math.abs(1/p.decimalPrice-p.price-p.feePerShare)>1e-7||
     !Number.isFinite(p.probability)||p.probability<=0||p.probability>=1||
-    !Number.isFinite(p.stake)||p.stake<.01||p.stake>35)return false;
+    !Number.isFinite(p.stake)||p.stake<.01||p.stake>DAILY_BUDGET)return false;
  if(p.kind==='totals')return ['over','under'].includes(p.side)&&Number.isFinite(p.line)&&
    totalLine(p.question,p.rules,p.line,p.away,p.home)===p.line;
  if(p.kind!=='player_prop')return ['home','away'].includes(p.side)&&
