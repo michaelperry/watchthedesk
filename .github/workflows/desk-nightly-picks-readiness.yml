@@ -1,0 +1,40 @@
+name: Desk nightly picks coverage gate
+on:
+  schedule:
+    # Its completion also wakes the signed runner at prep, rollover and before morning games.
+    - cron: '17 0,2,4,6,8,14,19,20 * * *'
+      timezone: America/Los_Angeles
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desk-nightly-picks-readiness.yml'
+      - 'scripts/desk-autopilot/schedule.mjs'
+      - 'scripts/desk-autopilot/schedule.test.mjs'
+      - 'desk-recovery/nightly/readiness.mjs'
+      - 'desk-recovery/nightly/readiness.test.mjs'
+      - 'desk-recovery/nightly/daily.mjs'
+      - 'desk-recovery/nightly/daily.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: desk-nightly-picks-readiness
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/desk-autopilot
+            desk-recovery/nightly
+            public
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test scripts/desk-autopilot/schedule.test.mjs desk-recovery/nightly/*.test.mjs
+      - name: Check both schedules, today’s due picks, Astra and the trading journal
+        run: node desk-recovery/nightly/readiness.mjs --post-rollover

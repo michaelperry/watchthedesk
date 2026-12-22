@@ -1,0 +1,38 @@
+# Dedicated Node computation. The Site owns durable storage and encrypted keys;
+# the worker receives only transient provider credentials over authenticated TLS.
+services:
+  - type: worker
+    name: desk-scenario-background
+    runtime: node
+    repo: https://github.com/michaelperry/watchthedesk
+    branch: main
+    region: oregon
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: commit
+    # The scanner shares this process with the remote scenario executor.
+    buildFilter:
+      paths:
+        - render-scenario-background.yaml
+        - scripts/desk-scenario-*.mjs
+        - scripts/desk-autopilot/**
+        - lib/**
+        - worker/**
+        - tests/background-feed.test.mjs
+        - package*.json
+    buildCommand: >-
+      node --check scripts/desk-scenario-background.mjs &&
+      node --test tests/background-feed.test.mjs
+      scripts/desk-autopilot/feed.test.mjs scripts/desk-autopilot/discovery.test.mjs
+      scripts/desk-autopilot/astra/*.test.mjs
+    startCommand: node scripts/desk-scenario-background.mjs
+    maxShutdownDelaySeconds: 300
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DESK_SCENARIO_BASE_URL
+        value: https://watchthedesk.com
+      - key: DESK_SCENARIO_EXECUTOR
+        value: remote
+      - key: DESK_SCENARIO_RUNNER_SECRET
+        sync: false

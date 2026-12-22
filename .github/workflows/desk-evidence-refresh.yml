@@ -1,0 +1,28 @@
+name: Refresh Desk sports evidence
+run-name: Refresh current NBA, NFL and NHL evidence without model inference
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: desk-evidence-refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == 'michaelperry')
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Refresh timestamped sports evidence
+        env:
+          DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
+        run: node scripts/desk-evidence-sync.mjs

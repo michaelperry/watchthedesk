@@ -1,0 +1,11 @@
+{
+  "name": "The Desk · Live Trades",
+  "short_name": "The Desk",
+  "id": "/",
+  "start_url": "/trades",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0b0c0b",
+  "background_color": "#0b0c0b",
+  "icons": [{"src":"/share/desk-touch.png","sizes":"180x180","type":"image/png"}]
+}

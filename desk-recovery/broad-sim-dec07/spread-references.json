@@ -1,0 +1,40 @@
+{
+  "source": "DraftKings pregame lines carried by ESPN",
+  "refs": [
+    {
+      "id": "401873108",
+      "slug": "nfl-dal-sea-2026-12-08",
+      "startsAt": "2026-12-08T01:15:00.000Z",
+      "spreadReference": "SEA -6",
+      "refObservedAt": "2026-12-07T22:28:57.843Z"
+    },
+    {
+      "id": "401906764",
+      "slug": "cbb-hou-ala-2026-12-08",
+      "startsAt": "2026-12-08T23:30:00.000Z",
+      "spreadReference": "HOU -10.5",
+      "refObservedAt": "2026-12-07T22:28:57.971Z"
+    },
+    {
+      "id": "401937079",
+      "slug": "nba-bos-atl-2026-12-08",
+      "startsAt": "2026-12-09T00:00:00.000Z",
+      "spreadReference": "BOS -3.5",
+      "refObservedAt": "2026-12-07T22:28:57.858Z"
+    },
+    {
+      "id": "401937080",
+      "slug": "nba-sas-mem-2026-12-08",
+      "startsAt": "2026-12-09T02:30:00.000Z",
+      "spreadReference": "SA -7.5",
+      "refObservedAt": "2026-12-07T22:28:57.859Z"
+    },
+    {
+      "id": "401862844",
+      "slug": "cfb-navy-army-2026-12-12",
+      "startsAt": "2026-12-12T20:00:00.000Z",
+      "spreadReference": "NAVY -1.5",
+      "refObservedAt": "2026-12-07T22:28:57.962Z"
+    }
+  ]
+}

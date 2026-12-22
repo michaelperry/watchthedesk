@@ -1,0 +1,159 @@
+/* Keep the native disclosures intact until the scripted views are ready. */
+#scoreboard.rv-ready {
+  --rv-type: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --rv-data: "IBM Plex Mono", ui-monospace, monospace;
+  color: #f1f1ed;
+  font-family: var(--rv-type);
+  margin-top: clamp(1.4rem, 3.5vw, 2.65rem);
+}
+#scoreboard.rv-ready [hidden] { display: none !important; }
+#scoreboard.rv-ready > .intro { scroll-margin-top: 6.5rem; padding: 0 0 clamp(1.25rem, 3vw, 2rem); }
+#scoreboard.rv-ready > .intro .eyebrow { display: none; }
+#scoreboard.rv-ready #track-record {
+  font: 650 clamp(2rem, 4.2vw, 3.35rem)/1.08 var(--rv-type);
+  letter-spacing: -.048em;
+  margin: 0;
+}
+#scoreboard.rv-ready #track-record:focus { outline: none; }
+.rv-ready .rv-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -.6rem 0 .6rem;
+  color: var(--accent);
+  font-size: .94rem;
+  text-decoration: none;
+}
+.rv-ready .rv-back:hover { text-decoration: underline; }
+.rv-dashboard {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 2.18fr) minmax(17rem, 1fr);
+  gap: clamp(2rem, 5vw, 4.75rem);
+}
+.rv-dashboard .track-standings, .rv-side { display: block; min-width: 0; }
+.rv-dashboard .rv-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 1.65rem;
+  border-bottom: 1px solid var(--line);
+}
+.rv-dashboard .rv-tab {
+  min-height: 44px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 0 .15rem;
+  font-weight: 600;
+  font-size: .98rem;
+  color: #aaa;
+  background: transparent;
+}
+.rv-dashboard .rv-tab:hover { color: #efefeb; }
+.rv-dashboard .rv-tab[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.rv-dashboard .rv-summary { padding: 1.1rem 0 1.3rem; }
+.rv-dashboard .rv-lead { font-size: clamp(1.35rem, 2.6vw, 1.9rem); font-weight: 620; letter-spacing: -.035em; line-height: 1.22; margin: 0; }
+.rv-dashboard .rv-meta { font-size: .96rem; line-height: 1.45; margin: .3rem 0 0; color: #b5b5b2; }
+.rv-dashboard .track-standings h2, .rv-dashboard #today-score-note { display: none; }
+.rv-dashboard .track-standings .score-note { color: #aeaeac; font-size: .85rem; line-height: 1.45; margin-top: .75rem; }
+.rv-ready .rv-dashboard .score-table-wrap, .rv-ready .rv-page .score-table-wrap {
+  border-width: 1px 0;
+  overscroll-behavior-inline: contain;
+}
+.rv-ready .rv-dashboard .score-table, .rv-ready .rv-page .score-table {
+  font: .93rem/1.4 var(--rv-data);
+  font-variant-numeric: tabular-nums;
+}
+.rv-ready .rv-dashboard .score-table :is(td,th), .rv-ready .rv-page .score-table :is(td,th) { padding: .6rem .7rem; }
+.rv-ready :is(.rv-dashboard,.rv-page) .score-table :is(td,th):first-child { padding-left: 0; }
+.rv-ready :is(.rv-dashboard,.rv-page) .score-table :is(td,th):last-child { padding-right: 0; }
+.rv-ready :is(.rv-dashboard,.rv-page) .score-table thead th {
+  background: transparent;
+  font: 520 .85rem/1.35 var(--rv-type);
+  color: #b7b7b4;
+}
+.rv-ready :is(.rv-dashboard,.rv-page) .score-table tbody th { font: 600 1rem/1.35 var(--rv-type); }
+.rv-ready .rv-dashboard .score-table tbody th { padding-block: .25rem; }
+.rv-ready .rv-dashboard .agent-link { min-height: 44px; text-decoration-color: #555; text-underline-offset: .28em; }
+.rv-ready .rv-dashboard .agent-link:hover { text-decoration-color: currentColor; }
+.rv-ready .rv-dashboard .score-table tbody tr:hover { background: #151515; }
+.rv-ready .rv-dashboard .track-standings[data-ungraded="true"] tr > :is(:nth-child(2),:nth-child(3),:nth-child(4)) { display: none; }
+.rv-dashboard .score-rate::before {
+  content: "";
+  display: inline-block;
+  width: clamp(3rem, 5vw, 4.75rem);
+  height: 4px;
+  vertical-align: .2em;
+  margin-right: .85rem;
+  background: linear-gradient(to right, #a1bd87 var(--rv-pct), #30352c var(--rv-pct));
+}
+.rv-side .track-details { margin: 0; }
+.rv-side #track-details-title {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  font-size: 1.06rem;
+  letter-spacing: -.02em;
+}
+.rv-links { border-top: 1px solid var(--line); }
+.rv-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.25rem;
+  gap: .25rem .7rem;
+  align-items: center;
+  padding: 1.06rem 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+.rv-link strong { font-size: 1.02rem; font-weight: 600; }
+.rv-link span { font-size: .875rem; color: #b6b6b3; line-height: 1.38; grid-column: 1; }
+.rv-link::after { content: "→"; font-size: 1.22rem; grid-column: 2; grid-row: 1 / 3; justify-self: end; color: var(--accent); }
+.rv-link:hover strong { color: var(--accent); text-decoration: underline; }
+.rv-side .track-archive-link a { font-size: .9rem; line-height: 1.4; color: var(--accent); }
+.rv-page { max-width: 57rem; min-width: 0; padding-bottom: 1rem; }
+.rv-page .track-detail-body { padding: 0; }
+.rv-ready .rv-page .track-detail-body > .score-note { color: #c4c4c0; font-size: 1rem; max-width: 72ch; margin: 0 0 1.3rem; line-height: 1.6; }
+.rv-ready .rv-page .track-detail-body > .score-table-wrap + .score-note { margin-top: 1.15rem; }
+.rv-page .score-note a { color: var(--accent); }
+.rv-page .paper-score-head select:not([hidden]) { margin-bottom: 1rem; min-height: 44px; font-size: .95rem; }
+.rv-page .rv-lines { margin-top: 2rem; }
+.rv-page .rv-lines h2 { font-size: 1.45rem; letter-spacing: -.03em; }
+.rv-page .score-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media(max-width: 940px) {
+  .rv-dashboard { grid-template-columns: minmax(0,1fr); gap: 1.7rem; }
+  .rv-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 2rem; }
+}
+@media(max-width: 600px) {
+  .rv-links { display: block; }
+  .rv-link { padding-block: .85rem; }
+  .rv-dashboard .score-rate::before { display: none; }
+  .rv-ready .rv-dashboard .score-table { min-width: 0; font-size: clamp(.75rem,3.45vw,.9rem); }
+  .rv-ready .rv-dashboard .score-table :is(td,th) { padding-inline: .25rem; white-space: nowrap; }
+  .rv-ready .rv-dashboard .score-table thead th { font-size: .76rem; }
+  .rv-ready .rv-dashboard .score-table tbody th { font-size: .94rem; }
+  .rv-ready .rv-page .score-table { min-width: 26rem; font-size: .84rem; }
+  .rv-ready .rv-page .score-table :is(td,th) { padding: .6rem .42rem; }
+  .rv-ready .rv-page .score-table tbody th { font-size: .92rem; }
+  .rv-ready .rv-page .score-table thead th { font-size: .8rem; }
+  .rv-ready .rv-page .track-detail-body > .score-note { font-size: .95rem; }
+  .rv-ready .rv-page .score-table tr > :first-child { position:sticky; left:0; background:#0b0b0b; }
+}
+#forecast-record { margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom:1px solid #363635; min-width:0 }
+#forecast-record h2,#forecast-record+h2,#forecast-record h3 { margin:0 0 .75rem; font:650 1.25rem/1.2 var(--rv-type); letter-spacing:-.02em }
+#forecast-record h3 { margin-top:1.75rem }
+#forecast-record .score-note { line-height:1.5; font-size:1rem; max-width:76ch }
+#forecast-record [role=status] { font-size:.9rem; color:#c1c5c1 }
+#forecast-record .score-table-wrap { margin:.85rem 0; max-width:100%; overflow-x:auto }
+#forecast-record .score-table { min-width:37rem; font-variant-numeric:tabular-nums }
+#forecast-record .score-table td { white-space:nowrap }
+@media(max-width:650px) {
+  #forecast-record .score-table { display:block; min-width:0; width:100% }
+  #forecast-record .score-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  #forecast-record .score-table tbody { display:block }
+  #forecast-record .score-table tr { display:grid; grid-template-columns:1fr 1fr; gap:.45rem 1rem; border-bottom:1px solid var(--line); padding-block:.75rem }
+  #forecast-record .score-table :is(td,th) { display:block; text-align:left; padding:0; border:0; position:static; font-size:.9rem; white-space:normal }
+  #forecast-record .score-table tbody th { grid-column:1/-1; color:var(--accent); font-size:1rem }
+  #forecast-record .score-table td::before { display:block; content:attr(data-heading); font:400 .875rem/1.5 var(--rv-type); color:#bfc0bb }
+  #forecast-record .score-table td:nth-child(n+4)::before { display:inline; margin-right:.55rem }
+}

@@ -1,0 +1,1112 @@
+{
+  "datePT": "2026-12-06",
+  "observedAt": "2026-12-06T15:58:17.084550Z",
+  "expectedFixtures": 59,
+  "fixtureCounts": {
+    "NCAA men’s basketball": 34,
+    "NFL": 12,
+    "NHL": 6,
+    "NBA": 7
+  },
+  "fixtures": [
+    {
+      "fixtureId": "ncaam-ncaa-6650458",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T17:00:00Z",
+      "away": "VERMNT",
+      "home": "FLA",
+      "awayName": "Vermont",
+      "homeName": "Florida",
+      "facts": [
+        "VERMNT NCAA standings 3–8 (Lost 5)",
+        "FLA NCAA standings 7–2 (Lost 1), ranked No. 3 on schedule",
+        "FLA listed home",
+        "Florida preview: No. 3, second in KenPom adjusted offense vs Vermont 360th; Boogie Fland out, Darrel Yepdo availability uncertain."
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6650458",
+        "https://www.ncaa.com/standings/basketball-men/d1",
+        "https://floridagators.com/news/2026/12/5/mens-basketball-no-3-florida-vs-vermont-dec-6-2006"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6652132",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T17:00:00Z",
+      "away": "MD",
+      "home": "OHIOST",
+      "awayName": "Maryland",
+      "homeName": "Ohio St.",
+      "facts": [
+        "MD NCAA standings 4–5 (Won 1)",
+        "OHIOST NCAA standings 6–3 (Won 2)",
+        "OHIOST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6652132",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653958",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T17:00:00Z",
+      "away": "UT MAR",
+      "home": "S CAR",
+      "awayName": "UT Martin",
+      "homeName": "South Carolina",
+      "facts": [
+        "UT MAR NCAA standings 7–3 (Won 3)",
+        "S CAR NCAA standings 7–1 (Won 2)",
+        "S CAR listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653958",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6650509",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "MTSTMY",
+      "home": "CANISI",
+      "awayName": "Mount St. Mary's",
+      "homeName": "Canisius",
+      "facts": [
+        "MTSTMY NCAA standings 2–6 (Lost 2)",
+        "CANISI NCAA standings 4–6 (Lost 3)",
+        "CANISI listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6650509",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651229",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "PRINCE",
+      "home": "NOEAST",
+      "awayName": "Princeton",
+      "homeName": "Northeastern",
+      "facts": [
+        "PRINCE NCAA standings 7–3 (Won 2)",
+        "NOEAST NCAA standings 3–6 (Won 1)",
+        "NOEAST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651229",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651540",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "WAKE",
+      "home": "UMASS",
+      "awayName": "Wake Forest",
+      "homeName": "Massachusetts",
+      "facts": [
+        "WAKE NCAA standings 6–3 (Lost 2)",
+        "UMASS NCAA standings 4–3 (Lost 1)",
+        "UMASS listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651540",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651905",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "AMER",
+      "home": "UCF",
+      "awayName": "American",
+      "homeName": "UCF",
+      "facts": [
+        "AMER NCAA standings 6–4 (Lost 1)",
+        "UCF NCAA standings 6–3 (Won 2)",
+        "UCF listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651905",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653022",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "LEMOYN",
+      "home": "CLEM",
+      "awayName": "Le Moyne",
+      "homeName": "Clemson",
+      "facts": [
+        "LEMOYN NCAA standings 4–7 (Lost 2)",
+        "CLEM NCAA standings 4–5 (Lost 4)",
+        "CLEM listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653022",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653261",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "S IND",
+      "home": "IND ST",
+      "awayName": "Southern Ind.",
+      "homeName": "Indiana St.",
+      "facts": [
+        "S IND NCAA standings 2–8 (Lost 4)",
+        "IND ST NCAA standings 5–4 (Won 3)",
+        "IND ST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653261",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654797",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "MARIST",
+      "home": "IONA",
+      "awayName": "Marist",
+      "homeName": "Iona",
+      "facts": [
+        "MARIST NCAA standings 3–5 (Lost 2)",
+        "IONA NCAA standings 4–6 (Won 1)",
+        "IONA listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654797",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6656309",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "FAIR",
+      "home": "MERMCK",
+      "awayName": "Fairfield",
+      "homeName": "Merrimack",
+      "facts": [
+        "FAIR NCAA standings 7–2 (Won 6)",
+        "MERMCK NCAA standings 3–6 (Lost 2)",
+        "MERMCK listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6656309",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-cin-cle",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "CIN",
+      "home": "CLE",
+      "awayName": "Cincinnati Bengals",
+      "homeName": "Cleveland Browns",
+      "facts": [
+        "CIN official standings 8–3–0, 317 PF/224 PA, streak 1W",
+        "CLE official standings 6–5–0, 201 PF/236 PA, streak 1L",
+        "CLE listed home",
+        "Official NFL Sunday pregame update expects Joe Burrow and Tee Higgins to play; the report is not the official inactives list."
+      ],
+      "sources": [
+        "https://www.nfl.com/games/bengals-at-browns-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg",
+        "https://fantasy-www.nfl.com/news/week-13-injuries-sunday-pregame-2026-nfl-season"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-det-atl",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "DET",
+      "home": "ATL",
+      "awayName": "Detroit Lions",
+      "homeName": "Atlanta Falcons",
+      "facts": [
+        "DET official standings 8–3–0, 323 PF/259 PA, streak 1L",
+        "ATL official standings 3–8–0, 215 PF/286 PA, streak 4L",
+        "ATL listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/lions-at-falcons-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-gb-no",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "GB",
+      "home": "NO",
+      "awayName": "Green Bay Packers",
+      "homeName": "New Orleans Saints",
+      "facts": [
+        "GB official standings 6–5–0, 239 PF/247 PA, streak 2L",
+        "NO official standings 3–8–0, 224 PF/276 PA, streak 3L",
+        "NO listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/packers-at-saints-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-jax-chi",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "JAX",
+      "home": "CHI",
+      "awayName": "Jacksonville Jaguars",
+      "homeName": "Chicago Bears",
+      "facts": [
+        "JAX official standings 8–3–0, 324 PF/187 PA, streak 1W",
+        "CHI official standings 9–2–0, 301 PF/232 PA, streak 6W",
+        "CHI listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/jaguars-at-bears-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-lac-tb",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "LAC",
+      "home": "TB",
+      "awayName": "Los Angeles Chargers",
+      "homeName": "Tampa Bay Buccaneers",
+      "facts": [
+        "LAC official standings 1–10–0, 178 PF/301 PA, streak 2L",
+        "TB official standings 3–8–0, 243 PF/247 PA, streak 3L",
+        "TB listed home",
+        "Official NFL Sunday pregame update reports Justin Herbert expected to start; confirm status separately before declaring active."
+      ],
+      "sources": [
+        "https://www.nfl.com/games/chargers-at-buccaneers-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg",
+        "https://fantasy-www.nfl.com/news/week-13-injuries-sunday-pregame-2026-nfl-season"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-sf-nyg",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "SF",
+      "home": "NYG",
+      "awayName": "San Francisco 49ers",
+      "homeName": "New York Giants",
+      "facts": [
+        "SF official standings 10–1–0, 336 PF/223 PA, streak 4W",
+        "NYG official standings 7–3–1, 260 PF/244 PA, streak 2W",
+        "NYG listed home",
+        "Official NFL Sunday pregame update lists Brock Purdy as expected to start after rejoining the team; treat availability as pregame report."
+      ],
+      "sources": [
+        "https://www.nfl.com/games/49ers-at-giants-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg",
+        "https://fantasy-www.nfl.com/news/week-13-injuries-sunday-pregame-2026-nfl-season"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-was-ten",
+      "league": "NFL",
+      "startsAt": "2026-12-06T18:00:00Z",
+      "away": "WAS",
+      "home": "TEN",
+      "awayName": "Washington Commanders",
+      "homeName": "Tennessee Titans",
+      "facts": [
+        "WAS official standings 5–5–1, 245 PF/260 PA, streak 3W",
+        "TEN official standings 1–10–0, 217 PF/327 PA, streak 5L",
+        "TEN listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/commanders-at-titans-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649201",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "LA",
+      "home": "TULANE",
+      "awayName": "Louisiana",
+      "homeName": "Tulane",
+      "facts": [
+        "LA NCAA standings 2–6 (Lost 2)",
+        "TULANE NCAA standings 4–5 (Won 2)",
+        "TULANE listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649201",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6650571",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "NAVY",
+      "home": "AIRFOR",
+      "awayName": "Navy",
+      "homeName": "Air Force",
+      "facts": [
+        "NAVY NCAA standings 6–5 (Lost 1)",
+        "AIRFOR NCAA standings 5–4 (Lost 1)",
+        "AIRFOR listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6650571",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6650995",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "SACHRT",
+      "home": "ST PTR",
+      "awayName": "Sacred Heart",
+      "homeName": "Saint Peter's",
+      "facts": [
+        "SACHRT NCAA standings 4–4 (Won 2)",
+        "ST PTR NCAA standings 1–7 (Won 1)",
+        "ST PTR listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6650995",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653975",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "RIDER",
+      "home": "NIAGRA",
+      "awayName": "Rider",
+      "homeName": "Niagara",
+      "facts": [
+        "RIDER NCAA standings 3–8 (Won 1)",
+        "NIAGRA NCAA standings 3–6 (Won 2)",
+        "NIAGRA listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653975",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654140",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "DAVID",
+      "home": "C OF C",
+      "awayName": "Davidson",
+      "homeName": "Col. of Charleston",
+      "facts": [
+        "DAVID NCAA standings 7–2 (Won 4)",
+        "C OF C NCAA standings 6–3 (Lost 1)",
+        "C OF C listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654140",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654856",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "SIENA",
+      "home": "QUINN",
+      "awayName": "Siena",
+      "homeName": "Quinnipiac",
+      "facts": [
+        "SIENA NCAA standings 6–3 (Won 1)",
+        "QUINN NCAA standings 3–6 (Lost 2)",
+        "QUINN listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654856",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6655808",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "N ALA",
+      "home": "CHAR",
+      "awayName": "North Ala.",
+      "homeName": "Charlotte",
+      "facts": [
+        "N ALA NCAA standings 5–3 (Lost 1)",
+        "CHAR NCAA standings 7–2 (Won 5)",
+        "CHAR listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655808",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6656146",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T19:00:00Z",
+      "away": "SEMO",
+      "home": "ST LOU",
+      "awayName": "Southeast Mo. St.",
+      "homeName": "Saint Louis",
+      "facts": [
+        "SEMO NCAA standings 4–6 (Won 1)",
+        "ST LOU NCAA standings 5–4 (Won 1)",
+        "ST LOU listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6656146",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649290",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T20:00:00Z",
+      "away": "BUTLER",
+      "home": "UNC",
+      "awayName": "Butler",
+      "homeName": "North Carolina",
+      "facts": [
+        "BUTLER NCAA standings 6–3 (Won 2)",
+        "UNC NCAA standings 5–3 (Lost 2)",
+        "UNC listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649290",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654314",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T20:00:00Z",
+      "away": "UALR",
+      "home": "ARK ST",
+      "awayName": "Little Rock",
+      "homeName": "Arkansas St.",
+      "facts": [
+        "UALR NCAA standings 4–5 (Lost 1)",
+        "ARK ST NCAA standings 8–2 (Won 7)",
+        "ARK ST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654314",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020476",
+      "league": "NHL",
+      "startsAt": "2026-12-06T20:00:00Z",
+      "away": "SJS",
+      "home": "PIT",
+      "awayName": "San Jose Sharks",
+      "homeName": "Pittsburgh Penguins",
+      "facts": [
+        "SJS NHL official 13–17–2, 86 GF/125 GA in 32 GP",
+        "PIT NHL official 10–17–2, 89 GF/106 GA in 29 GP",
+        "PIT listed home"
+      ],
+      "sources": [
+        "https://media.d3.nhle.com/image/private/fl_attachment/prd/b64s33cn2bn6lfaehjnk.pdf#page=64",
+        "https://www.nhl.com/schedule/2026-12-06",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "0022601205",
+      "league": "NBA",
+      "startsAt": "2026-12-06T20:30:00Z",
+      "away": "PHX",
+      "home": "HOU",
+      "awayName": "Phoenix Suns",
+      "homeName": "Houston Rockets",
+      "facts": [
+        "PHX NBA pregame 10–11",
+        "HOU NBA pregame 17–5",
+        "NBA 10:45 AM ET injury report: PHX Dejounte Murray questionable, Mark Williams out; HOU Tari Eason questionable; status as of report.",
+        "HOU listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/phx-vs-hou-0022601205/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6652595",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T20:30:00Z",
+      "away": "BROWN",
+      "home": "C CONN",
+      "awayName": "Brown",
+      "homeName": "Central Conn. St.",
+      "facts": [
+        "BROWN NCAA standings 4–7 (Won 1)",
+        "C CONN NCAA standings 5–4 (Won 1)",
+        "C CONN listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6652595",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649607",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "ARK PB",
+      "home": "TX A&M",
+      "awayName": "Ark.-Pine Bluff",
+      "homeName": "Texas A&M",
+      "facts": [
+        "ARK PB NCAA standings 0–9 (Lost 9)",
+        "TX A&M NCAA standings 8–1 (Won 2)",
+        "TX A&M listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649607",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6649748",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "LONGWD",
+      "home": "JMU",
+      "awayName": "Longwood",
+      "homeName": "James Madison",
+      "facts": [
+        "LONGWD NCAA standings 6–4 (Won 2)",
+        "JMU NCAA standings 6–3 (Lost 1)",
+        "JMU listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6649748",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653802",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "LATECH",
+      "home": "JAX ST",
+      "awayName": "Louisiana Tech",
+      "homeName": "Jacksonville St.",
+      "facts": [
+        "LATECH NCAA standings 5–4 (Lost 2)",
+        "JAX ST NCAA standings 5–5 (Won 1)",
+        "JAX ST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653802",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654616",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "E KY",
+      "home": "AUBURN",
+      "awayName": "Eastern Ky.",
+      "homeName": "Auburn",
+      "facts": [
+        "E KY NCAA standings 5–5 (Lost 3)",
+        "AUBURN NCAA standings 5–3 (Won 2)",
+        "AUBURN listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654616",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6654639",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "ND ST",
+      "home": "WASHST",
+      "awayName": "North Dakota St.",
+      "homeName": "Washington St.",
+      "facts": [
+        "ND ST NCAA standings 3–9 (Lost 4)",
+        "WASHST NCAA standings 4–6 (Lost 2)",
+        "WASHST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6654639",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6655307",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "PACIF",
+      "home": "STAN",
+      "awayName": "Pacific",
+      "homeName": "Stanford",
+      "facts": [
+        "PACIF NCAA standings 7–3 (Lost 1)",
+        "STAN NCAA standings 6–4 (Lost 1)",
+        "STAN listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655307",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6655382",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "MURRAY",
+      "home": "GATECH",
+      "awayName": "Murray St.",
+      "homeName": "Georgia Tech",
+      "facts": [
+        "MURRAY NCAA standings 8–1 (Won 3)",
+        "GATECH NCAA standings 6–3 (Lost 1)",
+        "GATECH listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6655382",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6656015",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T21:00:00Z",
+      "away": "MS VAL",
+      "home": "NO TEX",
+      "awayName": "Mississippi Val.",
+      "homeName": "North Texas",
+      "facts": [
+        "MS VAL NCAA standings 0–7 (Lost 7)",
+        "NO TEX NCAA standings 6–3 (Won 2)",
+        "NO TEX listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6656015",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-mia-den",
+      "league": "NFL",
+      "startsAt": "2026-12-06T21:05:00Z",
+      "away": "MIA",
+      "home": "DEN",
+      "awayName": "Miami Dolphins",
+      "homeName": "Denver Broncos",
+      "facts": [
+        "MIA official standings 1–10–0, 169 PF/273 PA, streak 5L",
+        "DEN official standings 8–3–0, 241 PF/237 PA, streak 1L",
+        "DEN listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/dolphins-at-broncos-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-phi-ari",
+      "league": "NFL",
+      "startsAt": "2026-12-06T21:05:00Z",
+      "away": "PHI",
+      "home": "ARI",
+      "awayName": "Philadelphia Eagles",
+      "homeName": "Arizona Cardinals",
+      "facts": [
+        "PHI official standings 4–7–0, 206 PF/275 PA, streak 2W",
+        "ARI official standings 3–9–0, 208 PF/350 PA, streak 4L",
+        "ARI listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/eagles-at-cardinals-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-buf-ne",
+      "league": "NFL",
+      "startsAt": "2026-12-06T21:25:00Z",
+      "away": "BUF",
+      "home": "NE",
+      "awayName": "Buffalo Bills",
+      "homeName": "New England Patriots",
+      "facts": [
+        "BUF official standings 10–1–0, 326 PF/218 PA, streak 7W",
+        "NE official standings 6–5–0, 256 PF/252 PA, streak 1W",
+        "NE listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/bills-at-patriots-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-car-min",
+      "league": "NFL",
+      "startsAt": "2026-12-06T21:25:00Z",
+      "away": "CAR",
+      "home": "MIN",
+      "awayName": "Carolina Panthers",
+      "homeName": "Minnesota Vikings",
+      "facts": [
+        "CAR official standings 6–5–0, 292 PF/289 PA, streak 3W",
+        "MIN official standings 8–3–0, 214 PF/175 PA, streak 1W",
+        "MIN listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/panthers-at-vikings-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "0022601206",
+      "league": "NBA",
+      "startsAt": "2026-12-06T22:00:00Z",
+      "away": "MIL",
+      "home": "UTA",
+      "awayName": "Milwaukee Bucks",
+      "homeName": "Utah Jazz",
+      "facts": [
+        "MIL NBA pregame 5–18",
+        "UTA NBA pregame 5–18",
+        "NBA 10:45 AM ET injury report: MIL Myles Turner out; UTA Jaren Jackson Jr. and Lauri Markkanen out; status as of report.",
+        "UTA listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/mil-vs-uta-0022601206/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6650703",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-06T22:00:00Z",
+      "away": "KANSAS",
+      "home": "MIZZOU",
+      "awayName": "Kansas",
+      "homeName": "Missouri",
+      "facts": [
+        "KANSAS NCAA standings 8–1 (Won 3)",
+        "MIZZOU NCAA standings 7–2 (Lost 1)",
+        "MIZZOU listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6650703",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020477",
+      "league": "NHL",
+      "startsAt": "2026-12-06T22:00:00Z",
+      "away": "NSH",
+      "home": "STL",
+      "awayName": "Nashville Predators",
+      "homeName": "St. Louis Blues",
+      "facts": [
+        "NSH NHL official 15–8–6, 91 GF/83 GA in 29 GP",
+        "STL NHL official 15–11–3, 95 GF/90 GA in 29 GP",
+        "STL listed home"
+      ],
+      "sources": [
+        "https://media.d3.nhle.com/image/private/fl_attachment/prd/b64s33cn2bn6lfaehjnk.pdf#page=64",
+        "https://www.nhl.com/schedule/2026-12-06",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "0022601207",
+      "league": "NBA",
+      "startsAt": "2026-12-06T23:00:00Z",
+      "away": "ORL",
+      "home": "CLE",
+      "awayName": "Orlando Magic",
+      "homeName": "Cleveland Cavaliers",
+      "facts": [
+        "ORL NBA pregame 10–10",
+        "CLE NBA pregame 10–12",
+        "NBA 10:45 AM ET injury report: ORL Paolo Banchero and Jonathan Isaac out; CLE Evan Mobley out, Jarrett Allen questionable; status as of report.",
+        "CLE listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/orl-vs-cle-0022601207/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "0022601208",
+      "league": "NBA",
+      "startsAt": "2026-12-06T23:00:00Z",
+      "away": "WAS",
+      "home": "NYK",
+      "awayName": "Washington Wizards",
+      "homeName": "New York Knicks",
+      "facts": [
+        "WAS NBA pregame 7–15",
+        "NYK NBA pregame 12–10",
+        "NBA 10:45 AM ET injury report: WAS Deandre Ayton questionable; NYK OG Anunoby questionable, Jordan Clarkson out; status as of report.",
+        "NYK listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/was-vs-nyk-0022601208/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "0022601209",
+      "league": "NBA",
+      "startsAt": "2026-12-07T00:00:00Z",
+      "away": "LAC",
+      "home": "MIN",
+      "awayName": "LA Clippers",
+      "homeName": "Minnesota Timberwolves",
+      "facts": [
+        "LAC NBA pregame 5–16",
+        "MIN NBA pregame 17–6",
+        "NBA 10:45 AM ET injury report: LAC Bradley Beal out; MIN Anthony Edwards, LaMelo Ball and Donte DiVincenzo out; status as of report.",
+        "MIN listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/lac-vs-min-0022601209/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "0022601210",
+      "league": "NBA",
+      "startsAt": "2026-12-07T00:00:00Z",
+      "away": "LAL",
+      "home": "OKC",
+      "awayName": "Los Angeles Lakers",
+      "homeName": "Oklahoma City Thunder",
+      "facts": [
+        "LAL NBA pregame 17–5",
+        "OKC NBA pregame 11–11",
+        "NBA 10:45 AM ET injury report: OKC Chet Holmgren, Cason Wallace and Jalen Williams out; LAL Quentin Grimes and Matisse Thybulle available; status as of report.",
+        "OKC listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/lal-vs-okc-0022601210/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651458",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-07T00:00:00Z",
+      "away": "NC ST",
+      "home": "TENN",
+      "awayName": "NC State",
+      "homeName": "Tennessee",
+      "facts": [
+        "NC ST NCAA standings 7–2 (Lost 1)",
+        "TENN NCAA standings 8–1 (Won 1), ranked No. 11 on schedule",
+        "TENN listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651458",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6653564",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-07T00:00:00Z",
+      "away": "TULSA",
+      "home": "MO ST",
+      "awayName": "Tulsa",
+      "homeName": "Missouri St.",
+      "facts": [
+        "TULSA NCAA standings 6–3 (Won 2)",
+        "MO ST NCAA standings 5–3 (Lost 3)",
+        "MO ST listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6653564",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020478",
+      "league": "NHL",
+      "startsAt": "2026-12-07T00:00:00Z",
+      "away": "OTT",
+      "home": "MTL",
+      "awayName": "Ottawa Senators",
+      "homeName": "Montreal Canadiens",
+      "facts": [
+        "OTT NHL official 19–9–3, 100 GF/88 GA in 31 GP",
+        "MTL NHL official 15–10–5, 85 GF/90 GA in 30 GP",
+        "MTL listed home"
+      ],
+      "sources": [
+        "https://media.d3.nhle.com/image/private/fl_attachment/prd/b64s33cn2bn6lfaehjnk.pdf#page=64",
+        "https://www.nhl.com/schedule/2026-12-06",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020479",
+      "league": "NHL",
+      "startsAt": "2026-12-07T00:00:00Z",
+      "away": "EDM",
+      "home": "CHI",
+      "awayName": "Edmonton Oilers",
+      "homeName": "Chicago Blackhawks",
+      "facts": [
+        "EDM NHL official 20–7–4, 116 GF/92 GA in 31 GP",
+        "CHI NHL official 12–16–2, 75 GF/111 GA in 30 GP",
+        "CHI listed home"
+      ],
+      "sources": [
+        "https://media.d3.nhle.com/image/private/fl_attachment/prd/b64s33cn2bn6lfaehjnk.pdf#page=64",
+        "https://www.nhl.com/schedule/2026-12-06",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "ncaam-ncaa-6651724",
+      "league": "NCAA men’s basketball",
+      "startsAt": "2026-12-07T01:00:00Z",
+      "away": "VANDY",
+      "home": "CAL",
+      "awayName": "Vanderbilt",
+      "homeName": "California",
+      "facts": [
+        "VANDY NCAA standings 9–0 (Won 9), ranked No. 12 on schedule",
+        "CAL NCAA standings 7–2 (Won 5)",
+        "CAL listed home"
+      ],
+      "sources": [
+        "https://www.ncaa.com/game/6651724",
+        "https://www.ncaa.com/standings/basketball-men/d1"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020480",
+      "league": "NHL",
+      "startsAt": "2026-12-07T01:00:00Z",
+      "away": "WPG",
+      "home": "ANA",
+      "awayName": "Winnipeg Jets",
+      "homeName": "Anaheim Ducks",
+      "facts": [
+        "WPG NHL official 14–12–5, 96 GF/101 GA in 31 GP",
+        "ANA NHL official 13–15–2, 114 GF/114 GA in 30 GP",
+        "ANA listed home"
+      ],
+      "sources": [
+        "https://media.d3.nhle.com/image/private/fl_attachment/prd/b64s33cn2bn6lfaehjnk.pdf#page=64",
+        "https://www.nhl.com/schedule/2026-12-06",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020481",
+      "league": "NHL",
+      "startsAt": "2026-12-07T01:00:00Z",
+      "away": "BUF",
+      "home": "SEA",
+      "awayName": "Buffalo Sabres",
+      "homeName": "Seattle Kraken",
+      "facts": [
+        "BUF NHL official 13–11–5, 93 GF/97 GA in 29 GP",
+        "SEA NHL official 13–12–2, 87 GF/95 GA in 27 GP",
+        "SEA listed home"
+      ],
+      "sources": [
+        "https://media.d3.nhle.com/image/private/fl_attachment/prd/b64s33cn2bn6lfaehjnk.pdf#page=64",
+        "https://www.nhl.com/schedule/2026-12-06",
+        "https://api-web.nhle.com/v1/standings/2026-12-06"
+      ]
+    },
+    {
+      "fixtureId": "nfl-2026-13-hou-pit",
+      "league": "NFL",
+      "startsAt": "2026-12-07T01:20:00Z",
+      "away": "HOU",
+      "home": "PIT",
+      "awayName": "Houston Texans",
+      "homeName": "Pittsburgh Steelers",
+      "facts": [
+        "HOU official standings 5–6–0, 285 PF/245 PA, streak 2W",
+        "PIT official standings 7–4–0, 241 PF/206 PA, streak 1W",
+        "PIT listed home"
+      ],
+      "sources": [
+        "https://www.nfl.com/games/texans-at-steelers-2026-reg-13",
+        "https://www.nfl.com/standings/league/2026/reg"
+      ]
+    },
+    {
+      "fixtureId": "0022601211",
+      "league": "NBA",
+      "startsAt": "2026-12-07T02:00:00Z",
+      "away": "SAC",
+      "home": "DEN",
+      "awayName": "Sacramento Kings",
+      "homeName": "Denver Nuggets",
+      "facts": [
+        "SAC NBA pregame 2–19",
+        "DEN NBA pregame 11–9",
+        "NBA 10:45 AM ET injury report: SAC Zach LaVine and Ben Simmons out; DEN Spencer Jones and Cam Whitmore out; status as of report.",
+        "DEN listed home"
+      ],
+      "sources": [
+        "https://www.nba.com/games?date=2026-12-06",
+        "https://www.nba.com/game/sac-vs-den-0022601211/",
+        "https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-06_10_45AM.pdf"
+      ]
+    }
+  ],
+  "held": [],
+  "sourceSnapshotSha256": {
+    "nfl.html": "504587f7bdec8eadd0a739618c9a975404fd912e5adfafd169b8bb2dd121b89c",
+    "nba.html": "abd7789e7911539fb3222a2d64e517547054fad6098928080f8378a5406f0728",
+    "nba-injury-1045.pdf": "ebaee55b072c875ca20ddcd828c1a0220d2e53e1c177090702a4c1d234e95570",
+    "college-standings.html": "ab5852881582c453938638b4c5fc7ea05a750cab059e51db02b300c5786bf8a6",
+    "nhl.json": "e591a171ebd3e895150b7ac84b5d35913574fe6d43e822067ba1da5643e3be68",
+    "college.html": "d91fe2fab5df85e4dc0efc74818d06cc4aeb69be6917ff7a1f550acfbe989b34"
+  }
+}

@@ -32,6 +32,8 @@ class Element {
   scrollIntoView() { this.scrolled = true; }
   all() { return this.children.flatMap(child => [child, ...child.all()]); }
   querySelectorAll(tag) {
+    const fixture=/^\[data-fixture="([^"]+)"\]$/.exec(tag)?.[1];
+    if(fixture) return this.all().filter(e=>e.dataset.fixture===fixture);
     if (tag === '[data-rams-episode-note]') return this.all().filter(e => 'ramsEpisodeNote' in e.dataset);
     return this.all().filter(e => e.tagName === tag);
   }
@@ -39,7 +41,7 @@ class Element {
   text() { return this.textContent + this.children.map(child => child.text()).join(' '); }
 }
 
-function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch, testNeon = {}, localStorage) {
+function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}, onlyTestFinals=false, weekend=false, testChoices={}, scoreFetch, testNeon = {}, localStorage, {gameCenter=true}={}) {
   let current = new Date(clock).getTime();
   class TestDate extends Date {
     constructor(...args) { super(...(args.length ? args : [current])); }
@@ -62,6 +64,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     button.dataset.dogDay=String(day);
     return button;
   });
+  if(gameCenter)ids.set('#game-center-panel',new Element('section'));
   const get = id => ids.get(id);
   get('#game-search').hidden=true;
   get('#desk-archive').append(get('#archive-content'));
@@ -93,8 +96,8 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
     ? script.replace(/const verifiedFinals = Object\.freeze\(\{[\s\S]*?\n\}\);/,
       'const verifiedFinals = Object.freeze({...testFinals});')
     : script.replace('\n});\nfunction finalFor',', ...testFinals\n});\nfunction finalFor');
-  runInContext(read("desk-game-center.js"), context);
-  runInContext(readFileSync(new URL("./fixtures/simulator-archive.js", import.meta.url), "utf8"), context);
+  if(gameCenter)runInContext(read("desk-game-center.js"), context);
+  runInContext(read("desk-game-room-editions.js"), context);
   runInContext(read("desk-game-room.js"), context);
   context.testNeon=testNeon;
   runInContext(source.replace(/^const neonBenchmarks = Object\.freeze\(\{[^\n]*\}\);$/m,"const neonBenchmarks = Object.freeze({...testNeon});"), context);
@@ -251,7 +254,7 @@ test('Daily Dog leads with Elena’s portrait and airtime, without the mascot', 
   const section = home.slice(home.indexOf('id="daily-dog"'),home.indexOf('id="scoreboard"'));
   const host = section.indexOf('Hosted by <strong>Elena Vega</strong>');
   assert.ok(host >= 0 && host < section.indexOf('id="dog-record-heading"'));
-  assert.match(section,/class="dog-presenter"[\s\S]+class="dog-host-photo"[\s\S]+New episodes · <time datetime="09:00">9 a.m.<\/time> PT/);
+  assert.match(section,/class="dog-presenter"[\s\S]+class="dog-host-photo"[\s\S]+On hiatus · Browse past episodes below/);
   assert.doesNotMatch(section,/barkley-v1.webp|Daily Dog mascot/i);
 });
 
@@ -708,12 +711,12 @@ test('November 28 shows the published player and share link, while Tomorrow reta
   const player=get('#daily-feature-media').querySelectorAll('video');
   assert.equal(player.length,1);
   assert.equal(player[0].src,'./video/76ers-rockets-nov28-full-da56ca8c.mp4');
-  assert.match(get('#daily-feature-copy').text(),/Open or share episode/);
+  assert.match(get('#daily-feature-copy').text(),/Watch episode/);
   dateButtons[1].fire('click');
   assert.match(get('#daily-feature-copy').text(),/Seattle Seahawks at San Francisco 49ers/);
   assert.match(get('#daily-feature-copy').text(),/1:25 PM PT/);
   assert.equal(get('#daily-feature-media').querySelectorAll('video').length,0);
-  assert.match(get('#daily-feature-media').text(),/Notify me/);
+  assert.doesNotMatch(get('#daily-feature-media').text(),/Notify me/);
   tick('2026-11-29T23:00:00Z');
   assert.doesNotMatch(get('#daily-feature-copy').text(),/COMING SOON/);
 });
@@ -872,7 +875,30 @@ test('sport dropdown filters sections, composes with search and splits, and clea
   app.tick('2026-12-04T08:00:00Z');
   assert.equal(select.value,'NBA');
   app.tick('2026-12-05T08:00:00Z');
-  assert.equal(select.value,'all');
+  assert.equal(select.value,'NBA');
+  app.tick('2026-12-06T08:00:00Z');
+  assert.equal(select.value,'NBA');
+});
+
+test('Dec 5 and Dec 6 schedule rollover keeps both Pacific slates, exact fixtures, and UFC segment labels',()=>{
+  const {get,dateButtons,evaluate}=setup('2026-12-05T08:00:00Z',{}, {},false,true);
+  const day="releasedGames.filter(g=>pacificDay(new Date(g[7]))===";
+  const sat=day+'"2026-12-05")',sun=day+'"2026-12-06")';
+  assert.equal(evaluate(sat+'.length'),35);
+  assert.equal(evaluate(sun+'.length'),59);
+  assert.equal(evaluate(sun+'.filter(g=>windows[g[4]]==="NCAA men’s basketball").length'),34);
+  assert.equal(evaluate(sat+'.filter(g=>windows[g[4]]==="UFC").length'),14);
+  assert.match(get('#games').text(),/Prelims start 7:00 AM PT/);
+  assert.match(get('#games').text(),/Main card starts 10:00 AM PT/);
+  assert.match(get('#games').text(),/Israel Adesanya.*Roman Kopylov/);
+  assert.equal(evaluate(sun+'.find(g=>g[0]==="LAL")[6]'),'0022601210');
+  assert.equal(evaluate(sun+'.find(g=>g[0]==="LAC" && windows[g[4]]==="NBA")[6]'),'0022601209');
+  assert.equal(evaluate(sat+'.concat('+sun+').some(g=>Object.keys(validPicks(g)).length>0 || finalFor(g))'),false);
+  dateButtons[1].fire('click');
+  assert.match(get('#daily-date').textContent,/December 6/);
+  assert.match(get('#games').text(),/Houston Texans.*Pittsburgh Steelers/);
+  assert.match(get('#games').text(),/Vermont.*Florida/);
+  assert.equal(get('#daily-feature-media').querySelector('video'),null);
 });
 
 test('Monday publishes the real Dot winner/score batch across all pro games and ten college games',()=>{
@@ -1291,7 +1317,7 @@ test('Dec 2 recovery preserves 82 Dot forecasts and adds 70 original Grok calls'
   assert.equal(JSON.parse(forecast).homeScore,86);
 });
 
-test("Neon has a pick log and does not rewrite the Anchor lineup or publish early",()=>{
+test("Neon is graded in the leaderboard without a separate pick log",()=>{
   const fixture="nfl-2026-13-kc-lar";
   const early=setup("2026-12-03T07:59:59Z",{}, {}, false, true);
   const live=setup("2026-12-03T08:00:00Z",{}, {}, false, true);
@@ -1304,17 +1330,23 @@ test("Neon has a pick log and does not rewrite the Anchor lineup or publish earl
   assert.equal(early.evaluate('releasedGames.filter(g=>pacificDay(new Date(g[7]))==="2026-12-03" && neonBenchmarks[g[6]]).length'),0,"No private predictions ship in this release");
   assert.equal(show(early,mk()),null);
   assert.equal(show(live,mk()).awayScore,30);
-  assert.equal(show(live,mk("2026-12-02T23:00:00Z")),null,"Cannot publish tomorrow’s record on today's Pacific date");
+  assert.equal(show(early,mk("2026-12-02T23:00:00Z")).awayScore,30,"Tomorrow may show a verified pregame pick filed today");
+  assert.equal(show(live,mk("2026-12-02T23:00:00Z")).awayScore,30,"The same receipt remains visible after midnight");
+  assert.equal(show(live,{...mk("2026-12-01T23:00:00Z"),receivedAt:"2026-12-01T22:00:00Z",scoreForecast:{...mk().scoreForecast,receivedAt:"2026-12-01T22:00:00Z"}}),null,"Two days early is not the Today/Tomorrow board");
   assert.equal(show(live,mk(undefined,"GB")),null);
   assert.equal(show(live,mk(undefined,"KC","gemini-4-other")),null);
   assert.equal(live.evaluate('agents.length'),4);
   assert.equal(live.evaluate('Object.keys(visiblePicks('+game+')).includes("neon")'),false);
-  live.evaluate('renderNeonBenchmarks(Date.now(),'+JSON.stringify({[fixture]:mk()})+')');
-  assert.match(live.get("#neon-benchmark-rows").text(),/KC 30.*LAR 27.*Pending official final/);
-  assert.equal(live.get("#neon-benchmark-empty").hidden,true);
-  const final=setup("2026-12-04T06:00:00Z",{[fixture]:{fixtureId:fixture,away:"KC",home:"LAR",status:"final",winner:"LAR",awayScore:21,homeScore:24}}, {}, true, true);
-  final.evaluate('renderNeonBenchmarks(Date.now(),'+JSON.stringify({[fixture]:mk()})+')');
-  assert.match(final.get("#neon-benchmark-rows").text(),/Winner missed.*12 points off/);
+  assert.doesNotMatch(home,/neon-benchmark-(table|rows)|Neon <span[^>]*>Pick log/);
+  const book={[fixture]:mk()};
+  const pending=setup("2026-12-03T09:00:00Z",{}, {}, true, true, {}, undefined, book);
+  pending.navigate("#track-record");
+  assert.match(pending.get("#today-score-rows").text(),/Neon/);
+  assert.equal(pending.evaluate('agentStats("neon").logged'),1);
+  const final=setup("2026-12-04T06:00:00Z",{[fixture]:{fixtureId:fixture,away:"KC",home:"LAR",status:"final",winner:"LAR",awayScore:21,homeScore:24}}, {}, true, true, {}, undefined, book);
+  final.navigate("#track-record");
+  assert.match(final.get("#today-score-rows").text(),/Neon.*0–1/);
+  assert.match(final.get("#score-rows").text(),/Neon.*0–1/);
 });
 
 test('the Anchor record dialog distinguishes the latest filed model from an archived pick',()=>{
@@ -1430,10 +1462,10 @@ test("Simulator link exposes exact locked paper activity and follows across brow
   const rows=live.feed.all().filter(el=>el.tagName==='li');
   assert.equal(rows.length,3);
   assert.ok(rows.every(el=>el.text().includes("Neon · Paper entry")));
-  const example=rows.find(row=>row.text().includes("Example City"));
-  assert.match(example.text(),/\$12\.00.*50¢ locked price/);
-  assert.deepEqual(example.all().filter(el=>el.tagName==='time').map(el=>el.dateTime),[
-    "2026-12-02T23:34:00Z","2026-12-02T23:12:00Z"
+  const miami=rows.find(row=>row.text().includes("Miami (FL)"));
+  assert.match(miami.text(),/\$25\.00.*68¢ locked price/);
+  assert.deepEqual(miami.all().filter(el=>el.tagName==='time').map(el=>el.dateTime),[
+    "2026-12-02T23:47:45.582Z","2026-12-02T23:42:57.607Z"
   ]);
   const reloaded=open("2026-12-03T00:01:00Z");
   assert.equal(reloaded.find("Follow Neon").attrs["aria-pressed"],"true");
@@ -1471,11 +1503,11 @@ test("the Simulator feed and Track Record performance are separate linked views"
   const cards=today.all().filter(e=>e.className==="gr-card-trigger");
   assert.equal(cards.length,5);
   const neon=cards.find(el=>el.attrs["aria-label"]==="View Neon paper positions");
-  assert.match(neon.text(),/Cash on hand.*\$64\.00.*Settled P&L.*Awaiting settlement.*3 picks · 3 open/);
+  assert.match(neon.text(),/Cash on hand.*\$35\.00.*Settled P&L.*Awaiting settlement.*3 picks · 3 open/);
   const detail=today.all().find(el=>el.id==="gr-agent-detail");
   neon.fire("click");
   assert.equal(detail.hidden,false);
-  assert.match(detail.text(),/Neon · Paper portfolio.*Example City.*\$12\.00 stake.*50¢ locked price/);
+  assert.match(detail.text(),/Neon · Paper portfolio.*Miami.*\$25\.00 stake.*68¢ locked price/);
   detail.all().find(e=>e.tagName==="button"&&e.textContent==="Follow Neon").fire("click");
   perf.all().find(e=>e.tagName==="button"&&e.textContent==="All Time").fire("click");
   assert.equal(today.hidden,true);
@@ -1539,7 +1571,7 @@ test("only the real Simulator is labeled Beta and legacy Lab links go to it",()=
   assert.doesNotMatch(panel.text(),/Try the Lab/);
   assert.ok(panel.all().some(el=>el.href==="#track-record/simulator"));
   assert.match(panel.text(),/Verified paper positions · Live trading not enabled/);
-  assert.match(panel.text(),/Example City/);
+  assert.match(panel.text(),/Miami/);
   const redirect=read("simulator-lab.html");
   assert.match(redirect,/http-equiv="refresh" content="0; url=\/#simulator"/);
   assert.match(redirect,/<a href="\/#simulator">Open the Simulator<\/a>/);
@@ -1582,14 +1614,22 @@ test("public Simulator routes show Coming Soon without loading the unreleased im
 
 test("The Lock accepts the original series hashes and keeps old Daily Dog episodes in the archive",()=>{
   const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
-  assert.match(home,/<a id="tab-daily-dog" href="#the-lock">The Lock<\/a>/);
+  const primary = home.match(/<nav class="desk-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+  assert.match(primary,/id="tab-games"[^>]*>Picks<\/a>/);
+  assert.match(primary,/id="tab-game-room"[^>]*>Live Trades<\/a>/);
+  assert.match(primary,/id="tab-record"[^>]*>Track Record<\/a>/);
+  assert.doesNotMatch(primary,/the-lock|daily-dog/);
+  assert.match(home,/<a id="lock-archive-link" href="#the-lock">The Lock archive<\/a>/);
+  assert.match(home,/<section class="dog-section" aria-labelledby="dog-picks-heading" hidden>/);
   for(const hash of ["#the-lock","#locked-pick","#daily-dog"]){
     app.navigate(hash);
     assert.equal(app.get("#daily-dog").hidden,false);
   }
   app.dogButtons[1].fire("click");
   assert.match(app.get("#dog-edition-status").text(),/No Locked Picks published/);
-  assert.equal(app.get("#dog-edition-status").all().find(e=>e.tagName==="button").dataset.deskWatchKind,"the-lock");
+  assert.doesNotMatch(app.get("#dog-edition-status").text(),/Notify me/);
+  assert.doesNotMatch(home,/id="recap-watch"|desk-episode-alerts\.js/);
+  assert.equal(app.get("#dog-edition-status").all().find(e=>e.tagName==="button"),undefined);
   const archives=app.get("#desk-short-show-archive").all();
   assert.equal(archives.find(e=>e.href==="./daily-dog-dec01")?.tagName,"a");
   app.navigate("#archive");
@@ -1597,12 +1637,264 @@ test("The Lock accepts the original series hashes and keeps old Daily Dog episod
   assert.ok(app.get("#archive-content").all().some(e=>e.href==="./daily-dog-dec01"));
 });
 
-test("game card puts the Game Center and official source in a wrapping action group",()=>{
+test("game card keeps official links in a separate collapsed Sources disclosure",()=>{
   const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
   app.dateButtons[1].fire("click");
   const fixture=app.get("#games").all().find(e=>e.dataset.fixture==="nfl-2026-13-kc-lar");
   const actions=fixture.all().find(e=>e.className==="game-card-actions");
   assert.equal(actions.children[0].href,"#game/nfl-2026-13-kc-lar");
-  assert.match(actions.children[1].href,/nfl\.com/);
+  assert.equal(actions.children.length,1);
+  const sources=fixture.children.find(e=>e.className==="show-meta game-sources");
+  assert.equal(sources.tagName,"details");
+  assert.ok(!sources.open);
+  assert.equal(sources.children[0].text(),"Sources");
+  assert.match(sources.children[1].href,/nfl\.com/);
   assert.match(read("desk-game-center.css"),/\.game-card-actions\{[^}]*flex-wrap:wrap;[^}]*gap:/);
+});
+
+test("featured matchup with no published show links to Picks, not to an official league site",()=>{
+  const {evaluate,get}=setup();
+  // Keep today's featured fixture but exercise the unpublished show branch.
+  evaluate('renderFeature("2090-01-01",new Date())');
+  const feature=get("#daily-feature-copy");
+  assert.equal(feature.querySelector("a").href,"#games");
+  assert.match(feature.querySelector("a").text(),/See the Anchors’ picks/);
+  assert.ok(feature.all().every(n=>!String(n.href).includes("nfl.com")));
+});
+
+test("approved Dec 3 Chiefs–Rams cut appears on Today and does not replace The Lock",()=>{
+  const app=setup("2026-12-03T16:55:00Z",{}, {},false,true);
+  const path="./video/chiefs-rams-dec03-full-9277ebca.mp4";
+  assert.match(app.get("#daily-feature-copy").text(),/Chiefs at Rams/);
+  assert.equal(app.get("#daily-feature-media").all().find(el=>el.tagName==="video")?.src,path);
+  app.navigate("#the-lock");
+  assert.match(app.get("#dog-edition-status").text(),/No Locked Picks published/);
+  assert.doesNotMatch(app.get("#dog-edition-status").text(),/Notify me/);
+  assert.doesNotMatch(home,/id="recap-watch"|desk-episode-alerts\.js/);
+  assert.ok(!app.get("#dog-inline-episode").all().some(el=>el.tagName==="video"));
+});
+
+test("Locked Picks record starts empty and Daily Dog history remains distinct",()=>{
+  const app=setup("2026-12-03T16:40:00Z",{},{},false,true);
+  app.navigate("#the-lock");
+  assert.match(app.get("#lock-record-status").text(),/No verified Locked Picks on record/);
+  assert.match(app.get("#lock-record-rows").text(),/Grok/);
+  assert.match(app.get("#dog-score-rows").text(),/Grok/);
+  assert.match(home,/<h2 id="lock-record-heading">Locked Picks Track Record<\/h2>/);
+  assert.match(home,/<summary id="dog-record-heading">Daily Dog Archive<\/summary>/);
+});
+test("Lock grading uses the exact filed side and line, and an absent prop stat stays pending",()=>{
+  const app=setup("2026-12-03T16:40:00Z",{},{},false,true);
+  const grades=app.evaluate(`(()=>{
+    const g=releasedGames.find(g=>g[6]==="nfl-2026-13-kc-lar");
+    const f={status:"final",awayScore:23,homeScore:20,winner:g[0]};
+    return [lockOutcome({kind:"straight_up",side:"away"},g,f),
+     lockOutcome({kind:"spread",side:"home",line:3},g,f),
+     lockOutcome({kind:"total",side:"over",line:43.5},g,f),
+     lockOutcome({kind:"prop",side:"over",line:30,stat:"rushing_yards",playerId:"fixture-test-only"},g,f,{})];
+  })()`);
+  assert.deepEqual(Array.from(grades),["win","push","loss","pending"]);
+});
+
+test("approved Dec 4 full episode is on Today, not Tomorrow or The Lock",()=>{
+  const path="./video/spurs-mavs-dec04-full-6d7ccd01.mp4";
+  const pre=setup("2026-12-04T20:00:00Z",{},{},false,true);
+  assert.ok(!pre.get("#daily-feature-media").all().some(el=>el.src===path));
+  const app=setup("2026-12-04T20:30:00Z",{},{},false,true);
+  assert.match(app.get("#daily-feature-copy").text(),/Spurs at Mavericks.*Dot calls it 116–112/s);
+  const video=app.get("#daily-feature-media").all().find(el=>el.tagName==="video");
+  assert.equal(video?.src,path);
+  assert.equal(video.controls,true);
+  assert.equal(video.playsInline,true);
+  assert.ok(app.get("#daily-feature-copy").all().some(el=>el.href==="./spurs-mavs-dec04"));
+  app.dateButtons[1].fire("click");
+  assert.ok(!app.get("#daily-feature-media").all().some(el=>el.src===path));
+  app.navigate("#the-lock");
+  assert.ok(!app.get("#dog-inline-episode").all().some(el=>el.src===path));
+  assert.match(read("spurs-mavs-dec04.html"),/data-desk-hls="\/video\/spurs-mavs-dec04-hls\/index\.m3u8"/);
+  assert.match(read("spurs-mavs-dec04.html"),/<video[^>]* controls playsinline[^>]*spurs-mavs-dec04-full-6d7ccd01\.mp4/);
+});
+
+test("featured Game Center leads with the sourced matchup and five honest pregame picks",()=>{
+  const source=script.match(/^const neonBenchmarks = Object\.freeze\((\{[^\n]*\})\);$/m);
+  assert.ok(source);
+  const app=setup("2026-12-04T23:30:00Z",{}, {},false,true,{},undefined,JSON.parse(source[1]));
+  app.navigate("#game/0022601203");
+  const f=app.get("#game-center-panel");
+  assert.match(f.text(),/PREGAME.*MATCHUP TO WATCH.*Can Flagg make Wemby defend two things at once/);
+  assert.match(f.text(),/51.5%.*20 \/ 8 \/ 8/);
+  assert.match(f.text(),/5 of 5 filed picks: San Antonio Spurs by 3–5/);
+  assert.equal(f.querySelectorAll("details").length,5);
+  assert.match(f.querySelectorAll("summary").map(e=>e.text()).join(" "),/Neon.*Benchmark.*115/);
+  assert.ok(f.all().some(x=>x.href==="/spurs-mavs-dec04?play=1"));
+  assert.doesNotMatch(f.text(),/The Receipts|LIVE COMMENTARY|Verified final/);
+  assert.equal(app.get("#games-panel").hidden,true);
+  app.navigate("#game/0022601202");
+  assert.deepEqual(app.get("#game-center-panel").querySelectorAll("button").map(x=>x.text()),["Overview","Plays","Desk Picks"]);
+});
+
+test("featured Game Center separates winner and closest score only after a verified final",()=>{
+  const source=script.match(/^const neonBenchmarks = Object\.freeze\((\{[^\n]*\})\);$/m);
+  const benchmarks=JSON.parse(source[1]);
+  const pending=setup("2026-12-05T03:00:00Z",{}, {},false,true,{},undefined,benchmarks);
+  pending.navigate("#game/0022601203");
+  assert.match(pending.get("#game-center-panel").text(),/AWAITING VERIFIED RESULT/);
+  assert.doesNotMatch(pending.get("#game-center-panel").text(),/The Receipts|Final score|Closest score/);
+  const final=setup("2026-12-05T08:00:00Z",{"0022601203":{fixtureId:"0022601203",away:"SAS",home:"DAL",
+    awayScore:115,homeScore:112,winner:"SAS",status:"final",source:"https://www.nba.com/game/0022601203"}}, {},true,true,{},undefined,benchmarks);
+  final.navigate("#game/0022601203");
+  const panel=final.get("#game-center-panel");
+  assert.match(panel.text(),/VERIFIED FINAL.*SAS 115.*DAL 112/);
+  assert.match(panel.text(),/The Receipts.*Winner pick.*5 of 5 called the winner.*Closest score Neon.*Exact final score/);
+  assert.equal(panel.querySelectorAll("details").length,5);
+  assert.ok(panel.all().some(x=>x.href==="#track-record"));
+});
+
+test("Chicago–St. Louis Game Center shows new sourced matchup value rather than empty tabs or repeated picks",()=>{
+  const source=script.match(/^const neonBenchmarks = Object\.freeze\((\{[^\n]*\})\);$/m);
+  const app=setup("2026-12-04T23:45:00Z",{}, {},false,true,{},undefined,JSON.parse(source[1]));
+  app.navigate("#game/nhl-2026020461");
+  const f=app.get("#game-center-panel"), t=f.text();
+  assert.match(t,/Can Chicago make St. Louis pay for penalties.*25.3%.*First-period tell.*Kantserov/);
+  assert.equal(f.querySelectorAll("details").length,5);
+  assert.doesNotMatch(t,/Score-feed checks|Watch the pregame episode|Alex sets the table/);
+  assert.equal(f.querySelectorAll("button").length,0);
+  assert.ok(f.all().some(n=>n.href?.includes("chicago-blackhawks-st-louis-blues-game-preview-december-4-2026")));
+});
+
+test('Saturday recovery shows only verified pre-start picks and an honest winner-only Neon UFC call',()=>{
+  const raw=script.split('\n').find(l=>l.startsWith('const neonBenchmarks = ')).trim();
+  const benchmarks=JSON.parse(raw.slice('const neonBenchmarks = Object.freeze('.length,-2));
+  const {evaluate}=setup('2026-12-05T16:40:00Z',{}, {},false,true,{},undefined,benchmarks);
+  const result=JSON.parse(evaluate(`JSON.stringify(releasedGames.filter(g=>pacificDay(new Date(g[7]))==='2026-12-05')
+    .reduce((out,g)=>{for(const [k,p] of Object.entries(predictionPicks(g)))out[k]=(out[k]??0)+1;
+       if(g[6]==='ufc-2026-12-05-adesanya-kopylov')out.mainHasNoScore=Boolean(predictionPicks(g).neon&&!predictionPicks(g).neon.scoreForecast);
+       if(g[6]==='ufc-2026-12-05-hussein-sosa')out.prelimKeys=Object.keys(predictionPicks(g));
+       return out;},{}))`));
+  assert.deepEqual(result,{openai:35,muse:26,grok:27,claude:27,neon:27,mainHasNoScore:true,prelimKeys:['openai']});
+  const row=JSON.parse(evaluate('JSON.stringify(predictionPicks(releasedGames.find(g=>g[6]===\"fbs-ncaa-6679619\")))'));
+  assert.equal(row.grok.winner,'IND');
+  assert.equal(row.grok.scoreForecast?.awayScore,20);
+  assert.equal(row.grok.scoreForecast?.homeScore,24);
+  assert.equal(row.muse,undefined);
+});
+
+test("approved Dec 5 Celtics–Pistons episode is featured with sound options and never appears in The Lock",()=>{
+  const path="./video/celtics-pistons-dec05-full-24e88c34.mp4";
+  const pre=setup("2026-12-05T17:56:00Z",{},{},false,true);
+  assert.ok(!pre.get("#daily-feature-media").all().some(el=>el.src===path));
+  const app=setup("2026-12-05T18:00:00Z",{},{},false,true);
+  assert.match(app.get("#daily-feature-copy").text(),/Celtics at Pistons.*4:30 PM PT/s);
+  const video=app.get("#daily-feature-media").all().find(el=>el.tagName==="video");
+  assert.equal(video?.src,path);
+  assert.equal(video.controls,true);
+  assert.equal(video.playsInline,true);
+  assert.ok(app.get("#daily-feature-copy").all().some(el=>el.href==="./video/celtics-pistons-dec05-audio.mp3"));
+  assert.ok(app.get("#daily-feature-copy").all().some(el=>el.href==="./celtics-pistons-dec05"));
+  app.dateButtons[1].fire("click");
+  assert.ok(!app.get("#daily-feature-media").all().some(el=>el.src===path));
+  app.navigate("#the-lock");
+  assert.ok(!app.get("#dog-inline-episode").all().some(el=>el.src===path));
+  const direct=read("celtics-pistons-dec05.html");
+  assert.match(direct,/data-desk-hls="\/video\/celtics-pistons-dec05-hls\/index\.m3u8"/);
+  assert.match(direct,/<video[^>]* controls playsinline[^>]*celtics-pistons-dec05-full-24e88c34\.mp4/);
+  assert.match(direct,/Dot 109–104, Grok 112–106, Muse 115–108, Claude 112–108, and guest benchmark Neon 116–110/);
+});
+
+test("the eight official UFC prelim results settle only filed winners, without invented scores",()=>{
+  const before=setup("2026-12-05T20:24:59Z",{},{},false,true);
+  const app=setup("2026-12-05T20:40:00Z",{},{},false,true);
+  const id="ufc-2026-12-05-satybaldiev-gnizditskiy";
+  assert.equal(before.evaluate(`finalFor(releasedGames.find(g=>g[6]==="${id}"))`),null);
+  const stats=app.evaluate(`(()=>{
+    const g=releasedGames.filter(g=>g[7]==="2026-12-05T15:00:00Z"&&windows[g[4]]==="UFC");
+    const rs=g.map(finalFor);
+    return [g.length,rs.filter(x=>x?.format==="ufc-result"&&x.awayScore===null&&x.homeScore===null).length,
+      agentStats("openai",g,false).wl,agentStats("grok",g,false).wl,agentStats("neon",g,false).wl,
+      closestScoreForecasts(g[0],predictionPicks(g[0]),rs[0]),
+      dogOutcome(g[0],{kind:"total",side:"over",points:0.5},rs[0]),
+      finalFor(releasedGames.find(x=>x[6]==="ufc-2026-12-05-adesanya-kopylov"))];
+  })()`);
+  assert.deepEqual(Array.from(stats),[8,8,"8–0","—","—",null,"pending",null]);
+  app.navigate("#game/"+id);
+  const panel=app.get("#game-center-panel");
+  assert.match(panel.text(),/Satybaldiev wins · TKO · Round 2, 4:03/);
+  assert.doesNotMatch(panel.text(),/null|null–null/);
+  assert.ok(panel.all().some(e=>e.href==="https://www.ufc.com/news/ufc-saudi-arabia-prelim-results-adesanya-vs-kopylov"));
+});
+
+test("public Game Center pause leaves no CTA, panel, or renderer; old links land on the correct ordinary pick cards",()=>{
+  assert.doesNotMatch(home,/<script[^>]+src="[^"]*desk-game-center\.js/);
+  assert.doesNotMatch(home,/id="game-center-panel"/);
+  const app=setup('2026-12-10T16:00:00Z',{}, {},false,read('desk-picks-nov27-28.js'),{},undefined,{},undefined,{gameCenter:false});
+  const games=app.get("#games"), fixture='nfl-2026-14-min-ne';
+  const card=games.querySelector('[data-fixture="'+fixture+'"]');
+  assert.ok(card);
+  assert.equal(card.all().some(n=>String(n.href).startsWith("#game/")),false);
+  assert.equal(card.children.some(n=>n.className==="game-source"),false);
+  const sources=card.children.find(n=>n.className==="show-meta game-sources");
+  assert.ok(sources&&!sources.open);
+  assert.equal(sources.children[0].text(),"Sources");
+  assert.ok(sources.children[1].href.startsWith("https://"));
+  app.navigate("#game/"+fixture);
+  assert.equal(app.get("#games-panel").hidden,false);
+  assert.equal(games.querySelector('[data-fixture="'+fixture+'"]').focused,true);
+  app.navigate("#game/ncaam-ncaa-6650985");
+  assert.equal(app.get("#archive-date").value,"2026-12-09");
+  assert.equal(app.get("#scoreboard").hidden,false);
+  assert.equal(app.get("#archive-content").querySelector('[data-fixture="ncaam-ncaa-6650985"]').focused,true);
+  app.navigate("#game/does-not-exist");
+  assert.equal(app.get("#games-panel").hidden,false);
+  assert.equal(app.get("#games-panel").focused,true);
+  app.navigate("#simulator");
+  assert.equal(app.get("#simulator").hidden,false);
+  app.navigate("#track-record");
+  assert.equal(app.get("#scoreboard").hidden,false);
+});
+
+test('Saturday and partial Sunday show published counts, without suppressing Saturday’s episode',()=>{
+  const app=setup('2026-12-12T19:15:00Z',{}, {},false,true);
+  const coverage=()=>app.get('#schedule-coverage').textContent;
+  assert.match(coverage(),/Sat, Dec 12 PT · 0 of 655 Anchor winner picks published across 131 listed games/);
+  assert.ok(app.get('#daily-feature-copy').children.some(x=>x.href==='./college-gameday-dec12'));
+  app.dateButtons[1].fire('click');
+  assert.match(coverage(),/Sun, Dec 13 PT · 0 of 115 Anchor winner picks published across 23 listed games. Partial verified schedule/);
+});
+
+test('Simulator signup keeps the current panel and focuses the visible waitlist',()=>{
+  const app=setup('2026-12-12T19:15:00Z',{}, {},false,true);
+  app.navigate('#simulator');app.navigate('#subscribe');
+  assert.equal(app.get('#simulator').hidden,false);
+  assert.equal(app.get('#games-panel').hidden,true);
+  assert.equal(app.get('#subscribe').hidden,false);
+  assert.equal(app.get('#subscribe').focused,true);
+  assert.equal(app.get('#subscribe').scrolled,true);
+});
+
+test('the clean Live Trades route normalizes old links in place and keeps a distinct Picks destination',()=>{
+  const {window,get,navigate}=setup('2026-12-17T15:00:00Z');
+  const origin='https://watchthedesk.com',query='?astra=2026-12-16&fill=2026-12-16-2';
+  const replaced=[];
+  window.history={state:{test:true},replaceState(state,_,url){
+    assert.equal(state,window.history.state);
+    replaced.push(url);window.location=new URL(url);
+  }};
+  window.location=new URL(origin+'/'+query+'#simulator');
+  window.events.popstate();
+  assert.deepEqual(replaced,[origin+'/trades'+query]);
+  assert.equal(get('#simulator').hidden,false);
+  assert.equal(get('#tab-game-room').attrs['aria-current'],'page');
+  navigate('#track-record');
+  assert.equal(window.location.href,origin+'/#track-record');
+  assert.equal(get('#scoreboard').hidden,false);
+  window.location=new URL(origin+'/trades');window.events.popstate();
+  assert.equal(get('#simulator').hidden,false);
+  window.location=new URL(origin+'/');window.events.popstate();
+  assert.equal(get('#simulator').hidden,true);
+  assert.equal(get('#games-panel').hidden,false);
+  navigate('#simulator');
+  assert.equal(window.location.href,origin+'/trades');
+  navigate('#games-panel');
+  assert.equal(window.location.href,origin+'/#games-panel');
+  assert.equal(get('#games-panel').hidden,false);
 });

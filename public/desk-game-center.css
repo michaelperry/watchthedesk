@@ -8,3 +8,44 @@
 .game-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;margin-top:.6rem;min-width:0}
 .game-card-actions .game-center-entry{margin:0;flex:none}
 .game-card-actions .game-source{min-width:0;max-width:100%;overflow-wrap:anywhere}
+
+/* The featured matchup has an editorial front page, with the five receipts one tap away. */
+.gc:has(.gcx-hero){width:min(100%,1050px);color:#edefe9}
+.gcx-hero,.gcx-card{min-width:0;border:1px solid #384235;border-radius:.65rem;background:#121611}
+.gcx-hero{position:relative;isolation:isolate;padding:clamp(1.1rem,4vw,2.6rem);background:linear-gradient(117deg,#1c2b1b 0%,#151d14 60%,#162027 100%);overflow:hidden}
+.gcx-hero:after{position:absolute;content:"";z-index:-1;inset:0 0 0 52%;opacity:.27;background:repeating-linear-gradient(128deg,transparent 0 20px,#56675b 20px 21px);mask-image:linear-gradient(90deg,transparent,#000)}
+.gcx-top{display:flex;gap:.55rem 1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.gcx-kicker,.gcx-phase{text-transform:uppercase;letter-spacing:.115em;font-size:.875rem;font-weight:700;line-height:1.35;margin:0;color:#baed98}
+.gcx-phase{background:#111c12;border:1px solid #4e673f;padding:.28rem .52rem;border-radius:2rem;letter-spacing:.07em}
+.gcx-hero h1{max-width:22ch;margin:.7rem 0 .65rem;color:#f0f7ec;font-size:clamp(2rem,6vw,4.2rem)}
+.gcx-hero time{display:block;font-size:.95rem;color:#d0ddcc}
+.gcx-grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:.8rem;margin:.8rem 0}
+.gcx-card{padding:clamp(1rem,3vw,1.55rem)}
+.gcx-card h2{margin:.3rem 0 .45rem;line-height:1.15;letter-spacing:-.04em;font-size:clamp(1.45rem,3.8vw,2.2rem)}
+.gcx-card p:not(.gcx-kicker){font-size:1rem;line-height:1.55}
+.gcx-card .gcx-deck,.gcx-watch p,.gcx-help{color:#bfc9bd}
+.gcx-stats,.gcx-final-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;margin-top:1rem}
+.gcx-stat{border-top:1px solid #507042;background:#1a2118;padding:.65rem .75rem;min-width:0;overflow-wrap:anywhere}
+.gcx-stat strong{display:block;margin:.22rem 0;line-height:1.15;letter-spacing:-.04em;color:#eff9e8;font-size:clamp(1.15rem,3vw,1.6rem)}
+.gcx-final-teams .gcx-stat strong{font-size:clamp(2rem,6vw,3.5rem)}
+.gcx-stat p:not(.gcx-kicker){margin:.2rem 0 0;font-size:.9rem;color:#bbc7b7;line-height:1.4}
+.gcx-win{border-top:3px solid #c3f29e}.gcx-closest{border-top-color:#e4c173}.gcx-closest .gcx-kicker{color:#f2d89f}
+.gcx-watch{background:#1b2119}
+.gcx-watch h2{font-size:clamp(1.3rem,3vw,1.8rem)}
+.gcx-link,.gcx-btn{display:inline-flex;align-items:center;min-height:44px;font-size:.95rem;font-weight:700;overflow-wrap:anywhere}
+.gcx-link{color:#c3eda8;text-underline-offset:.2rem}.gcx-btn{border-radius:.34rem;background:#c3f29e;color:#10160d;padding:.35rem .72rem;text-decoration:none;margin-right:.55rem}
+.gcx-consensus{margin:.45rem 0 0;color:#d6f3c7;font-weight:700}.gcx-board .gcx-help{font-size:.9rem;margin:.2rem 0 .75rem}
+.gcx-picks{border-top:1px solid #354032}
+.gcx-pick{border-bottom:1px solid #354032}
+.gcx-pick summary{min-height:49px;display:grid;grid-template-columns:minmax(4.8rem,1fr) minmax(0,auto) auto;align-items:center;gap:.35rem .75rem;padding:.35rem .25rem;cursor:pointer;list-style:none}
+.gcx-pick summary::-webkit-details-marker{display:none}
+.gcx-pick summary:after{content:"+";color:#bbea9d;justify-self:end;grid-column:4;margin-left:.25rem;font-size:1.15rem}
+.gcx-pick[open] summary:after{content:"−"}
+.gcx-pick summary:hover{background:#212b1d}.gcx-pick summary:focus-visible,.gcx-btn:focus-visible,.gcx-link:focus-visible{outline:2px solid #c3f29e;outline-offset:2px}
+.gcx-anchor{font-weight:700}.gcx-anchor small{display:block;color:#abb6aa;font-size:.75rem;font-weight:400}
+.gcx-forecast,.gcx-grade{color:#c4d3c0;font-variant-numeric:tabular-nums}
+.gcx-grade{font-size:.86rem}.gcx-correct{color:#b3f192}
+.gcx-detail{padding:.55rem .75rem;background:#1b2219}.gcx-detail p{margin:.15rem 0 .5rem}.gcx-detail small{display:block;color:#b8c6b3;overflow-wrap:anywhere}
+.gcx-detail .gcx-link{margin-right:.7rem}.gcx-record{margin-top:.45rem}
+@media(max-width:690px){.gcx-grid{grid-template-columns:minmax(0,1fr)}.gcx-watch{grid-row:2}.gcx-card .gcx-kicker{letter-spacing:.07em}.gcx-pick summary{gap:.2rem .45rem}}
+@media(max-width:380px){.gcx-pick summary{grid-template-columns:minmax(4.2rem,1fr) minmax(0,auto) auto;font-size:.9rem}.gcx-grade{font-size:.75rem}.gcx-stat{padding:.55rem}.gcx-stat .gcx-kicker{font-size:.78rem}}

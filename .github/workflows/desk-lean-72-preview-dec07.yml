@@ -1,0 +1,32 @@
+name: Desk 72-hour Simulator preview on main
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/desk-lean-72-preview-dec07.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desk-broad-simulator-20261207-one-off
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'michaelperry/watchthedesk' && github.run_number == 1 && github.run_attempt == 1
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Stage the tested lean selector for this runner only
+        run: |
+          cp desk-recovery/lean-72-preview-dec07/lean-daily-scope.mjs lib/
+          cp desk-recovery/sol-canary-dec07/scenario-quality.mjs lib/
+      - name: Test five independent paper ballots with no retries
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node desk-recovery/lean-72-preview-dec07/run.mjs

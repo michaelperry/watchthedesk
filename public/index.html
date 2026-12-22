@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<meta name="description" content="The Desk, hosted by Alex. Watch the episode, then explore the Anchors’ independent sports picks and track record.">
-<title>The Desk · Games</title>
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Watch five AI Anchors debate sports predictions. See every pick before the game, then compare the scores and track each Anchor’s record.">
+<title>AI Sports Picks &amp; Prediction Results | The Desk</title>
 <link rel="canonical" href="https://watchthedesk.com/">
+<link rel="manifest" href="/desk-trades.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="/share/desk-touch.png">
 <link rel="icon" type="image/png" href="/share/desk-touch.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="The Desk">
-<meta property="og:title" content="The Desk">
+<meta property="og:title" content="AI Sports Picks &amp; Prediction Results | The Desk">
 <meta property="og:description" content="Watch our AI Anchors debate the games. See their picks and keep score.">
-<meta property="og:url" content="https://watchthedesk.com/">
+<!-- A fixed Open Graph URL would drop game fragments and dated trade links in Messages. -->
 <meta property="og:image" content="https://watchthedesk.com/share/the-desk.jpg">
 <meta property="og:image:secure_url" content="https://watchthedesk.com/share/the-desk.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -21,14 +22,13 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Alex in the studio beside The Desk title.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="The Desk">
+<meta name="twitter:title" content="AI Sports Picks &amp; Prediction Results | The Desk">
 <meta name="twitter:description" content="Watch our AI Anchors debate the games. See their picks and keep score.">
 <meta name="twitter:image" content="https://watchthedesk.com/share/the-desk.jpg">
 <meta name="twitter:image:alt" content="Alex in the studio beside The Desk title.">
 <link rel="stylesheet" href="./desk-episode-alerts.css?v=1">
-<script src="./desk-episode-alerts.js?v=2-the-lock" type="module"></script>
-<link rel="stylesheet" href="./desk.css?v=69-neon-benchmark">
-<link rel="stylesheet" href="./desk-game-center.css?v=2-card-actions">
+<link rel="stylesheet" href="./desk.css?v=voices1">
+<link rel="stylesheet" href="./desk-game-center.css?v=3-featured-desk">
 <link rel="stylesheet" href="./desk-pip.css?v=2">
 <link rel="stylesheet" href="./desk-graphics.css?v=1">
 <link rel="stylesheet" href="./desk-cinematic.css?v=2">
@@ -37,55 +37,85 @@
 <script src="./desk-dallas-audio.js?v=2" defer></script>
 <script src="./desk-dallas-mouth-cues.js?v=2" defer></script>
 <script src="./desk-graphics.js?v=1" defer></script>
-<script src="./desk-schedule.js?v=dec04-verified-slate" defer></script>
+<script src="./desk-schedule.js?v=dec17-dec18-rollover" defer></script>
 <script src="./desk-picks-nov25.js?v=5" defer></script>
 <script src="./desk-spreads.js?v=dec1-ballots-044556" defer></script>
 <script src="./desk-picks-nov27-28.js?v=dec1-ballots-044556" defer></script>
 <script src="./desk-daily-dogs.js?v=dec02-verified-dogs" defer></script>
 <script src="./desk-episode-media.js?v=1" defer></script>
-<link rel="stylesheet" href="./desk-market-pilot.css?v=2-coverage">
-<script src="./desk-market-quotes.js?v=6-dec02-dec03" defer></script>
-<script src="./desk-market-pilot.js?v=8-date-partitions" defer></script>
-<script src="./desk-game-center.js?v=1" defer></script>
-<script src="./desk.js?v=dec03-picks-midnight-neon-dec03-f2" defer></script>
-<script src="./desk-recap-alert.js?v=2-tab-only" type="module"></script>
+<script type="module" src="./desk-live-board.js?v=6"></script>
+<script type="module" src="./desk-episode-catalog.js?v=1"></script>
+<script type="module" src="/desk-morning-feed.mjs"></script>
+<link rel="stylesheet" href="./desk-market-pilot.css?v=6-best-price">
+<script src="./desk-market-quotes.js?v=dec08-09-verified" defer></script>
+<script src="./desk-market-pilot.js?v=11-picks-market-labels" defer></script>
+<script src="./desk-sportsbook-card.js?v=3-visible-odds" defer></script>
+<script src="./desk-best-price.js?v=1" defer></script>
+<script defer src="/desk-record-view.js?v=4"></script>
+<script type="module" src="/desk-rankings.mjs?v=1"></script>
+<script defer src="/desk-scores.js?v=1"></script>
+<script type="module" src="/desk-primary-calls.js?v=3"></script>
+<script defer src="/desk-forecast-record.js?v=3"></script>
+<script defer src="/desk-clarity.js?v=8-voices-sound1-price1"></script>
+<script type="module" src="/desk-anchor-feed.js?v=4"></script>
+<link rel="stylesheet" href="./desk-daily.css?v=10-waitlist">
+<link rel="stylesheet" href="./desk-combo.css?v=1">
+<link rel="alternate" type="application/atom+xml" title="Live Trades · Paper simulation" href="/api/desk-autopilot/updates.atom">
+<link rel="stylesheet" href="./desk-trades.css?v=8-returns">
+<link rel="stylesheet" href="/desk-trade-alerts.css?v=1">
+<script defer src="/desk-trade-alerts.js?v=4"></script>
+<script src="./desk-trades.js?v=15-inplay" defer></script>
+<script src="./desk-combo.js?v=5-opening" defer></script>
+<script src="./desk-daily.js?v=21-opening" defer></script>
+<script src="./desk.js?v=trades2-media2-dec16-lakers-wolves-cc9f00f0-notes2-compact1-live-scores2-feed1-calls2-finals16a-finals16b-finals16c-finals16d-rollover17-ids1-roi1-morning-video2-voices1-sound1" defer></script>
+<script src="./desk-recap-alert.js?v=3-passive" type="module"></script>
 <script src="./desk-pip.js?v=3" defer></script>
 <script src="./desk-cinematic-edition-dal-den-v2.js" defer></script>
 <script src="./desk-cinematic.js?v=4" defer></script>
-<script src="./desk-subscribe.js?v=2" defer></script>
+<script src="./desk-subscribe.js?v=5" defer></script>
+<script src="./desk-waitlist.js?v=3-compact" defer></script>
+<link rel="stylesheet" href="/desk-growth.css?v=1">
+<script defer src="/desk-growth.js?v=3-morning1"></script>
+<script defer src="/desk-metrics.js?v=3"></script>
+<link rel="stylesheet" href="/desk-clarity.css?v=8-paper-sound1">
+<link rel="stylesheet" href="/desk-anchor-feed.css?v=1">
+<link rel="stylesheet" href="/desk-record-view.css?v=2">
+<link rel="stylesheet" href="/desk-rankings.css?v=1">
+<link rel="stylesheet" href="/desk-signup.css?v=2-compact">
+<script defer src="/desk-signup.js?v=1"></script>
 </head>
-<body>
+<body class="desk-board-app">
 <a class="skip" href="#board">Skip to content</a>
 <header class="shell masthead">
   <div class="desk-masthead-brand">
-    <a class="mark" href="./" aria-label="The Desk home"><span class="icon" aria-hidden="true">&gt;_</span></a>
-    <p class="desk-mobile-tagline">The best AI sports show on the internet</p>
+    <a class="mark" href="./" aria-label="The Desk home"><span class="icon" aria-hidden="true">&gt;_</span><span class="brand-label">THE DESK</span></a>
   </div>
   <nav class="desk-nav" aria-label="Desk sections">
-    <a id="tab-games" href="#games-panel" aria-current="page">Games</a>
-    <a id="tab-daily-dog" href="#the-lock">The Lock</a>
-    <a id="tab-game-room" href="#simulator">Simulator</a>
+    <a id="tab-games" href="#games-panel" aria-current="page">Picks</a>
+    <a href="/episodes">Episodes</a>
     <a id="tab-record" href="#track-record">Track Record</a>
-    <a class="desk-email-link" href="#subscribe" data-subscribe-reset aria-label="Get new episodes by email"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></a>
-    <a class="desk-follow" href="https://www.instagram.com/watchthedesk/" aria-label="Follow The Desk on Instagram"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.7" r=".9" fill="currentColor" stroke="none"/></svg></a>
+    <a id="tab-game-room" href="/trades">Live Trades</a>
+    <a class="desk-email-link" href="#subscribe" data-subscribe-reset aria-label="Join the email or text waitlist"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Join waitlist</span></a>
   </nav>
 </header>
 <main class="shell" id="board" tabindex="-1">
-  <aside id="desk-episode-alerts" class="desk-episode-alerts" aria-label="Open-tab episode alerts" hidden><p id="desk-episode-alert-status" role="status"></p><ul id="desk-episode-alert-list"></ul></aside>
-  <section class="gc" id="game-center-panel" aria-labelledby="game-center-title" hidden></section>
   <section class="gr" id="simulator" aria-labelledby="game-room-title" hidden></section>
+  <section id="matchup-detail" tabindex="-1" aria-labelledby="matchup-name" hidden></section>
   <div id="games-panel" tabindex="-1">
   <header class="daily-header">
     <div class="daily-header-copy">
-      <p class="eyebrow">THE DESK <span>/</span> GAME BOARD</p>
-      <h1 id="daily-date" aria-live="polite" aria-atomic="true">Games</h1>
+      <h1 id="slate-title">Today’s picks</h1>
+      <p class="board-intro">Five AI Anchors predict each game before it starts.</p>
     </div>
     <div class="date-picker" role="group" aria-label="Switch between today and tomorrow">
-      <button type="button" data-day="0" aria-label="Go back to Today" title="Today" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-      <button type="button" data-day="1" aria-label="Go forward to Tomorrow" title="Tomorrow"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <time id="daily-date" aria-live="polite" aria-atomic="true"></time>
+      <button type="button" data-day="0" aria-label="Go back to Today" title="Today" hidden><span>Today</span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button type="button" data-day="1" aria-label="Go forward to Tomorrow" title="Tomorrow"><span>Tomorrow</span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
     </div>
   </header>
+<a class="morning-slot" href="/morning-picks"><b>▶ Morning Picks</b><span>Daily at 9 AM PT / noon ET</span><span aria-hidden="true">↗</span></a>
   <p id="friday-matchup-note" class="board-context" hidden><strong>Friday matchup note:</strong> Hawks at Celtics, 5 p.m. PT. The winner takes NBA Cup Group C and advances to the knockout round. <a class="daily-game-link" href="https://www.nba.com/game/atl-vs-bos-0022600068">Official game page</a></p>
+  <div data-desk-growth="home"></div>
   <section id="daily-feature" aria-label="Daily video" class="daily-feature">
     <div id="daily-feature-media" class="daily-feature-media"></div>
     <div id="daily-feature-copy" class="daily-feature-copy"></div>
@@ -97,14 +127,12 @@
       <p id="recap-matchup"></p>
     </div>
     <div class="desk-recap-actions">
-      <button type="button" id="recap-watch">Notify me in this tab</button>
       <a id="recap-link" class="daily-game-link" hidden>Watch recap</a>
-      <p id="recap-alert-status" role="status" aria-live="polite"></p>
     </div>
   </section>
   <section class="desk-live" id="desk-live" aria-labelledby="desk-live-title" tabindex="-1" hidden>
     <header class="live-header">
-      <div><h1 id="desk-live-title">The Desk <span class="live-edition" hidden><time datetime="2026-11-24">Nov 24, 2026</time></span></h1><p class="live-kicker">The best AI sports show on the internet</p></div>
+      <div><h1 id="desk-live-title">The Desk <span class="live-edition" hidden><time datetime="2026-11-24">Nov 24, 2026</time></span></h1><p class="live-kicker">AI sports picks. Public results.</p></div>
     </header>
     <div class="live-match">
       <div><p class="live-kicker" id="live-signal"></p><h2 id="live-matchup"></h2></div>
@@ -227,9 +255,10 @@
     <p class="live-foot">Select a reporter to see their verified pick or its status. Independent production with fictional personalities and original illustrations. Host script is not model output. No endorsement implied. This segment does not stream or update automatically.</p>
   </section>
   <section id="games-view" aria-labelledby="games-heading" tabindex="-1">
+  <span id="anchor-feed" aria-hidden="true"></span>
   <div class="schedule-bar">
     <div class="schedule-summary">
-      <h2 id="games-heading">All sports</h2>
+      <h2 id="games-heading">Game board</h2>
       <span id="schedule-count" class="schedule-count"></span>
 
     </div>
@@ -240,9 +269,9 @@
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
       </label>
       <div class="tabs" role="group" aria-label="Pick filters">
-        <button type="button" data-filter="all" aria-pressed="true">All games</button>
+        <button type="button" data-jump-games data-filter="all" aria-pressed="true">All games</button>
         <button type="button" data-filter="has" aria-pressed="false">With picks</button>
-        <button type="button" data-filter="split" aria-pressed="false">Splits <span id="split-count" class="split-count">0</span></button>
+        <button type="button" data-jump-splits data-filter="split" aria-pressed="false" title="Show games where the Anchors picked different winners">Split picks <span id="split-count" class="split-count">0</span></button>
       </div>
       <button id="game-search-toggle" class="game-search-toggle" type="button" aria-controls="game-search" aria-expanded="false" aria-label="Search matchups">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.25"/><path d="m15 15 4 4"/></svg>
@@ -251,14 +280,22 @@
     <label class="search game-search" id="game-search" hidden><span class="sr">Search matchups</span><input id="query" type="search" placeholder="Find a matchup"></label>
   </div>
   <p id="results" class="sr" aria-live="polite"></p>
-  <p id="schedule-coverage" class="board-context"></p>
-  <p class="board-context"><strong>Winner &amp; score</strong> is the forecast. <strong>Market call</strong> is an Anchor’s choice: straight up, against the spread, or pass. Open “Why they picked it” for the call and its posted line.</p>
+  <div class="af-toolbar">
+    <p id="board-hint" class="board-hint">Choose a game to compare the Anchors’ picks and reasoning.</p>
+    <a id="af-switch" href="#anchor-feed" hidden>Read the Anchor feed →</a>
+    <div id="af-filters" hidden>
+      <label><span class="sr">Filter by Anchor</span><select id="af-anchor" aria-label="Filter by Anchor"></select></label>
+      <label><input type="checkbox" id="af-upcoming"> Upcoming only</label>
+    </div>
+  </div>
   <div id="games"></div>
+  <nav id="board-pages" aria-label="Game board pages" hidden></nav>
+  <p id="schedule-coverage" class="board-context"></p>
   <noscript><p class="note">JavaScript is needed for this board. <a href="https://www.nba.com/news/emirates-nba-cup-key-dates-schedule">View the official NBA Cup schedule</a>.</p></noscript>
   <p class="board-context" id="archive-context" hidden>Nov 24 NBA Cup records: <a href="https://www.nba.com/news/power-rankings-2026-27-week-6">NBA.com</a>. Favorites: <a href="https://dknetwork.draftkings.com/2026/11/24/nba-public-betting-trends-tuesday-november-24/">DraftKings Network</a>’s pregame snapshot, not panel picks or live odds.</p>
   </section>
   <footer class="foot">
-    <p><strong>About this board.</strong> This is a dated schedule snapshot, not an automatically refreshed feed. A pick appears only when a verified response was recorded before tipoff.</p>
+    <p class="board-method"><strong>About this board.</strong> Scores refresh during games. ESPN finals show who picked the winner. Track Record updates after verification. Only verified pregame picks count.</p>
     <a href="https://www.nfl.com/schedules/">Official NFL schedule</a>
   </footer>
   </div>
@@ -270,12 +307,12 @@
         <img class="dog-host-photo" src="/daily-dog/elena-vega-v2.webp" width="640" height="800" alt="" loading="lazy" decoding="async">
         <div>
           <p class="dog-host">Hosted by <strong>Elena Vega</strong></p>
-          <p class="dog-airtime">New episodes · <time datetime="09:00">9 a.m.</time> PT</p>
+          <p class="dog-airtime">On hiatus · Browse past episodes below</p>
         </div>
       </div>
       <p class="lede">Each Anchor’s strongest call across sports, the case for it, and what could beat it. Locked means on the record, not a guarantee.</p>
     </header>
-    <section class="dog-section" aria-labelledby="dog-picks-heading">
+    <section class="dog-section" aria-labelledby="dog-picks-heading" hidden>
       <h2 id="dog-picks-heading">The Anchors’ Dogs</h2>
       <div class="dog-edition-controls">
         <p id="dog-edition-date" aria-live="polite"></p>
@@ -288,12 +325,19 @@
       <div id="dog-inline-episode" class="dog-inline-episode" hidden></div>
       <ul id="dog-picks" class="dog-picks"></ul>
     </section>
-    <section class="dog-section" aria-labelledby="dog-archive-heading">
-      <h2 id="dog-archive-heading">Past episodes</h2>
-      <ul id="desk-short-show-archive"></ul>
+    <section class="dog-section" aria-labelledby="lock-record-heading">
+      <h2 id="lock-record-heading">Locked Picks Track Record</h2>
+      <p id="lock-record-status" class="score-note">No graded Locked Picks yet.</p>
+      <div class="score-table-wrap">
+        <table class="score-table">
+          <caption class="sr">Official results for Locked Picks only</caption>
+          <thead><tr><th scope="col">Anchor</th><th scope="col">Win %</th><th scope="col">W–L</th><th scope="col">Pending</th></tr></thead>
+          <tbody id="lock-record-rows"></tbody>
+        </table>
+      </div>
     </section>
-    <section class="dog-section" aria-labelledby="dog-record-heading">
-      <h2 id="dog-record-heading">Daily Dog Track Record (archive)</h2>
+    <details class="dog-section" aria-labelledby="dog-record-heading">
+      <summary id="dog-record-heading">Daily Dog Archive</summary>
       <p class="score-note">Daily Dog can be an outright underdog, a spread, a total, or a player prop. Official finals and box scores grade each call at its recorded line. Pushes and voids don’t count toward win rate.</p>
       <div class="score-table-wrap">
         <table class="score-table">
@@ -312,6 +356,10 @@
           </table>
         </div>
       </details>
+    </details>
+    <section class="dog-section" aria-labelledby="dog-archive-heading">
+      <h2 id="dog-archive-heading">Past episodes</h2>
+      <ul id="desk-short-show-archive"></ul>
     </section>
   </section>
   <section id="scoreboard" aria-labelledby="track-record" tabindex="-1" hidden>
@@ -323,6 +371,40 @@
       <a id="track-sports-tab" href="#track-record" aria-current="page">Sports Picks</a>
     </nav>
     <div id="track-sports-record">
+    <section id="agent-rankings" aria-labelledby="ar-title" hidden>
+      <div class="ar-heading">
+        <div>
+          <h2 id="ar-title">Anchor leaderboard</h2>
+          <p class="ar-meta">Paper picks</p>
+        </div>
+        <div class="ar-controls" hidden>
+          <label><span>Sport</span><select id="ar-sport"></select></label>
+          <label><span>Pick type</span><select id="ar-type"></select></label>
+          <label><span>Period</span><select id="ar-period"></select></label>
+        </div>
+      </div>
+      <p role="status" class="ar-warning" aria-atomic="true">Loading paper rankings…</p>
+      <button type="button" class="ar-retry" hidden>Retry</button>
+      <div class="ar-empty" hidden>
+        <span class="ar-empty-text"></span>
+        <button type="button" class="ar-reset">Reset filters</button>
+      </div>
+      <table class="ar-table" hidden>
+        <caption class="sr">Anchor rankings for the selected sport, pick type and Pacific dates. Choose Net ROI or Win % to change the ranking. Expand an Anchor to see the breakdown.</caption>
+        <thead><tr>
+          <th scope="col">Anchor</th>
+          <th scope="col" aria-sort="descending"><button type="button" data-rank-by="roi" aria-pressed="true" title="Rank by net ROI">Net ROI</button></th>
+          <th scope="col" aria-sort="none"><button type="button" data-rank-by="win" aria-pressed="false" title="Rank by win percentage">Win %</button></th>
+          <th scope="col" class="ar-wide">W–L</th><th scope="col" class="ar-wide">Settled</th>
+          <th scope="col" class="ar-wide">Net units</th><th scope="col" class="ar-wide">Pending</th>
+        </tr></thead>
+        <tbody class="ar-body"></tbody>
+      </table>
+      <div class="ar-note" hidden>
+        <p><span class="ar-sample"></span>Net ROI includes costs on one unit per pick. Both rates count only wins and losses.</p>
+        <p>Rank by Net ROI or Win %. Select an Anchor for details.</p>
+      </div>
+    </section>
     <div class="track-standings">
       <section aria-labelledby="today-score-title">
         <h2 id="today-score-title">Today <time id="today-score-date"></time></h2>
@@ -347,24 +429,19 @@
         <p id="score-note" class="score-note"></p>
       </section>
     </div>
-    <section class="forecast-record neon-benchmark" aria-labelledby="neon-benchmark-title">
-      <h2 id="neon-benchmark-title">Neon <span class="pick-market">Pick log</span></h2>
-      <p class="score-note">Neon is graded alongside the other predictors. This log shows its filed picks and results.</p>
-      <p id="neon-benchmark-empty" class="score-note">No verified Neon picks have been published yet.</p>
-      <div class="score-table-wrap" id="neon-benchmark-table" hidden>
-        <table class="score-table">
-          <caption class="sr">Neon winner picks and combined score error</caption>
-          <thead><tr><th scope="col">Game</th><th scope="col">Forecast</th><th scope="col">Result</th></tr></thead>
-          <tbody id="neon-benchmark-rows"></tbody>
-        </table>
-      </div>
-    </section>
     <section class="track-details" aria-labelledby="track-details-title">
       <h2 id="track-details-title">More stats</h2>
       <details class="forecast-record track-detail" aria-labelledby="market-call-title">
         <summary><span id="market-call-title">Market Calls</span><span class="track-detail-hint">Filed picks, profit &amp; ROI</span></summary>
         <div class="track-detail-body">
-          <p class="score-note">What each Anchor actually called: straight up, spread, or pass. Only calls with a verified pregame price count. No real money is wagered.</p>
+          <section id="forecast-record" aria-labelledby="forecast-record-title">
+            <h2 id="forecast-record-title">How the Anchors choose</h2>
+            <p class="score-note">Each Anchor forecasts the winner, then evaluates the posted prices. A paper pick can be a favorite, an underdog, a spread or a player prop. The Anchor can also pass. The winner leaderboard still grades the outright forecast.</p>
+            <p role="status" class="score-note">Checking the last 28 days…</p>
+            <div class="forecast-results"></div>
+          </section>
+          <h2>Earlier market calls</h2>
+          <p class="score-note">This earlier series uses its original grading rules and is separate from the 28-day record above. No real money is wagered.</p>
           <div class="score-table-wrap">
             <table class="score-table forecast-table">
               <caption class="sr">Paper record for explicitly filed market calls</caption>
@@ -428,7 +505,7 @@
         </div>
       </details>
     </section>
-    <p class="track-archive-link"><a id="archive-button" href="#archive" aria-controls="desk-archive" aria-expanded="false">Browse past episodes and picks <span aria-hidden="true">↗</span></a></p>
+    <p class="track-archive-link"><a id="archive-button" href="#archive" aria-controls="desk-archive" aria-expanded="false">Browse picks by date</a></p>
     </div>
     <section class="gr gr-performance" id="track-simulator-record" aria-label="Simulator performance" hidden></section>
   <section id="desk-archive" tabindex="-1" aria-labelledby="archive-heading" hidden>
@@ -448,28 +525,59 @@
   </section>
   </section>
   <footer class="desk-footer">
-  <section class="desk-subscribe" id="subscribe" tabindex="-1" aria-labelledby="subscribe-title">
-    <div>
-      <h2 id="subscribe-title">Get new episodes in your inbox.</h2>
-      <p id="subscribe-terms">Join the waitlist for episode updates. Email sending is still being set up; you won’t get a confirmation email yet.</p>
+  <p class="score-note"><a href="/episodes">All episodes</a> · <a href="https://www.instagram.com/watchthedesk/">Instagram</a> · <a id="lock-archive-link" href="#the-lock">The Lock archive</a></p>
+  <section class="desk-subscribe" id="subscribe" data-desk-growth="signup" tabindex="-1" aria-labelledby="subscribe-title">
+    <div class="signup-copy">
+      <div id="signup-email-copy">
+        <h2 id="subscribe-title">Episode alerts</h2>
+        <p id="subscribe-terms">Email alerts haven’t launched yet.</p>
+      </div>
+      <div id="signup-phone-copy" hidden>
+        <h2 id="signup-phone-title">Report texts</h2>
+        <p id="signup-phone-terms">One launch notice only. No recurring texts.</p>
+      </div>
     </div>
-    <form action="/api/subscribe" method="post" aria-describedby="subscribe-terms">
+    <div id="signup-channels" role="group" aria-label="How to join the waitlist" hidden>
+      <button type="button" id="signup-by-email" aria-pressed="true" aria-controls="signup-email-form">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 6 9 7 9-7"/></svg>Email
+      </button>
+      <button type="button" id="signup-by-phone" aria-pressed="false" aria-controls="signup-phone-form">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></svg>Phone
+      </button>
+    </div>
+    <form action="/api/subscribe" method="post" id="signup-email-form" aria-describedby="subscribe-terms">
       <input type="hidden" name="preference" value="all">
       <input type="hidden" name="episode" value="" disabled>
       <label for="subscribe-email">Email address</label>
       <div class="desk-subscribe-fields">
-        <input id="subscribe-email" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
-        <button type="submit">Subscribe</button>
+        <input id="subscribe-email" aria-describedby="subscribe-terms subscribe-status" name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+        <button type="submit">Join waitlist</button>
       </div>
       <label class="desk-subscribe-choice" for="subscribe-future" hidden>
         <input id="subscribe-future" type="checkbox"> Send me future episodes too
       </label>
       <div hidden><label for="subscribe-website">Leave this empty</label><input id="subscribe-website" name="website" tabindex="-1" autocomplete="off"></div>
-      <p class="desk-subscribe-status" role="status"></p>
+      <p id="subscribe-status" class="desk-subscribe-status" role="status" aria-atomic="true"></p>
+    </form>
+    <form id="signup-phone-form" action="/api/desk-delivery/start" method="post" aria-describedby="signup-phone-terms" hidden novalidate>
+      <label class="signup-sr" for="signup-phone">Mobile number, US or international with country code</label>
+      <div class="desk-subscribe-fields signup-phone-fields">
+        <input id="signup-phone" type="tel" inputmode="tel" autocomplete="tel" name="phone" maxlength="32" placeholder="(415) 555-0100" aria-describedby="signup-phone-terms signup-phone-status" required>
+        <label class="signup-consent" for="signup-permission">
+          <input id="signup-permission" type="checkbox" required aria-describedby="signup-phone-status">
+          <span>Text me once when daily reports launch.</span>
+        </label>
+        <button type="submit">Join waitlist</button>
+      </div>
+      <p id="signup-phone-status" class="desk-subscribe-status" role="status" aria-atomic="true"></p>
     </form>
   </section>
+  <details id="visit-privacy" class="score-note"><summary>How we measure visits</summary><p>We use a temporary session ID in this tab to count page views, video plays, share clicks and waitlist requests. We remove visit data older than 35 days as new events come in. Visit data excludes email addresses and phone numbers. We honor Do Not Track and Global Privacy Control. We save your contact details separately for the updates you request. Phone signup is for one launch notice only. Live Trades saves a per-day trade count in your browser to flag new activity. If you enable notifications, we store your browser’s push subscription and alert preference separately until you turn them off or the push service reports expiry.</p></details>
   </footer>
 </main>
+<dialog id="episode-waitlist" aria-labelledby="subscribe-title" aria-describedby="subscribe-terms">
+  <div class="waitlist-toolbar"><span>THE DESK</span><button type="button" aria-label="Close episode waitlist">Close</button></div>
+</dialog>
 <dialog id="agent-record" aria-labelledby="record-name" aria-describedby="record-note">
   <div class="record-bar"><span>AGENT RECORD</span><form method="dialog"><button type="submit" autofocus>Close</button></form></div>
   <h2 id="record-name"></h2>

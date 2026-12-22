@@ -1,0 +1,35 @@
+.desk-invite{display:grid;grid-template-columns:1fr minmax(22rem,1.1fr);align-items:center;gap:clamp(16px,3vw,42px);margin:1rem 0 1.45rem;padding:clamp(16px,2.1vw,26px);border:1px solid var(--line,#303030);background:var(--panel,#101010);color:#eee;text-align:left;line-height:1.45}
+.desk-invite>*,.desk-invite input{min-width:0}
+.desk-invite h2{color:var(--accent,#c4ed9d);font-size:clamp(1.1rem,2.5vw,1.4rem);letter-spacing:-.04em;margin:0}
+.desk-invite p{font-size:.875rem;margin:.35rem 0 0;color:#c6c6c6;max-width:54ch}
+.desk-invite label{display:block;font-size:.9375rem;font-weight:700;line-height:1.35;margin-bottom:.55rem}
+.desk-invite .invite-links{display:flex;gap:1.35rem;align-items:center;flex-wrap:wrap;margin:.3rem 0 -.45rem}
+.desk-invite .invite-links>*{display:inline-flex;align-items:center;min-height:44px;background:transparent;border:0;color:#c4ed9d;font-size:.875rem;padding:0;text-decoration:underline;text-underline-offset:.27em;gap:.4rem}
+.desk-invite .invite-fields{display:flex;flex-wrap:wrap;gap:.45rem}
+.desk-invite input{font-size:1rem;background:#090909;color:#fff;border:1px solid #777;padding:.55rem .7rem;min-height:44px;flex:1 1 11rem;width:100%}
+.desk-invite button[type="submit"]{border:1px solid #c4ed9d;background:#c4ed9d;color:#101010;min-height:44px;font-weight:700;font-size:.875rem;padding:.55rem .85rem}
+.desk-invite button:disabled{opacity:.6;cursor:wait}
+.desk-invite #invite-note{font-size:.8rem;color:#b5b5b5;line-height:1.5}
+.desk-invite .invite-result:not(:empty){display:block;font-size:.875rem;color:#c4ed9d;margin-top:.6rem}
+.desk-invite .invite-result:empty{display:none}
+.desk-invite :focus-visible{outline:2px solid #c4ed9d;outline-offset:3px}
+.desk-nav .desk-email-link{gap:.45rem;white-space:nowrap;margin-inline:.45rem}
+@media(max-width:815px){
+  .desk-invite{grid-template-columns:minmax(0,1fr);gap:1rem}
+  .shell.masthead:has(#tab-record) .desk-nav a{padding-inline:.36rem;font-size:.8rem}
+  .shell.masthead:has(#tab-record) .desk-nav .desk-email-link{margin:0}
+}
+@media(min-width:521px) and (max-width:730px){
+  .shell.masthead:has(#tab-record) .desk-email-link span{display:none}
+  .shell.masthead:has(#tab-record) .desk-nav{flex:1;justify-content:space-between;gap:0}
+  .shell.masthead:has(#tab-record) .desk-nav a{padding-inline:.15rem;font-size:clamp(.67rem,1.85vw,.8rem)}
+  .shell.masthead:has(#tab-record) .mark{width:40px}
+}
+@media(max-width:520px){
+  .shell.masthead .desk-masthead-brand{padding-right:198px}
+  .shell.masthead .desk-mobile-tagline{font-size:clamp(.68rem,2.8vw,.8rem)}
+  .shell.masthead:has(#tab-record) .desk-nav a:not(.desk-follow,.desk-email-link){font-size:clamp(.69rem,3.15vw,.825rem);padding-inline:.14rem}
+  .shell.masthead:has(#tab-record) .desk-nav .desk-email-link{padding-inline:0}
+}
+@media(max-width:420px){.shell.masthead .desk-mobile-tagline{display:none}}
+@media(max-width:375px){.desk-invite .invite-fields>*{flex:1 1 100%}}

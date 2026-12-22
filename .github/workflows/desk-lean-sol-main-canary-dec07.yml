@@ -1,0 +1,29 @@
+name: Desk lean Sol one-off on main
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/desk-lean-sol-main-canary-dec07.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desk-lean-sol-one-off-20261207
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'michaelperry/watchthedesk' && github.run_number == 1 && github.run_attempt == 1
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Stage test-only modules in this runner
+        run: |
+          cp desk-recovery/sol-canary-dec07/lean-*.mjs lib/
+          cp desk-recovery/sol-canary-dec07/scenario-quality.mjs lib/
+          cp desk-recovery/sol-canary-dec07/desk-lean-sol-canary.mjs scripts/
+      - name: Validate a single Sol paper ballot
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node scripts/desk-lean-sol-canary.mjs

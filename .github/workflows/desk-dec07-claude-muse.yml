@@ -1,0 +1,50 @@
+name: Desk Dec. 7 Claude and Muse gap retry
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/desk-dec07-claude-muse.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desk-dec07-claude-muse
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          set -euo pipefail
+          node desk-recovery/dec07/retry.mjs --test
+          curl --fail --silent --show-error --max-time 12 https://watchthedesk.com/desk-terminal-picks-v1.json -o live.json
+          node desk-recovery/dec07/retry.mjs --one-wave-plan > plan.json
+          node -e 'const p=require("./plan.json"),a=require("node:assert/strict");a.equal(p.jobs.length,3);require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT,"plan="+JSON.stringify(p)+"\nmatrix="+JSON.stringify({include:p.jobs.map(({provider,slot})=>({provider,slot}))})+"\n")'
+  collect:
+    needs: plan
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: File independent pregame forecasts
+        env:
+          PROVIDER: ${{ matrix.provider }}
+          SLOT: ${{ matrix.slot }}
+          DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          MUSE_API_KEY: ${{ matrix.provider == 'muse' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.provider == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: node desk-recovery/dec07/retry.mjs --collect

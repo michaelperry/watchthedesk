@@ -1,0 +1,63 @@
+name: Desk Dec. 6 targeted missing-pick recovery
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/desk-dec06-pregame-gaps.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desk-dec06-pregame-recovery-once
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == '1' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/michaelperry/watchthedesk/actions/runs/47678753405 > original-run.json
+          gh api repos/michaelperry/watchthedesk/actions/runs/47678753405/jobs?per_page=100 > original-jobs.json
+          curl -fsS --max-time 15 https://watchthedesk.com/desk-terminal-picks-v1.json > live-picks.json
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const read=x=>JSON.parse(fs.readFileSync(x));const r=read("original-run.json"), j=read("original-jobs.json"), live=read("live-picks.json").days.find(d=>d.day==="2026-12-06"), need=read("desk-recovery/dec06/dec06-missing-live.json");assert.equal(r.id,47678753405);assert.equal(r.path,".github/workflows/desk-dec06-pregame-wave.yml");assert.equal(r.event,"push");assert.equal(r.status,"completed");assert.equal(r.conclusion,"success");assert.equal(r.actor.login,"michaelperry");assert.equal(r.triggering_actor.login,"michaelperry");assert.equal(r.head_branch,"main");assert.equal(r.head_sha,"105e84344104451f1c3817c671d5a53524074956");assert.equal(r.run_attempt,1);assert.equal(r.run_number,1);assert.equal(j.total_count,41);assert(j.jobs.length===41&&j.jobs.every(x=>x.run_id===r.id&&x.status==="completed"&&x.conclusion==="success"));assert.equal(live.games.length,59);assert(live.games.flatMap(g=>g.picks).length>=243);for(const [p,ids] of Object.entries(need))for(const id of ids){const g=live.games.find(g=>g.id===id);assert(g&&!g.picks.some(x=>x.anchor===(p==="openai"?"dot":p)&&x.forecast));}'
+          export DESK_DEC06_PREVIOUS_WAVE=47678753405
+          node desk-recovery/dec06/recover-gaps.mjs --test
+          node desk-recovery/dec06/recover-gaps.mjs --check-budget > plan.json
+          node -e 'const p=require("./plan.json");const {appendFileSync}=require("node:fs");const verifiedOriginal="47678753405";appendFileSync(process.env.GITHUB_OUTPUT,"plan="+JSON.stringify({...p,verifiedOriginal})+"\nmatrix="+JSON.stringify({include:p.jobs.map(({provider,slot})=>({provider,slot}))})+"\n")'
+  collect:
+    needs: plan
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: File independent pregame forecasts
+        env:
+          PROVIDER: ${{ matrix.provider }}
+          SLOT: ${{ matrix.slot }}
+          DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          DESK_DEC06_PREVIOUS_WAVE: ${{ fromJSON(needs.plan.outputs.plan).verifiedOriginal }}
+          OPENAI_API_KEY: ${{ matrix.provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ matrix.provider == 'grok' && secrets.XAI_API_KEY || '' }}
+          MUSE_API_KEY: ${{ matrix.provider == 'muse' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.provider == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ matrix.provider == 'neon' && secrets.GEMINI_API_KEY || '' }}
+        run: node desk-recovery/dec06/recover-gaps.mjs --collect

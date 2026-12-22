@@ -1,0 +1,40 @@
+name: Connect Desk runtime providers
+run-name: Connect existing provider APIs to the public Desk simulator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desk-runtime-provision
+  cancel-in-progress: false
+jobs:
+  connect:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' && github.actor == 'michaelperry' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Send existing API connections to the encrypted server store
+        env:
+          DESK_SCENARIO_PROVISION_TOKEN: ${{ secrets.DESK_SCENARIO_PROVISION_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const names=['OPENAI_API_KEY','XAI_API_KEY','MUSE_API_KEY','ANTHROPIC_API_KEY','GEMINI_API_KEY'];
+          if(!process.env.DESK_SCENARIO_PROVISION_TOKEN||names.some(k=>!process.env[k]))throw Error('A protected connection is missing. No secret was printed.');
+          const response=await fetch('https://watchthedesk.com/api/desk-scenario/provision',{
+            method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+            headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.DESK_SCENARIO_PROVISION_TOKEN},
+            body:JSON.stringify(Object.fromEntries(names.map(k=>[k,process.env[k]])))
+          });
+          if(!response.ok)throw Error('Private runtime provisioning returned HTTP '+response.status+'. No response body or credential was logged.');
+          const result=await response.json();if(result.configured!==true||result.providers?.length!==5)throw Error('Runtime provisioning was not confirmed.');
+          console.log('Five existing provider connections provisioned securely. No model request or wager was sent.');
+          NODE

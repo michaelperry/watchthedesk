@@ -1,5 +1,5 @@
 # Dependencies
-/node_modules/
+/node_modules
 /.pnp
 .pnp.*
 # Keep authored Yarn tooling if the project adopts Yarn.
@@ -44,3 +44,9 @@ yarn-error.log*
 # OS metadata
 .DS_Store
 /.migration-template/
+
+/worker/scoreboard-fixtures.generated.json
+/worker/terminal-baseline.generated.mjs
+/public/episodes.html
+/public/robots.txt
+/public/sitemap.xml

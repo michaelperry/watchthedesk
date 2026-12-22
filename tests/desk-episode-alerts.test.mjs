@@ -43,11 +43,11 @@ test('watch buttons keep show alerts separate, cancel, and then surface only the
   assert.equal(gameBtn.disabled,false);
   await controls.check();assert.equal(list.children.length,1);
 });
-test('real site wiring keeps episode alerts separate from email and removes OS/browser alert delivery',()=>{
+test('site no longer offers in-tab episode alerts, while preserving email waitlist and published recap links',()=>{
   const read=f=>readFileSync(new URL('../public/'+f,import.meta.url),'utf8');
-  assert.match(read('index.html'),/desk-episode-alerts\.js/);
-  assert.match(read('desk.js'),/openTabEpisodeButton\(locked\?"the-lock":"daily-dog",day\)/);
-  assert.match(read('desk.js'),/openTabEpisodeButton\("game-of-the-day",day\)/);
+  assert.doesNotMatch(read('index.html'),/desk-episode-alerts\.js|id="recap-watch"/);
+  assert.doesNotMatch(read('desk.js'),/openTabEpisodeButton/);
   assert.match(read('desk.js'),/Join the email waitlist/);
-  assert.doesNotMatch(read('desk-recap-alert.js'),/new Notification|requestPermission/);
+  assert.match(read('desk-recap-alert.js'),/recapRelease/);
+  assert.doesNotMatch(read('desk-recap-alert.js'),/new Notification|requestPermission|Notify me/);
 });
