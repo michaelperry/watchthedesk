@@ -9,7 +9,8 @@ import onnxruntime as ort
 from piper_tts.phonemize_espeak import EspeakPhonemizer
 
 RATE = 24000
-CAST = {'alex': 'af_heart', 'grok': 'am_michael', 'claude': 'am_puck'}
+CAST = {'alex': 'af_heart', 'grok': 'am_michael', 'claude': 'am_puck',
+        'muse': 'af_sarah', 'dot': 'am_onyx'}
 styles = {name: np.fromfile(key+'.bin', dtype=np.float32).reshape(-1, 1, 256)
           for name, key in CAST.items()}
 with open('tokenizer.json') as f:

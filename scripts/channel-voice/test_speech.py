@@ -7,8 +7,13 @@ from speech import CAST, phonemes, render, timing_track
 class SpeechTest(unittest.TestCase):
     def test_cast_and_alignment(self):
         text = 'Can Murray score twenty five points against the Clippers?'
+        self.assertEqual(set(CAST), {'alex', 'grok', 'claude', 'muse', 'dot'})
+        self.assertEqual(len(set(CAST.values())), len(CAST))
+        clips = set()
         for who in CAST:
             audio, track = render(who, text)
+            self.assertNotIn(audio, clips)
+            clips.add(audio)
             self.assertGreater(len(audio), 8000)
             self.assertLess(len(audio), 120000)
             self.assertIs(render(who, text)[0], audio)
