@@ -338,3 +338,50 @@ test('only an acknowledged hold on the authentic Neon response can request a lat
     else assert.ok(summary.issues.some(i=>i.code==='dispatch_stopped'));
   }
 });
+
+test('a partial board can finish in smaller signed rounds when no whole game reservation fits',async()=>{
+  const {PRICES}=await import('./prices.mjs');
+  const ids=slate(4).map(f=>f.id);
+  const board={day,games:[],remainingPickCents:65,picks:ids.map(id=>all('muse',id)),
+    available:Object.fromEntries(PROVIDERS.map(p=>[p,ids]))};
+  const run=async(remove)=>{
+    let reads=0,balance=65;
+    const s=setup({count:4,board,pricing:PRICES,now:Date.parse('2026-12-16T21:30:00Z'),
+      writer:async(a,b)=>{
+        if(a==='claim'){
+          balance-=b.maxCents;
+          assert.ok(balance>=0,'never spend unconfirmed headroom');
+        }
+      },
+      refreshBoard:async()=>{
+        const picks=board.picks.concat(s.writes.filter(w=>w.action==='finish').flatMap(w=>w.body.accepted));
+        reads++;
+        balance=remove==='budget'?0:board.remainingPickCents-reads*5;
+        return {...board,picks,remainingPickCents:balance,available:remove==='permissions'?{}:board.available};
+      }});
+    const r=await runPicks(s.args);
+    assert.ok(reads>0);
+    assert.ok(s.calls.every(c=>c.provider!=='muse'));
+    const pairs=s.calls.flatMap(c=>c.ids.map(id=>c.provider+'/'+id));
+    assert.equal(new Set(pairs).size,pairs.length);
+    return r;
+  };
+  const r=await run();
+  assert.equal(r.complete,true);assert.equal(r.alreadyFiled,4);assert.equal(r.accepted,16);
+  assert.ok(r.rounds>=2&&r.rounds<=3);
+  for(const remove of ['budget','permissions']){
+    const stopped=await run(remove);
+    assert.equal(stopped.rounds,1);assert.equal(stopped.complete,false);
+    assert.ok(stopped.accepted>0&&stopped.accepted<16);
+  }
+});
+test('partial-board fallback still needs an affordable quote and individual slot permission',async()=>{
+  const picks=[all('muse','game-1')],games=[];
+  const board={picks,games,remainingPickCents:1,available:{grok:['game-1'],openai:['game-1'],claude:['game-1']}};
+  const s=setup({board}),r=await runPicks(s.args);
+  assert.equal(r.accepted,1);assert.equal(r.reservedCents,1);
+  assert.ok(['openai','claude'].includes(s.calls[0].provider));
+  const tight=setup({board:{...board,available:{grok:['game-1'],muse:['game-1']}}});
+  assert.equal((await runPicks(tight.args)).claimed,0);
+  assert.equal(tight.writes.length,0);
+});

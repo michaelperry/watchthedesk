@@ -136,7 +136,26 @@ function allocate(rows,day,rates,at,cap) {
   const standard=allocateGroups(rows,day,rates,at,cap);
   const targeted=new Set(standard.flatMap(j=>j.slots));
   const blank=rows.filter(r=>r.missing.length===PROVIDERS.length);
-  if (!cap || blank.every(r=>targeted.has(r.f.fixtureId))) return standard;
+  if (!cap) return [];
+  if (!standard.length && !blank.length) {
+    // All games have a forecast, but no game's remaining providers fit
+    // together. Quote authorized batches separately. For equal coverage,
+    // fund the larger reservation while it still fits. Only the next
+    // signed read can make unused headroom available to other providers.
+    const separate=PROVIDERS.flatMap(p=>{
+      const pool=rows.filter(r=>r.allowed.includes(p)).map(r=>({...r,allowed:[p],missing:[p]}));
+      return allocateGroups(pool,day,rates,at,cap);
+    });
+    separate.sort((a,b)=>b.slots.length-a.slots.length || b.maxCents-a.maxCents ||
+      order(a.batch.fixtures[0],b.batch.fixtures[0]));
+    let left=cap;
+    return separate.filter(job=>{
+      if (job.maxCents>left) return false;
+      left-=job.maxCents;
+      return true;
+    });
+  }
+  if (blank.every(r=>targeted.has(r.f.fixtureId))) return standard;
   const first=blank.map(r=>{
     const agent=r.allowed.reduce((a,b)=>r.costs[b]<r.costs[a]?b:a);
     return {...r,allowed:[agent],missing:[agent]};
