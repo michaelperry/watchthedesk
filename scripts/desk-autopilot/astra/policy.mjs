@@ -2,17 +2,19 @@
 // Prices already include fees. Stress a possible early exit without charging
 // every position for selling immediately. Actual sales always use the net bid.
 export const ACTIVE='active-v2', OPENING_SLOTS=8, OPEN_SLOTS=20;
-export const CONTRACT_CAP=10, GAME_CAP=15, MAX_SHARES=30, MIN_RETURN=.03;
+export const MIN_BUY=5, CONTRACT_CAP=10, GAME_CAP=15, MAX_SHARES=30, MIN_RETURN=.03;
 export const activeBook=(edition,snapshot)=>edition.riskPolicy===ACTIVE||snapshot?.marketScan?.strategy===ACTIVE;
 const centsDown=n=>Math.floor(n*100+1e-8)/100;
-export const minimumCost=q=>Math.ceil(q.minSize*q.askCost*100-1e-8)/100;
+// Each entry and each addition must clear both the desk's dollar floor
+// and the venue's minimum lot at the fee-inclusive execution price.
+export const minimumCost=q=>Math.max(MIN_BUY,Math.ceil(q.minSize*q.askCost*100-1e-8)/100);
 const quoted=(ask,bid)=>Number.isFinite(ask)&&Number.isFinite(bid)&&bid>0&&bid<ask&&ask<1;
 const reserve=(ask,bid)=>.01+.25*(ask-bid);
 export const activeRoi=(p,ask,bid)=>(p-ask-reserve(ask,bid))/ask;
 
-// A qualifying position starts at $4. Each extra percentage point of
-// estimated return adds 40 cents up to $10. Bound low-price tail exposure
-// to 30 shares. All ceilings refer to total basis including earlier fills.
+// Preserve the risk curve used for published positions. An authorization
+// below the floor stays too small to fill. Never raise it to the minimum.
+// These ceilings apply to total basis including earlier fills.
 export function activeLimit(p,ask,bid){
   if(!quoted(ask,bid)||!Number.isFinite(p)||p<=0||p>=1)return 0;
   const roi=activeRoi(p,ask,bid);

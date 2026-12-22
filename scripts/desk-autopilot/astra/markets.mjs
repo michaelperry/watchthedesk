@@ -4,7 +4,7 @@
 // Verified read-only Gamma discovery. No provider credentials or model calls.
 import {gamePhase,inWindow,LIVE_WINDOW} from './inplay.mjs';
 import {totalLine,schoolMatch} from './totals.mjs';
-import {CONTRACT_CAP} from './policy.mjs';
+import {CONTRACT_CAP,MIN_BUY,MAX_SHARES} from './policy.mjs';
 const liveCollege={ncaaf:'12756',ncaam:'10470'};
 export const SPORTS_SERIES={nba:'10345',nfl:'12185',nhl:'10346'};
 export const MAX_PAPER_GAME_RISK=CONTRACT_CAP;
@@ -590,7 +590,7 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const candidatesForLogs=pricedProps.filter(m=>{
   if(intraday){
    if(excluded.has(m.id)||held.has(m.fixtureId)||heldEvents.has(eventIds.get(m.fixtureId))){count(reasons,'already_covered');return false;}
-   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&o.minStake<=Math.min(MAX_PAPER_GAME_RISK,o.maxStake))){
+   if(!m.outcomes.some(o=>Date.parse(o.sourceSeenAt)>=researchAt-90000&&Math.max(MIN_BUY,o.minStake)<=Math.min(MAX_PAPER_GAME_RISK,o.maxStake,MAX_SHARES/o.decimalPrice))){
     count(reasons,'no_intraday_fill');return false;
    }
   }

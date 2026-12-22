@@ -64,9 +64,11 @@ test('mismatched comparison lines never provide false evidence, and minimum/maxi
  assert.equal(candidates.length,1);assert.equal(candidates[0].side,'home');
  assert.equal(candidates[0].stake,10);assert.equal(candidates[0].probability,.5);
  assert.doesNotMatch(candidates[0].reason,/DraftKings/);
- s.outcomes[1].maxStake=2.8;
- assert.equal(scan([s,dk]).candidates[0].stake,2.8,'a minimum lot can fit between whole dollars');
- s.outcomes[1].maxStake=2.54;
+ s.outcomes[1].maxStake=5.8;
+ assert.equal(scan([s,dk]).candidates[0].stake,5.8,'intraday capacity can still include fractional dollars');
+ s.outcomes[1].maxStake=5;
+ assert.equal(scan([s,dk]).candidates[0].stake,5);
+ s.outcomes[1].maxStake=4.99;
  assert.equal(scan([s,dk]).eligible.spreads,0);
 });
 test('unaffordable minimums cannot crowd tradable markets out of the eight review slots',()=>{
@@ -135,6 +137,9 @@ test('skip impossible net returns, stale sides and normalized aliases of games a
   Object.assign(o,{price,bid:price-.01,decimalPrice:1/(price+fee),feePerShare:fee,minStake:Math.ceil(500*(price+fee))/100});
  }
  reprice(a,.96);reprice(b,.05);
+ assert.equal(scan([m]).eligible.h2h,0,'the only otherwise buyable side fits less than $5 at the share cap');
+ reprice(a,.84);reprice(b,.17);
+ a.sourceSeenAt=iso(-91000);
  assert.equal(scan([m]).candidates[0].side,'home');
  for(const alias of ['nba-espn-123','espn:123','123',123])assert.equal(scan([m],{excludedFixtures:[alias]}).eligible.h2h,0);
  b.sourceSeenAt=iso(-91000);
