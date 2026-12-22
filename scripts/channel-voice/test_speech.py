@@ -40,6 +40,13 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(spoken_text('UTEP, UConn, UNLVX and Miami (OH)'), 'UTEP, UConn, UNLVX and Miami (OH)')
         self.assertEqual(spoken_text('62.0 points, 62.05 percent'), '62 points, 62.05 percent')
 
+    def test_market_broadcast(self):
+        self.assertEqual(phonemes('Seattle Kraken'), phonemes('Seattle Kracken'))
+        self.assertEqual(phonemes('Pregame odds'), phonemes('Pre-game odds'))
+        self.assertEqual(spoken_text('10 per game. The Kraken’s pregame line.'),
+                         '10 per game. The Kracken’s pre-game line.')
+        self.assertEqual(spoken_text('Krakens and pregameplay'), 'Krakens and pregameplay')
+
     def test_invalid_line(self):
         for who, line in [('other', 'hello'), ('alex', ''), ('grok', 'a'*361)]:
             with self.assertRaises(ValueError):

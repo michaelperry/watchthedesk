@@ -39,6 +39,10 @@ INITIALS = re.compile(r'\b[A-Z]{2,6}\b')
 
 
 def spoken_text(text):
+    # Keep team spellings in captions. The phonemizer otherwise gives
+    # Kraken a long A and can make "pregame" sound like "per game".
+    text = re.sub(r'\bKraken\b', 'Kracken', text)
+    text = re.sub(r'\bpregame\b', 'pre-game', text, flags=re.I)
     text = INITIALS.sub(lambda m: ' '.join(m[0]) if m[0] in INITIALISMS else m[0], text)
     text = re.sub(r'\bvs\.?(?=\s)', 'versus', text, flags=re.I)
     text = re.sub(r'\b(\d+)\.0\b', r'\1', text)
