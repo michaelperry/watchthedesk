@@ -1,0 +1,77 @@
+name: Desk live picks and Astra
+on:
+  # Verify the deployed reader and refresh the board without paid calls.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desk-autopilot.yml'
+      - 'scripts/desk-autopilot/driver.mjs'
+      - 'scripts/desk-autopilot/schedule.mjs'
+      - 'scripts/desk-autopilot/picks/**'
+      - 'desk-recovery/nightly/**'
+  schedule:
+    - cron: '7,37 * * * *'
+  # Independent scheduled jobs also wake reconciliation if GitHub delays this cron.
+  # Use only the trusted default branch. No triggering artifacts or inputs are read.
+  workflow_run:
+    workflows:
+      - Desk sportsbook snapshot
+      - Desk nightly credential preflight
+      - Desk nightly picks coverage gate
+      - Refresh Desk sports evidence
+      - Desk Morning Picks and reels
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check refreshes schedules without paid calls
+        required: true
+        type: choice
+        default: check
+        options: [check, all, astra, picks, settle]
+permissions:
+  contents: read
+jobs:
+  refresh:
+    if: >-
+      github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'push' && github.run_attempt == 1 &&
+        github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.run_attempt == 1) ||
+       (github.event_name == 'workflow_dispatch' && github.actor == 'michaelperry' &&
+        github.triggering_actor == 'michaelperry'))
+    # Skipped upstream events must not displace a queued reconciliation.
+    concurrency:
+      group: desk-autopilot
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: desk-ballots
+    # Shared 46-minute claim cutoff, then allow in-flight receipts and public readback.
+    timeout-minutes: 52
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/desk-autopilot
+            desk-recovery/nightly
+            public
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run offline contract tests
+        run: node --test scripts/desk-autopilot/*.test.mjs scripts/desk-autopilot/picks/*.test.mjs scripts/desk-autopilot/astra/*.test.mjs desk-recovery/nightly/*.test.mjs
+      - name: Reconcile schedules, forecasts and Astra
+        env:
+          DESK_MODE: ${{ github.event_name == 'push' && 'check' || github.event_name != 'workflow_dispatch' && 'all' || inputs.mode }}
+          DESK_AUTOPILOT_SIGNING_KEY: ${{ secrets.DESK_AUTOPILOT_SIGNING_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          MUSE_API_KEY: ${{ secrets.MUSE_API_KEY }}
+        run: node desk-recovery/nightly/daily.mjs

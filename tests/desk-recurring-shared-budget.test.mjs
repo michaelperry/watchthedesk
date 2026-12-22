@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {attemptRecorder,budgetDay,LEAN_BUDGET_SCHEMA,LEAN_ATTEMPT_SCHEMA,reserveDeskBudget} from '../lib/sportsbook-paper/budget.mjs';
-import {MODELS,PICKS_STORAGE_SQL,runPicksWave} from '../desk-recovery/recurring/coordinator.mjs';
+import {MODELS,runPicksWave} from '../desk-recovery/recurring/coordinator.mjs';
 
 const start=Date.parse('2026-12-13T02:07:00Z');
 const target='2026-12-13';
 function fixture(){
  const sql=new DatabaseSync(':memory:');
- sql.exec(LEAN_BUDGET_SCHEMA+LEAN_ATTEMPT_SCHEMA+PICKS_STORAGE_SQL);
+ sql.exec(LEAN_BUDGET_SCHEMA+LEAN_ATTEMPT_SCHEMA);
  sql.exec(readFileSync(new URL('../drizzle/0010_sportsbook_paper_gateway.sql',import.meta.url),'utf8'));
+ sql.exec(readFileSync(new URL('../drizzle/0019_recurring_picks_staging.sql',import.meta.url),'utf8'));
  const db={prepare:s=>({bind:(...args)=>({first:async()=>sql.prepare(s).get(...args),all:async()=>({results:sql.prepare(s).all(...args)}),execute:()=>sql.prepare(s).run(...args)})}),
   async batch(ops){sql.exec('BEGIN');try{ops.map(o=>o.execute());sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}}};
  const ack=(at=start,history=0,duration=180000,hash='c'.repeat(64))=>sql.prepare('INSERT OR REPLACE INTO desk_budget_cutover VALUES (?,?,?,?,?,1)').run(budgetDay(at),at-1,at+duration,hash,history);
@@ -55,6 +56,10 @@ function wave(k,num,called={}){
  const manifest={datePT:target,observedAt:new Date(start-1000).toISOString(),expectedFixtures:num,
   fixtures:canonical.map(f=>({fixtureId:f.id,startsAt,away:'VIS',home:'HOME',league:'NBA',facts:['Visitor 4-6; home 8-2.'],sources:[source]}))};
  return {db:k.db,clock:()=>start,enabled:true,maxWaveCents:35,
+  // Five bounded requests fit the 35-cent test wave, one per Anchor.
+  verifyBillableBound:({model,endpoint,bodySha256,now})=>({
+   model,endpoint,bodySha256,policyId:'test-only',maxCents:7,verifiedUntil:now+300000,
+  }),
   authorizeReadiness:async()=>({ready:true,day:budgetDay(start),budgetScope:'all-desk-metered',
    rates:Object.fromEntries(Object.entries(MODELS).map(([id,model])=>[id,{model,verifiedUntil:start+300000,inputDollarsPerMillion:5,outputDollarsPerMillion:10}]))}),
   loadInputs:async()=>({canonical,manifest,published:[]}),

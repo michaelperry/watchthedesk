@@ -29,6 +29,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {appendFileSync} from 'node:fs';
+          import {parseSchedule} from './scripts/desk-autopilot/schedule.mjs';
           const hours=3600000;
           const leagues={nfl:'americanfootball_nfl',nba:'basketball_nba',ncaaf:'americanfootball_ncaaf',ncaab:'basketball_ncaab'};
           const props={player_pass_yds:'passing yards',player_rush_yds:'rushing yards',player_reception_yds:'receiving yards',player_receptions:'receptions'};
@@ -160,8 +161,7 @@ jobs:
           const leagueMap={'NFL':'nfl','NBA':'nba','NCAA men’s basketball':'ncaab','NCAA football':'ncaaf'};
           const books=['draftkings','fanduel','betmgm','caesars','betrivers','fanatics'];
           export function decodeFixtures(source){
-           const records=source.split('\n').map(l=>l.trim()).filter(l=>l.startsWith('{"id":')).map(l=>JSON.parse(l.replace(/,\s*$/,'')));
-           return records.flatMap(f=>{
+           return parseSchedule(source).flatMap(f=>{
             if(Object.hasOwn(leagueMap,f.league)&&f.order==='at'&&f.sourceFixtureId&&f.source)return [{...f,league:leagueMap[f.league],neutralCup:false}];
             if(f.league!=='NBA Cup'||f.order!=='vs'||!/^006\d{7}$/.test(f.id)||f.sourceFixtureId!==f.id||
              !new RegExp('^nba[A-Za-z0-9]+-'+f.id+'$').test(f.source))return [];

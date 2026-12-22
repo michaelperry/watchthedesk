@@ -65,5 +65,3 @@ export function recurringPicksRoute(req,env,{clock=Date.now,authorizeReadiness,v
   return respond({run,release,coverage:coverage??{state:'coverage_unavailable'}});
  })();
 }
-
-

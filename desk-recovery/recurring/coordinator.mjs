@@ -267,4 +267,3 @@ export async function runPicksWave({db,clock=Date.now,enabled,authorizeReadiness
  await Promise.all(Array.from({length:Math.min(concurrency,batches.length)},work));
  return {state:'staged_not_public',target,wave,accepted,calls,blocked,ambiguous,deferredBatches,pregameAtPlan};
 }
-

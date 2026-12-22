@@ -35,4 +35,3 @@ export function picksTransport({keys,get=fetch}){
   return {state:'complete',model,requestId:id,usage:neon?raw.usageMetadata:raw.usage,text};
  };
 }
-

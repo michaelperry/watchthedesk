@@ -97,7 +97,7 @@ function setup(clock = '2026-11-25T08:01:00Z', testFinals = {}, testSpreads = {}
       'const verifiedFinals = Object.freeze({...testFinals});')
     : script.replace('\n});\nfunction finalFor',', ...testFinals\n});\nfunction finalFor');
   if(gameCenter)runInContext(read("desk-game-center.js"), context);
-  runInContext(readFileSync(new URL("./fixtures/simulator-archive.js", import.meta.url), "utf8"), context);
+  runInContext(read("desk-game-room-editions.js"), context);
   runInContext(read("desk-game-room.js"), context);
   context.testNeon=testNeon;
   runInContext(source.replace(/^const neonBenchmarks = Object\.freeze\(\{[^\n]*\}\);$/m,"const neonBenchmarks = Object.freeze({...testNeon});"), context);
@@ -711,7 +711,7 @@ test('November 28 shows the published player and share link, while Tomorrow reta
   const player=get('#daily-feature-media').querySelectorAll('video');
   assert.equal(player.length,1);
   assert.equal(player[0].src,'./video/76ers-rockets-nov28-full-da56ca8c.mp4');
-  assert.match(get('#daily-feature-copy').text(),/Open or share episode/);
+  assert.match(get('#daily-feature-copy').text(),/Watch episode/);
   dateButtons[1].fire('click');
   assert.match(get('#daily-feature-copy').text(),/Seattle Seahawks at San Francisco 49ers/);
   assert.match(get('#daily-feature-copy').text(),/1:25 PM PT/);
@@ -1462,10 +1462,10 @@ test("Simulator link exposes exact locked paper activity and follows across brow
   const rows=live.feed.all().filter(el=>el.tagName==='li');
   assert.equal(rows.length,3);
   assert.ok(rows.every(el=>el.text().includes("Neon · Paper entry")));
-  const example=rows.find(row=>row.text().includes("Example City"));
-  assert.match(example.text(),/\$12\.00.*50¢ locked price/);
-  assert.deepEqual(example.all().filter(el=>el.tagName==='time').map(el=>el.dateTime),[
-    "2026-12-02T23:34:00Z","2026-12-02T23:12:00Z"
+  const miami=rows.find(row=>row.text().includes("Miami (FL)"));
+  assert.match(miami.text(),/\$25\.00.*68¢ locked price/);
+  assert.deepEqual(miami.all().filter(el=>el.tagName==='time').map(el=>el.dateTime),[
+    "2026-12-02T23:47:45.582Z","2026-12-02T23:42:57.607Z"
   ]);
   const reloaded=open("2026-12-03T00:01:00Z");
   assert.equal(reloaded.find("Follow Neon").attrs["aria-pressed"],"true");
@@ -1503,11 +1503,11 @@ test("the Simulator feed and Track Record performance are separate linked views"
   const cards=today.all().filter(e=>e.className==="gr-card-trigger");
   assert.equal(cards.length,5);
   const neon=cards.find(el=>el.attrs["aria-label"]==="View Neon paper positions");
-  assert.match(neon.text(),/Cash on hand.*\$64\.00.*Settled P&L.*Awaiting settlement.*3 picks · 3 open/);
+  assert.match(neon.text(),/Cash on hand.*\$35\.00.*Settled P&L.*Awaiting settlement.*3 picks · 3 open/);
   const detail=today.all().find(el=>el.id==="gr-agent-detail");
   neon.fire("click");
   assert.equal(detail.hidden,false);
-  assert.match(detail.text(),/Neon · Paper portfolio.*Example City.*\$12\.00 stake.*50¢ locked price/);
+  assert.match(detail.text(),/Neon · Paper portfolio.*Miami.*\$25\.00 stake.*68¢ locked price/);
   detail.all().find(e=>e.tagName==="button"&&e.textContent==="Follow Neon").fire("click");
   perf.all().find(e=>e.tagName==="button"&&e.textContent==="All Time").fire("click");
   assert.equal(today.hidden,true);
@@ -1571,7 +1571,7 @@ test("only the real Simulator is labeled Beta and legacy Lab links go to it",()=
   assert.doesNotMatch(panel.text(),/Try the Lab/);
   assert.ok(panel.all().some(el=>el.href==="#track-record/simulator"));
   assert.match(panel.text(),/Verified paper positions · Live trading not enabled/);
-  assert.match(panel.text(),/Example City/);
+  assert.match(panel.text(),/Miami/);
   const redirect=read("simulator-lab.html");
   assert.match(redirect,/http-equiv="refresh" content="0; url=\/#simulator"/);
   assert.match(redirect,/<a href="\/#simulator">Open the Simulator<\/a>/);
@@ -1616,7 +1616,7 @@ test("The Lock accepts the original series hashes and keeps old Daily Dog episod
   const app=setup("2026-12-02T23:50:00Z",{}, {},false,true);
   const primary = home.match(/<nav class="desk-nav"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
   assert.match(primary,/id="tab-games"[^>]*>Picks<\/a>/);
-  assert.match(primary,/id="tab-game-room"[^>]*>Simulator<\/a>/);
+  assert.match(primary,/id="tab-game-room"[^>]*>Live Trades<\/a>/);
   assert.match(primary,/id="tab-record"[^>]*>Track Record<\/a>/);
   assert.doesNotMatch(primary,/the-lock|daily-dog/);
   assert.match(home,/<a id="lock-archive-link" href="#the-lock">The Lock archive<\/a>/);
@@ -1850,4 +1850,51 @@ test("public Game Center pause leaves no CTA, panel, or renderer; old links land
   assert.equal(app.get("#simulator").hidden,false);
   app.navigate("#track-record");
   assert.equal(app.get("#scoreboard").hidden,false);
+});
+
+test('Saturday and partial Sunday show published counts, without suppressing Saturday’s episode',()=>{
+  const app=setup('2026-12-12T19:15:00Z',{}, {},false,true);
+  const coverage=()=>app.get('#schedule-coverage').textContent;
+  assert.match(coverage(),/Sat, Dec 12 PT · 0 of 655 Anchor winner picks published across 131 listed games/);
+  assert.ok(app.get('#daily-feature-copy').children.some(x=>x.href==='./college-gameday-dec12'));
+  app.dateButtons[1].fire('click');
+  assert.match(coverage(),/Sun, Dec 13 PT · 0 of 115 Anchor winner picks published across 23 listed games. Partial verified schedule/);
+});
+
+test('Simulator signup keeps the current panel and focuses the visible waitlist',()=>{
+  const app=setup('2026-12-12T19:15:00Z',{}, {},false,true);
+  app.navigate('#simulator');app.navigate('#subscribe');
+  assert.equal(app.get('#simulator').hidden,false);
+  assert.equal(app.get('#games-panel').hidden,true);
+  assert.equal(app.get('#subscribe').hidden,false);
+  assert.equal(app.get('#subscribe').focused,true);
+  assert.equal(app.get('#subscribe').scrolled,true);
+});
+
+test('the clean Live Trades route normalizes old links in place and keeps a distinct Picks destination',()=>{
+  const {window,get,navigate}=setup('2026-12-17T15:00:00Z');
+  const origin='https://watchthedesk.com',query='?astra=2026-12-16&fill=2026-12-16-2';
+  const replaced=[];
+  window.history={state:{test:true},replaceState(state,_,url){
+    assert.equal(state,window.history.state);
+    replaced.push(url);window.location=new URL(url);
+  }};
+  window.location=new URL(origin+'/'+query+'#simulator');
+  window.events.popstate();
+  assert.deepEqual(replaced,[origin+'/trades'+query]);
+  assert.equal(get('#simulator').hidden,false);
+  assert.equal(get('#tab-game-room').attrs['aria-current'],'page');
+  navigate('#track-record');
+  assert.equal(window.location.href,origin+'/#track-record');
+  assert.equal(get('#scoreboard').hidden,false);
+  window.location=new URL(origin+'/trades');window.events.popstate();
+  assert.equal(get('#simulator').hidden,false);
+  window.location=new URL(origin+'/');window.events.popstate();
+  assert.equal(get('#simulator').hidden,true);
+  assert.equal(get('#games-panel').hidden,false);
+  navigate('#simulator');
+  assert.equal(window.location.href,origin+'/trades');
+  navigate('#games-panel');
+  assert.equal(window.location.href,origin+'/#games-panel');
+  assert.equal(get('#games-panel').hidden,false);
 });

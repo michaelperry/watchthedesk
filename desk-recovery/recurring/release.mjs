@@ -38,5 +38,3 @@ export async function releasePicksInbox({db,target,canonical,publicKeys,publish,
  });
  return {state:verified.length===proposed.length?'published_and_verified':'published_readback_mismatch',staged:proposed.length,verified:verified.length,...summary()};
 }
-
-

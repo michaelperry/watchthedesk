@@ -69,5 +69,3 @@ export function stageDeskSourcePicks({source,picks,canonical,now=Date.now()}){
  if(neon.size)updated=updated.replace(neonLine,()=> 'const neonBenchmarks = Object.freeze('+JSON.stringify(book)+');');
  return updated;
 }
-
-

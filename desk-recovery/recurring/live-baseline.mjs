@@ -47,4 +47,3 @@ export async function loadLivePicksBaseline({target,now=Date.now(),get=fetch,sig
  if(a!==await document(path,get,signal))throw Error('schedule_changed_during_read');
  return parseLivePicksBaseline(a,JSON.parse(b),{target,now});
 }
-
