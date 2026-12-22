@@ -1,0 +1,45 @@
+name: Deploy Desk channel voices
+on:
+  push:
+    branches: [desk-channel-voices]
+    paths:
+      - '.github/workflows/desk-voices-deploy.yml'
+      - 'scripts/channel-voice/**'
+      - '!scripts/channel-voice/**/*.md'
+permissions: {}
+concurrency:
+  group: desk-voices-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/desk-channel-voices' && github.run_attempt == 1 && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Render verifies the model assets and runs test_speech before rollout.
+      # Never check out or execute repository code in the job with the hook.
+      - name: Request the voice deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_VOICES_DEPLOY_HOOK }}
+        run: |
+          node --input-type=module <<'NODE'
+          let url;
+          try { url = new URL(process.env.DEPLOY_HOOK); } catch { throw Error('Missing or invalid voice deploy hook'); }
+          if (url?.origin !== 'https://api.render.com' || url.pathname !== '/deploy/srv-dckah8l9el5s73c2nd1g' ||
+              !url.searchParams.get('key') || url.searchParams.size !== 1 || url.username || url.password || url.hash) {
+            throw Error('Missing or invalid voice deploy hook');
+          }
+          // A lost response can still mean a deploy started. Do not retry.
+          const response = await fetch(url, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000)
+          }).catch(() => { throw Error('No confirmation. Check Render for an existing deploy.'); });
+          if (response.status === 202) {
+            console.log('Render queued the next voice deployment.');
+          } else if (response.status === 200) {
+            const id = (await response.json().catch(() => null))?.deploy?.id;
+            if (!/^dep-[a-z0-9]+$/.test(id)) throw Error('Missing deploy ID. Check Render before retrying.');
+            console.log('Render started voice deployment', id);
+          } else {
+            throw Error('Render rejected the deploy with HTTP ' + response.status);
+          }
+          NODE
