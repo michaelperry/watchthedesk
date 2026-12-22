@@ -25,6 +25,8 @@ export async function runBackground({env=process.env,get=fetch,sleep=ms=>new Pro
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const controller=new AbortController();process.once('SIGTERM',()=>controller.abort());process.once('SIGINT',()=>controller.abort());
+ // An independent public-data poller. Its failure never stops the existing worker.
+ void import('./desk-autopilot/feed.mjs').then(m=>m.runFeed({signal:controller.signal})).catch(()=>console.error('Paper price feed stopped.'));
  const execution=process.env.DESK_SCENARIO_EXECUTOR==='remote'?import('./desk-scenario-remote.mjs').then(({runRemoteBackground})=>runRemoteBackground({signal:controller.signal})):runBackground({signal:controller.signal});
- execution.catch(()=>{console.error('Background execution stopped unexpectedly. Existing claims are preserved.');process.exitCode=1;});
+ execution.catch(()=>{controller.abort();console.error('Background execution stopped unexpectedly. Existing claims are preserved.');process.exitCode=1;});
 }

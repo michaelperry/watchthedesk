@@ -1,0 +1,40 @@
+#simulator .dt-alerts-host {display:flex;align-items:center}
+#simulator .dt-alerts-host [hidden] {display:none!important}
+#simulator .dt-alerts-host button {display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:42px;padding:9px 15px;margin:0;border:1px solid #425047;border-radius:7px;
+  color:var(--dt-ink);background:#19211b;font:600 .94rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  letter-spacing:normal;text-transform:none;cursor:pointer;white-space:nowrap}
+#simulator .dt-alerts-host svg {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#simulator .dt-alerts-host :is(.dt-alerts-open,.dt-alerts-save) {background:var(--dt-lime);border-color:transparent;color:#101810;font-weight:650}
+#simulator .dt-alerts-host button:hover:not(:disabled) {filter:brightness(1.12)}
+#simulator .dt-alerts-host button:disabled {opacity:.58;cursor:default}
+#simulator dialog.dt-alerts-dialog {width:min(450px,calc(100% - 28px));max-width:none;max-height:calc(100% - 32px);max-height:calc(100dvh - 32px);
+  margin:auto;padding:23px 24px 14px;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;
+  color:var(--dt-ink);background:#111613;border:1px solid #3d493f;border-radius:16px;text-align:left;box-shadow:0 24px 90px #0009;
+  font:400 .95rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;white-space:normal;letter-spacing:normal;overflow-wrap:anywhere}
+#simulator .dt-alerts-dialog::backdrop {background:rgb(2 6 3 / .75);backdrop-filter:blur(3px)}
+#simulator .dt-alerts-dialog .dt-alerts-head {display:flex;align-items:center;gap:10px}
+#simulator .dt-alerts-head svg {width:22px;height:22px;color:var(--dt-lime)}
+#simulator .dt-alerts-dialog h2 {font-size:1.43rem;letter-spacing:-.035em;line-height:1.25;margin:0;color:var(--dt-ink)}
+#simulator .dt-alerts-dialog .dt-alerts-close {width:42px;padding:0;font-size:1.65rem;font-weight:400;line-height:1;background:none;color:var(--dt-sub);margin:-6px -10px -6px auto;border:0}
+#simulator .dt-alerts-dialog p {font:inherit;color:var(--dt-sub);margin:10px 0 0}
+#simulator .dt-alerts-dialog .dt-alerts-options {padding:0;border:0;margin:19px 0 0;min-width:0}
+#simulator .dt-alerts-options legend {font-weight:600;padding:0}
+#simulator .dt-alerts-options label {display:flex;gap:11px;cursor:pointer;margin-top:8px;padding:11px 13px;background:#141a16;border:1px solid #38443b;border-radius:9px}
+#simulator .dt-alerts-options label:has(input:checked) {background:#1a261b;border-color:#709358}
+#simulator .dt-alerts-options input {appearance:auto;flex:none;margin:3px 0 0;width:17px;height:17px;accent-color:var(--dt-lime)}
+#simulator .dt-alerts-options strong {display:block;font-size:.96rem;font-weight:600;color:var(--dt-ink)}
+#simulator .dt-alerts-options span span {display:block;margin-top:2px;font-size:.875rem;color:var(--dt-sub)}
+#simulator .dt-alerts-dialog .dt-alerts-status {color:#dce6d9;font-size:.925rem;margin:15px 0 0}
+#simulator .dt-alerts-dialog .dt-alerts-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+#simulator .dt-alerts-actions button {flex:auto;min-height:44px;padding:9px 12px}
+#simulator .dt-alerts-actions .dt-alerts-stop {color:#ffc0b6;background:transparent;border-color:#65463f}
+#simulator .dt-alerts-dialog .dt-alerts-privacy {font-size:.825rem;margin-top:13px;color:var(--dt-dim)}
+#simulator .dt-alerts-links {margin-top:14px;padding-top:6px;border-top:1px solid var(--dt-line);display:flex;gap:20px;flex-wrap:wrap}
+#simulator .dt-alerts-links a {display:inline-flex;align-items:center;min-height:40px;font-size:.9rem;color:var(--dt-lime);text-underline-offset:4px}
+@media(max-width:640px){
+  #simulator .dt-alerts-host .dt-alerts-open {gap:6px;padding:7px 10px;min-height:38px;font-size:.875rem}
+  #simulator .dt-alerts-open svg {width:16px;height:16px}
+  #simulator dialog.dt-alerts-dialog {padding:19px 17px 10px}
+  #simulator .dt-alerts-options label {padding:10px}
+}

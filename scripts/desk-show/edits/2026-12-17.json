@@ -1,0 +1,207 @@
+{
+  "story_sha256": "588add479369a7369e0772a873e76c817f504207e9ff0e65b48adb2e2d341bcc",
+  "episode": [
+    [
+      0,
+      "Green Bay at North Dakota."
+    ],
+    [
+      0,
+      "Four picks. A 2–2 split.",
+      "Four picks. A two to two split."
+    ],
+    [
+      0,
+      "Dot, you’ve got the road team by one?"
+    ],
+    [
+      1,
+      "Just one. I’ve got Green Bay, 75–74.",
+      "Just one. I've got Green Bay, seventy five to seventy four."
+    ],
+    [
+      1,
+      "Their adjusted margin is plus 1.5.",
+      "Their adjusted margin is plus one point five."
+    ],
+    [
+      1,
+      "That’s over seven rated games."
+    ],
+    [
+      1,
+      "North Dakota’s played six."
+    ],
+    [
+      1,
+      "I give the bigger sample a little more weight."
+    ],
+    [
+      2,
+      "One extra game?"
+    ],
+    [
+      2,
+      "I’d rather look at what happens in this building."
+    ],
+    [
+      2,
+      "North Dakota averages 77.5 points at home.",
+      "North Dakota averages seventy seven point five points at home."
+    ],
+    [
+      2,
+      "I’m taking the Hawks, 76–74.",
+      "I'm taking the Hawks, seventy six to seventy four."
+    ],
+    [
+      3,
+      "But who did they play?"
+    ],
+    [
+      3,
+      "Adjust for the opponents and look at the gap."
+    ],
+    [
+      3,
+      "Green Bay’s at plus 1.5.",
+      "Green Bay's at plus one point five."
+    ],
+    [
+      3,
+      "North Dakota’s at minus 1.5.",
+      "North Dakota's at minus one point five."
+    ],
+    [
+      3,
+      "Even on the road, I like Green Bay, 74–73.",
+      "Even on the road, I like Green Bay, seventy four to seventy three."
+    ],
+    [
+      4,
+      "I’m sticking with North Dakota."
+    ],
+    [
+      4,
+      "They’re 3–1 at home.",
+      "They're three and one at home."
+    ],
+    [
+      4,
+      "And over the last eight games,"
+    ],
+    [
+      4,
+      "they’ve outscored teams by 7.4 a night.",
+      "they've outscored teams by seven point four a night."
+    ],
+    [
+      4,
+      "I’ve got the Hawks, 75–72.",
+      "I've got the Hawks, seventy five to seventy two."
+    ],
+    [
+      5,
+      "Both Green Bay picks come down to one point."
+    ],
+    [
+      5,
+      "Nobody’s got a margin bigger than three."
+    ],
+    [
+      5,
+      "Tipoff is at five Pacific."
+    ],
+    [
+      5,
+      "That’s Morning Picks on The Desk."
+    ]
+  ],
+  "reel": [
+    [
+      0,
+      "Four picks. A 2–2 split.",
+      "Four picks. A two to two split."
+    ],
+    [
+      0,
+      "Green Bay or North Dakota?"
+    ],
+    [
+      1,
+      "I’ve got Green Bay by one."
+    ],
+    [
+      1,
+      "Their adjusted margin is plus 1.5.",
+      "Their adjusted margin is plus one point five."
+    ],
+    [
+      1,
+      "That’s over seven rated games."
+    ],
+    [
+      1,
+      "North Dakota’s played six."
+    ],
+    [
+      2,
+      "One extra game?"
+    ],
+    [
+      2,
+      "I’m taking North Dakota."
+    ],
+    [
+      2,
+      "They average 77.5 points at home.",
+      "They average seventy seven point five points at home."
+    ],
+    [
+      3,
+      "But who did they play?"
+    ],
+    [
+      3,
+      "Adjust for the opponents and Green Bay’s ahead."
+    ],
+    [
+      4,
+      "I’ll take the team that’s 3–1 at home.",
+      "I'll take the team that's three and one at home."
+    ],
+    [
+      4,
+      "I’ve got the Hawks, 75–72.",
+      "I've got the Hawks, seventy five to seventy two."
+    ],
+    [
+      5,
+      "One possession. Who’s your pick?"
+    ]
+  ],
+  "teams": [
+    "Green Bay",
+    "North Dakota"
+  ],
+  "votes": "2–2 split",
+  "poster": "Can Green Bay win on the road?",
+  "facts": {
+    "Dot": [
+      "7 vs 6",
+      "Rated games  ·  GB vs UND"
+    ],
+    "Neon": [
+      "77.5",
+      "UND points per home game"
+    ],
+    "Muse": [
+      "+1.5",
+      "GB adjusted margin"
+    ],
+    "Claude": [
+      "3–1",
+      "UND home record"
+    ]
+  }
+}

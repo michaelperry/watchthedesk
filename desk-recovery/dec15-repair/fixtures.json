@@ -1,0 +1,155 @@
+{
+  "datePT": "2026-12-15",
+  "expectedFixtures": 9,
+  "observedAt": "2026-12-15T18:11:43Z",
+  "fixtures": [
+    {
+      "fixtureId": "nhl-2026020536",
+      "away": "FLA",
+      "home": "BOS",
+      "league": "NHL",
+      "startsAt": "2026-12-16T00:00:00Z",
+      "facts": [
+        "FLA 20-10-4",
+        "BOS 18-13-1",
+        "Last four FLA 3-0-1, BOS 1-3-0"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020536",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020537",
+      "away": "CGY",
+      "home": "BUF",
+      "league": "NHL",
+      "startsAt": "2026-12-16T00:00:00Z",
+      "facts": [
+        "CGY 7-0-1 last eight at BUF",
+        "BUF 15-13-5, played Monday",
+        "BUF won 4-0 Dec 3 at CGY"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020537",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026",
+        "https://www.nhl.com/flames/news/topic/game-day/5-things-flames-sabres-15-12-26"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020538",
+      "away": "LAK",
+      "home": "DET",
+      "league": "NHL",
+      "startsAt": "2026-12-16T00:30:00Z",
+      "facts": [
+        "LAK 13-15-2",
+        "DET 10-17-5",
+        "DET 0-5-2 last seven"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020538",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020539",
+      "away": "NYR",
+      "home": "NJD",
+      "league": "NHL",
+      "startsAt": "2026-12-16T00:00:00Z",
+      "facts": [
+        "NYR 17-14-2, won two straight",
+        "NJD 25-8-0, won ten straight",
+        "NJD won 9-2 Dec 7 at NYR"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020539",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020540",
+      "away": "TBL",
+      "home": "PIT",
+      "league": "NHL",
+      "startsAt": "2026-12-16T00:00:00Z",
+      "facts": [
+        "TBL 18-10-4, Kucherov out",
+        "PIT 13-18-2",
+        "PIT won 2-1 SO Saturday at TBL"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020540",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026",
+        "https://www.nhl.com/news/tampa-bay-lightning-pittsburgh-penguins-game-preview-december-15-2026"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020541",
+      "away": "CAR",
+      "home": "CBJ",
+      "league": "NHL",
+      "startsAt": "2026-12-16T00:00:00Z",
+      "facts": [
+        "CAR 25-4-3, 13-1-1 last 15",
+        "CBJ 14-16-1, lost two straight",
+        "CBJ won 3-2 at CAR Dec 3"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020541",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020543",
+      "away": "SEA",
+      "home": "NSH",
+      "league": "NHL",
+      "startsAt": "2026-12-16T01:00:00Z",
+      "facts": [
+        "SEA 14-13-4",
+        "NSH 17-9-7",
+        "NSH league-best 89.2% PK"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020543",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026",
+        "https://www.nhl.com/kraken/news/seattle-kraken-at-nashville-predators-game-preview-projected-lines-121226"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020544",
+      "away": "TOR",
+      "home": "MIN",
+      "league": "NHL",
+      "startsAt": "2026-12-16T01:00:00Z",
+      "facts": [
+        "TOR 12-17-5",
+        "MIN 22-7-6",
+        "TOR 6-3-1 last ten vs MIN"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020544",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026",
+        "https://www.nhl.com/mapleleafs/news/game-day-wild-dec-15-2026"
+      ]
+    },
+    {
+      "fixtureId": "nhl-2026020546",
+      "away": "WSH",
+      "home": "DAL",
+      "league": "NHL",
+      "startsAt": "2026-12-16T02:30:00Z",
+      "facts": [
+        "WSH 17-13-0, won four straight",
+        "DAL 20-9-2, won five of six",
+        "WSH ends six-game road trip"
+      ],
+      "sources": [
+        "https://www.nhl.com/gamecenter/2026020546",
+        "https://www.nhl.com/news/nhl-on-tap-news-and-notes-december-15-2026"
+      ]
+    }
+  ]
+}

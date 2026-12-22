@@ -1,0 +1,33 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {sample} from './feed.mjs';
+
+const secret='f'.repeat(48),signal=new AbortController().signal,day='2026-12-16';
+const positions=[null,{marketId:'215',tokenId:'321'}];
+test('feed posts exact references to the signed origin, preserving unavailable slots',async()=>{
+ const calls=[], quote={bid:0.62,ask:0.63};
+ const get=async(url,init)=>{
+  assert.equal(url,'https://watchthedesk.com/api/desk-autopilot/price-feed');
+  assert.equal(init.redirect,'error');
+  assert.equal(init.headers.authorization,'Bearer '+secret);
+  assert.equal(init.method,'POST');
+  const body=JSON.parse(init.body);calls.push(body);
+  return Response.json(calls.length===1?{ok:true,sets:[{day,positions}]}:{ok:true,accepted:1});
+ };
+ const read=async(rows,opts)=>{assert.deepEqual(Object.keys(opts),['get','activeBatch']);assert.equal(opts.activeBatch,true);assert.deepEqual(rows,positions);return [null,quote];};
+ assert.deepEqual(await sample({secret,signal,get,read}),{requested:1,accepted:1});
+ assert.deepEqual(calls,[{action:'contracts'},{action:'samples',day,samples:[null,{marketId:'215',tokenId:'321',quote}]}]);
+});
+test('no credentials, invalid inventories and failed authentication fail closed',async()=>{
+ await assert.rejects(sample({secret:'',signal,get:assert.fail}),/feed_auth_unavailable/);
+ await assert.rejects(sample({secret,signal,get:async()=>new Response(null,{status:401}),read:assert.fail}),/feed_http_401/);
+ for(const sets of [null,Array(5).fill(null),[{day,positions:Array(10)}],[{day:'invalid',positions}]]){
+  await assert.rejects(sample({secret,signal,get:async()=>Response.json({ok:true,sets}),read:assert.fail}),/invalid_contracts/);
+ }
+});
+test('an outage does not publish made-up fills',async()=>{
+ let calls=0;
+ const get=async()=>{calls++;return Response.json({ok:true,sets:[{day,positions}]});};
+ assert.deepEqual(await sample({secret,signal,get,read:async()=>[null,null]}),{requested:1,accepted:0});
+ assert.equal(calls,1);
+});

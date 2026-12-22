@@ -2,6 +2,16 @@
 
 The public simulator uses anonymous browser ownership. D1 execution claims prevent duplicate provider work. The dedicated Node worker assembles inputs, counts tokens and calls all five model APIs independently of browser requests. The Site handles short storage operations, visitor ownership and email delivery. The worker never invokes the paid-analysis retry route.
 
+## Scanner deployments
+
+The scanner and remote simulator run together in [the Render worker](https://dashboard.render.com/worker/srv-dcab5gek1f9s739ctnrg). Push or merge changes to `main` to deploy. The [scanner workflow](../.github/workflows/desk-scanner.yml) calls the worker's deploy hook using the encrypted Actions secret `RENDER_SCANNER_DEPLOY_HOOK`. Render builds the latest `main` and runs the offline feed, discovery, trading and startup tests before switching versions. Changes confined to `docs/` or `public/` do not restart the worker.
+
+Keep the workflow's paths aligned with the [Blueprint](../render-scenario-background.yaml) when adding dependency directories. The hook deploys code using the existing Render settings. Verify a Blueprint sync separately when changing those settings. If the Render GitHub app gains access to this repository, confirm native push delivery and retire the hook workflow to avoid duplicate builds.
+
+The workflow confirms that Render accepted or queued the request. Check the commit and live status in Render, then check the new instance's `paper_price_samples` logs for accepted quotes. For a scheduled discovery round, compare the `paper_market_scan` entry with the scan time and eligible counts on [Live Trades](https://watchthedesk.com/trades). An idle scan can mean the current quarter-hour has already been processed.
+
+## Running the worker
+
 Run the independent process with Node 22 or newer:
 
 ```sh

@@ -18,7 +18,7 @@ This candidate supplies a protected run route, bounded prior-day collector, dura
 
 ## Verification
 
-`node --test desk-recovery/recurring/coordinator.test.mjs desk-recovery/nightly/readiness.test.mjs`
+`node --test desk-recovery/prior-day/coordinator.test.mjs desk-recovery/nightly/readiness.test.mjs`
 
 Checkout based on main 4eb1b4f11dd9fcb0d185f4b68fe826d2f7d05466. Includes end-to-end mock HTTP+exact provider wire+durable SQLite+public coverage fixture. This is not a deployment. No inference called.
 

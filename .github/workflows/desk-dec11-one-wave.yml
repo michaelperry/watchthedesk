@@ -1,0 +1,63 @@
+name: Desk Dec. 11 guarded picks recovery
+on:
+  workflow_dispatch:
+    inputs:
+      approval_ref:
+        description: Exact owner-approved Friday one-off reference
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: desk-dec11-one-wave
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.repository == 'michaelperry/watchthedesk' && github.actor == 'michaelperry' && github.triggering_actor == 'michaelperry' && github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      missing: ${{ steps.plan.outputs.missing }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          APPROVAL_REF: ${{ inputs.approval_ref }}
+        run: |
+          set -euo pipefail
+          node desk-recovery/dec11/recover.mjs --test
+          curl --fail --silent --show-error --max-time 12 https://watchthedesk.com/desk-terminal-picks-v1.json -o live.json
+          export DESK_MISSING_JSON="$(node desk-recovery/dec11/missing.cjs live.json)"
+          node desk-recovery/dec11/recover.mjs --one-wave-plan > plan.json
+          node -e 'const p=require("./plan.json"),a=require("node:assert/strict");a.ok(p.jobs.length>=1 && p.jobs.length<=15);require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT,"plan="+JSON.stringify(p)+"\nmissing="+process.env.DESK_MISSING_JSON+"\nmatrix="+JSON.stringify({include:p.jobs.map(({provider,slot})=>({provider,slot}))})+"\n")'
+  collect:
+    needs: plan
+    environment: desk-ballots
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: File independent pregame forecasts
+        env:
+          DESK_MISSING_JSON: ${{ needs.plan.outputs.missing }}
+          APPROVAL_REF: ${{ inputs.approval_ref }}
+          PROVIDER: ${{ matrix.provider }}
+          SLOT: ${{ matrix.slot }}
+          DESK_EXECUTION_PLAN_JSON: ${{ needs.plan.outputs.plan }}
+          OPENAI_API_KEY: ${{ matrix.provider == 'openai' && secrets.OPENAI_API_KEY || '' }}
+          XAI_API_KEY: ${{ matrix.provider == 'grok' && secrets.XAI_API_KEY || '' }}
+          MUSE_API_KEY: ${{ matrix.provider == 'muse' && secrets.MUSE_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.provider == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ matrix.provider == 'neon' && secrets.GEMINI_API_KEY || '' }}
+        run: node desk-recovery/dec11/recover.mjs --collect
+
