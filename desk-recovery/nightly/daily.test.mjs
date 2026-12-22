@@ -114,3 +114,26 @@ test('overnight work needs a due next-day gap and never sleeps on a future game-
   const due=await simulate([[{...rejected,day:tomorrow}],[{...success,day:tomorrow}]],[view(1,tomorrow),view()],{at});
   assert.equal(due.r.ok,true);assert.equal(due.runs.length,2);
 });
+
+test('a confirmed usage hold cannot strand other slots, but an uncertain one blocks new spending',async()=>{
+  const gap=incomplete({codes:['budget','provider_timeout','unverified_usage'],confirmed:273,notAttempted:122,
+    quarantinedUsage:[{provider:'neon',reason:'inconsistent_total'}]});
+  const healthy=await simulate([[gap],[success]],[view(1),view()]);
+  assert.equal(healthy.r.ok,true);
+  assert.deepEqual(healthy.runs.map(x=>x[0]),['all','picks']);
+  assert.match(runSummary(healthy.r),/neon held inconsistent_total/);
+  for(const fields of [{quarantinedUsage:undefined},{quarantinedUsage:[]},{quarantinedUsage:[{provider:'grok'}]},
+      {codes:['unverified_usage','dispatch_stopped']},{remainingPickCents:0}]){
+    const blocked=await simulate([[{...gap,...fields}]],[view(1)]);
+    assert.equal(blocked.runs.length,1);
+    assert.equal(blocked.r.ok,false);
+  }
+});
+test('an evening review waits out the receipt window only for a due signed follow-up before midnight',async()=>{
+  const at=Date.parse('2026-12-22T04:30Z');
+  const gap={...timeout,day:tomorrow,recheckAt:at+905000,prepReview:true};
+  const done=await simulate([[gap],[success]],[view(1,tomorrow),view()],{at});
+  assert.equal(done.r.ok,true);assert.deepEqual(done.waits,[905000]);
+  const late=await simulate([[{...gap,recheckAt:Date.parse('2026-12-22T08:01Z')}]], [view(1,tomorrow)],{at});
+  assert.equal(late.runs.length,1);
+});

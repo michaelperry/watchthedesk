@@ -19,13 +19,17 @@ function nextPass(result,report,now,pendingTimeout,lastChance) {
      report.status.some(d=>d.staleEligible)||result.day!==dayAt(now))return;
   if(result.stages.some(s=>s.stage==='picks'&&s.status==='error'))return;
   const short=result.stages.filter(s=>s.stage==='picks'&&s.status==='incomplete');
-  if(short.some(s=>s.codes.some(c=>!recoverableCodes.has(c))||
+  // Only an acknowledged, sealed usage failure is isolated. Unknown
+  // writes, missing receipts and unconfirmed holds still stop the run.
+  if(short.some(s=>s.codes.some(c=>!recoverableCodes.has(c)&&
+      !(c==='unverified_usage'&&s.quarantinedUsage?.length&&s.quarantinedUsage.every(h=>h.provider==='neon')))||
      (s.codes.includes('dispatch_stopped')&&!s.codes.includes('run_deadline'))))return;
   const due=short.filter(s=>s.remaining>0&&s.remainingPickCents>0&&
     report.status.some(d=>d.day===s.day&&d.gate==='picks_incomplete'&&d.dueMissing>0));
   if(!due.length)return;
-  const timeout=due.find(s=>s.day===result.day&&Number.isSafeInteger(s.recheckAt))?.recheckAt;
-  const later=due.some(s=>s.day===result.day)?(timeout??pendingTimeout):undefined;
+  // A refresh can cover both Pacific boards. For evening preparation,
+  // wait only for an explicitly authorized review, never for midnight.
+  const later=Math.max(pendingTimeout??0,...due.map(s=>(s.day===result.day||s.prepReview===true)&&Number.isSafeInteger(s.recheckAt)?s.recheckAt:0))||undefined;
   const work=due.some(s=>s.notAttempted>0||s.codes.includes('run_deadline')||
     s.codes.includes('usage_exceeds_reservation')||s.codes.includes('budget')&&s.confirmed>0||
     Object.entries(s.rejectionCounts).some(([why,count])=>count>0&&recoverableRows.has(why)));

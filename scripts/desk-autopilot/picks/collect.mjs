@@ -67,7 +67,7 @@ function normalize(datePT,fixtures) {
         !Array.isArray(f.sources) || !f.sources.length || f.sources.length > 20 || !f.sources.every(sourceOK))
       fail('invalid_fixture_evidence');
     return {fixtureId,away,home,league:f.league,startsAt:f.startsAt,facts:[...f.facts],sources:[...f.sources],
-      single:Array.isArray(f.single)?PROVIDERS.filter(p=>f.single.includes(p)):[],
+      busySlate:f.busySlate===true,single:Array.isArray(f.single)?PROVIDERS.filter(p=>f.single.includes(p)):[],
       scoreOnly:Array.isArray(f.scoreOnly)?PROVIDERS.filter(p=>f.scoreOnly.includes(p)):[],
       line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop};
   });
@@ -112,9 +112,13 @@ function grokScoreFormat({fixtureId,away,home,league,facts}) {
   return {type:'json_schema',name:'pregame_score',schema:tuple({anyOf:[...predictions,pass]})};
 }
 function request(provider,model,input,n,rows) {
+  // High effort exhausted Neon's combined reasoning/answer cap and Grok's
+  // transport deadline on large slates. Keep the full evidence and output
+  // allowance. The exact effort is bound into the reservation's request hash.
+  const paced=rows[0].busySlate||format(rows[0],provider)!=='full';
   if (provider === 'claude') return {model,max_tokens:n,thinking:{type:'adaptive'},output_config:{effort:'high'},messages:[{role:'user',content:input}]};
-  if (provider === 'neon') return {contents:[{parts:[{text:input}]}],generationConfig:{maxOutputTokens:n,thinkingConfig:{thinkingLevel:'HIGH'},responseMimeType:'application/json'}};
-  const body={model,max_output_tokens:n,reasoning:{effort:'high'},input,store:false};
+  if (provider === 'neon') return {contents:[{parts:[{text:input}]}],generationConfig:{maxOutputTokens:n,thinkingConfig:{thinkingLevel:paced?'LOW':'HIGH'},responseMimeType:'application/json'}};
+  const body={model,max_output_tokens:n,reasoning:{effort:provider==='grok'&&paced?'low':'high'},input,store:false};
   if (provider==='openai') body.service_tier='default';
   if (provider==='grok' && format(rows[0],provider)==='single') body.text={format:grokScoreFormat(rows[0])};
   return body;
@@ -167,21 +171,31 @@ function verifyReceipt(provider,raw,headers,quote) {
   const thoughts = gem ? usage.thoughtsTokenCount ?? 0 : 0;
   const total = gem ? usage.totalTokenCount : usage.total_tokens;
   let output = gem ? usage.candidatesTokenCount : usage.output_tokens;
-  // Google can omit a zero candidate count when thinking consumes the cap.
-  // For this tool-free request only, a complete total also accounts for a
-  // missing candidate count. Never estimate from text or an incomplete total.
+  // Gemini totals include cached prompt tokens once, plus thoughts and
+  // candidates. No tools are requested. A zero candidate count can be
+  // omitted, along with the entire candidate, when reasoning hit the cap.
+  const invalid=problem=>fail('unverified_usage',true,{usageProblem:problem});
   const candidate = gem && raw.candidates?.length===1 ? raw.candidates[0] : null;
-  if (gem && (usage.toolUsePromptTokenCount ?? 0)!==0) fail('unverified_usage',true);
-  if (candidate && output===undefined && positive(input) && nonnegative(thoughts) && positive(total))
-    output=total-input-thoughts;
-  const thinkingOnly = candidate?.finishReason==='MAX_TOKENS' && output===0 &&
-    positive(thoughts) && total===input+thoughts &&
-    (candidate.content?.parts??[]).every(part=>part?.thought===true);
+  if (gem && (usage.toolUsePromptTokenCount ?? 0)!==0) invalid('tool_usage');
+  if (gem && (!positive(input)||!nonnegative(thoughts))) invalid('missing_counts');
+  if (gem && total!==undefined && !positive(total)) invalid('invalid_total');
+  if (gem && output===undefined && positive(total)) output=total-input-thoughts;
+  // Empty parts can carry only a thought signature. An actual answer
+  // with no billed answer tokens is contradictory, even if it says STOP.
+  const noCandidates=raw.candidates===undefined||Array.isArray(raw.candidates)&&!raw.candidates.length;
+  const empty=gem && (noCandidates || candidate?.finishReason==='MAX_TOKENS' &&
+    Array.isArray(candidate.content?.parts??[]) && (candidate.content?.parts??[]).every(part=>
+      part?.thought===true || part && Object.keys(part).every(k=>k==='thoughtSignature'||k==='text'&&part.text==='')));
+  const thinkingOnly=empty && output===0 && positive(thoughts) && total===input+thoughts;
+  if (gem && !noCandidates && !candidate) invalid('candidate_count');
+  if (gem && !nonnegative(output)) invalid('missing_candidates');
+  if (gem && output===0 && !thinkingOnly) invalid('zero_candidates');
+  if (gem && total!==undefined && total!==input+output+thoughts) invalid('inconsistent_total');
   const cacheRead = claude ? usage.cache_read_input_tokens ?? 0 : 0;
   const cacheWrite = claude ? usage.cache_creation_input_tokens ?? 0 : 0;
   if (![input,output,thoughts,cacheRead,cacheWrite].every(nonnegative) || (!positive(output) && !thinkingOnly) ||
       !positive(input+cacheRead+cacheWrite) || (total!=null && (!positive(total) || total < input+output+thoughts)))
-    fail('unverified_usage',true);
+    invalid('invalid_counts');
   const inputTokens = input+cacheRead+cacheWrite;
   const outputTokens = Math.max(output+thoughts,(total ?? 0)-inputTokens);
   if (inputTokens>quote.maxInputTokens || outputTokens>quote.maxOutputTokens) fail('usage_exceeds_reservation',true);

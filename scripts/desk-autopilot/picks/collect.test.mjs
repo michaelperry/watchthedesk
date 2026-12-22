@@ -426,3 +426,28 @@ test('spoken forecasts retain the evidence, observable prediction and independen
    assert.equal(result.rejected[0].reason,'invalid_explanation');
  }
 });
+
+test('Neon accounts for empty MAX_TOKENS envelopes and signature-only parts without accepting a score',async()=>{
+  for(const candidates of [undefined,[],[{finishReason:'MAX_TOKENS',content:{parts:[{thoughtSignature:'test',text:''}]}}]]){
+    const raw=bodyFor('neon');
+    raw.usageMetadata={promptTokenCount:301,thoughtsTokenCount:6912,totalTokenCount:7213};
+    raw.candidates=candidates;
+    const result=await collectBatch(opts('neon',{fetchImpl:async()=>Response.json(raw)}));
+    assert.equal(result.receipt.inputTokens,301);
+    assert.equal(result.receipt.outputTokens,6912);
+    assert.deepEqual(result.accepted,[]);
+    assert.equal(result.rejected[0].reason,'incomplete_response');
+  }
+});
+test('a Neon receipt never substitutes a partial answer, contradictory total, hidden tool or extra candidate for verified counts',async()=>{
+  const raw=bodyFor('neon');
+  const invalid=[
+    {...raw,usageMetadata:{...raw.usageMetadata,totalTokenCount:335}},
+    {...raw,usageMetadata:{...raw.usageMetadata,toolUsePromptTokenCount:1}},
+    {...raw,candidates:[...raw.candidates,...raw.candidates]},
+    {...raw,candidates:[{...raw.candidates[0],finishReason:'MAX_TOKENS'}],
+      usageMetadata:{promptTokenCount:10,thoughtsTokenCount:40,totalTokenCount:50}}
+  ];
+  for(const reply of invalid)await assert.rejects(collectBatch(opts('neon',{fetchImpl:async()=>Response.json(reply)})),
+    e=>e.code==='unverified_usage'&&!!e.usageProblem&&e.dispatched&&e.receipt?.receiptSha256===createHash('sha256').update(JSON.stringify(reply)).digest('hex'));
+});

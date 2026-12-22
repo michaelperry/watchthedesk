@@ -298,8 +298,14 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     const fields={expected:summary.expected,rounds:summary.rounds,alreadyFiled:summary.alreadyFiled,accepted:summary.accepted,rejected:summary.rejected,
       gamesWithPicks:summary.gamesWithPicks,gamesWithoutPicks:summary.gamesWithoutPicks,
       remaining:summary.remaining,reservedCents:summary.reservedCents,confirmed:expected.length,spreads:expected.filter(p=>p.call?.kind==='spread').length,benchmarked:expected.filter(p=>p.benchmark).length,byAnchor:summary.byProvider,rejectionCounts:summary.rejectionCounts,remainingPickCents:after.remainingPickCents,codes};
-    const delayed=summary.jobs.find(j=>j.status==='failed'&&j.recheckAt);
-    if(delayed&&date===day)fields.recheckAt=delayed.recheckAt;
+    const usageFailures=summary.jobs.filter(j=>j.code==='unverified_usage');
+    if(usageFailures.length&&usageFailures.every(j=>j.status==='failed'&&j.usageProblem))
+      fields.quarantinedUsage=usageFailures.map(j=>({provider:j.provider,reason:j.usageProblem}));
+    const delayed=summary.jobs.filter(j=>j.status==='failed'&&j.recheckAt);
+    if(delayed.length){
+      fields.recheckAt=Math.max(...delayed.map(j=>j.recheckAt));
+      if(date!==day)fields.prepReview=true;
+    }
     fields.notAttempted=summary.jobs.filter(j=>j.status==='provider_stopped').reduce((n,j)=>n+j.slots.length,0);
     if (check) emit('pick_preflight',date,codes.some(c=>['missing_environment_key','unverified_pricing'].includes(c))?'preflight_blocked':'checked',
       {...fields,proposedCents,proposedSlots,initiallyEmpty:summary.initiallyEmpty,plannedFirstPicks:summary.plannedFirstPicks});
@@ -429,6 +435,7 @@ export function runSummary({stages}) {
         const blocked=s.byAnchor?.[name]?.blocked;
         if(blocked>0)details.push(name+' blocked '+n(blocked));
       }
+      for(const hold of s.quarantinedUsage??[])details.push(clean(hold.provider)+' held '+clean(hold.reason));
       if(Number.isSafeInteger(s.remainingPickCents))details.push(n(s.remainingPickCents)+' cents available for picks');
     }
     if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');

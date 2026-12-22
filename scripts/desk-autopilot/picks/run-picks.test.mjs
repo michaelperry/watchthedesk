@@ -303,3 +303,38 @@ test('a locked empty game cannot trigger an unapproved fallback or be counted as
   assert.equal(r.gamesWithPicks,1);assert.equal(r.gamesWithoutPicks,1);
   assert.deepEqual(s.calls.map(c=>c.ids),[['game-1']]);
 });
+
+test('larger slates pace Grok and Neon while preserving the original models, signed body and output ceilings',async()=>{
+  const s=setup({count:5,respond:async(p,req)=>{
+    const body=JSON.parse(req.body);
+    if(p==='neon')assert.equal(body.generationConfig.thinkingConfig.thinkingLevel,'LOW');
+    else assert.equal((body.output_config??body.reasoning).effort,p==='grok'?'low':'high');
+    if(p==='grok')assert.equal(body.max_output_tokens,5120);
+  }});
+  assert.equal((await runPicks(s.args)).accepted,25);
+  assert.ok(s.calls.every(x=>x.claim.provider===x.provider));
+});
+test('only an acknowledged hold on the authentic Neon response can request a later independent assessment',async()=>{
+  for(const ack of [{ok:true,quarantined:true,reviewable:true},{ok:true,quarantined:true,reviewable:false},{ok:false}]){
+    const raw={modelVersion:MODELS.neon,responseId:'neon_private',usageMetadata:{promptTokenCount:123,
+      thoughtsTokenCount:3000,candidatesTokenCount:67,totalTokenCount:3000},candidates:[{finishReason:'MAX_TOKENS'}]};
+    const s=setup({count:8,respond:async p=>p==='neon'?Response.json(raw):null,
+      writer:async(action,body)=>{if(action==='fail'){
+        assert.equal(body.code,'unverified_usage');
+        assert.equal(body.receipt.receiptSha256,hashes(JSON.stringify(raw)));
+        assert.equal(body.usageProblem,'inconsistent_total');
+        assert.deepEqual(JSON.parse(Buffer.from(body.rawBase64,'base64')),raw);
+        return ack;
+      }}});
+    const summary=await runPicks(s.args);
+    assert.equal(s.calls.filter(c=>c.provider==='neon').length,1);
+    assert.ok(!s.writes.some(w=>w.action==='finish'&&w.body.provider==='neon'));
+    assert.doesNotMatch(JSON.stringify(summary),/neon_private|rawBase64|thoughtsTokenCount/);
+    const failed=summary.jobs.find(j=>j.code==='unverified_usage');
+    assert.equal(failed.status,ack.ok?'failed':'fail_unknown');
+    assert.equal(failed.recheckAt,ack.reviewable?now+905000:undefined);
+    assert.equal(failed.usageProblem,ack.quarantined?'inconsistent_total':undefined);
+    if(ack.ok)assert.equal(summary.accepted,32);
+    else assert.ok(summary.issues.some(i=>i.code==='dispatch_stopped'));
+  }
+});

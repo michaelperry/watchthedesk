@@ -190,7 +190,7 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
     try {
       const scoreOnly=PROVIDERS.filter(p=>Array.isArray(board.scoreOnly?.[p])&&board.scoreOnly[p].includes(id));
       const single=PROVIDERS.filter(p=>Array.isArray(board.single?.[p])&&board.single[p].includes(id));
-      const first=planBatches({datePT:day,fixtures:[{...f,scoreOnly,single}],now:at})[0];
+      const first=planBatches({datePT:day,fixtures:[{...f,scoreOnly,single,busySlate:fixtures.length>4}],now:at})[0];
       if (first && (f.state==null || f.state==='scheduled')) fixture=first.fixtures[0];
     } catch {}
     const missing=[],allowed=[],costs={};
@@ -239,9 +239,16 @@ export async function runPicks({day,fixtures,board,pricing,write,refreshBoard,no
       report.status='failed';report.code=safeCode(e?.code,'provider_failure');
       disabled.add(provider);
       try {
-        const failed=await write('fail',{...ref,code:report.code});
+        // A reply with unverified billing is a terminal failure, never a
+        // finish. Keep the original reservation and seal the evidence so
+        // the writer can distinguish it from an ambiguous network failure.
+        const usageFailure=provider==='neon'&&report.code==='unverified_usage'&&e.receipt&&rawBase64;
+        const failure=usageFailure?{receipt:e.receipt,rawBase64,usageProblem:safeCode(e.usageProblem,'invalid_counts')}:{};
+        const failed=await write('fail',{...ref,code:report.code,...failure});
         if (failed?.ok!==true) {report.status='fail_unknown';stop=true;}
-        else if(provider==='grok'&&report.code==='provider_timeout'&&!key.includes(':score:single')){
+        else if(usageFailure&&failed.quarantined===true)report.usageProblem=failure.usageProblem;
+        if(failed?.ok===true&&!key.includes(':score:single')&&
+            (provider==='grok'&&report.code==='provider_timeout'||report.usageProblem&&failed.reviewable===true)){
           // A hint for the scheduler only. The writer checks its own clock,
           // the expired receipt window and a fresh observation before spending.
           const after=claimedAt+15*60_000+5000;
