@@ -65,7 +65,7 @@ test("all-time includes same fully settled days for all five; losses, voids and 
 });
 test("actual navigation hook and assets load before Desk routing; editions use date keys",()=>{
   const home=read("index.html");
-  assert.match(home,/<a id="tab-game-room" href="#simulator">Simulator<\/a>/);
+  assert.match(home,/<a id="tab-game-room" href="\/trades">Live Trades<\/a>/);
   assert.match(home,/<section class="gr" id="simulator"[^>]*hidden>/);
   assert.ok(home.indexOf("desk-game-room.js")<home.indexOf("src=\"./desk.js"));
   runInNewContext(read("desk-game-room-editions.js"),{window});

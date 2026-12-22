@@ -1,7 +1,19 @@
 import {slate,marketDays} from './market-pilot-slate.mjs';
 
 const ttl=5*60*1000;
-const end=Date.parse(Object.values(marketDays).at(-1).end);
+// Calendar admission and quote/display entitlement are independent. The
+// reviewed legacy slate is the sole source of published quote identifiers.
+const lastReviewedDay=Object.keys(marketDays).sort().at(-1);
+const end=Date.parse(marketDays[lastReviewedDay].end);
+const localDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
+function validDateKey(day){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
+  const t=Date.parse(day+'T00:00:00Z');
+  return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===day;
+}
+const nextPacificDay=now=>new Date(Date.parse(localDay.format(now)+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+const noSnapshots=day=>Response.json({quotes:{},history:{},availability:{day,state:'unavailable',reason:'no_verified_public_snapshot'}},
+  {headers:{'Cache-Control':'no-store'}});
 const bind=(env,statement,...args)=>env.DB.prepare(statement).bind(...args);
 const isUpcoming=(id,now)=>now<Date.parse(slate[id]?.startsAt);
 const hashPart=(id,count)=>[...id].reduce((v,c)=>(Math.imul(31,v)+c.charCodeAt(0))>>>0,0)%count;
@@ -78,10 +90,16 @@ async function getQuotes(env,now,get,day,part){
   } catch {return response(ended?{}:onlyUpcoming(fallback,now,day,part));}
 }
 export function marketQuoteRoute(request,env,now=Date.now(),get=fetch){
-  if(new URL(request.url).pathname!=='/api/desk-market-quotes')return;
+  const {pathname,searchParams}=new URL(request.url);
+  if(pathname!=='/api/desk-market-quotes')return;
   if(request.method!=='GET')return new Response(null,{status:405});
-  const day=new URL(request.url).searchParams.get('day');
-  const raw=new URL(request.url).searchParams.get('part');
-  if((day&&!Object.hasOwn(marketDays,day))||(raw!==null&&(!day||!/^[0-9]$/.test(raw)||Number(raw)>=marketDays[day].parts)))return response({},400);
+  const day=searchParams.get('day'), raw=searchParams.get('part');
+  if(searchParams.getAll('day').length>1||searchParams.getAll('part').length>1||
+      (day!==null&&!validDateKey(day)))return response({},400);
+  const reviewed=day!==null&&Object.hasOwn(marketDays,day);
+  if(raw!==null&&(!reviewed||!/^[0-9]$/.test(raw)||Number(raw)>=marketDays[day].parts))return response({},400);
+  // New calendar dates must receive a truthful status without touching the
+  // provider, creating DB shards, or inheriting a previous day's prices.
+  if(day!==null&&!reviewed)return day>lastReviewedDay&&day<=nextPacificDay(now)?noSnapshots(day):response({},400);
   return getQuotes(env,now,get,day,raw===null?null:Number(raw));
 }

@@ -14,7 +14,7 @@ const ratesText=JSON.stringify(Object.fromEntries(Object.entries(models).map(([i
 const root=new URL('../drizzle/',import.meta.url);
 function kit(){
  const sql=new DatabaseSync(':memory:');
- for(const f of ['0009_lean_daily_simulator.sql','0010_lean_recurring_readiness.sql'])sql.exec(readFileSync(new URL(f,root),'utf8'));
+ for(const f of ['0009_lean_daily_simulator.sql','0018_lean_recurring_readiness.sql'])sql.exec(readFileSync(new URL(f,root),'utf8'));
  sql.prepare("INSERT INTO desk_lean_daily_editions VALUES('2026-12-08','verified-canary',?,?,?,?)").run(canary-1000,canary,'{}','unused');
  const db={prepare:s=>({bind:(...a)=>({first:async()=>sql.prepare(s).get(...a)})})};
  const attest=(day,now,over={})=>{

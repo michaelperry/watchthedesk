@@ -127,7 +127,7 @@ capture, exact current rates and all Desk billable workloads in the shared
 ledger (or paused), and the prior canary's exact public readback. The row
 binds the active collector policy and rate configuration hash, references
 the prior saved canary, and expires. The paid route cannot mint it; neither
-a scheduler flag nor yesterday's proof opens a new day. Migration 0010
+a scheduler flag nor yesterday's proof opens a new day. Migration 0018
 and the live readiness writer are not deployed. Poll/gate in Pacific time,
 not a fixed 14:00 UTC cron; tests cover both DST offsets and transitions.
 The $1 atomic admission and one attempt per day are unchanged.
