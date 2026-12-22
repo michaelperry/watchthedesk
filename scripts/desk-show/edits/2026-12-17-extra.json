@@ -1,0 +1,23 @@
+{
+  "story_sha256":"ab61e23eab5e6577c918ab36271067c92cd1091db4e308b95e078e26fb0040d0",
+  "teams":["Manhattan","Wagner"],
+  "votes":"4–1 split",
+  "poster":"Why Claude picked Wagner",
+  "extra":[
+    [0,"Four picks for Manhattan."],
+    [0,"Claude, you’re alone on Wagner."],
+    [0,"What are we missing?"],
+    [2,"Tell me where they’re playing."],
+    [1,"At Wagner."],
+    [1,"But I’ve got Manhattan by one."],
+    [1,"Their adjusted margin is minus 5.9.","Their adjusted margin is minus five point nine."],
+    [1,"Wagner’s is minus 10.1.","Wagner's is minus ten point one."],
+    [2,"Sure, but Wagner’s 0–8 on the road.","Sure, but Wagner's oh and eight on the road."],
+    [2,"At home? They’re 3–0.","At home? They're three and oh."],
+    [2,"That’s enough to flip it for me."],
+    [1,"I’ve got Manhattan, 68–67.","I've got Manhattan, sixty eight to sixty seven."],
+    [2,"I’ll take Wagner, 67–66.","I'll take Wagner, sixty seven to sixty six."],
+    [5,"You both have Wagner at 67.","You both have Wagner at sixty seven."],
+    [5,"One possession changes the winner."]
+  ]
+}
