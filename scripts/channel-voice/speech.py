@@ -65,6 +65,10 @@ def phonemes(text):
     for src, dst in [('tʃ', 'ʧ'), ('dʒ', 'ʤ'), ('oʊ', 'O'), ('aɪ', 'I'), ('aʊ', 'W'),
                      ('ɔɪ', 'Y'), ('eɪ', 'A'), ('ɐ', 'ə'), ('ː', '')]:
         ipa = ipa.replace(src, dst)
+    # Towson starts like "town" without the n. Match just the name,
+    # including the possessive, after the phonemizer's diphthong mapping.
+    if re.search(r'\bTowson\b', text, re.I):
+        ipa = re.sub(r'\bt([ˈˌ]?)Osən(?=z?\b)', r't\1Wsən', ipa)
     return ''.join(c for c in ipa if c in vocab)
 
 

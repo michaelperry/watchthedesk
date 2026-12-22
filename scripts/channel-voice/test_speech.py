@@ -40,6 +40,11 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(spoken_text('UTEP, UConn, UNLVX and Miami (OH)'), 'UTEP, UConn, UNLVX and Miami (OH)')
         self.assertEqual(spoken_text('62.0 points, 62.05 percent'), '62 points, 62.05 percent')
 
+    def test_towson(self):
+        self.assertIn('tˈWsən', phonemes('I gave Towson 32 percent.'))
+        self.assertIn('tˈWsənz', phonemes('Towson’s line'))
+        self.assertEqual(spoken_text('Towson Tigers'), 'Towson Tigers')
+
     def test_market_broadcast(self):
         self.assertEqual(phonemes('Seattle Kraken'), phonemes('Seattle Kracken'))
         self.assertEqual(phonemes('Pregame odds'), phonemes('Pre-game odds'))
