@@ -1,5 +1,5 @@
 """Read-only narration of published paper trades, isolated from the live cache."""
-from concurrent.futures import Future
+from concurrent.futures import ThreadPoolExecutor
 from collections import OrderedDict
 from hashlib import sha256
 import json
@@ -33,7 +33,8 @@ class TradeAudio:
         self.catalog, self.clock = catalog, clock
         self.lines, self.loaded = {}, float('-inf')
         self.guard = Lock()
-        self.active = None
+        self.serial = ThreadPoolExecutor(max_workers=1, thread_name_prefix='trade-queue')
+        self.pending = {}
         self.ready = OrderedDict()
 
     def _produce(self, key):
@@ -52,34 +53,33 @@ class TradeAudio:
             raise ValueError('Unpublished line')
         return self.submit(who, text).result()
 
+    def _render(self, key):
+        try:
+            clip = self._produce(key)
+            with self.guard:
+                self.ready[key] = clip
+                if len(self.ready) > 48:
+                    self.ready.popitem(last=False)
+            return clip
+        finally:
+            with self.guard:
+                self.pending.pop(key, None)
+
     def clip(self, path):
         match = KEY.fullmatch(path)
         if not match:
             raise ValueError('Invalid trade clip')
         key = match[1]
-        # Only one speculative job may share the cast's single inference
-        # thread. Other listeners of that exact line join the same job.
+        # Two selections can wait behind the current recording. Submit only
+        # one at a time to the shared voice model so a new live cue can cut
+        # in between them. Requests for the same line share a single job.
         with self.guard:
             if key in self.ready:
                 self.ready.move_to_end(key)
                 return self.ready[key]
-            first = self.active is None
-            if first:
-                self.active, self.job = key, Future()
-            elif self.active != key:
-                raise TimeoutError('Busy')
-            job = self.job
-        if first:
-            try:
-                clip = self._produce(key)
-                with self.guard:
-                    self.ready[key] = clip
-                    if len(self.ready) > 48:
-                        self.ready.popitem(last=False)
-                job.set_result(clip)
-            except Exception as exc:
-                job.set_exception(exc)
-            finally:
-                with self.guard:
-                    self.active = None
-        return job.result(timeout=12)
+            if key not in self.pending:
+                if len(self.pending) >= 3:
+                    raise TimeoutError('Busy')
+                self.pending[key] = self.serial.submit(self._render, key)
+            job = self.pending[key]
+        return job.result(timeout=9)

@@ -19,6 +19,7 @@ A successful Actions run confirms that Render accepted the request. Check the co
 The Trades view requests a specific explanation with
 GET /trade/<64 lowercase hex digits>.mp3. The service verifies the speaker
 and line against the published Desk paper ledger catalog before synthesis.
-Only the content ID is accepted. A separate bounded cache and a single
-outstanding trade job limit the time live audio can wait behind trade narration.
+Only the content ID is accepted. A separate cache holds 48 clips. Two distinct
+requests can wait behind one active recording. Only one trade at a time
+enters the shared inference queue so live audio can run between requests.
 Run python -m unittest test_trade_clips without model weights.

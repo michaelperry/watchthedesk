@@ -1,6 +1,7 @@
 from concurrent.futures import Future, ThreadPoolExecutor
 from hashlib import sha256
 import threading
+import time
 import unittest
 from unittest.mock import Mock
 from trade_clips import TradeAudio
@@ -21,6 +22,7 @@ class TestTrades(unittest.TestCase):
         self.submit = Mock(return_value=self.result)
         self.clock = 100
         self.voice = TradeAudio(self.submit, self.reader, lambda: self.clock)
+        self.addCleanup(self.voice.serial.shutdown)
 
     def test_clip(self):
         for _ in range(3):
@@ -63,11 +65,44 @@ class TestTrades(unittest.TestCase):
             a = pool.submit(self.voice.clip, self.path)
             self.assertTrue(start.wait(1))
             b = pool.submit(self.voice.clip, self.path)
-            with self.assertRaises(TimeoutError):
-                self.voice.clip(address('dot', 'Different')[1])
             finish.set()
             self.assertEqual(a.result(), b.result())
         self.submit.assert_called_once()
+
+    def test_bursts_wait_behind_a_single_model_submission(self):
+        wait = threading.Event()
+        self.addCleanup(wait.set)
+        def submit(*args):
+            wait.wait(3)
+            return self.result
+        self.submit.side_effect = submit
+        paths = []
+        for who in ['dot', 'claude', 'grok', 'alex']:
+            key, path = address(who, 'A new pick.')
+            self.reader.return_value[key] = {'who': who, 'text': 'A new pick.'}
+            paths.append(path)
+        with ThreadPoolExecutor(4) as pool:
+            jobs = [pool.submit(self.voice.clip, path) for path in paths[:3]]
+            deadline = time.monotonic() + 2
+            while (len(self.voice.pending) < 3 or not self.submit.called) and time.monotonic() < deadline:
+                wait.wait(.005)
+            self.assertEqual(len(self.voice.pending), 3)
+            self.submit.assert_called_once()
+            with self.assertRaises(TimeoutError):
+                self.voice.clip(paths[3])
+            duplicate = pool.submit(self.voice.clip, paths[1])
+            wait.set()
+            for job in jobs:
+                self.assertEqual(job.result(), duplicate.result())
+        self.assertEqual(self.submit.call_count, 3)
+        self.assertFalse(self.voice.pending)
+        self.assertEqual(self.voice.clip(paths[3]), self.result.result())
+
+    def test_failed_job_does_not_block_replay(self):
+        self.submit.side_effect = [RuntimeError('Busy'), self.result]
+        with self.assertRaises(RuntimeError):
+            self.voice.clip(self.path)
+        self.assertEqual(self.voice.clip(self.path), self.result.result())
 
 
 if __name__ == '__main__':
