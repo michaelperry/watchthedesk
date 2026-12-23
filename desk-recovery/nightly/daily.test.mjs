@@ -50,8 +50,8 @@ test('check, settle and Astra retain their exact scope',async()=>{
     assert.deepEqual(runs.map(x=>x[0]),[mode]);assert.equal(reads.length,0);
   }
 });
-test('a validation rejection, released funds or interrupted wave can start a fresh picks-only pass',async()=>{
-  for(const gap of [rejected,incomplete({codes:['budget'],confirmed:20}),
+test('an abstention, validation rejection, released funds or interrupted wave can start a fresh picks-only pass',async()=>{
+  for(const gap of [rejected,incomplete({rejectionCounts:{pass:1}}),incomplete({codes:['budget'],confirmed:20}),
       incomplete({codes:['run_deadline','dispatch_stopped']})]){
     const {r,runs}=await simulate([[gap],[success]],[view(1),view()]);
     assert.equal(r.ok,true);assert.deepEqual(runs.map(x=>x[0]),['all','picks']);
@@ -76,8 +76,8 @@ test('a late public projection is read twice with no duplicate purchase, and mis
     assert.doesNotMatch(JSON.stringify(fail.events),/private error/);
   }
 });
-test('no follow-up on ambiguous writes, passes, hard provider errors, exhausted budgets or locked slots',async()=>{
-  for(const fields of [{},{codes:['provider_timeout']},{rejectionCounts:{pass:1}},
+test('no follow-up on ambiguous writes, hard provider errors, exhausted budgets or locked slots',async()=>{
+  for(const fields of [{},{codes:['provider_timeout']},
      {...rejected,remainingPickCents:0},...['unknown_ack','provider_http_402','dispatch_stopped','unverified_receipt',
       'missing_environment_key','unverified_pricing'].map(code=>({...rejected,codes:[code]}))]){
     const {r,runs,waits}=await simulate([[incomplete(fields)]],[view(1)]);

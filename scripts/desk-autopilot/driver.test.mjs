@@ -395,10 +395,10 @@ test('a partial forecast run and a verified opening are distinct in the private 
  const report=runSummary({stages:[
   {stage:'astra',day,status:'verified',positions:4,summary:'PRIVATE'},
   {stage:'picks',day,status:'incomplete',expected:135,alreadyFiled:118,confirmed:8,remaining:9,gamesWithPicks:27,gamesWithoutPicks:0,
-    byAnchor:{neon:{blocked:8}},codes:['unverified_usage','bad|text\nPRIVATE'],remainingPickCents:405}
+    byAnchor:{neon:{blocked:8}},rejectionCounts:{pass:3},codes:['unverified_usage','bad|text\nPRIVATE'],remainingPickCents:405}
  ]});
  assert.match(report,/astra \| verified \| 4 simulated positions/);
- assert.match(report,/9 missing of 135, neon blocked 8, 405 cents/);
+ assert.match(report,/9 missing of 135, 3 forecast abstentions, neon blocked 8, 405 cents/);
  assert.match(report,/27 of 27 games have picks/);
  assert.match(report,/unverified_usage/);
  assert.doesNotMatch(report,/PRIVATE|bad\|text/);

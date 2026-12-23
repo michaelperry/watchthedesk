@@ -442,6 +442,7 @@ export function runSummary({stages}) {
       if(Number.isSafeInteger(s.gamesWithPicks)&&Number.isSafeInteger(s.gamesWithoutPicks))
         details.push(n(s.gamesWithPicks)+' of '+n(s.gamesWithPicks+s.gamesWithoutPicks)+' games have picks');
       details.push(n(s.alreadyFiled)+' already filed',n(s.confirmed)+' added',n(s.remaining)+' missing of '+n(s.expected));
+      if(s.rejectionCounts?.pass>0)details.push(n(s.rejectionCounts.pass)+' forecast abstentions');
       if(s.rounds>1)details.push(n(s.rounds)+' funding rounds');
       if(s.stage==='pick_preflight' && s.initiallyEmpty>0)details.push(n(s.plannedFirstPicks)+' of '+n(s.initiallyEmpty)+' empty games targeted');
       for(const name of ['openai','grok','muse','claude','neon']){
@@ -452,7 +453,7 @@ export function runSummary({stages}) {
       if(Number.isSafeInteger(s.remainingPickCents))details.push(n(s.remainingPickCents)+' cents available for picks');
     }
     if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');
-    if(s.stage==='paper')details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' passes']));
+    if(s.stage==='paper')details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' paper passes']));
     if(s.stage==='paper_grades')details.push(n(s.graded)+' props graded');
     if(s.stage==='forecast_finals'&&s.status!=='error'){
       details.push(n(s.checked)+' overdue games checked',n(s.graded)+' finals added',n(s.picks)+' forecasts graded');

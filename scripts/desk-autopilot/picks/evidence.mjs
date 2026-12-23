@@ -94,7 +94,7 @@ function schedule(data,id,d,at) {
     if(![pf,pa].every(v=>Number.isSafeInteger(v)&&v>=(d.max===240?1:0)&&v<=d.max)||
        (pf===pa&&d.league!==28)|| (typeof own.winner==='boolean'&&own.winner!==(pf>pa))||
        (typeof other.winner==='boolean'&&other.winner!==(pa>pf)))continue;
-    games.push({...row,pf,pa,margin:pf-pa});
+    games.push({...row,pf,pa,margin:pf-pa,teamCode:own.team.abbreviation,teamName:own.team.displayName});
   }
   return {season:data.season?.year,events,games:games.sort((a,b)=>b.t-a.t)};
 }
@@ -119,7 +119,13 @@ export async function collegeEvidence({f,a,h,year,kind},{fetchImpl,now,deadline}
   if(!(date(f.startsAt)>at+120000))return;
   for(const [i,team] of [a,h].entries()){
     const raw=data[i],s=schedule(raw,team.teamId,d,at);
-    if(!s||s.season!==year||raw.team.abbreviation!==team.abbr)return;
+    if(!s||s.season!==year)return;
+    // A schedule header can abbreviate a team differently (AF vs AFA).
+    // The team ID is already checked by schedule(). Require the full name
+    // and every scored game to corroborate the scoreboard before using it.
+    if(raw.team.abbreviation!==team.abbr&&!(bowl&&/^[A-Z0-9]{1,8}$/.test(raw.team.abbreviation??'')&&
+       raw.team.displayName===team.name&&s.games.length>=2&&
+       s.games.every(g=>g.teamCode===team.abbr&&g.teamName===team.name)))return;
     if(!bowl){
       const target=s.events.get(f.espnEventId);
       if(!target?.pre||target.phase!==2||target.t!==date(f.startsAt)||target.opp!==(i?a:h).teamId||

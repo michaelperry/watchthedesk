@@ -76,7 +76,7 @@ const embedded=(day,slot,p)=>baseline.days.find(x=>x.day===day)?.games.find(g=>g
 const recoverable=new Set(['omitted','duplicate','invalid_response','invalid_shape','invalid_score','winner_mismatch','invalid_explanation','invalid_evidence','incomplete_response']);
 // This provider returned a metered response which failed validation. Retain
 // its full reservation. A separately funded, larger request may be made once.
-// Unknown acknowledgements, explicit passes and accepted picks stay locked.
+// Unknown acknowledgements and accepted picks stay locked.
 const meteredFailure=j=>j.provider==='grok'&&j.state==='failed'&&j.code==='usage_exceeds_reservation';
 const receiptWindow=15*60_000;
 const singleSuffix=':score:single';
@@ -86,14 +86,18 @@ function hasBowlForm(f){
  return f.collegeEvidence==='bowl'&&['NCAAF','NCAA football'].includes(f.league)&&
    [f.awayTeamId,f.homeTeamId].every(team=>f.sources.some(s=>s.startsWith('https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+team+'/schedule?season=')&&s.endsWith('&seasontype=2')));
 }
-// A fresh game-day reading, separately funded and restricted to one game.
-// The old reservation is never released. Require a later schedule observation
-// and a terminal job, not a client-side guess about a missing acknowledgment.
-function allowSingle(existing,f,day,today,now){
+const reviewWindow=(day,today,now)=>day===today||
+  day===plus(today,1)&&Number(hour.format(now))>=19;
+// Require a signed observation after every completed attempt. Keep all
+// prior charges intact, including reservations for uncertain requests.
+function freshReview(existing,f,day,today,now){
  const observed=Date.parse(f.observedAt);
- if(day!==today||existing.length>3||observed>now+30000||existing.some(j=>
-    !Number.isSafeInteger(j.completed)||j.completed<j.created||j.completed>=observed||j.completed>now||
-    parse(j.accepted).some(p=>p.fixtureId===f.id)))return false;
+ return reviewWindow(day,today,now)&&Number.isFinite(observed)&&observed<=now+30000&&existing.every(j=>
+    Number.isSafeInteger(j.completed)&&j.completed>=j.created&&j.completed<observed&&j.completed<=now&&
+    !parse(j.accepted).some(p=>p.fixtureId===f.id));
+}
+function allowSingle(existing,f,day,today,now){
+ if(day!==today||existing.length>3||!freshReview(existing,f,day,today,now))return false;
  const [last,...earlier]=[...existing].sort((a,b)=>b.completed-a.completed);
  const reason=j=>j.state==='published'&&parse(j.rejected).find(r=>r.fixtureId===f.id)?.reason;
  // Grok's old free-form single could return broken JSON or cite the same
@@ -117,7 +121,7 @@ function allowSingle(existing,f,day,today,now){
     existing.every(j=>j.sealed_response===1&&recoverable.has(reason(j))))return true;
  if(reason(last)!=='winner_mismatch')return false;
  // Older bowl reviews may have one overnight abstention before the two
- // contradictory scores. A pass on current evidence always stays final.
+ // contradictory scores. Never infer a winner from those scores.
  const pass=earlier.filter(j=>reason(j)==='pass');
  return earlier.length-pass.length<=1&&earlier.every(j=>recoverable.has(reason(j))||
    (pass.length===1&&reason(j)==='pass'&&j.spend_day===plus(day,-1)&&!j.job_key.includes(':score')&&hasBowlForm(f)));
@@ -137,12 +141,21 @@ function eligibility(existing,f,day,today,now){
  if(day===today&&existing.length===2&&hasBowlForm(f)&&
     existing.some((j,i)=>j.spend_day===plus(day,-1)&&!j.job_key.includes(':score')&&reasons[i]==='pass')&&
     existing.some((j,i)=>j.spend_day===today&&j.job_key.endsWith(':score')&&reasons[i]==='winner_mismatch'))return 'repair';
- // One game-day score forecast with a different prompt. Only completed
- // overnight receipts qualify. Never retry a timeout or a prior score pass.
+ // A sealed abstention is missing a forecast. Ask for a separately priced,
+ // winner-first answer once, after a refresh. No replay of a prior single,
+ // uncertain receipt, or an abstention followed by another attempt.
+ const pass=existing.find((j,i)=>reasons[i]==='pass');
+ if(pass){
+   if(!freshReview(existing,f,day,today,now)||existing.some((j,i)=>j.sealed_response!==1||
+      (j!==pass&&(!recoverable.has(reasons[i])||j.completed>pass.created))))return;
+   // Keep the compact game-day review for overnight bowls with new form.
+   if(day===today&&hasBowlForm(f)&&existing.every(j=>j.spend_day===plus(day,-1)&&!j.job_key.includes(':score')))return 'review';
+   return 'single';
+ }
+ // One game-day score forecast for confirmed overnight Muse errors.
  if(day!==today||existing.some(j=>j.spend_day!==plus(day,-1)||j.job_key.includes(':score')))return;
  if(existing.length===2&&existing.every(j=>j.provider==='muse')&&reasons.every(r=>recoverable.has(r))&&
     reasons.includes('incomplete_response'))return 'review';
- if(hasBowlForm(f)&&reasons.includes('pass')&&reasons.every(r=>r==='pass'||recoverable.has(r)))return 'review';
 }
 // Reserve $3 for the 25 legacy calls made before migration (run 49815839767).
 function pickBudget(now){

@@ -9,7 +9,7 @@ import {dayAt,liveReadiness} from './readiness.mjs';
 const minute=60_000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const recoverableCodes=new Set(['budget','run_deadline','dispatch_stopped','provider_timeout','usage_exceeds_reservation']);
-const recoverableRows=new Set(['invalid_response','invalid_score','invalid_shape','invalid_explanation',
+const recoverableRows=new Set(['pass','invalid_response','invalid_score','invalid_shape','invalid_explanation',
   'invalid_evidence','winner_mismatch','incomplete_response','omitted','duplicate']);
 
 // The driver reports "incomplete" when its job deadline interrupted a

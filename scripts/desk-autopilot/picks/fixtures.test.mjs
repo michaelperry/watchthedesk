@@ -73,6 +73,32 @@ test('postseason college football requests regular-season finals for both teams 
   assert.equal(old.collegeEvidence,undefined);assert.equal(old.sources.length,1);
   assert.equal(old.identitySignature,f.identitySignature);
 });
+test('a bowl schedule header alias needs matching IDs, names, game codes and a reconciled record',async()=>{
+  const {run,teams,game}=collegeFeeds(true);
+  const home=teams['91'];
+  const setAirForce=t=>Object.assign(t,{abbreviation:'AFA',displayName:'Air Force Falcons'});
+  setAirForce(game.competitions[0].competitors[0].team);
+  setAirForce(home.team);
+  for(const e of home.events)setAirForce(e.competitions[0].competitors[0].team);
+  const [original]=(await run()).fixtures;
+  home.team.abbreviation='AF';
+  const [matched]=(await run()).fixtures;
+  assert.equal(matched.collegeEvidence,'bowl');
+  assert.equal(matched.homeCode,'AFA');
+  assert.equal(matched.identitySignature,original.identitySignature);
+  assert.deepEqual(matched.facts,original.facts);
+  for(const [target,field,bad] of [[home.team,'id','123'],[home.team,'displayName','Another team'],
+    [home.team,'recordSummary','2-0'],[home.team,'abbreviation',''],
+    [home.events[0].competitions[0].competitors[0].team,'abbreviation','UNK'],
+    [home.events[1].competitions[0].competitors[0].team,'displayName','Other Falcons']]){
+    const saved=target[field];target[field]=bad;
+    const [fallback]=(await run()).fixtures;
+    assert.equal(fallback.collegeEvidence,undefined,field);
+    assert.equal(fallback.sources.length,1);
+    assert.equal(fallback.identitySignature,original.identitySignature);
+    target[field]=saved;
+  }
+});
 test('interdivision coverage confirms both schedules, the host record and the visiting division without inventing a record',async()=>{
   const {run}=collegeFeeds(),s=await run(),[f]=s.fixtures;
   assert.equal(f.collegeEvidence,'interdivision');assert.equal(s.scheduled[0],f);

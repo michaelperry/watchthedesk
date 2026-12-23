@@ -149,7 +149,26 @@ test('one-game assessments are isolated and verify both named teams, the winner,
     assert.equal((await get([home,home.with(0,'extra')])).accepted.length,0);
   }
 });
-test('Grok single-game schema binds IDs, real distinct evidence, a pass option and charged request bytes',async()=>{
+test('all five agents are asked for every result and can submit an evidence-backed 50% lean',async()=>{
+  for(const provider of PROVIDERS)for(const mode of ['full','scoreOnly','single']){
+    const game=mode==='full'?base:{...base,[mode]:[provider]};
+    const forecast=mode==='full'?[...row,50,'SU',null,null,null,null,'I expect a narrow five-point finish.']:
+      mode==='scoreOnly'?[...row,50]:[...row.slice(0,3),'BBB',...row.slice(3),50];
+    const cfg=opts(provider,{fixtures:[game]});
+    let prompt;
+    const result=await collectBatch({...cfg,...quoteBatch(cfg),fetchImpl:async(_,req)=>{
+      prompt=req.body;
+      return Response.json(bodyFor(provider,[forecast]));
+    }});
+    assert.match(prompt,/winner and projected score for every game/);
+    assert.match(prompt,/50% confidence/);
+    assert.doesNotMatch(prompt,/\bPASS\b/i);
+    assert.deepEqual(result.rejected,[],provider+' '+mode);
+    assert.equal(result.accepted[0].winnerProbability,.5);
+  }
+});
+
+test('Grok single-game schema requires a prediction, binds IDs, distinct evidence and charged request bytes',async()=>{
   const game={...base,single:['grok'],facts:[...base.facts,base.facts[0].toUpperCase()]};
   const config=opts('grok',{fixtures:[game]}),quote=quoteBatch(config);
   let body;
@@ -161,9 +180,8 @@ test('Grok single-game schema binds IDs, real distinct evidence, a pass option a
   assert.equal(quote.maxInputTokens,Buffer.byteLength(body)+8192);
   const format=JSON.parse(body).text.format;
   assert.equal(format.type,'json_schema');assert.equal(format.schema.maxItems,1);
-  const variants=format.schema.prefixItems[0].anyOf;
-  assert.equal(variants.at(-1).prefixItems[1].const,'PASS');
-  const branches=variants.slice(0,-1);
+  const branches=format.schema.prefixItems[0].anyOf;
+  assert.doesNotMatch(JSON.stringify(format),/PASS/);
   assert.deepEqual(branches.map(r=>r.prefixItems[7].const),[0,1,2]);
   assert.deepEqual(branches.map(r=>r.prefixItems[8].enum),[[1],[0,2],[1]]);
   for(const r of branches){
@@ -506,7 +524,7 @@ test('a Neon receipt never substitutes a partial answer, contradictory total, hi
     e=>e.code==='unverified_usage'&&!!e.usageProblem&&e.dispatched&&e.receipt?.receiptSha256===createHash('sha256').update(JSON.stringify(reply)).digest('hex'));
 });
 
-test('Grok pairs require one row per ordered ID, retain full calls and passes, and reserve the exact schema',async()=>{
+test('Grok pairs require a prediction per ordered ID and reserve the exact schema',async()=>{
   for (const compact of [false,true]) {
     const games=[{...base,prop:{prompt:'Player question'}},{...two[1],awayCode:'CCC',homeCode:'DDD'}]
       .map(f=>compact?{...f,scoreOnly:['grok']}:f);
@@ -519,14 +537,14 @@ test('Grok pairs require one row per ordered ID, retain full calls and passes, a
       assert.equal(type,'json_schema');
       assert.equal(schema.minItems,2);assert.equal(schema.maxItems,2);
       for(const [i,item] of schema.prefixItems.entries()){
-        const f=games[i],options=item.anyOf;
-        assert.deepEqual(options.map(x=>x.minItems),compact?[9,3]:[15,15,3]);
+        const f=games[i],options=compact?[item]:item.anyOf;
+        assert.deepEqual(options.map(x=>x.minItems),compact?[9]:[15,15]);
         for(const t of options){
           assert.equal(t.minItems,t.maxItems);
           assert.equal(t.prefixItems[0].const,f.id);
         }
         assert.deepEqual(options[0].prefixItems[1].enum,[f.awayCode,f.homeCode]);
-        assert.equal(options.at(-1).prefixItems[1].const,'PASS');
+        assert.doesNotMatch(JSON.stringify(item),/PASS/);
         if (!compact) {
           assert.equal(options[0].prefixItems[9].const,'SU');
           assert.deepEqual(options[1].prefixItems[9].enum,[f.awayCode,f.homeCode]);

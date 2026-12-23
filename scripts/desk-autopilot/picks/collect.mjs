@@ -103,8 +103,7 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
   return plan.sort((a,b)=>a.slot-b.slot || PROVIDERS.indexOf(a.provider)-PROVIDERS.indexOf(b.provider));
 }
 const tuple=(...prefixItems)=>({type:'array',prefixItems,minItems:prefixItems.length,maxItems:prefixItems.length});
-// A free-form pair can omit both IDs. Bind each position to its fixture,
-// including a genuine pass option. The usual local checks still apply.
+// Bind every position to its fixture. Only the separate paper decision can pass.
 function grokPairFormat(rows) {
   const text=maxLength=>({type:'string',minLength:12,maxLength});
   const pct={type:'integer',minimum:50,maximum:99},none={type:'null'};
@@ -112,15 +111,13 @@ function grokPairFormat(rows) {
     const id={const:f.fixtureId},team={type:'string',enum:[f.away,f.home]};
     const score={type:'integer',minimum:0,maximum:leagues.get(f.league)};
     const fact={type:'integer',minimum:0,maximum:f.facts.length-1};
-    const pass=tuple(id,{const:'PASS'},{type:'string',minLength:5,maxLength:220});
     if (format(f,'grok')==='score')
-      return {anyOf:[tuple(id,team,score,score,text(150),text(150),fact,fact,pct),pass]};
+      return tuple(id,team,score,score,text(150),text(150),fact,fact,pct);
     const core=[id,team,score,score,text(95),text(160),fact,fact,pct];
     const prop=f.prop?.prompt?{anyOf:[{type:'integer',minimum:1,maximum:99},none]}:none;
     return {anyOf:[
       tuple(...core,{const:'SU'},none,none,none,prop,text(70)),
-      tuple(...core,team,{type:'number'},text(150),pct,prop,text(70)),
-      pass
+      tuple(...core,team,{type:'number'},text(150),pct,prop,text(70))
     ]};
   });
   return {type:'json_schema',name:'pregame_pair',schema:tuple(...entries)};
@@ -136,8 +133,7 @@ function grokScoreFormat({fixtureId,away,home,league,facts}) {
   const predictions=normalized.map((fact,i)=>tuple(id,team,score,team,score,explanation,explanation,
     {const:i},{type:'integer',enum:normalized.flatMap((s,j)=>s===fact?[]:[j])},
     {type:'integer',minimum:50,maximum:99}));
-  const pass=tuple(id,{const:'PASS'},{type:'string',minLength:5,maxLength:220});
-  return {type:'json_schema',name:'pregame_score',schema:tuple({anyOf:[...predictions,pass]})};
+  return {type:'json_schema',name:'pregame_score',schema:tuple({anyOf:predictions})};
 }
 function request(provider,model,input,n,rows) {
   // High effort exhausted Neon's combined reasoning/answer cap and Grok's
@@ -266,6 +262,7 @@ function validateRows(provider,rows,receipt,text) {
     if (!matches.length) {reject('omitted'); continue;}
     if (matches.length!==1) {reject('duplicate'); continue;}
     let row=[...matches[0]];
+    // Preserve an unsolicited abstention as a rejection. Never infer a winner.
     if (row.length===3 && row[1]==='PASS' && validText(row[2],5,220)) {reject('pass'); continue;}
     const mode=format(f,provider);
     if(mode==='single'){

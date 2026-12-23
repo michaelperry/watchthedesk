@@ -371,7 +371,7 @@ test('only sealed free-form Grok format or citation rejections after a timeout c
   assert.equal((await post('claim',{...c,key:c.key+':again',requestSha256:sha('again')},{at:end})).code,'duplicate');
 });
 
-test('Grok validation errors on ordinary batches get one structured game-day review after new evidence',async t=>{
+test('Grok validation errors and abstentions get one structured review after new evidence',async t=>{
   const {post,state,slate}=setup(t),prep=Date.parse('2026-12-16T04:00Z');
   const [f,g,h]=[1,2,3].map(i=>({...fixture(i),observedAt:iso(prep)}));
   const reject=async(c,time,reasons)=>{
@@ -388,19 +388,19 @@ test('Grok validation errors on ordinary batches get one structured game-day rev
   await slate([f,g,h].map(x=>({...x,observedAt:iso(now)})));
   const c=claim('grok',[h]);
   await reject(c,now,['invalid_evidence']);
-  assert.deepEqual((await state(day,now+3000)).single.grok,[f.id]);
+  assert.deepEqual((await state(day,now+3000)).single.grok,[f.id,g.id]);
   const refresh=at=>slate([f,g,h].map(x=>({...x,observedAt:iso(at)})),{at});
   await refresh(now+4000);
   const s=await state(day,now+4000);
-  assert.deepEqual(s.single.grok,[f.id,h.id]);
+  assert.deepEqual(s.single.grok,[f.id,g.id,h.id]);
   assert.deepEqual(s.available.grok,s.single.grok);
   assert.equal((await post('claim',{...c,key:c.key+':repair'},{at:now+4000})).code,'duplicate');
   await reject({...c,key:c.key+':score:single:json',requestSha256:sha('bounded response')},now+5000,['invalid_evidence']);
   await refresh(now+8000);
-  assert.deepEqual((await state(day,now+8000)).available.grok,[f.id]);
+  assert.deepEqual((await state(day,now+8000)).available.grok,[f.id,g.id]);
 });
 
-test('transport ambiguity, unverified receipts, in-flight jobs and ordinary passes never qualify for a single forecast',async t=>{
+test('transport ambiguity, unverified receipts, in-flight jobs and unsealed passes never qualify for a single forecast',async t=>{
   const {post,slate,state,sql}=setup(t),fs=[1,2,3,4,5,6].map(n=>fixture(n));
   await slate(fs);
   for(const [i,why] of ['provider_transport','unverified_receipt','provider_timeout','claimed','pass','provider_timeout'].entries()){
@@ -410,6 +410,7 @@ test('transport ambiguity, unverified receipts, in-flight jobs and ordinary pass
       const answer=finish(c,[]);
       answer.rejected=[{fixtureId:fs[i].id,reason:why,anchor:c.provider}];
       assert.ok((await post('finish',answer,{at:now+2000})).ok);
+      sql.prepare('UPDATE desk_auto_jobs SET sealed=NULL WHERE job_key=?').run(c.key);
     }else if(why!=='claimed')assert.ok((await post('fail',{...ref(c),code:why},{at:now+80000})).ok);
     if(i===2)sql.prepare("UPDATE desk_auto_jobs SET receipt='{}' WHERE job_key=?").run(c.key);
   }
@@ -538,7 +539,7 @@ test('the previously published terminal ledger blocks duplicate purchases for al
   assert.equal((await state()).remainingPickCents,600);
 });
 
-test('a partial receipt reopens omitted slots once and never reopens a filed pick or explicit pass',async t=>{
+test('before a refresh only omissions can be repaired in a batch with a pick and a pass',async t=>{
   const {post,state,slate}=setup(t);
   const fs=[fixture(1),fixture(2),fixture(3)];await slate(fs);
   const c=claim('openai',fs),first=finish(c,[fs[0]]);
@@ -557,7 +558,49 @@ test('a partial receipt reopens omitted slots once and never reopens a filed pic
   assert.notEqual((await post('claim',{...retry,key:retry.key+':again'},{at:now+4500})).claimed,true);
 });
 
-test('overnight passes require fresh bowl form, a new receipt and a single atomic pregame review',async t=>{
+test('a sealed pass gets one new pregame forecast after a refresh, with no replay or replacement',async t=>{
+  const {sql,post,state,slate}=setup(t),prep=Date.parse('2026-12-16T03:05:00Z');
+  const [f,g,h]=[1,2,3].map(i=>({...fixture(i),observedAt:iso(prep)}));
+  const refresh=at=>slate([f,g,h].map(x=>({...x,observedAt:iso(at)})),{at});
+  await refresh(prep);
+  const c=claim('openai',[f,g,h]),r=finish(c,[h],prep+1000);
+  r.rejected=[f,g].map(x=>({anchor:c.provider,fixtureId:x.id,reason:'pass'}));
+  assert.ok((await post('claim',c,{at:prep})).claimed);
+  assert.ok((await post('finish',r,{at:prep+2000})).ok);
+  const readOriginal=()=>sql.prepare('SELECT sealed,receipt,rejected,accepted FROM desk_auto_jobs WHERE job_key=?').get(c.key);
+  const original=readOriginal(),at=prep+5000;
+  assert.deepEqual((await state(day,at)).available.openai,[]);
+  await refresh(at);
+  const s=await state(day,at);
+  assert.deepEqual(s.single.openai,[f.id,g.id]);
+  assert.deepEqual(s.available.openai,s.single.openai);
+  const single=x=>{
+    const job=claim('openai',[x]);
+    return {...job,key:job.key+':score:single',requestSha256:sha('new input '+x.id)};
+  };
+  assert.equal((await post('claim',claim('openai',[f,g]),{at})).code,'duplicate');
+  assert.equal((await post('claim',{...single(f),requestSha256:c.requestSha256},{at})).code,'duplicate');
+  assert.equal((await post('claim',single(h),{at})).code,'duplicate');
+  const race=await Promise.all([1,2].map(()=>post('claim',single(f),{at})));
+  assert.equal(race.filter(r=>r.claimed).length,1);
+  assert.ok((await post('claim',single(g),{at})).claimed);
+  const lean=finish(single(f),[f],at+1000),p=lean.accepted[0];
+  Object.assign(p,{strategy:'independent-v2',winnerProbability:.5,league:f.league,inputFacts:f.facts,
+    call:{kind:'straight_up',team:f.awayCode,points:null,reason:p.reason}});
+  assert.ok((await post('finish',lean,{at:at+2000})).ok);
+  const again=finish(single(g),[],at+1000);
+  again.rejected=[r.rejected[1]];
+  assert.ok((await post('finish',again,{at:at+2000})).ok);
+  await refresh(now);
+  const after=await state();
+  assert.deepEqual(after.available.openai,[]);
+  assert.equal(after.picks.length,2);
+  assert.equal(after.picks.find(x=>x.fixtureId===f.id).winnerProbability,.5);
+  assert.deepEqual(readOriginal(),original);
+  assert.equal(sql.prepare('SELECT count(*) n FROM desk_auto_jobs').get().n,3);
+});
+
+test('fresh bowl form retains the compact game-day review of an overnight pass',async t=>{
   const {post,slate,state,call}=setup(t);
   const prep=Date.parse('2026-12-16T04:00Z');
   const f=signed({...fixture(),league:'NCAA football',observedAt:iso(prep)});
@@ -571,7 +614,7 @@ test('overnight passes require fresh bowl form, a new receipt and a single atomi
   assert.ok((await post('fail',{...ref(timeout),code:'provider_timeout'},{at:prep+80000})).ok);
   f.observedAt=iso(now);
   await slate([f]);
-  assert.deepEqual((await state()).available.openai,[]);
+  assert.deepEqual((await state()).single.openai,[f.id]);
   f.collegeEvidence='bowl';
   f.facts=f.facts.map(x=>x+' Verified regular-season scoring.');
   f.sources.push(...[f.awayTeamId,f.homeTeamId].map(id=>'https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams/'+id+'/schedule?season=2026&seasontype=2'));
