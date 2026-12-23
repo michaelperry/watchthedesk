@@ -185,7 +185,7 @@ function solo(plan,probability,id=plan.choices[0].id,stake=10){
   positions:[{id,probability,stake,reason:'The evidence supports this side after comparing both prices.',
     risk:'The margin can vanish if the team performs below its recent level.'}],watchlist:[]};
 }
-test('Astra can choose the full daily budget for one opening or leave cash for later',async()=>{
+test('legacy openings could choose the full daily budget for one pick or leave cash for later',async()=>{
  for(const [estimate,proposal,stake] of [[.7,10,10],[.7,5,5],[.999,100,100],[.61,67,67]]){
    const plan=prepare({capturedAt:iso(t),markets:[market(1)]}),a=solo(plan,estimate,undefined,proposal);
    const {edition:e}=await run(plan,a);
@@ -194,6 +194,29 @@ test('Astra can choose the full daily budget for one opening or leave cash for l
    assert.equal(e.positions[0].bidNet,null);
    const p=e.positions[0],ask=1/p.decimalPrice,adjusted=p.probability-.01-.25*.005;
    assert.ok(adjusted/ask-1>=.03);
+ }
+});
+test('the signed opening shares a Pacific pregame allowance, even across a gate and after games start',async()=>{
+ const date='2026-12-23';
+ for(const [utc,limit,first,expected] of [['14:00:00',20,16,[16]],['17:59:59',20,15,[15,5]],
+   ['18:00:00',30,30,[30]],['21:59:59',30,23,[23,7]],['22:00:00',40,35,[35,5]]]){
+   const at=Date.parse(date+'T'+utc+'Z');
+   const input=JSON.parse(JSON.stringify(capture()),(_,x)=>
+     typeof x==='string'&&/^2026-.*Z$/.test(x)?iso(Date.parse(x)+at-t):x);
+   const plan=prepareAstra(input,{day:date,now:at});
+   assert.equal(plan.available,limit);
+   assert.ok(plan.prompt.includes('$'+limit+' TOTAL'));
+   assert.ok(plan.choices.every(c=>c.maxStake<=limit));
+   const answer=picks(plan);
+   answer.positions[0].stake=first;
+   const {edition,receipt}=await run(plan,answer,{now:()=>at+1500,get:async(_,opts)=>{
+     const body=JSON.parse(opts.body);
+     assert.equal(body.text.format.schema.properties.positions.items.properties.stake.maximum,limit);
+     return new Response(JSON.stringify(raw(answer)));
+   }});
+   assert.equal(receipt.requestSha256,plan.requestSha256);
+   assert.deepEqual(edition.positions.map(p=>p.stake),expected);
+   assert.equal(edition.cash,100-expected.reduce((a,b)=>a+b));
  }
 });
 test('barely positive gross opinions cannot fund an opening, even if all eight slots are free',async()=>{

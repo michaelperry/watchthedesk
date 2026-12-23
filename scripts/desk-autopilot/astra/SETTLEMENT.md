@@ -27,7 +27,9 @@ Use `await gradeEdition(edition, {get: fetch, now: Date.now()})` from `settle.mj
 
 Each Pacific day starts with $100. Older books keep their own cash and outstanding contracts until they close. Never rewrite an opening or transfer a late payout between days. A new active-v2 scan can manage an existing signed opening prospectively.
 
-Each trader chooses the dollar amount for each purchase. Count every OPEN and BUY, including additions and fees, toward that trader’s $100 daily budget. One qualifying pick can use the full budget. There is no separate dollar cap per game or contract and no fixed share limit. Each purchase requires at least $5, the venue’s minimum share quantity, a qualifying estimated return, and enough executable depth. Earlier receipts stay unchanged.
+Each trader chooses the dollar amount for each purchase. Count every OPEN and BUY, including additions and fees, toward that trader’s $100 daily budget. One qualifying pick can use all currently available dollars. There is no separate dollar cap per game or contract and no fixed share limit. Each purchase requires at least $5, the venue’s minimum share quantity, a qualifying estimated return, and enough executable depth. Earlier receipts stay unchanged.
+
+Starting Dec 23, 2026, Astra and the five hosts share the release schedule in `pacing.mjs`. Each has an independent account. Pregame purchases including Astra’s signed opening can total $20 initially, $30 from 10 AM Pacific and $40 from 2 PM. Reserve $60 for verified in-play purchases. Release that reserve in three $20 stages around the first, middle and last starts, spacing clustered starts apart. The final stage opens all remaining buying power for live trades. Unused pregame funds can also be used live. Never add the two displayed allowances together. Keep the release policy in sync with the live Sites worker.
 
 Sale and settlement proceeds go back to cash exactly once and affect equity and P&L. They never restore the daily purchase budget. When less than $5 remains, the book can still be marked, sold or settled. Historical books that already spent more than $100 keep all receipts and have no budget left.
 
