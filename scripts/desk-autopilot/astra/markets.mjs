@@ -478,14 +478,22 @@ export function shortlistBooks(candidates,evidence,now,capacity=240){
 }
 // Optional paper-review evidence. Keep the standard screening sample and
 // probabilities unchanged. Only send a complete prior window on this roster.
+export function recentNbaRows(p,metric,games=p.games){
+ const at=Date.parse(p.observedAt),start=Date.parse(p.fixtureAt),rows=[],seen=new Set();
+ if(!Number.isFinite(at)||!(at<start)||!/^\d+$/.test(p.teamId))return rows;
+ for(const g of games){
+   const t=Date.parse(g.date),v=g.stats[metric],min=g.stats.minutes;
+   if(!Number.isFinite(t)||t<at-60*86400000||t>at-8*3600000||rows.length&&t>=rows.at(-1)[0]||
+      g.teamId!==p.teamId||g.eventId===p.fixtureId||seen.has(g.eventId)||!Number.isInteger(v)||v<0||v>200||
+      !Number.isFinite(min)||min<=0||min>100)break;
+   rows.push([t,v,min]);seen.add(g.eventId);
+ }
+ return rows;
+}
 function nbaWindow(row,p,games){
  if(row.league!=='nba'||games.length!==20||!['assists','rebounds','points','threes','blocks','steals'].includes(row.metric))return;
- const at=Date.parse(p.observedAt),start=Date.parse(p.fixtureAt);
- if(!Number.isFinite(at)||!(at<start)||!/^\d+$/.test(p.teamId)||new Set(games.map(g=>g.eventId)).size!==20)return;
- const rows=games.map(g=>[Date.parse(g.date),g.stats[row.metric],g.stats.minutes]);
- if(!rows.every(([t,v,min],i)=>Number.isFinite(t)&&t>=at-60*86400000&&t<=at-8*3600000&&
-    (!i||t<rows[i-1][0])&&games[i].teamId===p.teamId&&games[i].eventId!==p.fixtureId&&
-    Number.isInteger(v)&&v>=0&&v<=200&&Number.isFinite(min)&&min>0&&min<=100))return;
+ const rows=recentNbaRows(p,row.metric,games);
+ if(rows.length!==20)return;
  const attempts=games.map(g=>['field_goal_attempts','three_point_attempts','free_throw_attempts'].map(key=>{
    const n=g.stats[key];
    return Number.isInteger(n)&&n>=0&&n<=100?n:null;
@@ -493,7 +501,7 @@ function nbaWindow(row,p,games){
  return {playerId:p.playerId,teamId:p.teamId,eventId:p.fixtureId,metric:row.metric,rows,
    games:games.map(g=>g.eventId),...(attempts.some(a=>a.some(Number.isFinite))?{attempts}:{})};
 }
-function historyFor(row,fixture,players,intraday){
+export function historyFor(row,fixture,players,intraday){
  if(!fixture)return null;
  const matches=players.filter(p=>p.fixtureId===fixture.espnEventId&&p.league===row.league&&p.requestedNames.includes(row.player));
  if(matches.length!==1)return null;
@@ -669,6 +677,7 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  counters.supportedFixtures=games.length;counters.espnFixtures=evidence.length;counters.blockedByEspn=blocked.size;
  counters.playerMarketsWithHistory=markets.filter(m=>m.evidence.player).length;
  return {markets,capturedAt:iso(at),coverage:counters,...(intraday?.study===1?{
+  studyGames:evidence.filter(f=>f.league==='nba'&&!f.inPlay&&!blocked.has(f.fixtureId)&&Date.parse(f.date)>at),
   studyPrices:studyPrices.filter(m=>!blocked.has(m.fixtureId)&&Date.parse(m.expiresAt)>at)
  }:{})};
 }

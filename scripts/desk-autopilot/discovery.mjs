@@ -87,7 +87,7 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  if(!fixtures.length)fail('no_fixtures');
  const captureResult=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{}),...(scan.study===1?{study:1}:{})}});
  deadline.throwIfAborted();
- const {studyPrices,...book}=captureResult??{};
+ const {studyPrices,studyGames,...book}=captureResult??{};
  const coverage=book.coverage;
  // The reference scoreboard can still return prices when the book provider
  // is down. A failed book read is not proof there were zero opportunities.
@@ -132,12 +132,25 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  let study;
  if(scan.study===1&&ack.study===1&&packet.candidates.length){
    try{
-     const {paperEvidence}=await import('./paper-evidence.mjs');
+     const {paperEvidence,extraPlayerEvidence,appendPlayerEvidence}=await import('./paper-evidence.mjs');
      const limit=together(signal,AbortSignal.timeout(15000));
+     // The optional refresh has a shorter clock than the regular supplement.
+     // It only receives the credential-free public GET adapter.
+     const extraLimit=together(limit,AbortSignal.timeout(4500)),request=publicReads(get,extraLimit);
+     const extra={clock,read:async(url,options)=>{
+       const res=await request(url,options),date=res.headers.get('date'),age=res.headers.get('age');
+       if(date&&!(Date.parse(date)>=clock()-120000&&Date.parse(date)<=clock()+10000)||
+         age!=null&&!(Number(age)>=0&&Number(age)<=120))fail('stale_research');
+       return res;
+     }};
+     const pending=extraPlayerEvidence(ack.studyProps,studyGames,extra).catch(()=>[]);
      const facts=await paperEvidence(packet,windows,studyPrices??book.markets,{read:publicReads(get,limit),clock});
+     const extras=await pending;
+     if(extras.length&&!extraLimit.aborted)await appendPlayerEvidence(facts,extras,extra).catch(()=>{});
      if(!current(scan,clock()))fail('expired_scan');
      await postFeed(facts,{secret,signal:limit,get});
-     study={teams:facts.teams.length,props:facts.items.filter(i=>i.form).length,prices:facts.items.filter(i=>i.reference).length};
+     study={teams:facts.teams.length,props:facts.items.filter(i=>i.form).length,prices:facts.items.filter(i=>i.reference).length,
+       ...(ack.studyProps?.length?{requested:ack.studyProps.length,refreshed:facts.extras?.length??0}:{})};
    }catch{study={deferred:true};}
  }
  return {state:'sent',day,slot,eligible,submitted:packet.candidates.length,...(study?{study}:{}),

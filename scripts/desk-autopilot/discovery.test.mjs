@@ -232,3 +232,60 @@ test('only completed season games and the exact observed same-line price are sen
    assert.equal((await get(m)).items[0].reference,undefined);
  }
 });
+
+test('an excluded NBA prop can refresh its history without changing a quote slot or sending a secret',async()=>{
+ const startsAt=new Date(clock()+3600000).toISOString(),fixtureId='nba-espn-42';
+ const target={fixtureId,player:'Test Player',playerId:'601',team:'West River Otters',metric:'points',startsAt,
+   key:'a'.repeat(64),home:'East Hill Hawks',away:'West River Otters'};
+ const game={fixtureId,espnEventId:'42',league:'nba',date:startsAt,observedAt:new Date(clock()).toISOString(),
+   teams:[{side:'home',name:target.home,id:'1'},{side:'away',name:target.away,id:'2'}]};
+ const rows=Array.from({length:20},(_,i)=>({eventId:String(4000+i),stats:[18+i,27]}));
+ for(const mode of ['full','short','mismatch','roster','stale','offline']){
+   const posted=[],reads=[];
+   const get=async(url,init)=>{
+     if(url===endpoint){
+       const data=JSON.parse(init.body);posted.push(data);
+       if(data.action==='discovery')return Response.json({ok:true,scan:{...scan,study:1}});
+       if(data.action==='scan')return Response.json({ok:true,study:1,accepted:1,studyProps:[
+         mode==='mismatch'?{...target,fixtureId:'nba-espn-55'}:mode==='roster'?{...target,playerId:'605'}:target]});
+       return Response.json({ok:true});
+     }
+     reads.push({url,init,after:posted.length});
+     if(mode==='offline')throw Error('no network');
+     const path=new URL(url).pathname;
+     if(path.endsWith('/roster')){
+       const id=path.split('/').at(-2);
+       return Response.json({team:{id},season:{year:2027},athletes:id==='2'?[{id:'601',displayName:target.player}]:[]},
+         {headers:mode==='stale'?{age:'500'}:{}});
+     }
+     if(path.endsWith('/summary'))return Response.json({injuries:[]});
+     if(path.endsWith('/schedule'))return Response.json({team:{id:'2'},season:{year:2027},events:[]});
+     if(path.endsWith('/gamelog'))return Response.json({names:['points','minutes'],
+       events:Object.fromEntries(rows.map((x,i)=>[x.eventId,
+         {gameDate:new Date(clock()-(mode==='short'&&i===19?61:i+1)*86400000).toISOString(),team:{id:'2'}}])),
+       seasonTypes:[{displayName:'Regular Season',categories:[{type:'event',events:rows}]}]});
+     throw Error('unexpected read');
+   };
+   const result=await scanOnce({...source,get,capture:async()=>({markets,studyGames:[game]}),
+     prepare:book=>{assert.equal(book.studyGames,undefined);return {eligible,candidates:[candidate]};}});
+   assert.equal(result.state,'sent');assert.equal(result.submitted,1);
+   assert.deepEqual(posted.map(r=>r.action),['discovery','scan','paper-evidence']);
+   assert.deepEqual(posted[1].candidates,[candidate]);
+   assert.ok(posted.every(r=>Buffer.byteLength(JSON.stringify(r))<=64000));
+   assert.ok(reads.every(({url,init,after})=>after===2&&!JSON.stringify(init).includes(secret)&&
+     init.method==='GET'&&init.credentials==='omit'&&new URL(url).hostname.endsWith('.espn.com')));
+   if(mode==='mismatch')assert.equal(reads.length,0);
+   const x=posted[2].extras?.[0];
+   if(mode==='full'){
+     assert.equal(x.form.rows.length,20);assert.equal(x.playerInfo.samples.length,12);
+     assert.equal(x.form.teamId,'2');assert.equal(x.key,target.key);
+     assert.equal(x.team.id,'2');assert.equal(result.study.refreshed,1);
+   }else if(mode==='short'){
+     assert.equal(x.form,undefined);assert.equal(x.recent,19);
+   }else assert.equal(x,undefined);
+ }
+ const {appendPlayerEvidence}=await import('./paper-evidence.mjs');
+ const facts={teams:[],items:[{marketId:'pm:1',retained:'x'.repeat(63830)}]},original=structuredClone(facts);
+ await appendPlayerEvidence(facts,[{...target,game,recent:10}],{clock,read:()=>assert.fail('no schedule expected')});
+ assert.deepEqual(facts,original);
+});

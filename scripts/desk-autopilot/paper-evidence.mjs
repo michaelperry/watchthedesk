@@ -99,3 +99,59 @@ export async function paperEvidence(packet,windows,markets,{read,clock}){
  }
  return out;
 }
+
+// Funded and fixed watchlist props are excluded from the rotating shortlist.
+// After that list is final, the Site can request a refresh for an opaque
+// contract key. Reuse the captured scoreboard, never a date from the order.
+// A missing match contributes no history and no new market or quotation.
+export async function extraPlayerEvidence(targets,games,{read,clock}){
+ if(!Array.isArray(targets)||!targets.length||targets.length>6||!Array.isArray(games))return [];
+ const {collectPlayerResearch,historyFor,recentNbaRows}=await import('./astra/markets.mjs');
+ const selected=[];
+ for(const t of targets){
+   if(!/^[a-f0-9]{64}$/.test(t?.key)||!numeric(t.playerId)||
+     !['assists','points','rebounds'].includes(t.metric)||typeof t.player!=='string'||t.player.length>120)continue;
+   const matches=games.filter(f=>f.league==='nba'&&!f.inPlay&&f.fixtureId===t.fixtureId&&
+     f.fixtureId==='nba-espn-'+f.espnEventId&&Date.parse(f.date)===Date.parse(t.startsAt)&&
+     Date.parse(f.date)>clock()+90000&&['away','home'].every(side=>f.teams.some(r=>r.side===side&&r.name===t[side])));
+   if(matches.length!==1||selected.some(x=>x.t.key===t.key))continue;
+   selected.push({t,game:matches[0]});
+ }
+ if(!selected.length)return [];
+ const props=selected.map(({t})=>({playerName:t.player,stat:t.metric,fixtureId:t.fixtureId,league:'nba',
+   teamNames:[t.away,t.home],startsAt:t.startsAt}));
+ const {players}=await collectPlayerResearch([...new Set(selected.map(x=>x.game))],props,read,clock());
+ const extras=[];
+ for(const {t,game} of selected){
+   const info=historyFor({...t,league:'nba'},game,players,{study:1});
+   const record=players.find(p=>p.playerId===t.playerId&&p.fixtureId===game.espnEventId);
+   if(!record||!info||info.playerId!==t.playerId||info.team!==t.team||
+     !game.teams.some(r=>r.id===record.teamId&&r.name===t.team))continue;
+   const {form20:form,...playerInfo}=info;
+   playerInfo.samples=info.samples.slice(0,12);
+   const recent=recentNbaRows(record,t.metric).length;
+   extras.push({key:t.key,player:t.player,metric:t.metric,game,playerInfo,recent,form});
+ }
+ return extras;
+}
+
+// Main evidence and the original candidate ordering always have priority.
+// Keep each additional window together with its own team schedule.
+export async function appendPlayerEvidence(facts,extras,{read,clock}){
+ const teams=new Map(facts.teams.filter(t=>t.league==='nba').map(t=>[t.id,t]));
+ const missing=new Map();
+ for(const {game,form} of extras)if(form&&!teams.has(form.teamId))missing.set(form.teamId,yearAt(Date.parse(game.date)));
+ await Promise.all([...missing].map(async([id,season])=>{
+   try{
+     const team=await schedule('nba',id,season,read,clock);
+     if(team)teams.set(id,{...team,league:'nba',pending:team.pending.filter(([,t])=>t<=team.at+74*hour)});
+   }catch{/* Keep the primary packet even if the optional schedule is late. */}
+ }));
+ const selected=[];
+ for(const extra of extras){
+   const team=teams.get(extra.form?.teamId);
+   const item=!team||facts.teams.includes(team)?extra:{...extra,team};
+   if(size({...facts,extras:[...selected,item]})<=64000)selected.push(item);
+ }
+ if(selected.length)facts.extras=selected;
+}
