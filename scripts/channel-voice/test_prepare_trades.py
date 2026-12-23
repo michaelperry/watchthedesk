@@ -32,7 +32,9 @@ class WarmTrades(unittest.TestCase):
 
         def storage(key, publish=False):
             if publish:
-                self.saved[key] = self.trades.clip('/trade/'+key+'.mp3')
+                clip = self.trades.clip('/trade/'+key+'.mp3?prepared=1')
+                if clip is not None:
+                    self.saved[key] = clip
             return key in self.saved
 
         self.storage = Mock(side_effect=storage)
@@ -152,10 +154,14 @@ class WarmTrades(unittest.TestCase):
         self.assertTrue(stored(self.first))
         reply.read.return_value = b'a'*100
         self.assertFalse(stored(self.first))
-        reply.geturl.return_value = url
+        reply.geturl.return_value = url+'?prepared=1'
+        reply.status = 204
+        self.assertFalse(stored(self.first, publish=True))
+        self.assertEqual(get.call_args.args[0].full_url, url+'?prepared=1')
+        reply.status = 200
         reply.read.return_value = b'a'*4096
         self.assertTrue(stored(self.first, publish=True))
-        self.assertEqual(get.call_args.args[0].full_url, url)
+        self.assertEqual(get.call_args.args[0].full_url, url+'?prepared=1')
 
 
 class LivePriority(unittest.TestCase):

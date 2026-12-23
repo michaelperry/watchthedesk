@@ -7,11 +7,10 @@ from trade_clips import read_program, verified_line
 
 def stored(key, *, publish=False):
     # The website alone writes its private bucket. A read-only check never
-    # calls this service. Once a clip is ready, one normal GET lets the site
-    # retrieve it from our RAM cache, validate it and persist the mouth track.
+    # calls this service. Once ready, the prepared-only URL lets the site
+    # retrieve an existing clip without starting a second render elsewhere.
     url = 'https://watchthedesk.com/desk/trade-audio/' + key + '.mp3'
-    if not publish:
-        url += '?preload=1'
+    url += '?prepared=1' if publish else '?preload=1'
     req = Request(url, headers={'Accept': 'audio/mpeg'})
     with urlopen(req, timeout=8 if publish else 4) as response:
         if response.geturl() != url:

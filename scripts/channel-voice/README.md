@@ -27,11 +27,12 @@ against its ID before a storage check or synthesis.
 
 The background thread checks the site's storage-only preload URL first.
 For a miss, the idle model renders one line and puts it in the local
-128-clip trade cache. The thread then requests that clip from the site.
-The site pulls the finished MP3 and mouth timing from this service and
-stores both in its shared bucket. This handoff only uses the normal
-public read paths. The site can keep serving completed clips across
-deploys. The response header `X-Desk-Trade-Ready` on `/healthz` reports
+128-clip trade cache. The thread then requests that clip from the site
+using `?prepared=1`. The site forwards that flag and stores the finished
+MP3 and mouth timing in its shared bucket. During a rolling deploy the
+request can reach another process. It returns an uncached 204 on a miss
+without joining the foreground queue. The site can keep serving completed
+clips across deploys. The response header `X-Desk-Trade-Ready` on `/healthz` reports
 confirmed recordings out of the current catalog. Readiness of the
 service itself is independent of that count.
 

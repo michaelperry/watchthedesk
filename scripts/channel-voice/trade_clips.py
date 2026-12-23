@@ -9,7 +9,7 @@ from time import monotonic
 from urllib.request import Request, urlopen
 
 CATALOG = 'https://watchthedesk.com/desk/trade-lines'
-KEY = re.compile(r'/trade/([0-9a-f]{64})\.mp3')
+KEY = re.compile(r'/trade/([0-9a-f]{64})\.mp3(\?prepared=1)?')
 CAST = frozenset(('alex', 'claude', 'dot', 'muse', 'grok'))
 
 
@@ -109,6 +109,11 @@ class TradeAudio:
             if key in self.ready:
                 self.ready.move_to_end(key)
                 return self.ready[key]
+            # A retiring process may ask the website to collect a clip
+            # that lives in its own memory. On a replacement process this
+            # must be an immediate miss, never a new foreground request.
+            if match[2]:
+                return None
             if key not in self.pending:
                 if len(self.pending) >= 3:
                     raise TimeoutError('Busy')

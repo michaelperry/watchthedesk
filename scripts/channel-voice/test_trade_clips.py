@@ -31,10 +31,24 @@ class TestTrades(unittest.TestCase):
         self.submit.assert_called_once_with('alex', self.line['text'])
 
     def test_no_input(self):
-        for path in (self.path + '?text=test', self.path + '/', '/trade/../abc.mp3', '/trade/test'):
+        for path in (self.path + '?text=test', self.path + '/', '/trade/../abc.mp3', '/trade/test',
+                     self.path + '?prepared=1&text=test', self.path + '?prepared=0'):
             with self.assertRaises(ValueError):
                 self.voice.clip(path)
         self.reader.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_cross_instance_handoff_only_reads_ready_clips(self):
+        prepared = self.path + '?prepared=1'
+        self.assertIsNone(self.voice.clip(prepared))
+        self.voice.pending[self.key] = Mock()
+        self.assertIsNone(self.voice.clip(prepared))
+        self.voice.pending.pop(self.key).result.assert_not_called()
+        self.reader.assert_not_called()
+        self.submit.assert_not_called()
+        self.voice.remember(self.key, self.result.result())
+        self.assertEqual(self.voice.clip(prepared), self.result.result())
+        self.assertEqual(self.voice.clip(self.path), self.result.result())
         self.submit.assert_not_called()
 
     def test_missing(self):

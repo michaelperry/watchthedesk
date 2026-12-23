@@ -105,14 +105,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.startswith('/trade/'):
             try:
-                clip, track = trades.clip(self.path)
+                result = trades.clip(self.path)
             except (KeyError, ValueError):
                 self.send_error(404)
             except Exception as exc:
                 print(type(exc).__name__, flush=True)
                 self.send_error(503)
             else:
-                self.send_clip(clip, track, 86400)
+                if result is None:
+                    self.send_response(204)
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                else:
+                    self.send_clip(*result, 86400)
             return
         match = re.fullmatch(r'/air/(\d{13})/(0|10|20|30|40|50|55)\.mp3', self.path)
         now = int(time.time()*1000)
