@@ -31,3 +31,21 @@ test('an outage does not publish made-up fills',async()=>{
  assert.deepEqual(await sample({secret,signal,get,read:async()=>[null,null]}),{requested:1,accepted:0});
  assert.equal(calls,1);
 });
+
+test('research marks have their own signed endpoint action, never a new control slot',async()=>{
+ const {researchMarks}=await import('./feed.mjs'),calls=[];
+ const p=positions[1],research=[{day,positions:[p]}],marks={bid:.50,ask:.51};
+ const get=async(url,init)=>{
+  const data=JSON.parse(init.body);calls.push(data);
+  assert.equal(init.headers.authorization,'Bearer '+secret);
+  return Response.json(data.action==='contracts'?{ok:true,sets:[],research}:{ok:true,accepted:1});
+ };
+ let task;
+ const result=await sample({secret,signal,get,read:assert.fail,follow:r=>{
+  task=researchMarks(r,{secret,signal,get,read:async rows=>{assert.deepEqual(rows,[p]);return [marks];}});
+ }});
+ await task;
+ assert.deepEqual(result,{requested:0,accepted:0});
+ assert.deepEqual(calls,[{action:'contracts'},{action:'paper-marks',day,samples:[{...p,quote:marks}]}]);
+ await assert.rejects(researchMarks([{day,positions:Array(121)}],{secret,signal,get,read:assert.fail}),/invalid_research/);
+});

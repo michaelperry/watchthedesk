@@ -85,7 +85,7 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  deadline.throwIfAborted();
  if(scan.liveOnly&&!fixtures.length&&!partial)return {state:'idle',slot};
  if(!fixtures.length)fail('no_fixtures');
- const book=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{})}});
+ const book=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{}),...(scan.study===1?{study:1}:{})}});
  deadline.throwIfAborted();
  const coverage=book?.coverage;
  // The reference scoreboard can still return prices when the book provider
@@ -106,21 +106,40 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  const eligible=Object.fromEntries(kinds.map(k=>[k,plan.eligible[k]]));
  if(scan.totals===true)eligible.totals=plan.eligible.totals??0;
  const packet={action:'scan',day,slot,eligible,candidates:[]};
- const seen=new Set();
+ const seen=new Set(),windows=new Map();
  for(const c of plan.candidates){
   if(c?.kind==='totals'&&!scan.totals)continue;
   if(!isId(c?.marketId)||!isId(c.fixtureId)||seen.has(c.marketId)||exclude.includes(c.marketId)||
      excludedFixtures.includes(c.fixtureId))fail('invalid_candidate');
   seen.add(c.marketId);
   // Keep priority order and whole pieces of evidence under the Site's wire limit.
-  if(withinLimit({...packet,candidates:[...packet.candidates,c]}))packet.candidates.push(c);
+  let baseline=c;
+  if(c.playerInfo?.form20){
+   const {form20,...playerInfo}=c.playerInfo;
+   windows.set(c.marketId,form20);
+   baseline={...c,playerInfo};
+  }
+  if(withinLimit({...packet,candidates:[...packet.candidates,baseline]}))packet.candidates.push(baseline);
  }
  if(plan.candidates.length&&!packet.candidates.length)fail('feed_too_large');
  deadline.throwIfAborted();
  if(!current(scan,clock()))fail('expired_scan');
  const ack=await postFeed(packet,{secret,signal:deadline,get});
  if(ack.accepted!==undefined&&ack.accepted!==packet.candidates.length)fail('invalid_feed');
- return {state:'sent',day,slot,eligible,submitted:packet.candidates.length,
+ // A second, bounded packet cannot change shortlist size or any control
+ // prompt. An outage after acknowledgement never replays the accepted scan.
+ let study;
+ if(scan.study===1&&ack.study===1&&packet.candidates.length){
+   try{
+     const {paperEvidence}=await import('./paper-evidence.mjs');
+     const limit=together(signal,AbortSignal.timeout(15000));
+     const facts=await paperEvidence(packet,windows,book.markets,{read:publicReads(get,limit),clock});
+     if(!current(scan,clock()))fail('expired_scan');
+     await postFeed(facts,{secret,signal:limit,get});
+     study={teams:facts.teams.length,props:facts.items.filter(i=>i.form).length,prices:facts.items.filter(i=>i.reference).length};
+   }catch{study={deferred:true};}
+ }
+ return {state:'sent',day,slot,eligible,submitted:packet.candidates.length,...(study?{study}:{}),
    trimmed:plan.candidates.length-packet.candidates.length,fixtures:fixtures.length,partial,
    failedReads:nonnegative(book.coverage?.failedReads)?book.coverage.failedReads:0};
 }

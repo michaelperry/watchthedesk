@@ -468,14 +468,33 @@ export function shortlistBooks(candidates,evidence,now,capacity=240){
  const props=tieredPlayers(candidates.filter(m=>m.kind==='player_prop'),now,fixtures,Math.max(0,budget-reserved));
  return [...team.slice(0,reserved),...props,...team.slice(reserved)].slice(0,budget);
 }
-function historyFor(row,fixture,players){
+// Optional paper-review evidence. Keep the standard screening sample and
+// probabilities unchanged. Only send a complete prior window on this roster.
+function nbaWindow(row,p,games){
+ if(row.league!=='nba'||games.length!==20||!['assists','rebounds','points','threes','blocks','steals'].includes(row.metric))return;
+ const at=Date.parse(p.observedAt),start=Date.parse(p.fixtureAt);
+ if(!Number.isFinite(at)||!(at<start)||!/^\d+$/.test(p.teamId)||new Set(games.map(g=>g.eventId)).size!==20)return;
+ const rows=games.map(g=>[Date.parse(g.date),g.stats[row.metric],g.stats.minutes]);
+ if(!rows.every(([t,v,min],i)=>Number.isFinite(t)&&t>=at-60*86400000&&t<=at-8*3600000&&
+    (!i||t<rows[i-1][0])&&games[i].teamId===p.teamId&&games[i].eventId!==p.fixtureId&&
+    Number.isInteger(v)&&v>=0&&v<=200&&Number.isFinite(min)&&min>0&&min<=100))return;
+ const attempts=games.map(g=>['field_goal_attempts','three_point_attempts','free_throw_attempts'].map(key=>{
+   const n=g.stats[key];
+   return Number.isInteger(n)&&n>=0&&n<=100?n:null;
+ }));
+ return {playerId:p.playerId,teamId:p.teamId,eventId:p.fixtureId,metric:row.metric,rows,
+   games:games.map(g=>g.eventId),...(attempts.some(a=>a.some(Number.isFinite))?{attempts}:{})};
+}
+function historyFor(row,fixture,players,intraday){
  if(!fixture)return null;
  const matches=players.filter(p=>p.fixtureId===fixture.espnEventId&&p.league===row.league&&p.requestedNames.includes(row.player));
  if(matches.length!==1)return null;
  const p=matches[0],games=p.games.filter(g=>Number.isFinite(g.stats[row.metric]));
  if(!games.length)return null;
  const samples=games.map(g=>({date:g.date,value:g.stats[row.metric]}));
+ const form20=intraday?.study===1?nbaWindow(row,p,games):null;
  return {playerId:p.playerId,team:p.teamName,availability:p.availability,observedAt:p.observedAt,
+  ...(form20?{form20}:{}),
   samples,sourceUrls:p.sources.filter(s=>/^https:\/\/(?:site\.api|site\.web\.api|www)\.espn\.com\//.test(s))};
 }
 // Public read-only queries. The only POST is a CLOB bulk order-book lookup.
@@ -615,7 +634,7 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const at=clock(),markets=[];
  for(const m of priced){
   if(Date.parse(m.expiresAt)<=at){count(counters.excluded,'expired_during_research');continue;}
-  const game=evidence.find(f=>f.fixtureId===m.fixtureId),player=m.player?historyFor(m,game,players):null;
+  const game=evidence.find(f=>f.fixtureId===m.fixtureId),player=m.player?historyFor(m,game,players,intraday):null;
   markets.push({...m,evidence:{game:game||null,player}});
  }
  for(const m of espnMarkets)if(!blocked.has(m.fixtureId)&&Date.parse(m.expiresAt)>at)markets.push(m);

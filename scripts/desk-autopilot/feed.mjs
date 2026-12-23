@@ -3,9 +3,9 @@ import {getQuotes} from './astra/quotes.mjs';
 import {postFeed,runDiscovery} from './discovery.mjs';
 import {setTimeout as wait} from 'node:timers/promises';
 
-export async function sample({secret,signal,get=fetch,read=getQuotes}){
+export async function sample({secret,signal,get=fetch,read=getQuotes,follow}){
  const post=data=>postFeed(data,{secret,signal,get});
- const {sets}=await post({action:'contracts'});
+ const {sets,research}=await post({action:'contracts'});
  if(!Array.isArray(sets)||sets.length>4)throw Error('invalid_contracts');
  let accepted=0,requested=0,live=false;
  const scoreCache=new Map();
@@ -31,13 +31,38 @@ export async function sample({secret,signal,get=fetch,read=getQuotes}){
    if(!Number.isSafeInteger(x.accepted)||x.accepted<0||x.accepted>samples.filter(Boolean).length)throw Error('invalid_feed');
    accepted+=x.accepted;
  }
+ if(follow&&research?.length&&!signal.aborted)follow(research);
  return {requested,accepted,...(live?{live:true}:{})};
 }
+// Funded research-only contracts have no slot in the control inventory.
+ // They can be marked after rotation, never opened from this auxiliary feed.
+export async function researchMarks(sets,{secret,signal,get=fetch,read=getQuotes}){
+ if(!Array.isArray(sets)||sets.length>4)throw Error('invalid_research');
+ const scoreCache=new Map();
+ for(const {day,positions} of sets){
+   if(signal.aborted)break;
+   if(!/^\d{4}-\d\d-\d\d$/.test(day)||!Array.isArray(positions)||positions.length>120)throw Error('invalid_research');
+   for(let i=0;i<positions.length;i+=19){
+     const rows=positions.slice(i,i+19);
+     const quotes=await read(rows,{get,activeBatch:true,scoreCache});
+     if(!Array.isArray(quotes)||quotes.length!==rows.length)throw Error('invalid_research');
+     const samples=quotes.flatMap((quote,j)=>quote?[{marketId:rows[j].marketId,tokenId:rows[j].tokenId,quote}]:[]);
+     if(samples.length)await postFeed({action:'paper-marks',day,samples},{secret,signal,get});
+   }
+ }
+}
 async function runSamples({signal,secret,get,log,clock,sleep}){
+ let busy=false;
+ const follow=sets=>{
+   if(busy)return;
+   busy=true;
+   researchMarks(sets,{secret,signal,get}).catch(()=>log(JSON.stringify({event:'paper_comparison',deferred:true})))
+     .finally(()=>{busy=false;});
+ };
  let round=0,previous='';
  while(!signal.aborted){
    const t=clock();let status;
-   try{status=await sample({secret,signal,get});}catch(e){status={error:/^feed_http_\d{3}$/.test(e?.message)?e.message:'price_read_failed'};}
+   try{status=await sample({secret,signal,get,follow});}catch(e){status={error:/^feed_http_\d{3}$/.test(e?.message)?e.message:'price_read_failed'};}
    const line=JSON.stringify({event:'paper_price_samples',...status});
    if(round++%20===0||previous!==line)log(line);
    previous=line;

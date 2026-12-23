@@ -17,7 +17,7 @@ const odds={provider:{name:'DraftKings'},homeTeamOdds:{team:competitors[0].team}
  pointSpread:{home:{close:{odds:'-110',line:'-3.5'}},away:{close:{odds:'-105',line:'+3.5'}}}};
 const espn={id:'902',date:f.startsAt,status:{type:{state:'pre',name:'STATUS_SCHEDULED'}},competitions:[{competitors,odds:[odds]}]};
 const responses=()=>({events:structuredClone(events),espn:structuredClone(espn)});
-async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,offline=false,age=false,snapshots=false,intraday=null}={}){
+async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,offline=false,age=false,snapshots=false,intraday=null,playerLog}={}){
  const d=responses();change(d);const requests=[];
  const get=async(url,init={})=>{
   const u=new URL(url);requests.push([u.host,u.pathname,init.method||'GET']);
@@ -29,6 +29,7 @@ async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,of
    return Response.json({team:{id},season:{year:2027},athletes:id==='2'?[{id:'601',displayName:'Test Player'}]:[]});
   }
   if(u.pathname.endsWith('/summary'))return Response.json({injuries:[]});
+  if(u.pathname.endsWith('/gamelog')&&playerLog)return Response.json(playerLog);
   if(u.pathname.endsWith('/gamelog'))return Response.json({names:['points','minutes'],events:{'1':{gameDate:iso(T-86400000)},'2':{gameDate:iso(T+86400000)},'3':{gameDate:iso(T-172800000)}},seasonTypes:[{displayName:'Regular Season',categories:[{type:'event',events:[{eventId:'1',stats:[23,30]},{eventId:'2',stats:[99,35]},{eventId:'3',stats:[0,9]}]}]}]});
   if(u.pathname==='/books'){
    const books=JSON.parse(init.body).map(({token_id},i)=>({asset_id:token_id,timestamp:String(T-5000),min_order_size:'5',asks:[{price:i%2?'.51':'.52',size:'500'}],bids:[{price:'.49',size:'500'}]}));
@@ -59,6 +60,32 @@ test('exact event, opposite sides, fee-adjusted visible depth and confirmed rost
  assert.equal(p.sourceSeenAt,iso(T-5000));assert.equal(p.expiresAt,iso(T+120000));
  assert.equal(x.espn[0].timeBasis,'observed_on_espn');assert.equal(x.espn[0].providerUpdatedAt,null);
  assert.equal(x.espn[0].outcomes[0].decimalPrice,2.1);assert.equal(x.espn[0].outcomes[1].decimalPrice,1+100/133);
+});
+test('full NBA form is intraday-only and requires twenty recent same-team appearances',async()=>{
+ const rows=Array.from({length:20},(_,i)=>({eventId:String(2000+i),stats:[i,20+i]}));
+ const playerLog={names:['points','minutes'],events:Object.fromEntries(rows.map((x,i)=>[x.eventId,
+  {gameDate:iso(T-(i+1)*86400000),team:{id:'2'}}])),
+  seasonTypes:[{displayName:'Regular Season',categories:[{type:'event',events:rows}]}]};
+ const evidence=async opts=>(await run({playerLog,intraday:{study:1},...opts})).pm.find(x=>x.kind==='player_prop').evidence.player;
+ const full=await evidence();
+ assert.equal(full.samples.length,20);
+ assert.equal(full.form20.rows.length,20);
+ assert.deepEqual(full.form20.rows[0],[T-86400000,0,20]);
+ assert.equal(full.form20.eventId,'902');
+ assert.equal((await evidence({intraday:{}})).form20,undefined);
+ const shots=structuredClone(playerLog);
+ shots.names.push('fieldGoalsAttempted','threePointFieldGoalsAttempted','freeThrowsAttempted');
+ shots.seasonTypes[0].categories[0].events[0].stats.push(16,5,3);
+ const form=(await evidence({playerLog:shots})).form20;
+ assert.deepEqual(form.attempts[0],[16,5,3]);
+ assert.deepEqual(form.attempts[1],[null,null,null]);
+ assert.equal(form.games[0],'2000');
+ assert.equal((await evidence({intraday:null})).form20,undefined);
+ for(const edit of [v=>v.events[2012].team.id='3',v=>v.events[2019].gameDate=iso(T-62*86400000),
+  v=>v.events[2000].gameDate=iso(T-3600000),v=>v.seasonTypes[0].categories[0].events.pop()]){
+  const copy=structuredClone(playerLog);edit(copy);
+  assert.equal((await evidence({playerLog:copy})).form20,undefined);
+ }
 });
 test('missing rule, name, DNP terms or wrong threshold excludes the prop',async()=>{
  for(const edit of [p=>p.description='',p=>p.question='Different Player: Points O/U 20.5',p=>p.line=19.5,p=>p.description=p.description.split('\n')[0],p=>p.description=p.description.replaceAll('20.5','21.5')]){

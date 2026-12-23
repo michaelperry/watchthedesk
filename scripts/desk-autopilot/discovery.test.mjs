@@ -178,3 +178,57 @@ test('100-slot quote inventory is split below the 19-contract ceiling and recons
  positions.push(candidate);
  await assert.rejects(sample({...source,get,read}),/invalid_contracts/);
 });
+
+test('the signed research packet follows the unchanged shortlist and cannot displace a control candidate',async()=>{
+ const form20={playerId:'21',rows:Array.from({length:20},()=>[slot-86400000,3,32])};
+ const prop={...candidate,tokenId:'44',league:'nba',kind:'player_prop',game:{espnEventId:'1'},playerInfo:{playerId:'21'}};
+ const second={...candidate,marketId:'pm:2',reason:'x'.repeat(63400)};
+ for(const study of [true,false]){
+  const requests=[];
+  const get=async(url,opts)=>{
+   assert.equal(url,endpoint);
+   assert.equal(opts.headers.authorization,'Bearer '+secret);
+   const data=JSON.parse(opts.body);requests.push(data);
+   if(data.action==='discovery')return Response.json({ok:true,scan:{...scan,study:1}});
+   if(data.action==='scan')return Response.json({ok:true,accepted:2,study:1});
+   assert.equal(data.action,'paper-evidence');
+   return study?Response.json({ok:true}):new Response(null,{status:503});
+  };
+  const withForm={...prop,playerInfo:{...prop.playerInfo,form20}};
+  const result=await scanOnce({...source,get,prepare:()=>({eligible,candidates:[withForm,second]})});
+  assert.equal(result.state,'sent');assert.equal(result.submitted,2);
+  assert.deepEqual(requests[1].candidates,[prop,second]);
+  assert.deepEqual(requests[2].items,[{marketId:'pm:123',tokenId:'44',form:form20}]);
+  assert.equal(requests.length,3);assert.equal(withForm.playerInfo.form20,form20);
+  assert.deepEqual(result.study,study?{teams:0,props:1,prices:0}:{deferred:true});
+ }
+});
+
+test('only completed season games and the exact observed same-line price are sent',async()=>{
+ const {paperEvidence,teamForm}=await import('./paper-evidence.mjs');
+ const season=2027,t=clock(),startsAt=new Date(t+3600000).toISOString(),iso=x=>new Date(x).toISOString();
+ const game=(id,ts,final=true)=>({id,date:iso(ts),season:{year:season},seasonType:{type:2},
+   competitions:[{status:{type:{completed:final,state:final?'post':'pre',name:final?'STATUS_FINAL':'STATUS_SCHEDULED'}},
+    competitors:[{team:{id:'44'},score:{value:111}},{team:{id:'12'},score:{value:110}}]}]});
+ const data={team:{id:'44'},season:{year:season},events:[game('3',t-86400000),game('4',t+3600000),game('5',t-1000,false)]};
+ assert.equal(teamForm(data,'21',season,t),undefined);
+ assert.equal(teamForm({...data,events:[...data.events,data.events[0]]},'44',season,t),undefined);
+ const form=teamForm(data,'44',season,t);
+ assert.deepEqual(form.games,[['3',t-86400000,111,110,'12']]);
+ assert.deepEqual(form.pending.map(x=>x[0]),['4','5']);
+ const p={...candidate,tokenId:'55',kind:'spreads',side:'home',line:-1.5,home:'B',away:'A',league:'nba',startsAt,
+   game:{espnEventId:'4',teams:[{id:'44'},{id:'12'}]}};
+ const ref={...p,id:'espn:4:spreads',source:'ESPN / DraftKings',paperOnly:true,outcomes:[
+  {side:'away',line:1.5,decimalPrice:1.88,observedAt:iso(t)},{side:'home',line:-1.5,decimalPrice:1.95,observedAt:iso(t)}]};
+ const read=async url=>{
+  assert.match(url,/^https:\/\/site\.api\.espn\.com\/apis\/site\/v2\/sports\/basketball\/nba\/teams\/(12|44)\/schedule\?season=2027&seasontype=2$/);
+  return Response.json(data);
+ };
+ const get=async m=>paperEvidence({day,slot,candidates:[p]},new Map(),m,{clock,read});
+ const out=await get([ref]);
+ assert.equal(out.teams.length,1);
+ assert.deepEqual(out.items[0].reference,{side:'home',line:-1.5,decimal:[1.95,1.88],at:iso(t)});
+ for(const m of [[{...ref,startsAt:iso(t+1000)}],[ref,ref],[{...ref,outcomes:ref.outcomes.map(o=>({...o,line:o.line*3}))}]]){
+   assert.equal((await get(m)).items[0].reference,undefined);
+ }
+});
