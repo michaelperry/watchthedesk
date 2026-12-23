@@ -21,6 +21,10 @@ GET /trade/<64 lowercase hex digits>.mp3. The service verifies the speaker
 and line against the published Desk paper ledger catalog before synthesis.
 Only the content ID is accepted. The service reads the public trade catalog
 every 16 seconds when it contains lines, or every 45 seconds when empty.
+After a new fill is committed, the site can wake the reader sooner with an
+empty POST to `/trade-update`. The endpoint never accepts a script, price,
+account, URL or other request body. It only signals the background thread.
+Multiple signals within three seconds of a check share the next refresh.
 Each change to the speaker or script produces a different recording ID.
 New entries move ahead of historical receipts. Every line is verified
 against its ID before a storage check or synthesis.

@@ -1,10 +1,29 @@
 import re
 import unittest
+from unittest.mock import Mock, patch
 
 from speech import CAST, phonemes, render, timing_track, spoken_text
 
 
 class SpeechTest(unittest.TestCase):
+    def test_commit_signal_accepts_no_data_and_only_wakes_the_catalog(self):
+        from server import Handler
+        with patch('server.warmer') as warmer:
+            for path, headers, error in [
+                ('/trade-update?text=hello', {}, 404),
+                ('/trade-update', {'Content-Length': '8'}, 400),
+                ('/trade-update', {'Transfer-Encoding': 'chunked'}, 400),
+            ]:
+                request = Mock(path=path, headers=headers)
+                Handler.do_POST(request)
+                request.send_error.assert_called_once_with(error)
+            warmer.request_check.assert_not_called()
+            request = Mock(path='/trade-update', headers={'Content-Length': '0'})
+            Handler.do_POST(request)
+            warmer.request_check.assert_called_once_with()
+            request.send_response.assert_called_once_with(204)
+            request.send_header.assert_called_once_with('Cache-Control', 'no-store')
+
     def test_cast_and_alignment(self):
         text = 'Can Murray score twenty five points against the Clippers?'
         self.assertEqual(set(CAST), {'alex', 'grok', 'claude', 'muse', 'dot'})

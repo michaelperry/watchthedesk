@@ -14,7 +14,7 @@ CAST = frozenset(('alex', 'claude', 'dot', 'muse', 'grok'))
 
 
 def read_program():
-    req = Request(CATALOG, headers={'Accept': 'application/json'})
+    req = Request(CATALOG, headers={'Accept': 'application/json', 'Cache-Control': 'no-cache'})
     with urlopen(req, timeout=4) as response:
         if response.geturl() != CATALOG or response.headers.get_content_type() != 'application/json':
             raise ValueError('Unexpected program source')

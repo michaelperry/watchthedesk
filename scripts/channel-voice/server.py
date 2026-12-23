@@ -96,6 +96,18 @@ def anticipate(start):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path != '/trade-update':
+            self.send_error(404)
+            return
+        if self.headers.get('Content-Length', '0') != '0' or 'Transfer-Encoding' in self.headers:
+            self.send_error(400)
+            return
+        warmer.request_check()
+        self.send_response(204)
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+
     def do_GET(self):
         if self.path == '/healthz':
             self.send_response(204)
@@ -164,3 +176,4 @@ if __name__ == '__main__':
             server.serve_forever()
         finally:
             stop.set()
+            warmer.request_check()

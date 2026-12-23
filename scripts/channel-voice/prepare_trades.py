@@ -1,4 +1,5 @@
 """Prepare published trade lines without needing a listener or a second model."""
+from threading import Event
 from time import monotonic
 from urllib.request import Request, urlopen
 
@@ -31,10 +32,24 @@ class TradeWarmer:
         self.done, self.missing, self.retry = set(), set(), {}
         self.recent = set()
         self.refresh_at = 0
+        self.changed = Event()
+        self.checked_at = float('-inf')
         self.coverage = '0/0'
+
+    def request_check(self):
+        # The only input from a commit is a wake-up. The trusted catalog
+        # remains the sole source of speakers, text and content IDs.
+        self.changed.set()
+
+    def wait_for_change(self, delay):
+        if self.changed.wait(delay):
+            self.changed.clear()
+            # Coalesce bursts (e.g. several hosts settling one game).
+            self.refresh_at = min(self.refresh_at, self.checked_at + 3)
 
     def refresh(self):
         now = self.clock()
+        self.checked_at = now
         day, lines = self.catalog()
         if day != self.day:
             self.day, self.lines = day, {}
@@ -102,4 +117,4 @@ class TradeWarmer:
             except Exception as exc:
                 print('Trade catalog deferred', type(exc).__name__, flush=True)
                 delay = 16
-            stop.wait(delay)
+            self.wait_for_change(delay)

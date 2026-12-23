@@ -72,6 +72,40 @@ class WarmTrades(unittest.TestCase):
         self.assertEqual(self.warmer.coverage, '0/0')
         self.assertFalse(self.warmer.missing)
 
+    def test_commit_wakes_an_empty_slate_and_coalesces_without_trusting_the_sender(self):
+        self.lines = {}
+        self.warmer.catalog = Mock(side_effect=lambda: (self.day, self.lines))
+        self.warmer.step()
+        self.assertEqual(self.warmer.refresh_at, self.now+45)
+        self.now += 7
+        self.lines = {self.first: self.one}
+        self.warmer.request_check()
+        self.warmer.wait_for_change(0)
+        self.warmer.step()
+        self.assertIn(self.first, self.saved)
+        self.lines[self.second] = self.two
+        for _ in range(25):
+            self.warmer.request_check()
+            self.warmer.wait_for_change(0)
+            self.warmer.step()
+        self.assertEqual(self.warmer.catalog.call_count, 2)
+        self.now += 3
+        self.warmer.step()
+        self.assertEqual(self.warmer.catalog.call_count, 3)
+        self.assertEqual(self.warmer.coverage, '2/2')
+        self.assertEqual(self.generate.call_count, 2)
+
+    def test_missed_signal_falls_back_to_the_regular_catalog_check(self):
+        self.warmer.step()
+        self.warmer.step()
+        key, new = line('muse', 'I sold that pick.')
+        self.lines = {key: new}
+        self.warmer.wait_for_change(0)
+        self.now += 16
+        self.warmer.step()
+        self.assertIn(key, self.saved)
+        self.assertEqual(self.warmer.coverage, '1/1')
+
     def test_corrupt_catalog_never_publishes_and_does_not_block_other_hosts(self):
         self.lines[self.first] = dict(self.one, who='muse')
         self.warmer.step()
