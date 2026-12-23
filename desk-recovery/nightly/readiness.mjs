@@ -2,6 +2,10 @@
 import {pathToFileURL} from 'node:url';
 import {fixtureSlot} from '../../public/desk-fixture-aliases.js';
 import {parseSchedule} from '../../scripts/desk-autopilot/schedule.mjs';
+import {MODEL} from '../../scripts/desk-autopilot/astra/analyze.mjs';
+import {auditLedger} from '../../scripts/desk-autopilot/astra/ledger.mjs';
+import {DAILY_BUDGET,MIN_BUY} from '../../scripts/desk-autopilot/astra/policy.mjs';
+import {deskPacing} from '../../scripts/desk-autopilot/astra/pacing.mjs';
 export {parseSchedule};
 const KEY=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const OWNERS=['dot','grok','muse','claude','neon'];
@@ -120,10 +124,43 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
  return {checkedAt:new Date(now).toISOString(),status,complete:status.every(x=>x.gate==='complete'||x.gate==='not_due'),note:'Counts describe the published board only, not hidden receipts or permission to spend. An absent schedule/edition never passes.'};
 }
 async function read(url,get=fetch){
- const r=await get(url,{method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+ const r=await get(url,{method:'GET',headers:{'X-Desk-QA':'1'},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('source_http_'+r.status);
  const body=await r.text();if(Buffer.byteLength(body)>3500000)throw Error('source_size_limit');return body;
 }
+export async function inspectOpening(day,get=fetch){
+  let edition,ledger;
+  try{
+    const origin='https://watchthedesk.com/api/desk-autopilot/';
+    [edition,ledger]=await Promise.all(['astra','trades'].map(async endpoint=>
+      JSON.parse(await read(origin+endpoint+'?day='+day,get))));
+    if(edition?.day!==day||ledger?.day!==day)return {state:'read_unavailable'};
+  }catch{return {state:'read_unavailable'};}
+  const e=edition.edition,s=ledger.snapshot;
+  // Public pending also masks an in-flight claim. Require two explicit
+  // absences here. The signed runner checks private state before claiming.
+  if(edition.state==='pending'&&edition.code===null&&e===null&&ledger.state==='pending'&&s===null)
+    return {state:'pending'};
+  if(edition.state==='held'||ledger.state==='held')return {state:'held'};
+  if(edition.state!=='published'||ledger.state!=='published'||!e||!s)return {state:'incomplete_publication'};
+  try{
+    const at=Date.parse(e.publishedAt),positions=e.positions;
+    if(e.day!==day||e.model!==MODEL||dayAt(at)!==day||s.publishedAt!==e.publishedAt||
+       e.bankroll!==DAILY_BUDGET||!Array.isArray(positions)||!['allocate','pass'].includes(e.decision)||
+       (e.decision==='pass')!==(positions.length===0)||positions.some(p=>!Number.isSafeInteger(p.stake)||p.stake<MIN_BUY))
+      return {state:'invalid_opening'};
+    const spent=positions.reduce((sum,p)=>sum+p.stake,0);
+    if(spent+e.cash!==DAILY_BUDGET||spent>(deskPacing(day,at)?.pregameLimit??DAILY_BUDGET))
+      return {state:'invalid_allocation'};
+    auditLedger(s,day,e);
+    // The relay can keep trading with cash after a failed opening. This
+    // protects the book, but does not prove a model made an opening decision.
+    if(e.opening==='cash')return {state:'cash_fallback'};
+    if(e.opening!=null||!Number.isFinite(Date.parse(e.capturedAt)))return {state:'invalid_opening'};
+    return {state:'verified',decision:e.decision,positions:positions.length,spent,openedAt:e.publishedAt,asOf:s.asOf};
+  }catch{return {state:'ledger_mismatch'};}
+}
+
 export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false}={}){
  const site='https://watchthedesk.com', schedule=site+'/desk-schedule.js';
  const days=targetDays(now,postRollover);
@@ -149,12 +186,11 @@ export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  liveReadiness({postRollover:process.argv.includes('--post-rollover')}).then(async value=>{
   if(value.scheduledCheck?.needsAstra&&!process.argv.includes('--picks-only')){
-   const date=value.status[0].day,origin='https://watchthedesk.com/api/desk-autopilot/';
-   const [edition,ledger]=await Promise.all(['astra','trades'].map(async endpoint=>JSON.parse(await read(origin+endpoint+'?day='+date))));
-   const published=edition.day===date&&edition.state==='published'&&edition.edition?.model==='gpt-6.3-astra';
-   const pass=published&&edition.edition.decision==='pass'&&edition.edition.positions?.length===0;
-   const age=Date.now()-Date.parse(ledger.snapshot?.asOf);
-   const journal=ledger.day===date&&ledger.state==='published'&&ledger.snapshot?.day===date&&age>=-30000&&age<10*60000;
+   const opening=await inspectOpening(value.status[0].day);
+   const published=opening.state==='verified',pass=published&&opening.decision==='pass';
+   const age=Date.now()-Date.parse(opening.asOf);
+   const journal=published&&age>=-30000&&age<10*60000;
+   value.scheduledCheck.astraState=opening.state;
    value.scheduledCheck.documentedPass=pass;
    value.scheduledCheck.astra=published;value.scheduledCheck.tradeJournal=journal;
    value.ready=value.ready&&published&&(pass||journal);
