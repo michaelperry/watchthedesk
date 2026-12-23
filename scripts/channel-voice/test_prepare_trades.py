@@ -78,6 +78,42 @@ class WarmTrades(unittest.TestCase):
         self.warmer.step()
         self.assertEqual(set(self.saved), {self.second})
 
+    def test_new_receipts_keep_priority_across_live_interruptions_and_catalog_refreshes(self):
+        self.warmer.step()
+        buy, reason = line('muse', 'I bought the under.')
+        price, detail = line('muse', 'I paid 45 cents per share.')
+        self.lines = {self.second: self.two, buy: reason, price: detail}
+        self.generate.side_effect = [None, None, self.clip, self.clip, self.clip]
+        for _ in range(3):
+            self.now += 17
+            self.warmer.step()
+        self.assertIn(buy, self.saved)
+        self.assertNotIn(self.second, self.saved)
+        self.assertEqual(self.warmer.recent, {price})
+        self.now += 17
+        self.warmer.step()
+        self.assertIn(price, self.saved)
+        self.assertNotIn(self.second, self.saved)
+        self.assertFalse(self.warmer.recent)
+        self.warmer.step()
+        self.assertIn(self.second, self.saved)
+        self.assertEqual(self.warmer.coverage, '3/3')
+
+    def test_withdrawn_receipts_lose_priority_even_during_live_coverage(self):
+        self.warmer.step()
+        buy, reason = line('dot', 'I bought the over.')
+        self.lines = {self.second: self.two, buy: reason}
+        self.generate.side_effect = [None, self.clip]
+        self.now += 17
+        self.warmer.step()
+        self.assertEqual(self.warmer.recent, {buy})
+        self.lines = {self.second: self.two}
+        self.now += 17
+        self.warmer.step()
+        self.assertFalse(self.warmer.recent)
+        self.assertNotIn(buy, self.saved)
+        self.assertIn(self.second, self.saved)
+
     def test_foreground_can_delay_a_miss_without_repeating_storage_or_dropping_it(self):
         self.generate.side_effect = [None, self.clip]
         self.warmer.step()

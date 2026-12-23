@@ -30,6 +30,7 @@ class TradeWarmer:
         self.catalog, self.cache, self.clock = catalog, cache, clock
         self.day, self.lines = '', {}
         self.done, self.missing, self.retry = set(), set(), {}
+        self.recent = set()
         self.refresh_at = 0
         self.coverage = '0/0'
 
@@ -41,13 +42,20 @@ class TradeWarmer:
             self.done.clear()
             self.missing.clear()
             self.retry.clear()
+            self.recent.clear()
         # Take the latest catalog as a whole. A revised price or reason gets
         # a new ID. Dropped lines and older standings leave the queue.
         self.done.intersection_update(lines)
         self.missing.intersection_update(lines)
         self.retry = {k: t for k, t in self.retry.items() if k in lines}
-        new = {k: v for k, v in lines.items() if k not in self.lines}
-        self.lines = {**new, **lines}
+        # A live segment can occupy more than one refresh interval.
+        # Preserve new work across interruptions until storage confirms it.
+        # On startup use the site's normal opener-first order.
+        self.recent.intersection_update(lines)
+        if self.lines:
+            self.recent.update(lines.keys() - self.lines.keys())
+        first = {k: v for k, v in lines.items() if k in self.recent}
+        self.lines = {**first, **lines}
         self.trades.update(lines, now)
         self.refresh_at = now + (16 if lines else 45)
         self.coverage = f'{len(self.done)}/{len(lines)}'
@@ -72,6 +80,7 @@ class TradeWarmer:
                     raise IOError('Trade storage unavailable')
                 self.missing.discard(key)
             self.done.add(key)
+            self.recent.discard(key)
             self.retry.pop(key, None)
             self.coverage = f'{len(self.done)}/{len(self.lines)}'
             if len(self.done) == len(self.lines) or len(self.done) % 25 == 1:
