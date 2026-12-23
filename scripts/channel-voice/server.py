@@ -10,6 +10,7 @@ import re
 import time
 
 from speech import render
+from trade_clips import TradeAudio
 
 # Share one inference thread (and its native allocations) between all
 # viewers and the background warm-up. Cached audio bypasses the queue.
@@ -17,6 +18,7 @@ inference = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice')
 lock = Lock()
 ready = {}
 ready_lock = Lock()
+trades = TradeAudio(lambda who, text: inference.submit(render, who, text))
 
 
 @lru_cache(maxsize=3)
@@ -96,6 +98,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
+        if self.path.startswith('/trade/'):
+            try:
+                clip, track = trades.clip(self.path)
+            except (KeyError, ValueError):
+                self.send_error(404)
+            except Exception as exc:
+                print(type(exc).__name__, flush=True)
+                self.send_error(503)
+            else:
+                self.send_clip(clip, track, 86400)
+            return
         match = re.fullmatch(r'/air/(\d{13})/(0|10|20|30|40|50|55)\.mp3', self.path)
         now = int(time.time()*1000)
         if not match or int(match[1]) % 60000 or not -15000 <= now-int(match[1]) < 60000:
@@ -114,11 +127,14 @@ class Handler(BaseHTTPRequestHandler):
             print(type(exc).__name__, flush=True)
             self.send_error(503)
             return
+        self.send_clip(clip, track, 120)
+
+    def send_clip(self, clip, track, seconds):
         self.send_response(200)
         self.send_header('Content-Type', 'audio/mpeg')
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Cross-Origin-Resource-Policy', 'cross-origin')
-        self.send_header('Cache-Control', 'public, max-age=120, immutable')
+        self.send_header('Cache-Control', f'public, max-age={seconds}, immutable')
         if track:
             self.send_header("X-Desk-Mouth", track)
             self.send_header("Access-Control-Expose-Headers", "X-Desk-Mouth")
