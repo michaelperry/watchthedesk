@@ -15,4 +15,4 @@ fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0  am_puck.bin
 da5d135b424164916d75a68ffb4c2abce3d7d5ccc82dd1ee6cf447ce286145e6  am_onyx.bin
 SUMS
 python prepare_model.py
-python -m unittest test_speech test_trade_clips
+python -m unittest test_speech test_trade_clips test_prepare_trades

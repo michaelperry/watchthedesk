@@ -93,6 +93,10 @@ def timing_track(phones, frames):
 
 @lru_cache(maxsize=128)
 def render(who, text):
+    return synthesize(who, text)
+
+
+def synthesize(who, text, options=None):
     if who not in CAST or not 0 < len(text) <= 360:
         raise ValueError('Invalid line')
     phones = phonemes(text)
@@ -103,7 +107,7 @@ def render(who, text):
         'input_ids': np.array([tokens], dtype=np.int64),
         'style': styles[who][len(phones)-1],
         'speed': np.array([.97], dtype=np.float32),
-    })
+    }, run_options=options)
     samples = wave[0]
     if not np.isfinite(samples).all() or len(samples) != int(frames.sum()) * 600:
         raise ValueError('Invalid audio')

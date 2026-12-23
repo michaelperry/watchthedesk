@@ -1,24 +1,27 @@
 """Shared channel audio. Only published Desk cues can be rendered."""
-from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from urllib.request import urlopen
 import json
 import os
 import re
 import time
 
-from speech import render
+from onnxruntime import RunOptions
+from speech import render, synthesize
+from voice_lane import VoiceLane
 from trade_clips import TradeAudio
+from prepare_trades import TradeWarmer
 
 # Share one inference thread (and its native allocations) between all
 # viewers and the background warm-up. Cached audio bypasses the queue.
-inference = ThreadPoolExecutor(max_workers=1, thread_name_prefix='voice')
+inference = VoiceLane(render, synthesize, RunOptions)
 lock = Lock()
 ready = {}
 ready_lock = Lock()
-trades = TradeAudio(lambda who, text: inference.submit(render, who, text))
+trades = TradeAudio(inference.submit)
+warmer = TradeWarmer(trades, inference.prepare)
 
 
 @lru_cache(maxsize=3)
@@ -45,7 +48,7 @@ def recording(start, at):
                 return ready[key]
         line = program(start)[at]
         began = time.monotonic()
-        clip = inference.submit(render, *line).result()
+        clip = inference.submit(*line).result()
         print(f'clip {at}: {len(clip[0])/8000:.2f}s in {time.monotonic()-began:.2f}s', flush=True)
         with ready_lock:
             ready[key] = clip
@@ -96,6 +99,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/healthz':
             self.send_response(204)
+            self.send_header('X-Desk-Trade-Ready', warmer.coverage)
+            self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             return
         if self.path.startswith('/trade/'):
@@ -147,4 +152,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', 8000))), Handler).serve_forever()
+    with ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', 8000))), Handler) as server:
+        stop = Event()
+        Thread(target=warmer.run, args=(stop,), name='trade-preparation', daemon=True).start()
+        try:
+            server.serve_forever()
+        finally:
+            stop.set()

@@ -13,7 +13,7 @@ KEY = re.compile(r'/trade/([0-9a-f]{64})\.mp3')
 CAST = frozenset(('alex', 'claude', 'dot', 'muse', 'grok'))
 
 
-def read_catalog():
+def read_program():
     req = Request(CATALOG, headers={'Accept': 'application/json'})
     with urlopen(req, timeout=4) as response:
         if response.geturl() != CATALOG or response.headers.get_content_type() != 'application/json':
@@ -21,10 +21,26 @@ def read_catalog():
         raw = response.read(524289)
     if len(raw) > 524288:
         raise ValueError('Invalid program')
-    lines = json.loads(raw)['lines']
-    if not isinstance(lines, dict):
+    program = json.loads(raw)
+    if (not isinstance(program.get('lines'), dict) or
+            not re.fullmatch(r'\d{4}-\d\d-\d\d', program.get('day', ''))):
         raise ValueError('Invalid program')
-    return lines
+    return program['day'], program['lines']
+
+
+def read_catalog():
+    return read_program()[1]
+
+
+def verified_line(key, item):
+    if not isinstance(item, dict):
+        raise ValueError('Invalid clip')
+    who, text = item.get('who'), item.get('text')
+    if (not isinstance(who, str) or who not in CAST or
+            not isinstance(text, str) or not 0 < len(text) <= 185 or
+            sha256((who+'\n'+text).encode()).hexdigest() != key):
+        raise ValueError('Unpublished line')
+    return who, text
 
 
 class TradeAudio:
@@ -37,29 +53,45 @@ class TradeAudio:
         self.pending = {}
         self.ready = OrderedDict()
 
+    def update(self, lines, checked):
+        with self.guard:
+            if checked >= self.loaded:
+                self.loaded, self.lines = checked, lines
+
     def _produce(self, key):
         now = self.clock()
-        if now - self.loaded >= (20 if key in self.lines else 5):
-            self.loaded = now
-            self.lines = {}
-            self.lines = self.catalog()
-        item = self.lines[key]
-        if not isinstance(item, dict):
-            raise ValueError('Invalid clip')
-        who, text = item.get('who'), item.get('text')
-        if (not isinstance(who, str) or who not in CAST or
-                not isinstance(text, str) or not 0 < len(text) <= 185 or
-                sha256((who+'\n'+text).encode()).hexdigest() != key):
-            raise ValueError('Unpublished line')
+        with self.guard:
+            refresh = now - self.loaded >= (20 if key in self.lines else 5)
+        if refresh:
+            self.update({}, now)
+            self.update(self.catalog(), now)
+        who, text = verified_line(key, self.lines[key])
         return self.submit(who, text).result()
+
+    def remember(self, key, clip):
+        with self.guard:
+            self.ready[key] = clip
+            self.ready.move_to_end(key)
+            if len(self.ready) > 128:
+                self.ready.popitem(last=False)
+
+    def prepare(self, key, item, generate):
+        who, text = verified_line(key, item)
+        with self.guard:
+            if key in self.ready:
+                return True
+            if self.pending:
+                return False
+        clip = generate(who, text)
+        if clip is None:
+            return False
+        self.remember(key, clip)
+        return True
 
     def _render(self, key):
         try:
             clip = self._produce(key)
-            with self.guard:
-                self.ready[key] = clip
-                if len(self.ready) > 48:
-                    self.ready.popitem(last=False)
+            self.remember(key, clip)
             return clip
         finally:
             with self.guard:

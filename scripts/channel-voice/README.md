@@ -19,7 +19,26 @@ A successful Actions run confirms that Render accepted the request. Check the co
 The Trades view requests a specific explanation with
 GET /trade/<64 lowercase hex digits>.mp3. The service verifies the speaker
 and line against the published Desk paper ledger catalog before synthesis.
-Only the content ID is accepted. A separate cache holds 48 clips. Two distinct
-requests can wait behind one active recording. Only one trade at a time
-enters the shared inference queue so live audio can run between requests.
-Run python -m unittest test_trade_clips without model weights.
+Only the content ID is accepted. The service reads the public trade catalog
+every 16 seconds when it contains lines, or every 45 seconds when empty.
+Each change to the speaker or script produces a different recording ID.
+New entries move ahead of historical receipts. Every line is verified
+against its ID before a storage check or synthesis.
+
+The background thread checks the site's storage-only preload URL first.
+For a miss, the idle model renders one line and puts it in the local
+128-clip trade cache. The thread then requests that clip from the site.
+The site pulls the finished MP3 and mouth timing from this service and
+stores both in its shared bucket. This handoff only uses the normal
+public read paths. The site can keep serving completed clips across
+deploys. The response header `X-Desk-Trade-Ready` on `/healthz` reports
+confirmed recordings out of the current catalog. Readiness of the
+service itself is independent of that count.
+
+The model has one inference thread. Live audio and listener requests
+interrupt speculative work. A listener asking for the same voice and
+words takes over the existing job. Two distinct on-demand requests can
+wait behind an active trade. A failed item is retried after a minute.
+
+Run `python -m unittest test_trade_clips test_prepare_trades` without
+model weights. The production build also runs `test_speech` with the model.

@@ -1,0 +1,94 @@
+"""Prepare published trade lines without needing a listener or a second model."""
+from time import monotonic
+from urllib.request import Request, urlopen
+
+from trade_clips import read_program, verified_line
+
+
+def stored(key, *, publish=False):
+    # The website alone writes its private bucket. A read-only check never
+    # calls this service. Once a clip is ready, one normal GET lets the site
+    # retrieve it from our RAM cache, validate it and persist the mouth track.
+    url = 'https://watchthedesk.com/desk/trade-audio/' + key + '.mp3'
+    if not publish:
+        url += '?preload=1'
+    req = Request(url, headers={'Accept': 'audio/mpeg'})
+    with urlopen(req, timeout=8 if publish else 4) as response:
+        if response.geturl() != url:
+            raise ValueError('Unexpected audio source')
+        if response.status == 204:
+            return False
+        return (response.status == 200 and
+                response.headers.get_content_type() == 'audio/mpeg' and
+                response.headers.get('X-Desk-Audio') in ('hit', 'stored') and
+                1024 <= len(response.read(160001)) <= 160000)
+
+
+class TradeWarmer:
+    def __init__(self, trades, generate, catalog=read_program, cache=stored, clock=monotonic):
+        self.trades, self.generate = trades, generate
+        self.catalog, self.cache, self.clock = catalog, cache, clock
+        self.day, self.lines = '', {}
+        self.done, self.missing, self.retry = set(), set(), {}
+        self.refresh_at = 0
+        self.coverage = '0/0'
+
+    def refresh(self):
+        now = self.clock()
+        day, lines = self.catalog()
+        if day != self.day:
+            self.day, self.lines = day, {}
+            self.done.clear()
+            self.missing.clear()
+            self.retry.clear()
+        # Take the latest catalog as a whole. A revised price or reason gets
+        # a new ID. Dropped lines and older standings leave the queue.
+        self.done.intersection_update(lines)
+        self.missing.intersection_update(lines)
+        self.retry = {k: t for k, t in self.retry.items() if k in lines}
+        new = {k: v for k, v in lines.items() if k not in self.lines}
+        self.lines = {**new, **lines}
+        self.trades.update(lines, now)
+        self.refresh_at = now + (16 if lines else 45)
+        self.coverage = f'{len(self.done)}/{len(lines)}'
+
+    def step(self):
+        if self.clock() >= self.refresh_at:
+            self.refresh()
+        now = self.clock()
+        key = next((k for k in self.lines
+                    if k not in self.done and now >= self.retry.get(k, 0)), None)
+        if key is None:
+            return max(.1, min(5, self.refresh_at-now))
+        try:
+            item = self.lines[key]
+            verified_line(key, item)
+            if key not in self.missing and not self.cache(key):
+                self.missing.add(key)
+            if key in self.missing:
+                if not self.trades.prepare(key, item, self.generate):
+                    return .25  # A foreground recording has priority.
+                if not self.cache(key, publish=True):
+                    raise IOError('Trade storage unavailable')
+                self.missing.discard(key)
+            self.done.add(key)
+            self.retry.pop(key, None)
+            self.coverage = f'{len(self.done)}/{len(self.lines)}'
+            if len(self.done) == len(self.lines) or len(self.done) % 25 == 1:
+                print('Trade audio ready', self.coverage, flush=True)
+            return .05
+        except Exception as exc:
+            # One unavailable recording cannot stall the rest of the board.
+            print('Trade audio deferred', type(exc).__name__, flush=True)
+            self.retry[key] = self.clock()+60
+            self.missing.discard(key)
+            return 1
+
+    def run(self, stop):
+        while not stop.is_set():
+            try:
+                delay = self.step()
+            except Exception as exc:
+                print('Trade catalog deferred', type(exc).__name__, flush=True)
+                delay = 16
+            stop.wait(delay)
