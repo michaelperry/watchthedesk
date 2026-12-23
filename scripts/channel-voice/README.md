@@ -8,6 +8,31 @@ The shared show reads the current public program at https://watchthedesk.com/des
 
 Run `python -m unittest test_speech` after the build to check the local voices and timing without a network request.
 
+## Live show preparation
+
+The producer starts with the current minute on boot. At 45 seconds past
+each minute it reads the site's committed next program. It records the
+opening and replies in order even when nobody has tuned in. An elapsed
+slot is skipped during recovery, and the next opener takes precedence
+over an optional closing line. An updated score enters through the next
+published script. The browser, recording and mouth track all use the
+same minute and cue offset.
+
+For each line, the producer checks the site's read-only `?preload=1` URL.
+An existing recording survives a restart. A miss uses the same cache,
+inference thread and voice model as an ordinary listener. The previous
+MP3 can be collected while the model is recording the next line. The
+site's `?prepared=1` request reads only finished audio from the process.
+A process without the clip returns an uncached 204. The site saves the
+winning recording and mouth timing in its existing rotating slots.
+
+The `X-Desk-Live-Ready` header on `/healthz` gives the minute start in
+milliseconds and confirmed recordings out of scheduled cues for each
+active minute. The optional close counts as a cue. A restart partway
+through a minute can leave earlier slots uncounted. The timing log
+reports lead in seconds relative to the slot. Run
+`python -m unittest test_prepare_live` without a model or network.
+
 ## Automatic deployment
 
 Push changes under `scripts/channel-voice/` to the `desk-channel-voices` branch. Markdown-only edits are excluded. The [voice deployment workflow](../../.github/workflows/desk-voices-deploy.yml) also runs on edits to its own file. It uses the encrypted GitHub Actions secret `RENDER_VOICES_DEPLOY_HOOK` to ask Render to build the latest branch tip. Compute and Blueprint changes remain separate.
