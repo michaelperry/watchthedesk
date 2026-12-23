@@ -3,7 +3,7 @@
 // validation routines. Keep this file portable for the isolated Node runner.
 // Verified read-only Gamma discovery. No provider credentials or model calls.
 import {gamePhase,inWindow,LIVE_WINDOW} from './inplay.mjs';
-import {totalLine,schoolMatch} from './totals.mjs';
+import {totalLine,collegeAlias} from './totals.mjs';
 import {DAILY_BUDGET,MIN_BUY} from './policy.mjs';
 const liveCollege={ncaaf:'12756',ncaam:'10470'};
 export const SPORTS_SERIES={nba:'10345',nfl:'12185',nhl:'10346'};
@@ -172,7 +172,7 @@ const nameKey=s=>normTeam(s).replace(/^la (clippers|lakers|rams|chargers|kings)$
 const teamSide=(name,f)=>{
  const value=nameKey(name);
  if(!value||value.length<3)return null;
- const sides=['away','home'].filter(s=>nameKey(f[s])===value||nameKey(f[s]).endsWith(' '+value)||f.league==='ncaaf'&&schoolMatch(name,f[s]));
+ const sides=['away','home'].filter(s=>nameKey(f[s])===value||nameKey(f[s]).endsWith(' '+value)||collegeAlias(name,f[s],f.league));
  return sides.length===1?sides[0]:null;
 };
 const matched=(teams,f)=>Array.isArray(teams)&&teams.length===2&&teams.every(t=>teamSide(t,f))&&teamSide(teams[0],f)!==teamSide(teams[1],f);
@@ -297,14 +297,14 @@ function parseMarket(m,e,teams,league,fixtures,now,end,skip){
   closes:started?kickoff+LIVE_WINDOW:closes,condition:m.conditionId,volume:Math.max(0,num(m.volume24hr)||0,num(m.volume24hrClob)||0),
   hints:{bid:num(m.bestBid),ask:num(m.bestAsk),updated:Date.parse(m.updatedAt),liquidity:Math.max(0,num(m.liquidityNum)||0,num(m.liquidityClob)||0)}};
 }
-async function discovery(league,fixtures,now,end,read,diagnostics){
+async function discovery(league,fixtures,now,end,read,diagnostics,winnersOnly=false){
  const events=[],seen=new Set(),names=new Map(),rows=[];
  const live=fixtures.filter(f=>f.league===league&&f.state==='live');
  const minimum=live.length?Math.min(...live.map(f=>Date.parse(f.startsAt)))-60000:now;
  const skip=reason=>{count(diagnostics.excluded,reason);return null;};
  for(let page=0;page<10;page++){
   const q=new URLSearchParams({series_id:SPORTS_SERIES[league]??liveCollege[league],active:'true',closed:'false',limit:'20',offset:String(page*20),
-   order:'id',ascending:'true',start_time_min:iso(minimum),start_time_max:iso(liveCollege[league]?now:end),end_date_min:iso(minimum)});
+   order:'id',ascending:'true',start_time_min:iso(minimum),start_time_max:iso(liveCollege[league]&&!winnersOnly?now:end),end_date_min:iso(minimum)});
   const base='https://gamma-api.polymarket.com/events';
   let data=await read(base+'/pagination?'+q);
   if(!data)data=await read(base+'?'+q);
@@ -322,6 +322,7 @@ async function discovery(league,fixtures,now,end,read,diagnostics){
  for(const e of events){
   const own=names.get(String(e.id||e.slug)),teams=own?.length===2?own:names.get(String(e.parentEventId));
   for(const m of asArray(e.markets)){
+   if(winnersOnly&&m?.sportsMarketType!=='moneyline')continue;
    const row=parseMarket(m,e,teams,league,fixtures,now,end,skip);
    if(row)rows.push(row);
   }
@@ -498,7 +499,7 @@ function historyFor(row,fixture,players,intraday){
   samples,sourceUrls:p.sources.filter(s=>/^https:\/\/(?:site\.api|site\.web\.api|www)\.espn\.com\//.test(s))};
 }
 // Public read-only queries. The only POST is a CLOB bulk order-book lookup.
-export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72,research=true,intraday=null}={}){
+export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72,research=true,intraday=null,winnersOnly=false}={}){
  if(!Array.isArray(fixtures)||!Number.isFinite(hours)||hours<=0||hours>168)throw Error('Expected fixtures and a 1–168 hour window.');
  const now=clock(),end=now+hours*3600000;
  const counters={events:0,requests:0,failedReads:0,incompleteLeagues:[],excluded:{},byKind:{}};
@@ -522,11 +523,27 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
   }catch{counters.failedReads++;throw Error('Public data unavailable');}
  };
  const read=async(url,options)=>{try{const r=await request(url,options);return r.ok?await r.json():null;}catch{return null;}};
- const [groups,{evidence,blocked,espnMarkets}]=await Promise.all([Promise.all([...new Set(games.map(f=>f.league))].filter(l=>Object.hasOwn(SPORTS_SERIES,l)||liveCollege[l]&&games.some(f=>f.league===l&&f.state==='live')).map(l=>discovery(l,games,now,end,read,counters))),scoreboard(games,read,clock)]);
+ const leagues=[...new Set(games.map(f=>f.league))].filter(l=>Object.hasOwn(SPORTS_SERIES,l)||
+   liveCollege[l]&&(winnersOnly||games.some(f=>f.league===l&&f.state==='live')));
+ const [groups,{evidence,blocked,espnMarkets}]=await Promise.all([
+  Promise.all(leagues.map(l=>discovery(l,games,now,end,read,counters,winnersOnly))),scoreboard(games,read,clock)]);
  const all=groups.flat().filter(m=>!blocked.has(m.fixtureId)),idCount=countBy(all,m=>m.id),
   tokenCount=countBy(all.flatMap(m=>m.outcomes),o=>o.tokenId);
  let candidates=all.filter(m=>idCount[m.id]===1&&m.outcomes.every(o=>tokenCount[o.tokenId]===1));
  counters.excluded.duplicate_or_ambiguous=all.length-candidates.length;
+ // A listing only routes the next sample. Never use the catalog price or
+ // a discovery-time book to fill an order. Ambiguous games remain unbound.
+ if(winnersOnly){
+  const counts=countBy(all,m=>m.fixtureId),listings=[];
+  for(const m of candidates){
+   const game=evidence.find(g=>g.fixtureId===m.fixtureId);
+   if(!game||game.inPlay||m.kind!=='h2h'||counts[m.fixtureId]!==1||counters.incompleteLeagues.includes(m.league))continue;
+   const {fixtureId,league,away,home,startsAt,source,sourceUrl,contractUrl,question,rules,outcomes}=m;
+   listings.push({fixtureId,league,away,home,startsAt,source,sourceUrl,contractUrl,question,rules,game,
+    marketId:m.id,kind:'h2h',outcomes:outcomes.map(({side,tokenId})=>({side,tokenId}))});
+  }
+  return {listings,coverage:counters};
+ }
  const ranked=shortlistBooks(candidates,evidence,now,MAX_MARKETS);
  const diagnostics=counters.props={discovered:candidates.filter(m=>m.kind==='player_prop').length,
   books:0,bookExclusions:{},researchFailures:{}};

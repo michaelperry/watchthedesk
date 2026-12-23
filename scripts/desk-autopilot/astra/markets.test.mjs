@@ -17,6 +17,29 @@ const odds={provider:{name:'DraftKings'},homeTeamOdds:{team:competitors[0].team}
  pointSpread:{home:{close:{odds:'-110',line:'-3.5'}},away:{close:{odds:'-105',line:'+3.5'}}}};
 const espn={id:'902',date:f.startsAt,status:{type:{state:'pre',name:'STATUS_SCHEDULED'}},competitions:[{competitors,odds:[odds]}]};
 const responses=()=>({events:structuredClone(events),espn:structuredClone(espn)});
+test('winner-only discovery binds exact college aliases, rejects duplicate listings and never prices a catalog entry',async()=>{
+ for(const [league,away,home,labels] of [
+  ['ncaam','SE Louisiana Lions','UConn Huskies',['Connecticut Huskies','Southeastern Louisiana Lions']],
+  ['ncaaf','Louisiana Ragin\' Cajuns','Jacksonville State Gamecocks',['Jacksonville State','Louisiana']]]){
+  const game={...f,id:league+'-espn-902',league,away,home,espnEventId:'902',homeTeamId:'1',awayTeamId:'2'};
+  const event=structuredClone(espn);
+  for(const c of event.competitions[0].competitors)c.team.displayName=game[c.homeAway];
+  const money={...ml,outcomes:labels};
+  const scan=async(markets,teams=labels)=>captureMarkets({fixtures:[game],winnersOnly:true,clock:()=>T,get:async url=>{
+    if(url.includes('scoreboard'))return Response.json({events:[event]});
+    assert.ok(url.includes('gamma-api.polymarket.com/events'));
+    assert.ok(Date.parse(new URL(url).searchParams.get('start_time_max'))>Date.parse(game.startsAt));
+    return Response.json([{id:'92',slug:'game',teams:teams.map(name=>({name})),markets}]);
+  }});
+  const {listings,coverage}=await scan([money,spread,prop]);
+  assert.equal(coverage.requests,2);assert.equal(listings.length,1);
+  assert.equal(listings[0].fixtureId,game.id);assert.equal(listings[0].price,undefined);
+  assert.deepEqual(listings[0].outcomes,[{side:'home',tokenId:'100'},{side:'away',tokenId:'101'}]);
+  assert.equal((await scan([money,{...money,id:'11',clobTokenIds:['104','105']}])).listings.length,0);
+  assert.equal((await scan([{...money,outcomes:[labels[0],labels[1]+' Tech']}])).listings.length,0);
+  assert.equal((await scan([{...money,gameStartTime:iso(T+18100000)}])).listings.length,0);
+ }
+});
 async function run({change=()=>{},updateBooks=b=>b,fixtures=[f],badFeed=false,offline=false,age=false,snapshots=false,intraday=null,playerLog}={}){
  const d=responses();change(d);const requests=[];
  const get=async(url,init={})=>{

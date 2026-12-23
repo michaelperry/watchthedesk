@@ -12,6 +12,32 @@ const schedule='const publishedFixtures = Object.freeze([\n'+[day,tomorrow].map(
 const modeEnv=Object.fromEntries(PROVIDERS.map(p=>[KEYS[p],'test-only-'+p]));
 const sampleEdition=d=>({day:d,decision:'allocate',positions:[{fixtureId:id(d),marketId:'espn:91:h2h',stake:100,decimalPrice:2,startsAt:d+'T23:59:00Z'}]});
 const proof={source:'https://site.api.espn.com/summary?event=91',gradedAt:new Date(noon).toISOString()};
+test('a complete picks run rechecks only requested prices and verifies the signed readback without model calls',async()=>{
+  for(const lost of [false,true]){
+    const f=fixture(day),listing={fixtureId:f.id};
+    const first={anchor:'grok',fixtureId:f.id,paper:{decision:'pass',pricedAt:'first',recheckDue:true}};
+    const second={anchor:'muse',fixtureId:f.id,paper:{decision:'pass',pricedAt:'second',recheckDue:true}};
+    const s=setup({mode:'picks',alterState:board=>{
+        board.available=Object.fromEntries(PROVIDERS.map(p=>[p,[]]));
+        if(board.day===day)board.picks=[first,second,...['openai','claude','neon'].map(anchor=>({anchor,fixtureId:f.id}))];
+      },alterWrite:async(action,b)=>{
+        if(action!=='paper')return;
+        assert.equal(b.day,day);assert.equal(b.recheckOnly,true);
+        assert.deepEqual(b.quotes[0].listing,listing);
+        if(!lost){
+          first.paper={pricedAt:'new',entryLimit:.55,recheck:{status:'verified',listed:true}};
+          second.paper={pricedAt:'new',recheck:{status:'blocked'}};
+        }
+        return {ok:true,picks:0,passes:0,rechecked:2};
+      },overrides:{attachLines:async fixtures=>fixtures.map(g=>({...g,offers:[{}]})),
+        captureMarkets:async opts=>{assert.ok(opts.winnersOnly);assert.equal(opts.research,false);return {listings:[listing]};}}});
+    const result=await runDriver(s.args);
+    assert.deepEqual(s.models,[]);assert.equal(s.calls.filter(c=>c.action==='paper').length,1);assert.equal(result.ok,!lost);
+    const stage=result.stages.find(s=>s.stage==='paper');
+    if(lost)assert.equal(stage.code,'price_readback_mismatch');
+    else assert.deepEqual([stage.rechecked,stage.limits,stage.listed,stage.riskBlocked,stage.pending],[2,1,1,1,0]);
+  }
+});
 function tradeBook(s){
   const d=s.day,positions=[],events=[];
   let cash=100,realizedPnl=0;

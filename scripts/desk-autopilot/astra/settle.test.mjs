@@ -89,6 +89,23 @@ test('match an actual resolved binary contract, including reverse outcomes, sign
  const win=await run([{...team,kind:'h2h',line:null}],d=>Object.assign(d.gamma,{sportsMarketType:'moneyline',question:'Hawks vs. Otters',outcomes:['Hawks','Otters'],outcomePrices:[0,1]}));
  assert.equal(win.results[0].result,'win');
 });
+test('college winner aliases preserve the selected token at quote and final settlement',async()=>{
+ const {bindPublicPosition}=await import('./quotes.mjs');
+ for(const [league,away,home,labels] of [
+  ['ncaam','UConn Huskies','Georgetown Hoyas',['Georgetown Hoyas','Connecticut Huskies']],
+  ['ncaaf','Liberty Flames','New Mexico Lobos',['New Mexico','Liberty']],
+  ['ncaaf','Stanford Cardinal','Oregon State Beavers',['Oregon State','Stanford']]]){
+  const question=labels.join(' vs. ');
+  const team={...h2h,league,away,home,question,marketId:'pm:92',contractUrl:market.contractUrl,tokenId:'101'};
+  const resolved={...contract,sportsMarketType:'moneyline',question,outcomes:labels,outcomePrices:[0,1]};
+  assert.equal(bindPublicPosition(team,resolved).tokenId,'101');
+  assert.equal((await run([team],d=>d.gamma=resolved)).results[0].result,'win');
+  for(const wrong of [{...team,tokenId:'100'},{...team,league:'nba'}]){
+   assert.equal(bindPublicPosition(wrong,resolved),null);
+   assert.equal((await run([wrong],d=>d.gamma=resolved)).results.length,0);
+  }
+ }
+});
 test('never substitute near-certain prices, an unresolved declaration, or a half-payout for settlement',async()=>{
  for(const patch of [{id:'817'},{closed:false},{umaResolutionStatus:'proposed'},{outcomePrices:[0.999,0.001]},
   {outcomePrices:['0.5','0.5']},{outcomePrices:[null,1]},{question:'Another Player: Points O/U 20.5'},

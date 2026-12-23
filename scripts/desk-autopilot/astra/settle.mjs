@@ -1,6 +1,6 @@
 // Public, read-only settlement for paper editions. No order, wallet, key or paid feed.
 // Input fields and handling of pending rows are documented in SETTLEMENT.md.
-import {totalIndex,schoolMatch} from './totals.mjs';
+import {totalIndex,collegeAlias} from './totals.mjs';
 const paths = {nba:'basketball/nba',nfl:'football/nfl',nhl:'hockey/nhl',
   ncaam:'basketball/mens-college-basketball',ncaaf:'football/college-football'};
 const cap = {nba:240,ncaam:240,nhl:30,nfl:120,ncaaf:160};
@@ -189,7 +189,7 @@ function contractIndex(p,m) {
     if (!['away','home'].includes(p.side) || !['spreads','h2h'].includes(p.kind) ||
         m.sportsMarketType!==(p.kind==='spreads'?'spreads':'moneyline')) return -1;
     const teams=outcomes.map(label=>label.replace(/\s+\(?[+-]\d+(?:\.\d+)?\)?$/,''));
-    const byTeam=team=>teams.flatMap((label,i)=>(sameTeam(label,team)||p.league==='ncaaf'&&schoolMatch(label,team))?[i]:[]);
+    const byTeam=team=>teams.flatMap((label,i)=>(sameTeam(label,team)||collegeAlias(label,team,p.league))?[i]:[]);
     const away=byTeam(p.away),home=byTeam(p.home);
     if (away.length!==1 || home.length!==1 || home[0]===away[0]) return -1;
     selected=(p.side==='away'?away:home)[0];
