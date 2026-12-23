@@ -1,9 +1,60 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDiscovery,scanOnce} from './discovery.mjs';
+import {openingPrices,runDiscovery,scanOnce} from './discovery.mjs';
 import {runFeed,sample} from './feed.mjs';
 const endpoint='https://watchthedesk.com/api/desk-autopilot/price-feed';
 const secret='reserved_for_offline_discovery_tests_only';
+const morning='2026-12-24',wake=Date.parse(morning+'T14:10:00Z');
+test('authenticated idle polls honor a current opening request and ignore malformed or old instructions',async()=>{
+ for(const opening of [{day:morning,state:'due'},{day:morning,state:'published'},{day:'2026-12-23',state:'due'},
+                      {day:morning,state:'bogus',endpoint:'https://example.invalid/'}]){
+   const result=await scanOnce({secret,clock:()=>wake,get:async()=>Response.json({ok:true,scan:null,opening})});
+   assert.deepEqual(result,opening.day===morning&&opening.state!=='bogus'?
+     {state:'idle',day:morning,opening:opening.state}:{state:'idle'});
+ }
+});
+test('cloud recovery sends only fresh pregame observations to a pinned route, never a decision or key in the payload',async()=>{
+ const at=new Date(wake).toISOString(),days=[],sent=[];
+ const market={id:'pm:123',outcomes:[]};
+ const options={day:morning,clock:()=>wake,secret,signal:new AbortController().signal,
+   discover:async({datePT})=>{days.push(datePT);return {fixtures:[{fixtureId:datePT}]};},
+   capture:async({get,fixtures,hours,intraday})=>{
+     assert.equal(hours,72);assert.equal(intraday,undefined);assert.equal(fixtures.length,4);
+     await assert.rejects(get('https://example.invalid/'),/invalid_public_read/);
+     await get('https://gamma-api.polymarket.com/markets');
+     return {markets:[market,{id:'pm:456'}],capturedAt:at};
+   },
+   prepare:()=>({choices:[{market},{market}],prompt:'private',expiresAt:new Date(wake+90000).toISOString()}),
+   get:async(url,init)=>{
+     if(url.startsWith('https://gamma-api.polymarket.com/')){
+       assert.equal(init.headers.authorization,undefined);return Response.json({});
+     }
+     assert.equal(url,'https://watchthedesk.com/api/desk-autopilot/opening-feed');
+     assert.equal(init.method,'POST');assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
+     assert.equal(init.headers.authorization,'Bearer '+secret);
+     sent.push(JSON.parse(init.body));return Response.json({day:morning,state:'published'});
+   }};
+ assert.equal(await openingPrices(options),'published');
+ assert.deepEqual(days,['2026-12-24','2026-12-25','2026-12-26','2026-12-27']);
+ assert.deepEqual(sent,[{day:morning,capturedAt:at,markets:[market]}]);
+ await assert.rejects(openingPrices({...options,clock:()=>wake-1}),/invalid_scan/);
+ await assert.rejects(openingPrices({...options,prepare:()=>({choices:[{market}],expiresAt:at})}),/expired_scan/);
+ assert.equal(sent.length,1);
+});
+test('ordinary scans go first, missed replies wait for a fresh server check and never block price sampling',async()=>{
+ const controller=new AbortController(),logs=[];
+ let t=wake,count=0,attempts=0;
+ const scan=async()=>{
+   count++;
+   if(count===1)return {state:'sent',slot:Math.floor(t/900000)*900000,opening:'due',day:morning};
+   return {state:'idle',opening:count===4?'published':'due',day:morning};
+ };
+ await runDiscovery({signal:controller.signal,secret,clock:()=>t,scan,log:line=>logs.push(line),
+   collectOpening:async()=>{assert.equal(count,2);attempts++;throw Error('untrusted failed response');},
+   sleep:async()=>{t+=30000;if(count===4)controller.abort();}});
+ assert.equal(attempts,1);assert.equal(count,4);assert.doesNotMatch(logs.join(''),/untrusted/);
+ assert.equal(JSON.parse(logs.at(-1)).opening,'published');
+});
 const slot=Date.parse('2026-12-17T06:45:00Z'), day='2026-12-16',clock=()=>slot+20_000;
 const scan={day,slot,exclude:['pm:old'],excludedFixtures:['nba-espn-old']};
 const fixtures=[{fixtureId:'nba-espn-1'}];

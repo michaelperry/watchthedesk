@@ -2,7 +2,17 @@
 
 The signed Desk workflow on `main` checks for a missing opening during its normal runs. Its trading window is 6 AM to 8 PM Pacific. A push runs a preflight only. The public readiness check expects a verified opening by 6:30 AM Pacific.
 
-The independent T3 task runs daily at 6:02 AM Pacific on the Watch the Desk host. It needs the project checkout, Node 24 or later and the existing owner login for GitHub CLI. Keep the host online. The GitHub schedules run independently.
+The independent T3 task runs daily at 6:02 AM Pacific on the Watch the Desk host. It needs the project checkout, Node 24 or later and the existing owner login for GitHub CLI. The GitHub schedules and Render recovery run independently of that host.
+
+## Cloud recovery
+
+Starting at 6:10 AM Pacific, the authenticated market scanner can recover a missing opening during an idle poll, even with T3 offline. Ordinary market scans have priority. The scanner collects fresh pregame prices at most once every five minutes while the Site reports the opening is due. It sends observations only and has no opening model key or signing key.
+
+The Site matches the event, start time and both teams to a signed schedule. It screens prices again and must win the same daily claim as GitHub before making one model request. A hold, existing claim, journal or cash fallback blocks recovery. A failed or uncertain request keeps its reservation. The next scan can gather new prices only if the Site still confirms no claim exists. An eligible review can pass.
+
+Look for the `opening` field on idle `paper_market_scan` log entries in the Render background worker. A published review should also pass the independent ledger inspection below. If the state stays deferred, check signed fixtures, current prices, provider access and rate expiry. The Site and this repository use the same opening analyzer, market validation, pacing and risk rules. Update both copies together when those rules change.
+
+## Verification
 
 To inspect the current Pacific day without requesting a workflow, run
 

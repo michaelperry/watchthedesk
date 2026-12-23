@@ -59,18 +59,8 @@ function current(job,now){
    calendar.format(now)===job.day;
 }
 
-export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,capture,prepare,priorSlot}){
- const {scan}=await postFeed({action:'discovery'},{secret,signal,get});
- if(scan===null)return {state:'idle'};
- if(!current(scan,clock())||!validIds(scan.exclude)||!validIds(scan.excludedFixtures))fail('invalid_scan');
- const {day,slot,exclude,excludedFixtures}=scan;
- if(slot===priorSlot)return {state:'already_sent',slot};
- // Loading the optional discovery sources must not prevent quote sampling.
- discover??=(await import('./picks/fixtures.mjs')).discoverSlate;
- capture??=(await import('./astra/markets.mjs')).captureMarkets;
- prepare??=(await import('./astra/analyze.mjs')).prepareIntraday;
- const deadline=together(signal,AbortSignal.timeout(Math.max(1,Math.min(65000,slot+quarter-clock()))));
- const read=publicReads(get,deadline);
+async function readFixtures(scan,read,discover,clock){
+ const {day}=scan;
  const days=Array.from({length:scan.liveOnly?1:4},(_,i)=>new Date(Date.parse(day+'T12:00:00Z')+i*86400000).toISOString().slice(0,10));
  const slates=await Promise.allSettled(days.map(async datePT=>discover({datePT,leagues:[...leagues],now:clock,fetchImpl:read})));
  const fixtures=[];let partial=0;
@@ -82,12 +72,9 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
   if(!scan.liveOnly)fixtures.push(...rows);
   if(scan.inPlay===true)fixtures.push(...(result.value.scheduled??[]).filter(p=>p.state==='live'));
  }
- deadline.throwIfAborted();
- if(scan.liveOnly&&!fixtures.length&&!partial)return {state:'idle',slot};
- if(!fixtures.length)fail('no_fixtures');
- const captureResult=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{}),...(scan.study===1?{study:1}:{})}});
- deadline.throwIfAborted();
- const {studyPrices,studyGames,...book}=captureResult??{};
+ return {fixtures,partial};
+}
+function checkMarkets(book){
  const coverage=book.coverage;
  // The reference scoreboard can still return prices when the book provider
  // is down. A failed book read is not proof there were zero opportunities.
@@ -96,6 +83,33 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
     (coverage?.supportedFixtures>0&&coverage?.espnFixtures===0&&coverage?.failedReads>0)||
     (!book.markets.some(m=>m?.id?.startsWith?.('pm:'))&&
      (coverage?.excluded?.discovery_unavailable||coverage?.excluded?.book_read_failed||coverage?.incompleteLeagues?.length)))fail('no_markets');
+}
+
+export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,capture,prepare,priorSlot}){
+ const {scan,opening}=await postFeed({action:'discovery'},{secret,signal,get});
+ if(scan===null){
+   const status={state:'idle'};
+   if(opening?.day===calendar.format(clock())&&['due','published','blocked','cash'].includes(opening.state))
+     Object.assign(status,{opening:opening.state,day:opening.day});
+   return status;
+ }
+ if(!current(scan,clock())||!validIds(scan.exclude)||!validIds(scan.excludedFixtures))fail('invalid_scan');
+ const {day,slot,exclude,excludedFixtures}=scan;
+ if(slot===priorSlot)return {state:'already_sent',slot};
+ // Loading the optional discovery sources must not prevent quote sampling.
+ discover??=(await import('./picks/fixtures.mjs')).discoverSlate;
+ capture??=(await import('./astra/markets.mjs')).captureMarkets;
+ prepare??=(await import('./astra/analyze.mjs')).prepareIntraday;
+ const deadline=together(signal,AbortSignal.timeout(Math.max(1,Math.min(65000,slot+quarter-clock()))));
+ const read=publicReads(get,deadline);
+ const {fixtures,partial}=await readFixtures(scan,read,discover,clock);
+ deadline.throwIfAborted();
+ if(scan.liveOnly&&!fixtures.length&&!partial)return {state:'idle',slot};
+ if(!fixtures.length)fail('no_fixtures');
+ const captureResult=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{}),...(scan.study===1?{study:1}:{})}});
+ deadline.throwIfAborted();
+ const {studyPrices,studyGames,...book}=captureResult??{};
+ checkMarkets(book);
  // Older site versions accept only eight rows. Negotiate the larger
  // shortlist while retaining the same signed request and wire-size limit.
  const limit=scan.limit===16?16:8;
@@ -158,18 +172,64 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
    failedReads:nonnegative(book.coverage?.failedReads)?book.coverage.failedReads:0};
 }
 
+// Only an idle, authenticated poll for a missing book can request this.
+// The scanner supplies fresh two-sided observations. The Site constructs
+// the model request, claims the day and owns the only provider call.
+const openingClock=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit',minute:'2-digit'});
+function openingWindow(day,t){
+ const [h,m]=openingClock.format(t).split(':').map(Number);
+ return day===calendar.format(t)&&h*60+m>=370&&h<20;
+}
+export async function openingPrices({day,secret,signal,get=fetch,clock=Date.now,discover,capture,prepare}){
+ if(!openingWindow(day,clock())||typeof secret!=='string'||secret.length<32)fail('invalid_scan');
+ discover??=(await import('./picks/fixtures.mjs')).discoverSlate;
+ capture??=(await import('./astra/markets.mjs')).captureMarkets;
+ prepare??=(await import('./astra/analyze.mjs')).prepareAstra;
+ const deadline=together(signal,AbortSignal.timeout(65000)),read=publicReads(get,deadline);
+ const {fixtures}=await readFixtures({day},read,discover,clock);
+ deadline.throwIfAborted();
+ if(!fixtures.length)fail('no_fixtures');
+ const book=await capture({fixtures,get:read,clock,hours:72});
+ deadline.throwIfAborted();
+ checkMarkets(book);
+ const plan=prepare(book,{day,now:clock()});
+ const ids=new Set(plan.choices.map(c=>c.market.id));
+ const markets=book.markets.filter(m=>ids.has(m.id));
+ const body=JSON.stringify({day,capturedAt:book.capturedAt,markets});
+ if(!markets.length||markets.length>180||Buffer.byteLength(body)>1024*1024)fail('feed_too_large');
+ if(!openingWindow(day,clock())||!(Date.parse(plan.expiresAt)-clock()>=50000))fail('expired_scan');
+ deadline.throwIfAborted();
+ // Never resend a packet on an uncertain response. The next idle poll
+ // must first see the Site still unclaimed and collect all new prices.
+ const res=await get('https://watchthedesk.com/api/desk-autopilot/opening-feed',{
+   method:'POST',headers:{authorization:'Bearer '+secret,'content-type':'application/json'},
+   credentials:'omit',cache:'no-store',redirect:'error',signal:together(signal,AbortSignal.timeout(100000)),body});
+ if(!res.ok)fail('feed_http_'+res.status);
+ const ack=await res.json();
+ if(!['published','blocked','cash','deferred'].includes(ack?.state)||ack.day!==day)fail('invalid_feed');
+ return ack.state;
+}
+
 function sanitized(error){
  const text=error?.message;
  return /^(?:feed_http_\d{3}|feed_auth_unavailable|invalid_feed|invalid_scan|no_fixtures|no_markets|invalid_plan|invalid_candidate|feed_too_large|expired_scan)$/.test(text)?text:'discovery_unavailable';
 }
-export async function runDiscovery({secret,signal,get=fetch,clock=Date.now,log=console.log,scan=scanOnce,
+export async function runDiscovery({secret,signal,get=fetch,clock=Date.now,log=console.log,scan=scanOnce,collectOpening=openingPrices,
  sleep=ms=>wait(ms,undefined,{signal})}){
- let failures=0,priorSlot,previous='';
+ let failures=0,priorSlot,previous='',nextOpening=0;
  while(!signal.aborted){
   let status;
   try{
    status=await scan({secret,signal,get,clock,priorSlot});
    if(status.state==='sent'||status.state==='idle'&&status.slot)priorSlot=status.slot;
+   // Leave the next host scan and the independent price sampler on time.
+   const t=clock();
+   if(status.state==='idle'&&status.opening==='due'&&openingWindow(status.day,t)&&t>=nextOpening&&
+      quarter-t%quarter>175000&&!signal.aborted){
+     nextOpening=t+300000;
+     try{status.opening=await collectOpening({day:status.day,secret,signal,get,clock});}
+     catch(error){status.opening='deferred';status.reason=sanitized(error);}
+   }
    failures=0;
   }catch(error){
    if(signal.aborted)return;
