@@ -13,7 +13,7 @@ from prepare_trades import TradeWarmer
 # Share one inference thread (and its native allocations) between all
 # viewers and the background warm-up. Cached audio bypasses the queue.
 inference = VoiceLane(render, synthesize, RunOptions)
-live = LiveAudio(inference.submit)
+live = LiveAudio(inference.submit, inference.prepare)
 broadcast = LiveWarmer(live)
 trades = TradeAudio(inference.submit)
 warmer = TradeWarmer(trades, inference.prepare)

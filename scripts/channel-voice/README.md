@@ -13,14 +13,17 @@ Run `python -m unittest test_speech` after the build to check the local voices a
 The producer starts with the current minute on boot. At 45 seconds past
 each minute it reads the site's committed next program. It records the
 opening and replies in order even when nobody has tuned in. An elapsed
-slot is skipped during recovery, and the next opener takes precedence
-over an optional closing line. An updated score enters through the next
+slot is skipped during recovery. The optional close uses only the idle
+voice model before the next script locks. A foreground request can
+interrupt it. Requests for slot 55 only return finished audio, even
+from older players. An updated score enters through the next
 published script. The browser, recording and mouth track all use the
 same minute and cue offset.
 
-For each line, the producer checks the site's read-only `?preload=1` URL.
-An existing recording survives a restart. A miss uses the same cache,
-inference thread and voice model as an ordinary listener. The previous
+During startup, the producer checks the site's read-only `?preload=1`
+URL for minutes that were already public. An existing recording survives a
+restart. New minutes use the same in-memory cache, inference thread and
+voice model as an ordinary listener without a read before each cue. The previous
 MP3 can be collected while the model is recording the next line. The
 site's `?prepared=1` request reads only finished audio from the process.
 A process without the clip returns an uncached 204. The site saves the
@@ -28,8 +31,9 @@ winning recording and mouth timing in its existing rotating slots.
 
 The `X-Desk-Live-Ready` header on `/healthz` gives the minute start in
 milliseconds and confirmed recordings out of scheduled cues for each
-active minute. The optional close counts as a cue. A restart partway
-through a minute can leave earlier slots uncounted. The timing log
+active minute. The optional close counts as a cue, so 6/7 can mean
+all six scheduled lines were prepared and the close yielded. A restart
+partway through a minute can leave earlier slots uncounted. The timing log
 reports lead in seconds relative to the slot. Run
 `python -m unittest test_prepare_live` without a model or network.
 

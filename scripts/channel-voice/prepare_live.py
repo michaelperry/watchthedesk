@@ -1,4 +1,5 @@
 """Record the committed broadcast once, including minutes with no listeners."""
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import json
@@ -20,13 +21,8 @@ def now_ms():
 
 
 def expires(start, at):
-    return start+min(at+10, 60)*1000
-
-
-def order(key):
-    start, at = key
-    # A close is optional. At the boundary the new opener goes first.
-    return start+(MINUTE if at == 55 else at*1000), at
+    # The close can only use idle time before the next script locks.
+    return start+(45000 if at == 55 else (at+10)*1000)
 
 
 def address(path, now):
@@ -79,15 +75,42 @@ def stored(start, at, *, publish=False):
 
 
 class LiveAudio:
-    def __init__(self, submit, script=program):
-        self.submit, self.script = submit, script
+    def __init__(self, submit, idle, script=program):
+        self.submit, self.idle, self.script = submit, idle, script
         self.ready = {}
+        self.closes = OrderedDict()
         self.guard, self.serial = Lock(), Lock()
+
+    def _remember(self, key, clip, began):
+        start, at = key
+        with self.guard:
+            self.ready[key] = clip
+            if len(self.ready) > 24:
+                del self.ready[next(iter(self.ready))]
+        lead = (start+at*1000-now_ms())/1000
+        print(f'clip {at}: {len(clip[0])/8000:.2f}s in {monotonic()-began:.2f}s, lead {lead:.2f}s', flush=True)
+        return clip
+
+    def close(self, start):
+        # Only the producer calls this. Never hold the foreground lock.
+        # A new live line or a listener can interrupt the idle model.
+        line = self.script(start)[55]
+        began = monotonic()
+        clip = self.closes.get(line)
+        if clip is None:
+            clip = self.idle(*line)
+            if clip is None:
+                return None
+            self.closes[line] = clip
+            if len(self.closes) > 64:
+                self.closes.popitem(last=False)
+        self.closes.move_to_end(line)
+        return self._remember((start, 55), clip, began)
 
     def recording(self, start, at, prepared=False, *, background=False):
         key = (start, at)
         with self.guard:
-            if prepared or key in self.ready:
+            if prepared or at == 55 or key in self.ready:
                 return self.ready.get(key)
         # Coalesce a first listener and the producer. A cache hit (including
         # collection from the site) never queues behind another recording.
@@ -100,28 +123,49 @@ class LiveAudio:
             line = self.script(start)[at]
             began = monotonic()
             clip = self.submit(*line).result()
-            with self.guard:
-                self.ready[key] = clip
-                if len(self.ready) > 24:
-                    del self.ready[next(iter(self.ready))]
-            lead = (start+at*1000-now_ms())/1000
-            print(f'clip {at}: {len(clip[0])/8000:.2f}s in {monotonic()-began:.2f}s, lead {lead:.2f}s', flush=True)
-            return clip
+            return self._remember(key, clip, began)
 
 
 class LiveWarmer:
     def __init__(self, audio, cache=stored, clock=now_ms):
         self.audio, self.cache, self.clock = audio, cache, clock
+        self.started = clock()
         # Collect the previous line while the one model records the next.
         self.collect = ThreadPoolExecutor(max_workers=1, thread_name_prefix='live-storage')
         self.pages, self.pending, self.retry, self.done = {}, {}, {}, set()
-        self.coverage = '0/0'
+
+    @property
+    def coverage(self):
+        # Collection often finishes while the next speaker is still being
+        # rendered. Report confirmed uploads without blocking the health check.
+        confirmed = self.done.copy()
+        for key, job in self.pending.copy().items():
+            if job.done() and not job.cancelled() and not job.exception() and job.result():
+                confirmed.add(key)
+        return ', '.join(
+            f'{start}:{sum((start, at) in confirmed for at in lines)}/{len(lines)}'
+            for start, lines in sorted(self.pages.copy().items())
+            if self.clock() < start+MINUTE) or '0/0'
 
     def _publish(self, start, at):
         return (self.clock() < start+MINUTE and
                 self.cache(start, at, publish=True))
 
+    def _close(self, start):
+        if self._check(start, 55):
+            return True
+        if self.clock() >= expires(start, 55):
+            return False
+        if self.audio.recording(start, 55) is None and self.audio.close(start) is None:
+            return False
+        return self._publish(start, 55)
+
     def _check(self, start, at):
+        # For a minute locked since this single renderer started, all
+        # demand and warm-up work already shares its memory. Only a
+        # recovering process needs the network round trip before recording.
+        if start-15000 > self.started:
+            return False
         if self.audio.recording(start, at, prepared=True) is not None:
             return False
         try:
@@ -159,19 +203,17 @@ class LiveWarmer:
             except Exception as exc:
                 print('Live program deferred', type(exc).__name__, flush=True)
                 self.retry[start, None] = self.clock()+2000
-        self.coverage = ', '.join(
-            f'{start}:{sum((start, at) in self.done for at in lines)}/{len(lines)}'
-            for start, lines in sorted(self.pages.items())) or '0/0'
-
         # Recover mid-minute without spending the next speaker's time on
         # elapsed lines. A new opener outranks the previous optional close.
         todo = [(s, at) for s, lines in self.pages.items() for at in lines
                 if (s, at) not in self.done and (s, at) not in self.pending
                 and (s, at) not in self.retry and self.clock() < expires(s, at)]
         if todo:
-            start, at = key = min(todo, key=order)
+            start, at = key = min(todo)
             try:
-                if self._check(start, at):
+                if at == 55:
+                    self.pending[key] = self.collect.submit(self._close, start)
+                elif self._check(start, at):
                     self.done.add(key)
                 elif self.audio.recording(start, at, background=True) is not None:
                     self.pending[key] = self.collect.submit(self._publish, start, at)

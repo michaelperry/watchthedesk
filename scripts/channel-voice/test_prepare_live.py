@@ -2,10 +2,12 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from email.message import Message
 import json
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 from prepare_live import LiveAudio, LiveWarmer, SITE, MINUTE, address, program, stored
+from voice_lane import VoiceLane
 
 START = 1798033140000
 NEXT = START+MINUTE
@@ -101,7 +103,8 @@ class LivePreparation(unittest.TestCase):
         }
         self.script = Mock(side_effect=self.pages.__getitem__)
         self.submit = Mock(side_effect=lambda *args: finished())
-        self.audio = LiveAudio(self.submit, self.script)
+        self.idle = Mock(return_value=CLIP)
+        self.audio = LiveAudio(self.submit, self.idle, self.script)
         self.saved = {}
 
         def store(start, at, *, publish=False):
@@ -118,7 +121,7 @@ class LivePreparation(unittest.TestCase):
             self.warm.step()
             self.warm.collect.submit(lambda: None).result(timeout=1)
 
-    def test_no_listener_required_through_rollover_and_deferred_optional_close(self):
+    def test_no_listener_required_through_rollover_and_idle_close(self):
         self.step(5)
         self.assertEqual(list(self.saved), [(START, n) for n in (0, 10, 50, 55)])
         self.assertEqual(self.warm.coverage, f'{START}:4/4')
@@ -127,23 +130,70 @@ class LivePreparation(unittest.TestCase):
         self.assertTrue(all(c.args[0] == START for c in self.script.call_args_list))
         self.assertNotIn(NEXT, self.warm.pages)
         self.now = START+45100
+        self.cache.reset_mock()
         self.step(3)
         self.assertEqual(self.saved[NEXT, 0], CLIP)
+        self.assertEqual(self.cache.call_count, 2)
+        self.assertTrue(all(c.kwargs.get('publish') for c in self.cache.call_args_list))
         self.assertEqual(self.warm.coverage, f'{START}:4/4, {NEXT}:2/2')
         self.now = NEXT
         self.step(2)
         self.assertEqual(self.warm.coverage, f'{NEXT}:2/2')
-        self.assertEqual(self.submit.call_count, 6)
+        self.idle.assert_called_once_with('alex', 'Close.')
+        self.assertEqual(self.submit.call_count, 5)
         self.assertEqual(self.audio.recording(NEXT, 0), CLIP)
-        self.assertEqual(self.submit.call_count, 6)
+        self.assertEqual(self.submit.call_count, 5)
 
     def test_restart_checks_storage_skips_expired_words_and_puts_opener_before_close(self):
         self.now = START+48200
         self.saved[START, 50] = CLIP
         self.step(5)
         self.assertEqual([call.args for call in self.submit.call_args_list],
-                         [('alex', 'New score.'), ('alex', 'Close.'), ('grok', 'New pick.')])
-        self.assertEqual(list(self.saved), [(START, 50), (NEXT, 0), (START, 55), (NEXT, 10)])
+                         [('alex', 'New score.'), ('grok', 'New pick.')])
+        self.assertEqual(list(self.saved), [(START, 50), (NEXT, 0), (NEXT, 10)])
+        self.idle.assert_not_called()
+
+    def test_a_slow_optional_close_yields_the_voice_lane_to_the_next_minute(self):
+        started, stop = Event(), Event()
+
+        def closing(who, text, options):
+            started.set()
+            while not stop.wait(.005):
+                if options.terminate:
+                    raise RuntimeError('Interrupted')
+            raise AssertionError('The close was not interrupted')
+
+        lane = VoiceLane(lambda *args: CLIP, closing, lambda: SimpleNamespace(terminate=False))
+        self.addCleanup(lane.pool.shutdown)
+        self.addCleanup(stop.set)
+        self.audio.idle = lane.prepare
+        self.audio.submit = lane.submit
+        self.now = START+38000
+        self.saved[START, 50] = CLIP
+        self.step()
+        self.warm.step()
+        self.assertTrue(started.wait(1))
+        self.assertIsNone(self.audio.recording(START, 55))
+        self.now = START+45100
+        with ThreadPoolExecutor(1) as pool:
+            try:
+                pool.submit(self.step, 2).result(timeout=2)
+            finally:
+                stop.set()
+        self.assertEqual(self.saved[NEXT, 0], CLIP)
+        self.assertNotIn((START, 55), self.saved)
+        self.assertIsNone(self.audio.recording(START, 55))
+
+    def test_only_the_same_optional_speaker_and_wording_can_reuse_a_recording(self):
+        self.assertIsNone(self.audio.recording(START, 55))
+        self.submit.assert_not_called()
+        self.assertEqual(self.audio.close(START), CLIP)
+        self.pages[NEXT][55] = self.pages[START][55]
+        self.assertEqual(self.audio.close(NEXT), CLIP)
+        self.idle.assert_called_once_with('alex', 'Close.')
+        self.pages[NEXT+MINUTE] = {55: ('alex', 'Updated score.')}
+        self.assertEqual(self.audio.close(NEXT+MINUTE), CLIP)
+        self.assertEqual(self.idle.call_count, 2)
 
     def test_failed_handoff_retries_from_memory_while_another_line_proceeds(self):
         real = self.cache.side_effect
@@ -184,7 +234,10 @@ class LivePreparation(unittest.TestCase):
         self.assertEqual(self.submit.call_count, 2)
         self.assertEqual(len(self.warm.pending), 2)
         self.assertFalse(self.saved)
+        self.assertEqual(self.warm.coverage, f'{START}:0/4')
         release.set()
+        self.warm.collect.submit(lambda: None).result(timeout=1)
+        self.assertEqual(self.warm.coverage, f'{START}:2/4')
         self.step()
         self.assertIn((START, 10), self.saved)
 
