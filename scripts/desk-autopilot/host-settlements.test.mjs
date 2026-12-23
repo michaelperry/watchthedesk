@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {auditHostAccount,inspectHostSettlements,reconcileHosts} from './host-settlements.mjs';
+import {runSummary} from './driver.mjs';
+
+const day='2026-12-22',prior='2026-12-21',now=Date.parse('2026-12-23T05:00Z');
+const owners=['alex','claude','grok','muse','dot'];
+const market={marketId:'pm:123',league:'nba',away:'Away',home:'Home',selection:'Away',startsAt:day+'T17:00Z'};
+const source='https://gamma-api.polymarket.com/markets/123';
+function empty(who,d=day){
+  return {who,started:d+'T08:05Z',bankroll:100,cash:100,realizedPnl:0,openCost:0,open:0,
+    sold:0,settled:0,holdings:[],fills:[]};
+}
+function book(exit='win',who='alex'){
+  const a=empty(who);
+  const buy={...market,type:'BUY',price:.5,shares:20,amount:10};
+  a.fills=[{...buy,at:day+'T15:06Z',id:day+'-2',cash:80},{...buy,at:day+'T15:01Z',id:day+'-1',cash:90}];
+  if(exit==='pending'){
+    return {...a,open:1,cash:80,openCost:20,holdings:[{...market,shares:40,cost:20,resultPending:'contract_not_resolved'}]};
+  }
+  const sold=exit==='sale',amount=sold?24:exit==='win'?40:0;
+  a.fills.unshift({...market,at:day+'T23:00Z',id:day+'-3',amount,price:amount/40,shares:40,cash:80+amount,
+    type:sold?'SELL':'SETTLE',pnl:amount-20,...(sold?{}:{result:exit,source})});
+  return {...a,cash:80+amount,realizedPnl:amount-20,sold:sold?1:0,settled:sold?0:1};
+}
+const board=d=>({now,day:d,accounts:owners.slice(0,d===prior?3:5).map(who=>empty(who,d))});
+function scenario(){
+  const boards=new Map([prior,day].map(d=>[d,board(d)])),calls=[],reads=[],stages=[];
+  const books=[...boards.values()].flatMap(x=>x.accounts.map(a=>({day:x.day,who:a.who,due:0,open:0,receipts:0})));
+  const due=books.find(b=>b.day===day&&b.who==='alex');
+  Object.assign(due,{open:1,due:1,receipts:2});
+  const current=boards.get(day);
+  current.accounts[0]=book('pending');
+  const state={calls,reads,boards,books,stages,current,due};
+  const write=async(action,b)=>{
+    calls.push({action,...b});
+    if(action==='pending-hosts')return {day,ok:true,books};
+    assert.equal(action,'settle-hosts');
+    return state.settle(b);
+  };
+  state.settle=()=>{
+    const a=current.accounts[0]=book();
+    return {ok:true,day,who:'alex',checked:1,receipts:[a.fills[0]]};
+  };
+  const get=async(url,opts)=>{
+    const d=new URL(url).searchParams.get('day');
+    reads.push({d,method:opts.method,qa:opts.headers['X-Desk-QA']});
+    return Response.json(boards.get(d));
+  };
+  state.run=()=>reconcileHosts({day,write,get,now:()=>now,sleep:async()=>{},
+    emit:(stage,day,status,details)=>stages.push({stage,day,status,...details})});
+  state.read=()=>inspectHostSettlements({get,now:()=>now});
+  return state;
+}
+
+test('additions, complete sales and verified payouts replay to the cent on independent books',()=>{
+  for(const exit of ['win','loss','sale','pending']){
+    const a=book(exit),r=auditHostAccount(a,day,now);
+    assert.equal(r.open+r.sold+r.settled,1);assert.equal(r.sold,Number(exit==='sale'));
+  }
+  for(const change of [
+    a=>a.fills.unshift({...a.fills[0],id:day+'-4'}),
+    a=>a.fills[0].source=source+'4',a=>a.fills[0].shares=20,a=>a.fills[0].result='loss',
+    a=>a.fills[0].selection='Home',a=>a.realizedPnl++,a=>a.cash++,a=>a.fills.pop(),
+    a=>a.fills[1].cash=100,a=>a.fills[0].at=day+'T16:00Z'
+  ]){
+    const a=book();change(a);assert.throws(()=>auditHostAccount(a,day,now));
+  }
+});
+
+test('the independent check is read-only, recognizes earlier rosters, and surfaces a hold after eight hours',async()=>{
+  const s=scenario();
+  const r=await s.read();
+  assert.equal(r.ready,false);assert.equal(r.started,1);assert.deepEqual(s.calls,[]);
+  assert.deepEqual(s.reads,[day,prior].map(d=>({d,method:'GET',qa:'1'})));
+  assert.deepEqual(r.reports[0].pending,[{who:'alex',marketId:'pm:123',overdue:true,reason:'contract_not_resolved'}]);
+  assert.equal(r.reports[1].accounts,3);
+  const pending=s.current.accounts[0];
+  for(const p of [...pending.fills,...pending.holdings])p.startsAt='2026-12-23T06:00Z';
+  assert.equal((await s.read()).ready,true);
+  for(const p of [...pending.fills,...pending.holdings])p.startsAt='2026-12-23T03:00Z';
+  const live=await s.read();
+  assert.equal(live.ready,true);assert.equal(live.started,1);
+  s.current.accounts.pop();
+  assert.deepEqual((await s.read()).reports[0].issues,[{who:'dot',code:'host_account_missing'}]);
+});
+
+test('the signed scan selects only an account and proves its payout through independent public readback',async()=>{
+  const s=scenario();await s.run();
+  assert.deepEqual(s.calls,[{action:'pending-hosts',day},{action:'settle-hosts',day,bookDay:day,who:'alex'}]);
+  assert.equal(s.stages.at(-1).status,'checked');
+  assert.equal(s.stages.at(-2).graded,1);assert.equal(s.stages.at(-2).settled,1);
+  assert.match(runSummary(s),/1 newly settled/);
+  assert.equal((await s.read()).ready,true);
+});
+
+test('lost acknowledgement, invisible settlement or duplicate receipt never replays a write',async()=>{
+  for(const mode of ['lost','invisible','duplicate']){
+    const s=scenario(),normal=s.settle;
+    s.settle=()=>{
+      const r=normal();
+      if(mode==='lost')throw Object.assign(Error('private transport text'),{code:'unknown_ack'});
+      if(mode==='invisible')s.current.accounts[0]=book('pending');
+      if(mode==='duplicate'){r.checked=2;r.receipts.push(r.receipts[0]);}
+      return r;
+    };
+    await s.run();
+    assert.equal(s.calls.filter(x=>x.action==='settle-hosts').length,1);
+    assert.equal(s.stages.at(-1).status,'error');
+    assert.ok(s.reads.some(r=>r.d===day));
+    assert.doesNotMatch(runSummary(s),/private transport text/);
+  }
+});
+
+test('pending contracts stay open, while invalid queues and missing accounts fail visibly',async()=>{
+  const s=scenario();
+  s.settle=()=>({ok:true,day,who:'alex',checked:1,receipts:[]});
+  await s.run();assert.equal(s.stages.at(-1).status,'blocked');assert.match(runSummary(s),/alex pm:123 contract_not_resolved/);
+  const invalid=scenario();invalid.due.who='astra';
+  await assert.rejects(invalid.run(),/invalid_host_queue/);
+  const missing=scenario();missing.books.pop();
+  await missing.run();assert.match(runSummary(missing),/host_queue_incomplete/);
+});

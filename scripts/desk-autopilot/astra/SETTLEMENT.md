@@ -46,3 +46,11 @@ Both paths preserve the first verified grade and use the same versioned ledger. 
 To retry a delayed check, run `desk-autopilot.yml` on `main` with `mode=settle`. This mode makes no paid model calls. Check the settlement rows and pending reasons in the job summary. Leave historical receipts and funds intact when a source is pending or conflicts.
 
 Run `node --test settle.test.mjs markets.test.mjs ledger.test.mjs` for deterministic offline checks.
+
+## Alex, Claude, Dot, Grok and Muse
+
+The authenticated market scanner checks one due account at a time. The signed workflow also runs `host_settlement_scan` in `all` and `settle` modes. It looks for actual open holdings across purchase dates, including those missing a scheduled check. Both paths use the same account lock and the same original contract. The signed job can select a book but cannot submit an outcome. Each request checks up to five positions. Unresolved contracts remain eligible for later scans.
+
+Each `host_settle` row reports one Pacific purchase date. The workflow replays the last seven days and older open books, checks every new settlement receipt and flags unresolved positions eight hours after the game starts. An unknown response is followed by a readback. The next scheduled scan can resume without replaying a sale or settlement.
+
+For an independent read-only replay from the project root, run `node scripts/desk-autopilot/host-settlements.mjs`. Additional Pacific dates can be supplied as arguments within the public history window. The evening and overnight checks use this report alongside Astra's ledger. A pending game requires fresh proof before any payout.

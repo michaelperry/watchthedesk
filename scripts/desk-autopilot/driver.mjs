@@ -15,6 +15,7 @@ import {captureMarkets} from './astra/markets.mjs';
 import {prepareAstra,analyzeAstra} from './astra/analyze.mjs';
 import {gradeEdition} from './astra/settle.mjs';
 import {auditLedger,matches,receiptsApplied} from './astra/ledger.mjs';
+import {reconcileHosts} from './host-settlements.mjs';
 import {parseSchedule} from './schedule.mjs';
 export {parseSchedule};
 
@@ -28,7 +29,7 @@ const fail=code=>{throw Object.assign(new Error(code),{code});};
 const clean=(x,otherwise='stage_failed')=>typeof x==='string'&&/^[a-z][a-z0-9_]{0,59}$/.test(x)?x:otherwise;
 const msg=e=>clean(e?.code);
 const actions=new Set(['state','slate','claim','finish','fail','hold','settle','pending-paper','grade-paper','paper',
-  'pending-finals','review-finals']);
+  'pending-finals','review-finals','pending-hosts','settle-hosts']);
 const ok=x=>{if (x?.ok!==true) fail(clean(x?.code,'writer_rejected'));return x;};
 const fid=f=>f?.fixtureId??f?.id;
 const identity=p=>JSON.stringify([fid(p),p.anchor==='dot'?'openai':p.anchor]);
@@ -60,7 +61,7 @@ export function createWriter({key,get=fetch,now=Date.now,sleep=ms=>new Promise(r
       let res,result;
       try {
         res=await get(origin+'/api/desk-autopilot/'+action,{method:'POST',body:raw,cache:'no-store',
-          redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000),
+          redirect:'error',credentials:'omit',signal:AbortSignal.timeout(action==='settle-hosts'?25000:15000),
           headers:{'Content-Type':'application/json','X-Desk-Time':ts,'X-Desk-Signature':signature}});
         if ([401,403].includes(res.status)) fail('writer_auth');
         if (res.status>=500 || res.status===408) fail('unknown_ack');
@@ -448,6 +449,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
   await Promise.all([todayTask,nextTask,priorTask,rolloverTask,doPicks&&forecasts(),doAstra&&guarded('astra',day,astra),
     (doSettle||check)&&guarded('forecast_finals',day,recoverFinals),
     doSettle&&guarded('paper_grades',day,gradePaper),
+    doSettle&&guarded('host_settlement_scan',day,()=>reconcileHosts({day,write,now,get,emit,sleep})),
     mode==='settle'&&guarded('paper',day,async()=>priceBoard(day,(await todayTask).stored)),
     doSettle&&guarded('settlement_scan',day,settle)]);
   return {day,mode,stages,ok:!stages.some(s=>['error','incomplete','held','preflight_blocked','not_claimed','blocked'].includes(s.status))};
@@ -500,6 +502,14 @@ export function runSummary({stages}) {
       if(s.stale)details.push(n(s.stale)+' stale fixtures');
     }
     if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
+    if(s.stage==='host_settlement_scan'&&s.editions!=null)details.push(n(s.editions)+' trader days',n(s.overdue)+' overdue');
+    if(s.stage==='host_settle'){
+      if(s.accounts!=null)details.push(n(s.accounts)+' accounts',n(s.checked)+' checked',n(s.graded)+' newly settled',
+        n(s.settled)+' settled',n(s.sold)+' sold',n(s.pending)+' open',n(s.started)+' started',n(s.overdue)+' overdue');
+      for(const x of s.issues??[])details.push((x.who?clean(x.who)+' ':'')+clean(x.code));
+      for(const x of s.waiting??[])if(/^pm:\d+$/.test(x.marketId))
+        details.push(clean(x.who)+' '+x.marketId+' '+clean(x.reason));
+    }
     if(s.stage==='settle'&&Number.isFinite(s.cash))details.push(n(s.graded)+' newly graded',n(s.settled)+' settled',
       n(s.sold)+' sold',n(s.pending)+' open',n(s.overdue)+' overdue','$'+s.cash.toFixed(2)+' cash','$'+s.realizedPnl.toFixed(2)+' realized');
     const codes=[s.code,s.reason,...(Array.isArray(s.codes)?s.codes:[])].filter(Boolean).map(x=>clean(x));

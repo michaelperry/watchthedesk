@@ -75,6 +75,7 @@ function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,serv
     if(custom!==undefined)return custom;
     if(action==='state')return structuredClone(s);
     if(action==='pending-finals')return {ok:true,games:[]};
+    if(action==='pending-hosts')return {ok:true,day:b.day,books:[]};
     if(action==='slate')s.fixtures=b.fixtures;
     if(action==='claim'){if(b.kind==='astra')s.astraState='claimed';return {ok:true,claimed:true};}
     if(action==='finish'&&b.kind==='picks')s.picks.push(...b.accepted);
@@ -160,6 +161,9 @@ test('scheduled and settlement runs recover older finals after refresh while che
     }});
     const result=await runDriver(ctx.args);
     assert.equal(result.ok,true);
+    const hosts=['all','settle'].includes(mode);
+    assert.equal(ctx.calls.filter(c=>c.action==='pending-hosts').length,hosts?1:0);
+    assert.equal(result.stages.some(s=>s.stage==='host_settlement_scan'&&s.status==='checked'),hosts);
     const actions=ctx.calls.filter(c=>c.action==='review-finals');
     if(['picks','astra'].includes(mode)){assert.equal(actions.length,0);continue;}
     assert.deepEqual(actions,[{action:'review-finals',day,slate,ids:['old-1','old-2'],preview:mode==='check'}]);
