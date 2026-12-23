@@ -329,8 +329,12 @@ async function discovery(league,fixtures,now,end,read,diagnostics,winnersOnly=fa
  }
  return rows;
 }
-function espnPrices(f,c,evidence,observed){
- const pairs=[],rows=asArray(c.odds).filter(row=>row?.provider?.name==='DraftKings');
+function espnPrices(f,c,evidence,observed,study=false){
+ const pairs=[],rows=asArray(c.odds).filter(row=>{
+  const provider=row?.provider;
+  if(!study)return provider?.name==='DraftKings';
+  return String(provider?.id)==='100'&&['DraftKings','Draft Kings'].includes(provider?.name);
+ });
  if(rows.length!==1)return pairs;
  const row=rows[0];
  for(const side of ['away','home']){
@@ -364,8 +368,8 @@ function espnPrices(f,c,evidence,observed){
  return pairs;
 }
 
-async function scoreboard(fixtures,read,clock){
- const dates=new Map(),evidence=[],blocked=new Set(),espnMarkets=[];
+async function scoreboard(fixtures,read,clock,study=false){
+ const dates=new Map(),evidence=[],blocked=new Set(),espnMarkets=[],studyPrices=[];
  for(const f of fixtures){
   const key=f.league+'/'+dateKey(Date.parse(f.startsAt));
   dates.set(key,{league:f.league,date:key.split('/')[1]});
@@ -394,9 +398,12 @@ async function scoreboard(fixtures,read,clock){
    if(inPlay)matchedGame.inPlay=true;
    evidence.push(matchedGame);
    if(!inPlay)espnMarkets.push(...espnPrices(pair[0],c,matchedGame,now));
+   // A change to an ESPN display name should never re-rank the control
+   // shortlist. Keep verified, ID-bound reference pairs out of that list.
+   if(study&&!inPlay)studyPrices.push(...espnPrices(pair[0],c,matchedGame,now,true));
   }
  })));
- return {evidence,blocked,espnMarkets};
+ return {evidence,blocked,espnMarkets,studyPrices};
 }
 function pricedOutcome(outcome,raw,fee,now){
  if(!raw||String(raw.asset_id||raw.assetId)!==outcome.tokenId||!(Number(raw.min_order_size??raw.minOrderSize)>0))return null;
@@ -525,8 +532,8 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const read=async(url,options)=>{try{const r=await request(url,options);return r.ok?await r.json():null;}catch{return null;}};
  const leagues=[...new Set(games.map(f=>f.league))].filter(l=>Object.hasOwn(SPORTS_SERIES,l)||
    liveCollege[l]&&(winnersOnly||games.some(f=>f.league===l&&f.state==='live')));
- const [groups,{evidence,blocked,espnMarkets}]=await Promise.all([
-  Promise.all(leagues.map(l=>discovery(l,games,now,end,read,counters,winnersOnly))),scoreboard(games,read,clock)]);
+ const [groups,{evidence,blocked,espnMarkets,studyPrices}]=await Promise.all([
+  Promise.all(leagues.map(l=>discovery(l,games,now,end,read,counters,winnersOnly))),scoreboard(games,read,clock,intraday?.study===1)]);
  const all=groups.flat().filter(m=>!blocked.has(m.fixtureId)),idCount=countBy(all,m=>m.id),
   tokenCount=countBy(all.flatMap(m=>m.outcomes),o=>o.tokenId);
  let candidates=all.filter(m=>idCount[m.id]===1&&m.outcomes.every(o=>tokenCount[o.tokenId]===1));
@@ -661,5 +668,7 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  counters.fixtureCount=new Set(markets.map(m=>m.fixtureId)).size;
  counters.supportedFixtures=games.length;counters.espnFixtures=evidence.length;counters.blockedByEspn=blocked.size;
  counters.playerMarketsWithHistory=markets.filter(m=>m.evidence.player).length;
- return {markets,capturedAt:iso(at),coverage:counters};
+ return {markets,capturedAt:iso(at),coverage:counters,...(intraday?.study===1?{
+  studyPrices:studyPrices.filter(m=>!blocked.has(m.fixtureId)&&Date.parse(m.expiresAt)>at)
+ }:{})};
 }

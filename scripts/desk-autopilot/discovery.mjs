@@ -85,9 +85,10 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
  deadline.throwIfAborted();
  if(scan.liveOnly&&!fixtures.length&&!partial)return {state:'idle',slot};
  if(!fixtures.length)fail('no_fixtures');
- const book=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{}),...(scan.study===1?{study:1}:{})}});
+ const captureResult=await capture({fixtures,get:read,clock,intraday:{exclude,excludedFixtures,slot,...(scan.inPlay===true?{inPlay:true}:{}),...(scan.study===1?{study:1}:{})}});
  deadline.throwIfAborted();
- const coverage=book?.coverage;
+ const {studyPrices,...book}=captureResult??{};
+ const coverage=book.coverage;
  // The reference scoreboard can still return prices when the book provider
  // is down. A failed book read is not proof there were zero opportunities.
  if(!Array.isArray(book?.markets)||!book.markets.length||
@@ -133,7 +134,7 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
    try{
      const {paperEvidence}=await import('./paper-evidence.mjs');
      const limit=together(signal,AbortSignal.timeout(15000));
-     const facts=await paperEvidence(packet,windows,book.markets,{read:publicReads(get,limit),clock});
+     const facts=await paperEvidence(packet,windows,studyPrices??book.markets,{read:publicReads(get,limit),clock});
      if(!current(scan,clock()))fail('expired_scan');
      await postFeed(facts,{secret,signal:limit,get});
      study={teams:facts.teams.length,props:facts.items.filter(i=>i.form).length,prices:facts.items.filter(i=>i.reference).length};

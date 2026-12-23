@@ -304,3 +304,24 @@ test('verified half-point game totals require matching teams, both outcomes and 
    {description:total.description.replace('less than 212','less than 215')},{description:total.description.replace('Otters','Others')},
    {question:'1H Otters vs. Hawks: O/U 211.5'}])assert.deepEqual(await scan(patch),[]);
 });
+
+test('the paired research path recognizes the current ESPN provider without changing any control market',async()=>{
+ const change=d=>{d.espn.competitions[0].odds[0].provider={id:'100',name:'Draft Kings'};};
+ const ordinary=await run({change,intraday:{slot:T}});
+ const compared=await run({change,intraday:{slot:T,study:1}});
+ assert.deepEqual(compared.markets,ordinary.markets);
+ assert.deepEqual(compared.coverage,ordinary.coverage);
+ assert.equal(ordinary.studyPrices,undefined);
+ assert.equal(ordinary.espn.length,0);
+ assert.deepEqual(compared.studyPrices.map(m=>m.kind),['h2h','spreads']);
+ for(const invalidate of [
+   row=>row[0].provider.id='101',
+   row=>row[0].provider.name='Other',
+   row=>row[0].awayTeamOdds.team={...row[0].awayTeamOdds.team,id:'404'},
+   row=>row.push(structuredClone(row[0])),
+   row=>row[0].homeTeamOdds.team={...row[0].homeTeamOdds.team,displayName:'Unrelated'}
+ ]){
+   const out=await run({change:d=>{change(d);invalidate(d.espn.competitions[0].odds);},intraday:{slot:T,study:1}});
+   assert.deepEqual(out.studyPrices,[]);
+ }
+});
