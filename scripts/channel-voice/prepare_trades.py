@@ -45,7 +45,10 @@ class TradeWarmer:
         # Take the latest catalog as a whole. A revised price or reason gets
         # a new ID. Dropped lines and older standings leave the queue.
         self.done.intersection_update(lines)
-        self.missing.intersection_update(lines)
+        # A listener or another instance can finish a recording while
+        # the live show has the model. Recheck a miss once per catalog
+        # refresh, while keeping short retries off the network.
+        self.missing.clear()
         self.retry = {k: t for k, t in self.retry.items() if k in lines}
         # A live segment can occupy more than one refresh interval.
         # Preserve new work across interruptions until storage confirms it.

@@ -124,6 +124,19 @@ class WarmTrades(unittest.TestCase):
         self.assertEqual(set(self.saved), {self.first})
         self.assertEqual(self.storage.call_count, 2)
 
+    def test_external_completion_during_live_coverage_avoids_repeat_synthesis(self):
+        self.generate.return_value = None
+        self.warmer.step()
+        self.assertEqual(self.warmer.missing, {self.first})
+        self.saved[self.first] = self.clip
+        self.now += 17
+        self.warmer.step()
+        self.assertEqual(self.warmer.done, {self.first})
+        self.assertFalse(self.warmer.missing)
+        self.assertEqual(self.generate.call_count, 1)
+        self.assertEqual(self.storage.call_count, 2)
+        self.storage.assert_called_with(self.first)
+
     def test_failed_handoff_retries_from_memory(self):
         publish = self.storage.side_effect
         self.storage.side_effect = [False, TimeoutError()]
