@@ -4,15 +4,19 @@ import {fixtureSlot} from '../../public/desk-fixture-aliases.js';
 import {parseSchedule} from '../../scripts/desk-autopilot/schedule.mjs';
 import {MODEL} from '../../scripts/desk-autopilot/astra/analyze.mjs';
 import {auditLedger} from '../../scripts/desk-autopilot/astra/ledger.mjs';
-import {DAILY_BUDGET,MIN_BUY} from '../../scripts/desk-autopilot/astra/policy.mjs';
-import {deskPacing} from '../../scripts/desk-autopilot/astra/pacing.mjs';
+import {DAILY_BUDGET,MIN_BUY,purchaseBudget} from '../../scripts/desk-autopilot/astra/policy.mjs';
+import {deskFunds,deskPacing} from '../../scripts/desk-autopilot/astra/pacing.mjs';
 export {parseSchedule};
 const KEY=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const OWNERS=['dot','grok','muse','claude','neon'];
 const PT=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const hourPT=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit'});
 const minutePT=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',minute:'2-digit'});
-export const openingDue=now=>Number(hourPT.format(now))*60+Number(minutePT.format(now))>=390;
+const minutesPT=now=>Number(hourPT.format(now))*60+Number(minutePT.format(now));
+export const openingDue=now=>minutesPT(now)>=390;
+// Leave the first three five-minute rounds time to complete. After 8 PM
+// a quiet scan is expected on days without late live games.
+export const tradersDue=now=>minutesPT(now)>=375&&minutesPT(now)<1200;
 const fresh=(ts,now)=>Number.isFinite(ts)&&ts<=now+30000&&now-ts<=45*60000;
 export const dayAt=time=>PT.format(new Date(time));
 export const offsetDay=(day,offset)=>new Date(Date.parse(day+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
@@ -161,6 +165,77 @@ export async function inspectOpening(day,get=fetch){
   }catch{return {state:'ledger_mismatch'};}
 }
 
+// These accounts have independent books. A decision can be a pass and
+// new quotes alone can change asOf. Neither fills nor marks prove a review.
+const traders=['alex','claude','dot','grok','muse'];
+const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<1e-6;
+function traderState(a,{day,now,hostPacing},empty){
+  if(!a)return 'missing_account';
+  const start=Date.parse(a.started);
+  if(!Number.isFinite(start)||dayAt(start)!==day||start>now||a.bankroll!==DAILY_BUDGET||
+     !Array.isArray(a.fills)||a.fills.some(f=>!f)||!Array.isArray(a.reviews))return 'invalid_account';
+  const ledger={day,events:a.fills,cash:a.cash},budget=purchaseBudget(ledger);
+  if(![a.openCost,a.realizedPnl,a.cash].every(Number.isFinite)||a.cash<0||a.openCost<0||
+     !near(a.cash+a.openCost,DAILY_BUDGET+a.realizedPnl)||budget.purchases>DAILY_BUDGET||
+     !Object.keys(budget).every(k=>near(a[k],budget[k]))||
+     a.fills.some(f=>!['BUY','SELL','SETTLE'].includes(f.type)||!Number.isFinite(f.amount)||
+       f.type==='BUY'&&f.amount<MIN_BUY))return 'budget_mismatch';
+  const pace=deskPacing(day,now);
+  if(pace){
+    if(hostPacing?.day!==day||hostPacing.pregameLimit!==pace.pregameLimit||
+       !(hostPacing.released>=pace.pregameLimit&&hostPacing.released<=DAILY_BUDGET))return 'pacing_mismatch';
+    const funds=deskFunds(ledger,hostPacing,budget);
+    if(!['liveAvailable','liveReserved','pregameAvailable'].every(k=>near(a.pacing?.[k],funds[k]))||
+       (funds.beforePacing&&day>'2026-12-23'))return 'pacing_mismatch';
+  }
+  const r=a.activity;
+  if(!Number.isSafeInteger(r?.attempts)||!Number.isSafeInteger(r.decisions)||
+     r.decisions<0||r.attempts<r.decisions)return 'review_data_missing';
+  if(!r.decisions){
+    if(r.attempts)return 'review_unavailable';
+    if(a.fills.some(f=>f.type==='BUY'&&f.targetAt))return 'automatic_fill';
+    return empty?'no_markets':'no_review_confirmed';
+  }
+  const journal=a.reviews[0],applied=Date.parse(journal?.at);
+  if(![r.firstDecisionAt,r.lastDecisionAt,r.lastAttemptAt].every(Number.isSafeInteger)||
+     !(start<=r.firstDecisionAt&&r.firstDecisionAt<=r.lastDecisionAt&&
+       r.lastDecisionAt<=r.lastAttemptAt&&r.lastAttemptAt<=now)||minutesPT(r.firstDecisionAt)<360)
+    return 'invalid_review_time';
+  if(!(applied>=r.firstDecisionAt&&applied<=r.lastDecisionAt&&Array.isArray(journal.items)&&journal.items.length&&
+       journal.items.every(item=>['buy','sell','hold','skip'].includes(item?.action)))||
+     (applied<r.lastDecisionAt&&now-r.lastDecisionAt>180000))return 'journal_unconfirmed';
+  // An inactive account may have exhausted its budget or lack fresh
+  // quotes. Flag a long gap only with evidence of failed requests.
+  if(r.attempts-r.decisions>=2&&r.lastAttemptAt-r.lastDecisionAt>=15*60000&&
+     now-r.lastAttemptAt<10*60000)return 'reviews_interrupted';
+  return 'reviewed';
+}
+
+export async function inspectTraders(now=Date.now(),get=fetch){
+  const day=dayAt(now);
+  if(!tradersDue(now))return {day,ready:true,state:'not_due'};
+  try{
+    const book=JSON.parse(await read('https://watchthedesk.com/api/desk-autopilot/competition?day='+day,get));
+    if(book?.day!==day||!Number.isSafeInteger(book.now)||Math.abs(now-book.now)>60000||
+       !Array.isArray(book.accounts))return {day,ready:false,state:'stale_competition'};
+    const scan=book.hostScan;
+    const scanning=Number.isSafeInteger(scan?.at)&&scan.at<=book.now&&book.now-scan.at<30*60000&&
+      Number.isSafeInteger(scan.count)&&scan.count>=0;
+    const agents={};
+    for(const who of traders){
+      const matches=book.accounts.filter(a=>a?.who===who);
+      agents[who]=matches.length>1?'duplicate_account':traderState(matches[0],book,scanning&&scan.count===0);
+    }
+    const end=book.hostPriceEnd;
+    const pricing=!Number.isSafeInteger(end)?'unknown':end<=book.now?'expired':
+      end-book.now<=7*86400000?'expiring':'current';
+    const ready=scanning&&['current','expiring'].includes(pricing)&&
+      Object.values(agents).every(state=>['reviewed','no_markets','automatic_fill'].includes(state));
+    return {day,ready,scanning,markets:scanning?scan.count:null,pricing,
+      ...(Number.isSafeInteger(end)?{priceEnd:new Date(end).toISOString()}:{}),agents};
+  }catch{return {day,ready:false,state:'competition_unavailable'};}
+}
+
 export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false}={}){
  const site='https://watchthedesk.com', schedule=site+'/desk-schedule.js';
  const days=targetDays(now,postRollover);
@@ -184,8 +259,16 @@ export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false
  return report;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- liveReadiness({postRollover:process.argv.includes('--post-rollover')}).then(async value=>{
-  if(value.scheduledCheck?.needsAstra&&!process.argv.includes('--picks-only')){
+ const picksOnly=process.argv.includes('--picks-only');
+ const report=process.argv.includes('--traders-only')&&!picksOnly?inspectTraders():
+   liveReadiness({postRollover:process.argv.includes('--post-rollover')});
+ report.then(async value=>{
+  if(value.scheduledCheck&&!picksOnly){
+   const traders=await inspectTraders(Date.parse(value.checkedAt));
+   value.scheduledCheck.traders=traders;
+   value.ready=value.ready&&traders.ready;
+  }
+  if(value.scheduledCheck?.needsAstra&&!picksOnly){
    const opening=await inspectOpening(value.status[0].day);
    const published=opening.state==='verified',pass=published&&opening.decision==='pass';
    const age=Date.now()-Date.parse(opening.asOf);

@@ -26,3 +26,17 @@ The scheduled task adds `--ensure`. It waits for pending work on `main`, checks 
 * A cash fallback, inconsistent ledger or incomplete publication needs investigation. Preserve the book and its receipts.
 * The task records its attempt in `work/astra-mornings/` before submission and follows the run ID returned by [GitHub’s dispatch endpoint](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event). If the response is lost, it keeps checking the public book. Leave the marker in place and inspect the signed run history before intervening.
 * A pricing warning calls for a review of the existing Astra rate card. The task cannot extend it or change spending limits.
+
+## The other five traders
+
+Alex, Claude, Dot, Grok and Muse each start with $100 in paper funds per Pacific day. Alex uses Neon's forecasts. The authenticated scanner opens missing accounts before returning the day's contracts. Market discovery and validated current-day prices also check for missing accounts. Each check preserves existing balances and past positions. The scanner operates independently of visitors and Astra's opening.
+
+Starting at 6 AM Pacific, each five-minute window can commission one round of independent reviews of eligible prices. After 8 PM only live markets qualify. A trader can hold or pass. Each purchase must clear the $5 minimum, the pacing rules and the remaining daily allowance. Sales and payouts do not replenish that allowance. A failed or uncertain request keeps its reservation.
+
+To verify the accounts without triggering a review, run
+
+```sh
+node desk-recovery/nightly/readiness.mjs --traders-only
+```
+
+The scheduled readiness check includes these results from 6:15 AM until 8 PM Pacific. Forecast-only checks remain separate. A recorded pass counts as a review. A verified automatic entry and a fresh search with no markets are reported separately. A missing decision with listed markets calls for a check of the scanner, executable quotes, provider access and the existing price and spending limits. Preserve the books and let the authenticated scanner use the next eligible window.
