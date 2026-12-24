@@ -111,6 +111,25 @@ export function contextFor(player,team,opponent,metric,ownGames,oppGames,injurie
  return {usage,defense};
 }
 
+// A box can show five active players while still naming the wrong five.
+// An explicit substitution for this player in this period can veto that
+// flag. Never carry a lineup across quarters or invent one from missing plays.
+function agreesWithSubstitution(plays,live,player){
+ if(!Array.isArray(plays))return true;
+ const last=plays.findLast(e=>e?.type?.text==='Substitution'&&e.period?.number===live.period&&
+   Array.isArray(e.participants)&&e.participants.some(p=>p?.athlete?.id===player.id));
+ if(!last)return true;
+ const ids=last.participants.map(p=>p?.athlete?.id);
+ const seconds=clock=>{
+   const m=/^(?:(\d{1,2}):)?([0-5]?\d(?:\.\d+)?)$/.exec(clock);
+   return m?Number(m[1]??0)*60+Number(m[2]):NaN;
+ };
+ const left=seconds(last.clock?.displayValue);
+ return last.team?.id===player.teamId&&ids.length===2&&ids.every(id)&&ids[0]!==ids[1]&&
+   (ids[0]===player.id)===player.onCourt&&left<=720&&left>=seconds(live.clock)&&
+   (last.wallclock==null||Date.parse(last.wallclock)<=Date.parse(live.observedAt));
+}
+
 // Reuse the exact timestamped ESPN response that produced the signed live
 // score. The normal quote and its independent validation stay unchanged.
 export function trackFor(p,q,box,now){
@@ -149,7 +168,7 @@ export function trackFor(p,q,box,now){
    if(points!==l[side]||active!==5)return;
    totals.push(round(minuteSum));
  }
- if(!selected)return;
+ if(!selected||!agreesWithSubstitution(box.data.plays,l,selected))return;
  const {id:playerId,teamId,minutes,fga,tpa,fta,turnovers,fouls,onCourt,starter}=selected;
  return {playerId,teamId,event:l.eventId,metric:p.metric,actual:l.actual,clock:l.clock,period:l.period,
    observedAt:l.observedAt,minutes,fga,tpa,fta,turnovers,fouls,onCourt,starter,totals};

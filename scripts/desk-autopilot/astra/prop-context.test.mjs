@@ -62,6 +62,30 @@ test('clock, shirt, status, shooting arithmetic, score and minutes cannot be gue
  const g=box().boxscore.players[0].statistics[0];g.athletes[0].stats[0]='11:30';
  assert.equal(boxPlayer(g,g.athletes[0]).minutes,11.5);
 });
+test('a substitution can disprove a plausible active five without altering the ordinary quote',async()=>{
+ const {p,q,box}=fixture(),unchanged=structuredClone(q);
+ const change=(incoming,outgoing,period=2,time='7:00')=>({type:{text:'Substitution'},team:{id:'1'},
+   participants:[incoming,outgoing].map(id=>({athlete:{id}})),period:{number:period},clock:{displayValue:time},wallclock:iso(now-5000)});
+ const leaving=change('110','100'),entering=change('100','110'),other=change('111','112');
+ for(const plays of [[leaving],[leaving,other],[entering,leaving],[change('100','110',2,'5:00')],
+     [{...entering,team:{id:'2'}}],[{...entering,wallclock:iso(now+60000)}],[change('100','100')]]){
+   box.data.plays=plays;
+   assert.equal(trackFor(p,q,box,now),undefined);
+   const sample={quote:q};
+   await attachTracking([sample],[p],new Map([[source,Promise.resolve(box)]]),now);
+   assert.equal(sample.track,undefined);assert.deepEqual(sample.quote,unchanged);
+ }
+ for(const plays of [[leaving,entering],[other],[change('110','100',1)],[],undefined]){
+   box.data.plays=plays;assert.equal(trackFor(p,q,box,now)?.onCourt,true);
+ }
+ // Check the bench case with a substitute on the court.
+ const athletes=box.data.boxscore.players[0].statistics[0].athletes;
+ const bench=structuredClone(athletes[0]);bench.athlete={id:'110',displayName:'Bench'};
+ bench.stats=bench.stats.map(x=>x.includes('-')?'0-0':'0');bench.starter=false;
+ athletes[0].active=false;athletes.push(bench);
+ box.data.plays=[leaving];assert.equal(trackFor(p,q,box,now)?.onCourt,false);
+ box.data.plays=[entering];assert.equal(trackFor(p,q,box,now),undefined);
+});
 test('one signed sample negotiates optional tracking without extra reads or changed prices',async()=>{
  for(const mode of ['old','new','bad']){
    const f=fixture(),posts=[];
