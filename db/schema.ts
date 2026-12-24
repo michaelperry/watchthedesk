@@ -151,6 +151,19 @@ export const leanDailyEditions = sqliteTable('desk_lean_daily_editions', {
   snapshotHash: text('snapshot_hash').notNull(),
 });
 
+export const leanDailyReadiness = sqliteTable('desk_lean_daily_readiness', {
+  day: text().primaryKey(),
+  checkedMs: integer('checked_ms').notNull(),
+  expiresMs: integer('expires_ms').notNull(),
+  sourcePolicyId: text('source_policy_id').notNull(),
+  ratesSha256: text('rates_sha256').notNull(),
+  budgetScope: text('budget_scope').notNull(),
+  verifiedCanaryId: text('verified_canary_id').notNull(),
+}, (t) => [
+  check('desk_lean_readiness_expiry', sql`${t.expiresMs} > ${t.checkedMs}`),
+  check('desk_lean_readiness_scope', sql`${t.budgetScope} = 'all-desk-metered'`),
+]);
+
 export const budgetCutover = sqliteTable('desk_budget_cutover', {
   day: text().primaryKey(),
   verifiedMs: integer('verified_ms').notNull(),
@@ -178,6 +191,46 @@ export const sportsbookPaperEditions = sqliteTable('desk_sportsbook_paper_editio
   payload: text().notNull(),
   sha256: text().notNull(),
 });
+
+// Recurring Picks staging shares reservations with the paper simulator.
+export const picksWaves = sqliteTable('desk_picks_waves', {
+  targetDay: text('target_day').notNull(),
+  wave: text().notNull(),
+  claimedMs: integer('claimed_ms').notNull(),
+  manifestSha: text('manifest_sha').notNull(),
+}, (t) => [primaryKey({columns: [t.targetDay, t.wave]})]);
+
+export const picksBatches = sqliteTable('desk_picks_batches', {
+  id: text().primaryKey().references(() => modelBudgetReservations.id),
+  targetDay: text('target_day').notNull(),
+  wave: text().notNull(),
+  anchor: text().notNull(),
+  state: text().notNull(),
+  requestIds: text('request_ids').notNull(),
+  providerRequest: text('provider_request'),
+  terminalMs: integer('terminal_ms'),
+});
+
+export const picksSlotHolds = sqliteTable('desk_picks_slot_holds', {
+  targetDay: text('target_day').notNull(),
+  fixtureId: text('fixture_id').notNull(),
+  anchor: text().notNull(),
+  batchId: text('batch_id').notNull().references(() => picksBatches.id),
+}, (t) => [primaryKey({columns: [t.targetDay, t.fixtureId, t.anchor]})]);
+
+export const picksInbox = sqliteTable('desk_picks_inbox', {
+  fixtureId: text('fixture_id').notNull(),
+  day: text().notNull(),
+  anchor: text().notNull(),
+  startsMs: integer('starts_ms').notNull(),
+  receiptMs: integer('receipt_ms').notNull(),
+  batchId: text('batch_id').notNull().references(() => picksBatches.id),
+  manifestSha: text('manifest_sha').notNull(),
+  pickJson: text('pick_json').notNull(),
+}, (t) => [
+  primaryKey({columns: [t.fixtureId, t.day, t.anchor]}),
+  index('desk_picks_inbox_by_day').on(t.day, t.fixtureId),
+]);
 
 // Autopilot jobs can run on a different Pacific date from the slate they cover.
 export const autoDays = sqliteTable('desk_auto_days', {
