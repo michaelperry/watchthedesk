@@ -340,3 +340,32 @@ test('an excluded NBA prop can refresh its history without changing a quote slot
  await appendPlayerEvidence(facts,[{...target,game,recent:10}],{clock,read:()=>assert.fail('no schedule expected')});
  assert.deepEqual(facts,original);
 });
+
+test('only a signed acknowledgement can request the prop supplement and its failure cannot resend an accepted scan',async()=>{
+ const target={event:'42',fixtureId:'nba-espn-42',home:'East Bay Storm',away:'West River Otters',player:'Jordan Example',
+   teamId:'1',playerId:'100',homeId:'1',awayId:'2',metric:'blocks',key:'b'.repeat(64),startsAt:new Date(clock()+7200000).toISOString()};
+ for(const mode of ['supported','rejected','old']){
+   const posted=[],reads=[];
+   const get=async(url,init)=>{
+     if(url!==endpoint){
+       reads.push(url);
+       assert.equal(init.headers.authorization,undefined);assert.equal(init.method,'GET');
+       assert.equal(posted.length,2);
+       return Response.json({}, {status:503});
+     }
+     const data=JSON.parse(init.body);posted.push(data);
+     if(data.action==='discovery')return Response.json({ok:true,scan});
+     if(data.action==='scan')return Response.json({ok:true,accepted:1,...(mode==='old'?{}:{propResearch:{version:1,targets:[target]}})});
+     return mode==='rejected'?new Response(null,{status:409}):Response.json({ok:true});
+   };
+   const result=await scanOnce({...source,get,prepare:()=>({eligible,candidates:[candidate]})});
+   assert.equal(result.submitted,1);assert.equal(result.state,'sent');
+   assert.deepEqual(posted[1],{action:'scan',eligible,candidates:[candidate],day,slot});
+   assert.equal(posted.length,mode==='old'?2:3);assert.equal(reads.length,mode==='old'?0:1);
+   if(mode!=='old'){
+     assert.equal(posted[2].action,'prop-research');assert.equal(posted[2].items[0].unverified,'schedule');
+     assert.doesNotMatch(JSON.stringify(posted[2]),/Jordan Example|pm:|probability|secret/);
+     assert.deepEqual(result.props,mode==='rejected'?{deferred:true}:{requested:1,observed:0,histories:0});
+   }
+ }
+});

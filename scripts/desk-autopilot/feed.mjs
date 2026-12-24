@@ -5,7 +5,7 @@ import {setTimeout as wait} from 'node:timers/promises';
 
 export async function sample({secret,signal,get=fetch,read=getQuotes,follow}){
  const post=data=>postFeed(data,{secret,signal,get});
- const {sets,research}=await post({action:'contracts'});
+ const {sets,research,propTracking}=await post({action:'contracts'});
  if(!Array.isArray(sets)||sets.length>4)throw Error('invalid_contracts');
  let accepted=0,requested=0,live=false;
  const scoreCache=new Map();
@@ -27,7 +27,18 @@ export async function sample({secret,signal,get=fetch,read=getQuotes,follow}){
    if(signal.aborted)break;
    const samples=quotes.map((quote,i)=>quote&&positions[i]?{marketId:positions[i].marketId,tokenId:positions[i].tokenId,quote}:null);
    if(!samples.some(Boolean)&&!playing)continue;
-   const x=await post({action:'samples',day,samples});
+   const packet={action:'samples',day,samples};
+   if(propTracking===1&&playing&&samples.some((s,i)=>s?.quote?.live&&positions[i].kind==='player_prop'&&positions[i].league==='nba')){
+     // No extra live reads. If the supplement is unavailable or would push
+     // the acknowledged contracts over the wire limit, send ordinary quotes.
+     try{
+       const {attachTracking}=await import('./astra/prop-context.mjs');
+       const copy=samples.map(s=>s&&{...s});
+       await attachTracking(copy,positions,scoreCache,Date.now());
+       if(Buffer.byteLength(JSON.stringify({...packet,samples:copy}))<=64000)packet.samples=copy;
+     }catch{/* Optional evidence cannot suppress the sampler. */}
+   }
+   const x=await post(packet);
    if(!Number.isSafeInteger(x.accepted)||x.accepted<0||x.accepted>samples.filter(Boolean).length)throw Error('invalid_feed');
    accepted+=x.accepted;
  }

@@ -167,7 +167,21 @@ export async function scanOnce({secret,signal,get=fetch,clock=Date.now,discover,
        ...(ack.studyProps?.length?{requested:ack.studyProps.length,refreshed:facts.extras?.length??0}:{})};
    }catch{study={deferred:true};}
  }
- return {state:'sent',day,slot,eligible,submitted:packet.candidates.length,...(study?{study}:{}),
+ // The prop experiment is isolated from both shortlists. A failed
+ // supplement must not change the first acknowledgement or trigger a retry.
+ let props;
+ if(ack.propResearch?.version===1&&ack.propResearch.targets?.length){
+   try{
+     const {propResearch}=await import('./prop-research.mjs');
+     const limit=together(signal,AbortSignal.timeout(30000));
+     const facts=await propResearch(packet,ack.propResearch,{read:publicReads(get,limit),clock});
+     if(!current(scan,clock()))fail('expired_scan');
+     await postFeed(facts,{secret,signal:limit,get});
+     props={requested:facts.items.length,observed:facts.items.filter(r=>r.rows).length,
+       histories:facts.items.filter(r=>r.rows?.length>=12).length};
+   }catch{props={deferred:true};}
+ }
+ return {state:'sent',day,slot,eligible,submitted:packet.candidates.length,...(study?{study}:{}),...(props?{props}:{}),
    trimmed:plan.candidates.length-packet.candidates.length,fixtures:fixtures.length,partial,
    failedReads:nonnegative(book.coverage?.failedReads)?book.coverage.failedReads:0};
 }
