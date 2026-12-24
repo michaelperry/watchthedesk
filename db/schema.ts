@@ -151,6 +151,19 @@ export const leanDailyEditions = sqliteTable('desk_lean_daily_editions', {
   snapshotHash: text('snapshot_hash').notNull(),
 });
 
+export const leanDailyReadiness = sqliteTable('desk_lean_daily_readiness', {
+  day: text().primaryKey(),
+  checkedMs: integer('checked_ms').notNull(),
+  expiresMs: integer('expires_ms').notNull(),
+  sourcePolicyId: text('source_policy_id').notNull(),
+  ratesSha256: text('rates_sha256').notNull(),
+  budgetScope: text('budget_scope').notNull(),
+  verifiedCanaryId: text('verified_canary_id').notNull(),
+}, (t) => [
+  check('desk_lean_readiness_expiry', sql`${t.expiresMs} > ${t.checkedMs}`),
+  check('desk_lean_readiness_scope', sql`${t.budgetScope} = 'all-desk-metered'`),
+]);
+
 export const budgetCutover = sqliteTable('desk_budget_cutover', {
   day: text().primaryKey(),
   verifiedMs: integer('verified_ms').notNull(),
