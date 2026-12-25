@@ -10,7 +10,10 @@ from piper_tts.phonemize_espeak import EspeakPhonemizer
 
 RATE = 24000
 CAST = {'alex': 'af_heart', 'grok': 'am_michael', 'claude': 'am_puck',
-        'muse': 'af_sarah', 'dot': 'am_onyx'}
+        'muse': 'af_sarah', 'dot': 'am_onyx', 'lena': 'bf_emma', 'marcus': 'bm_lewis'}
+# Different voices and natural cadences at synthesis time. The model's
+# existing duration ceiling still applies to a longer scheduled line.
+LEAD_TEMPO = {'lena': 1.045, 'marcus': .955}
 styles = {name: np.fromfile(key+'.bin', dtype=np.float32).reshape(-1, 1, 256)
           for name, key in CAST.items()}
 with open('tokenizer.json') as f:
@@ -49,7 +52,7 @@ def spoken_text(text):
     return text
 
 
-def phonemes(text):
+def phonemes(text, language='en-us'):
     text = spoken_text(text)
     text = re.sub(r'(?<=\d)%', ' percent', text).replace('’', "'").replace('−', '-')
     text = re.sub(r'\b(\d+)¢', r'\1 cents', text)
@@ -61,7 +64,9 @@ def phonemes(text):
     text = re.sub(r'\bMurray\b', 'Murry', text)
     text = re.sub(r'\bGrok\b', 'Grock', text)
     text = re.sub(r'\bPolymarket\b', 'Poly Market', text)
-    ipa = ' '.join(''.join(line) for line in phonemizer.phonemize('en-us', text))
+    ipa = ' '.join(''.join(line) for line in phonemizer.phonemize(language, text))
+    if language == 'en':
+        ipa = ipa.replace('əʊ', 'Q')
     for src, dst in [('tʃ', 'ʧ'), ('dʒ', 'ʤ'), ('oʊ', 'O'), ('aɪ', 'I'), ('aʊ', 'W'),
                      ('ɔɪ', 'Y'), ('eɪ', 'A'), ('ɐ', 'ə'), ('ː', '')]:
         ipa = ipa.replace(src, dst)
@@ -75,7 +80,7 @@ def phonemes(text):
 # The browser only needs visible articulations. Run lengths are 25 ms each,
 # including punctuation and both boundary tokens. No second alignment model.
 SHAPES = {c: kind for kind, group in {
-    'm': 'mbp', 'f': 'fv', 's': 'szʃʒʧʤ', 'o': 'wʊuOɔW', 'e': 'iɪɛA',
+    'm': 'mbp', 'f': 'fv', 's': 'szʃʒʧʤ', 'o': 'wʊuOɔWQɒ', 'e': 'iɪɛA',
     'a': 'æɑaʌI', 't': 'ltdnθð', 'r': 'ɹɜɚ', 'q': 'əᵻY'
 }.items() for c in group}
 
@@ -99,14 +104,14 @@ def render(who, text):
 def synthesize(who, text, options=None):
     if who not in CAST or not 0 < len(text) <= 360:
         raise ValueError('Invalid line')
-    phones = phonemes(text)
+    phones = phonemes(text, 'en' if who in LEAD_TEMPO else 'en-us')
     if not 0 < len(phones) <= 300:
         raise ValueError('Invalid pronunciation')
     tokens = [0, *(vocab[c] for c in phones), 0]
     wave, frames = voice.run(None, {
         'input_ids': np.array([tokens], dtype=np.int64),
         'style': styles[who][len(phones)-1],
-        'speed': np.array([.97], dtype=np.float32),
+        'speed': np.array([LEAD_TEMPO.get(who, .97)], dtype=np.float32),
     }, run_options=options)
     samples = wave[0]
     if not np.isfinite(samples).all() or len(samples) != int(frames.sum()) * 600:
@@ -121,4 +126,4 @@ def synthesize(who, text, options=None):
     encoder.set_bit_rate(64)
     encoder.set_quality(2)
     audio = bytes(encoder.encode(pcm) + encoder.flush())
-    return audio, timing_track(phones, frames) if who == 'alex' else ''
+    return audio, timing_track(phones, frames) if who == 'alex' or who in LEAD_TEMPO else ''

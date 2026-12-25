@@ -6,6 +6,15 @@ The shared show reads the current public program at https://watchthedesk.com/des
 
 [Hexgrad Kokoro 82M v1.0](https://huggingface.co/hexgrad/Kokoro-82M) supplies five synthetic voices for Alex, Grok, Claude, Muse and Dot through the [ONNX Community export](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). The build verifies the pinned assets and modifies the local graph to expose token durations and bound speaking tempo before synthesis. Piper supplies the English eSpeak phonemizer. The client gets MP3 audio only, plus an optional X-Desk-Mouth header for Alex. Its letter and number pairs encode mouth shapes and durations in 25 ms frames, starting before MP3 encoding. The browser can use the acoustic signal alone if the header is unavailable.
 
+The optional Lena and Marcus presenters use the same model and license,
+with the `bf_emma` and `bm_lewis` styles and separate speaking rates. Add
+`-lena` or `-marcus` just before `.mp3` on a published lead clip. Each
+variant has its own cache entry and mouth timing. The same suffix on a
+direct address changes only the salutation. Unrelated analyst lines
+remain shared. The normal producer still records the default program
+only. The optional close and prepared reads cannot start inference.
+Trade variants verify the original catalog entry before choosing a reader.
+
 Run `python -m unittest test_speech` after the build to check the local voices and timing without a network request.
 
 ## Live show preparation

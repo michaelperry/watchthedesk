@@ -9,8 +9,22 @@ from time import monotonic
 from urllib.request import Request, urlopen
 
 CATALOG = 'https://watchthedesk.com/desk/trade-lines'
-KEY = re.compile(r'/trade/([0-9a-f]{64})\.mp3(\?prepared=1)?')
+KEY = re.compile(r'/trade/([0-9a-f]{64})(?:-(lena|marcus))?\.mp3(\?prepared=1)?')
 CAST = frozenset(('alex', 'claude', 'dot', 'muse', 'grok'))
+
+
+def with_presenter(line, lead):
+    """Only a published lead line or a direct handoff can vary by viewer."""
+    who, text = line
+    if not lead:
+        return line
+    if lead not in ('lena', 'marcus'):
+        raise ValueError('Unknown presenter')
+    if who == 'alex':
+        return lead, text
+    if text.startswith('Alex,'):
+        return who, lead.title() + text[4:]
+    raise ValueError('Not a lead line')
 
 
 def read_program():
@@ -58,14 +72,14 @@ class TradeAudio:
             if checked >= self.loaded:
                 self.loaded, self.lines = checked, lines
 
-    def _produce(self, key):
+    def _produce(self, key, lead):
         now = self.clock()
         with self.guard:
             refresh = now - self.loaded >= (20 if key in self.lines else 5)
         if refresh:
             self.update({}, now)
             self.update(self.catalog(), now)
-        who, text = verified_line(key, self.lines[key])
+        who, text = with_presenter(verified_line(key, self.lines[key]), lead)
         return self.submit(who, text).result()
 
     def remember(self, key, clip):
@@ -88,9 +102,9 @@ class TradeAudio:
         self.remember(key, clip)
         return True
 
-    def _render(self, key):
+    def _render(self, key, receipt, lead):
         try:
-            clip = self._produce(key)
+            clip = self._produce(receipt, lead)
             self.remember(key, clip)
             return clip
         finally:
@@ -101,7 +115,8 @@ class TradeAudio:
         match = KEY.fullmatch(path)
         if not match:
             raise ValueError('Invalid trade clip')
-        key = match[1]
+        receipt, lead, prepared = match.groups()
+        key = (receipt, lead) if lead else receipt
         # Two selections can wait behind the current recording. Submit only
         # one at a time to the shared voice model so a new live cue can cut
         # in between them. Requests for the same line share a single job.
@@ -112,11 +127,11 @@ class TradeAudio:
             # A retiring process may ask the website to collect a clip
             # that lives in its own memory. On a replacement process this
             # must be an immediate miss, never a new foreground request.
-            if match[2]:
+            if prepared:
                 return None
             if key not in self.pending:
                 if len(self.pending) >= 3:
                     raise TimeoutError('Busy')
-                self.pending[key] = self.serial.submit(self._render, key)
+                self.pending[key] = self.serial.submit(self._render, key, receipt, lead)
             job = self.pending[key]
         return job.result(timeout=9)

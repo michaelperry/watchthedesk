@@ -8,12 +8,12 @@ from threading import Lock
 from time import monotonic, time
 from urllib.request import Request, urlopen
 
-from trade_clips import CAST
+from trade_clips import CAST, with_presenter
 
 SITE = 'https://watchthedesk.com/desk/'
 MINUTE = 60000
 OFFSETS = (0, 10, 20, 30, 40, 50, 55)
-AIR = re.compile(r'/air/([0-9]{13})/(0|10|20|30|40|50|55)\.mp3(\?prepared=1)?')
+AIR = re.compile(r'/air/([0-9]{13})/(0|10|20|30|40|50|55)(?:-(lena|marcus))?\.mp3(\?prepared=1)?')
 
 
 def now_ms():
@@ -30,7 +30,9 @@ def address(path, now):
     if match:
         start, at = int(match[1]), int(match[2])
         if not start % MINUTE and -15000 <= now-start < MINUTE:
-            return start, at, bool(match[3])
+            if match[3]:
+                return start, at, bool(match[4]), match[3]
+            return start, at, bool(match[4])
     raise ValueError('Outside the broadcast window')
 
 
@@ -82,13 +84,14 @@ class LiveAudio:
         self.guard, self.serial = Lock(), Lock()
 
     def _remember(self, key, clip, began):
-        start, at = key
+        start, at = key[:2]
         with self.guard:
             self.ready[key] = clip
-            if len(self.ready) > 24:
+            if len(self.ready) > 64:
                 del self.ready[next(iter(self.ready))]
         lead = (start+at*1000-now_ms())/1000
-        print(f'clip {at}: {len(clip[0])/8000:.2f}s in {monotonic()-began:.2f}s, lead {lead:.2f}s', flush=True)
+        presenter = ' ' + key[2] if len(key) == 3 else ''
+        print(f'clip {at}{presenter}: {len(clip[0])/8000:.2f}s in {monotonic()-began:.2f}s, lead {lead:.2f}s', flush=True)
         return clip
 
     def close(self, start):
@@ -107,8 +110,8 @@ class LiveAudio:
         self.closes.move_to_end(line)
         return self._remember((start, 55), clip, began)
 
-    def recording(self, start, at, prepared=False, *, background=False):
-        key = (start, at)
+    def recording(self, start, at, prepared=False, lead=None, *, background=False):
+        key = (start, at, lead) if lead else (start, at)
         with self.guard:
             if prepared or at == 55 or key in self.ready:
                 return self.ready.get(key)
@@ -120,7 +123,7 @@ class LiveAudio:
                     return self.ready[key]
             if background and now_ms() >= expires(start, at):
                 return None
-            line = self.script(start)[at]
+            line = with_presenter(self.script(start)[at], lead)
             began = monotonic()
             clip = self.submit(*line).result()
             return self._remember(key, clip, began)

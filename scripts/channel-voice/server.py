@@ -37,6 +37,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.send_header('X-Desk-Trade-Ready', warmer.coverage)
             self.send_header('X-Desk-Live-Ready', broadcast.coverage)
+            self.send_header('X-Desk-Presenters', 'alex,lena,marcus')
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             return

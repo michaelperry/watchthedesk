@@ -21,6 +21,26 @@ def finished(clip=CLIP):
 
 
 class PublishedMinutes(unittest.TestCase):
+    def test_presenters_share_one_clip_each_and_keep_the_original_intact(self):
+        audio = LiveAudio(Mock(side_effect=lambda who, text: finished((who.encode(), 'x1'))),
+                          Mock(), lambda _: {0: ('alex', 'Here we go.'), 10: ('dot', 'Alex, why?'),
+                                             20: ('dot', 'Alex picked Miami.')})
+        def get(name):
+            return audio.recording(*address(f'/air/{NEXT}/{name}', NEXT))
+        self.assertIsNone(get('0-lena.mp3?prepared=1'))
+        self.assertIsNone(get('55-marcus.mp3'))
+        for name in ('lena', 'marcus', 'alex', 'lena'):
+            file = '0.mp3' if name == 'alex' else f'0-{name}.mp3'
+            self.assertEqual(get(file)[0], name.encode())
+            self.assertEqual(get(file+'?prepared=1')[0], name.encode())
+        self.assertEqual(audio.submit.call_count, 3)
+        get('10-lena.mp3')
+        audio.submit.assert_called_with('dot', 'Lena, why?')
+        for name in ('20-marcus.mp3', '0-muse.mp3', '0-alex.mp3', '0-lena.mp3?text=test'):
+            with self.assertRaises(ValueError):
+                get(name)
+        self.assertEqual(audio.submit.call_count, 4)
+
     def setUp(self):
         program.cache_clear()
         self.addCleanup(program.cache_clear)

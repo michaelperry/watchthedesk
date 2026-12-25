@@ -26,7 +26,7 @@ class SpeechTest(unittest.TestCase):
 
     def test_cast_and_alignment(self):
         text = 'Can Murray score twenty five points against the Clippers?'
-        self.assertEqual(set(CAST), {'alex', 'grok', 'claude', 'muse', 'dot'})
+        self.assertEqual(set(CAST), {'alex', 'grok', 'claude', 'muse', 'dot', 'lena', 'marcus'})
         self.assertEqual(len(set(CAST.values())), len(CAST))
         clips = set()
         for who in CAST:
@@ -36,7 +36,7 @@ class SpeechTest(unittest.TestCase):
             self.assertGreater(len(audio), 8000)
             self.assertLess(len(audio), 120000)
             self.assertIs(render(who, text)[0], audio)
-            if who == 'alex':
+            if who in ('alex', 'lena', 'marcus'):
                 self.assertIn('m', track)
                 self.assertRegex(track, r'^(?:[maefostrqx]\d+)+$')
                 seconds = sum(map(int, re.findall(r'\d+', track))) / 40

@@ -38,6 +38,15 @@ class TestTrades(unittest.TestCase):
         self.reader.assert_not_called()
         self.submit.assert_not_called()
 
+    def test_presenter_is_selected_after_verifying_the_same_receipt(self):
+        for name in ('lena', 'marcus', 'lena', 'alex'):
+            path = self.path if name == 'alex' else self.path.replace('.mp3', f'-{name}.mp3')
+            self.voice.clip(path)
+        self.assertEqual([c.args for c in self.submit.call_args_list],
+                         [(s, self.line['text']) for s in ('lena', 'marcus', 'alex')])
+        with self.assertRaises(ValueError):
+            self.voice.clip(self.path.replace('.mp3', '-dot.mp3'))
+
     def test_cross_instance_handoff_only_reads_ready_clips(self):
         prepared = self.path + '?prepared=1'
         self.assertIsNone(self.voice.clip(prepared))
