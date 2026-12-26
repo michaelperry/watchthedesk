@@ -81,7 +81,7 @@ class LiveAudio:
         self.submit, self.idle, self.script = submit, idle, script
         self.ready = {}
         self.closes = OrderedDict()
-        self.guard, self.serial = Lock(), Lock()
+        self.guard, self.pending = Lock(), {}
 
     def _remember(self, key, clip, began):
         start, at = key[:2]
@@ -115,18 +115,34 @@ class LiveAudio:
         with self.guard:
             if prepared or at == 55 or key in self.ready:
                 return self.ready.get(key)
-        # Coalesce a first listener and the producer. A cache hit (including
-        # collection from the site) never queues behind another recording.
-        with self.serial:
+            pending = self.pending.get(key)
+        if pending is not None:
+            return pending.result()
+        # VoiceLane already serializes inference. Queue each published
+        # recording once. A listener retry (including a direct fallback)
+        # must join the original job, never wait behind the next speaker.
+        line = with_presenter(self.script(start)[at], lead)
+        with self.guard:
+            if key in self.ready:
+                return self.ready[key]
+            pending = self.pending.get(key)
+            first = pending is None
+            if first:
+                if background and now_ms() >= expires(start, at):
+                    return None
+                # At most one outstanding turn per alternate presenter.
+                # Leave room for the producer's next scheduled recording.
+                if lead and any(k[2:] == (lead,) for k in self.pending):
+                    raise TimeoutError('Presenter busy')
+                began = monotonic()
+                pending = self.pending[key] = self.submit(*line)
+        if not first:
+            return pending.result()
+        try:
+            return self._remember(key, pending.result(), began)
+        finally:
             with self.guard:
-                if key in self.ready:
-                    return self.ready[key]
-            if background and now_ms() >= expires(start, at):
-                return None
-            line = with_presenter(self.script(start)[at], lead)
-            began = monotonic()
-            clip = self.submit(*line).result()
-            return self._remember(key, clip, began)
+                del self.pending[key]
 
 
 class LiveWarmer:

@@ -21,6 +21,35 @@ def finished(clip=CLIP):
 
 
 class PublishedMinutes(unittest.TestCase):
+    def test_retry_joins_an_inflight_presenter_without_waiting_for_the_next_cue(self):
+        first, second = Future(), Future()
+        started, queued = Event(), Event()
+        def submit(who, text):
+            if who == 'lena':
+                started.set()
+                return first
+            queued.set()
+            return second
+        audio = LiveAudio(submit, Mock(), lambda _: {0: ('alex', 'Now.'),
+                          10: ('dot', 'Next.'), 20: ('alex', 'Later.')})
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            try:
+                host = pool.submit(audio.recording, START, 0, False, 'lena')
+                self.assertTrue(started.wait(1))
+                analyst = pool.submit(audio.recording, START, 10)
+                self.assertTrue(queued.wait(1))
+                retry = pool.submit(audio.recording, START, 0, False, 'lena')
+                self.assertIsNone(audio.recording(START, 0, True, 'lena'))
+                with self.assertRaises(TimeoutError):
+                    audio.recording(START, 20, False, 'lena')
+                first.set_result(CLIP)
+                self.assertEqual(host.result(1), retry.result(1))
+                self.assertFalse(analyst.done())
+            finally:
+                if not first.done():
+                    first.set_result(CLIP)
+                second.set_result(CLIP)
+
     def test_presenters_share_one_clip_each_and_keep_the_original_intact(self):
         audio = LiveAudio(Mock(side_effect=lambda who, text: finished((who.encode(), 'x1'))),
                           Mock(), lambda _: {0: ('alex', 'Here we go.'), 10: ('dot', 'Alex, why?'),
