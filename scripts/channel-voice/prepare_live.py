@@ -9,11 +9,12 @@ from time import monotonic, time
 from urllib.request import Request, urlopen
 
 from trade_clips import CAST, with_presenter
+from presenters import LEAD_SUFFIX
 
 SITE = 'https://watchthedesk.com/desk/'
 MINUTE = 60000
 OFFSETS = (0, 10, 20, 30, 40, 50, 55)
-AIR = re.compile(r'/air/([0-9]{13})/(0|10|20|30|40|50|55)(?:-(lena|marcus))?\.mp3(\?prepared=1)?')
+AIR = re.compile(r'/air/([0-9]{13})/(0|10|20|30|40|50|55)' + LEAD_SUFFIX + r'\.mp3(\?prepared=1)?')
 
 
 def now_ms():

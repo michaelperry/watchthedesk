@@ -7,13 +7,15 @@ import lameenc
 import numpy as np
 import onnxruntime as ort
 from piper_tts.phonemize_espeak import EspeakPhonemizer
+from presenters import PRESENTERS
 
 RATE = 24000
 CAST = {'alex': 'af_heart', 'grok': 'am_michael', 'claude': 'am_puck',
-        'muse': 'af_sarah', 'dot': 'am_onyx', 'lena': 'bf_emma', 'marcus': 'bm_lewis'}
+        'muse': 'af_sarah', 'dot': 'am_onyx',
+        **{name: style for name, (style, _) in PRESENTERS.items()}}
 # Different voices and natural cadences at synthesis time. The model's
 # existing duration ceiling still applies to a longer scheduled line.
-LEAD_TEMPO = {'lena': 1.045, 'marcus': .955}
+LEAD_TEMPO = {name: tempo for name, (_, tempo) in PRESENTERS.items()}
 styles = {name: np.fromfile(key+'.bin', dtype=np.float32).reshape(-1, 1, 256)
           for name, key in CAST.items()}
 with open('tokenizer.json') as f:
@@ -104,7 +106,7 @@ def render(who, text):
 def synthesize(who, text, options=None):
     if who not in CAST or not 0 < len(text) <= 360:
         raise ValueError('Invalid line')
-    phones = phonemes(text, 'en' if who in LEAD_TEMPO else 'en-us')
+    phones = phonemes(text, 'en' if CAST[who].startswith('b') else 'en-us')
     if not 0 < len(phones) <= 300:
         raise ValueError('Invalid pronunciation')
     tokens = [0, *(vocab[c] for c in phones), 0]

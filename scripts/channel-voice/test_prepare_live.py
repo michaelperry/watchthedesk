@@ -58,17 +58,18 @@ class PublishedMinutes(unittest.TestCase):
             return audio.recording(*address(f'/air/{NEXT}/{name}', NEXT))
         self.assertIsNone(get('0-lena.mp3?prepared=1'))
         self.assertIsNone(get('55-marcus.mp3'))
-        for name in ('lena', 'marcus', 'alex', 'lena'):
+        for name in ('lena', 'marcus', 'maya', 'june', 'diego', 'alex', 'lena'):
             file = '0.mp3' if name == 'alex' else f'0-{name}.mp3'
             self.assertEqual(get(file)[0], name.encode())
             self.assertEqual(get(file+'?prepared=1')[0], name.encode())
-        self.assertEqual(audio.submit.call_count, 3)
-        get('10-lena.mp3')
-        audio.submit.assert_called_with('dot', 'Lena, why?')
+        self.assertEqual(audio.submit.call_count, 6)
+        for name in ('lena', 'marcus', 'maya', 'june', 'diego'):
+            get(f'10-{name}.mp3')
+            audio.submit.assert_called_with('dot', f'{name.title()}, why?')
         for name in ('20-marcus.mp3', '0-muse.mp3', '0-alex.mp3', '0-lena.mp3?text=test'):
             with self.assertRaises(ValueError):
                 get(name)
-        self.assertEqual(audio.submit.call_count, 4)
+        self.assertEqual(audio.submit.call_count, 11)
 
     def setUp(self):
         program.cache_clear()

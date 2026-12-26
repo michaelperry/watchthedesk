@@ -39,11 +39,11 @@ class TestTrades(unittest.TestCase):
         self.submit.assert_not_called()
 
     def test_presenter_is_selected_after_verifying_the_same_receipt(self):
-        for name in ('lena', 'marcus', 'lena', 'alex'):
+        for name in ('lena', 'marcus', 'maya', 'june', 'diego', 'lena', 'alex'):
             path = self.path if name == 'alex' else self.path.replace('.mp3', f'-{name}.mp3')
             self.voice.clip(path)
         self.assertEqual([c.args for c in self.submit.call_args_list],
-                         [(s, self.line['text']) for s in ('lena', 'marcus', 'alex')])
+                         [(s, self.line['text']) for s in ('lena', 'marcus', 'maya', 'june', 'diego', 'alex')])
         with self.assertRaises(ValueError):
             self.voice.clip(self.path.replace('.mp3', '-dot.mp3'))
 

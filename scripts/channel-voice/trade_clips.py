@@ -7,9 +7,10 @@ import re
 from threading import Lock
 from time import monotonic
 from urllib.request import Request, urlopen
+from presenters import LEAD_SUFFIX, PRESENTERS
 
 CATALOG = 'https://watchthedesk.com/desk/trade-lines'
-KEY = re.compile(r'/trade/([0-9a-f]{64})(?:-(lena|marcus))?\.mp3(\?prepared=1)?')
+KEY = re.compile(r'/trade/([0-9a-f]{64})' + LEAD_SUFFIX + r'\.mp3(\?prepared=1)?')
 CAST = frozenset(('alex', 'claude', 'dot', 'muse', 'grok'))
 
 
@@ -18,7 +19,7 @@ def with_presenter(line, lead):
     who, text = line
     if not lead:
         return line
-    if lead not in ('lena', 'marcus'):
+    if lead not in PRESENTERS:
         raise ValueError('Unknown presenter')
     if who == 'alex':
         return lead, text
