@@ -75,6 +75,7 @@ function setup({mode,at=noon,overrides={},alterWrite,extraEnv={},alterState,serv
     if(custom!==undefined)return custom;
     if(action==='state')return structuredClone(s);
     if(action==='pending-finals')return {ok:true,games:[]};
+    if(action==='pending-paper')return {ok:true,positions:[]};
     if(action==='pending-hosts')return {ok:true,day:b.day,books:[]};
     if(action==='slate')s.fixtures=b.fixtures;
     if(action==='claim'){if(b.kind==='astra')s.astraState='claimed';return {ok:true,claimed:true};}
@@ -293,6 +294,21 @@ test('lost pick writes, missing allowlist, invalid mode and a static board failu
   }
   const invalid=setup({mode:'typo'});await assert.rejects(()=>runDriver(invalid.args),/invalid_mode/);assert.equal(invalid.calls.length,0);
 });
+test('an incomplete or duplicated stored forecast cannot count as a successful signed readback',async()=>{
+  for(const field of ['winner','awayScore','homeScore','receivedAt','duplicate']){
+    const s=setup({mode:'picks',alterWrite(action,b,st){
+      if(action!=='state'||!st.picks.length)return;
+      const changed=structuredClone(st);
+      if(field==='duplicate')changed.picks.push({...changed.picks[0]});
+      else delete changed.picks[0][field];
+      return changed;
+    }});
+    const result=await runDriver(s.args);
+    assert.equal(result.ok,false,field);
+    assert.ok(result.stages.some(e=>e.code==='pick_readback_mismatch'),field);
+    assert.equal(s.models.length,5);
+  }
+});
 test('reconciliation skips verified grades, retries later purchases and reports pending reasons',async()=>{
   const pending={fixtureId:'other',marketId:'pm:42',stake:12,decimalPrice:2,startsAt:day+'T18:00:00Z'};
   let checked;
@@ -328,6 +344,37 @@ test('a schedule outage never hides the trade queue or stops a verified payment'
   assert.equal((await runDriver(missing.args)).ok,false);
   assert.ok(missing.events.some(x=>x.code==='invalid_settlement_queue'));
 });
+test('a partial schedule outage cannot hide a closed Pacific book from the settlement audit',async()=>{
+  for(const offlineDay of [day,yesterday]){
+    const s=setup({mode:'settle',alterState(st){
+      // No open holdings in the global queue. Both published books still need replay.
+      st.unsettled=[];
+      st.edition={day:st.day,decision:'pass',positions:[]};
+      st.astraState='published';
+    }});
+    const discover=s.args.ops.discoverSlate;
+    s.args.ops.discoverSlate=async options=>{
+      if(options.datePT===offlineDay)throw Error('offline');
+      return discover(options);
+    };
+    const result=await runDriver(s.args);
+    assert.equal(result.ok,false); // preserve the distinct schedule failure
+    assert.deepEqual(s.events.filter(x=>x.stage==='settle').map(x=>[x.day,x.status]),
+      [[yesterday,'checked'],[day,'checked']]);
+    assert.equal(s.events.find(x=>x.stage==='settlement_scan').editions,2);
+    assert.ok(!s.events.some(x=>x.code==='stage_failed'&&x.stage==='paper'));
+    assert.ok(!s.calls.some(x=>['settle','claim','finish'].includes(x.action)));
+  }
+});
+test('a broken queue is visible without suppressing healthy independent settlement work',async()=>{
+  const s=setup({mode:'settle',alterState(st){if(st.day===day)delete st.unsettled;}});
+  const result=await runDriver(s.args);
+  assert.equal(result.ok,false);
+  assert.equal(s.events.find(x=>x.stage==='settle').settled,1);
+  assert.equal(s.events.find(x=>x.stage==='settlement_scan').status,'error');
+  assert.ok(s.events.some(x=>x.code==='invalid_settlement_queue'&&x.day===day));
+  assert.equal(s.calls.filter(x=>x.action==='settle').length,1);
+});
 test('a lost payout or missing grade fails verification and only the ledger read is retried',async()=>{
   for(const missing of ['payout','grade']){
     const s=setup({mode:'settle',alterState:x=>{x.missingPayout=true;},
@@ -335,6 +382,7 @@ test('a lost payout or missing grade fails verification and only the ledger read
     const result=await runDriver(s.args);
     assert.equal(result.ok,false);
     assert.equal(s.events.find(x=>x.stage==='settle').code,missing==='payout'?'trade_payout_missing':'settle_readback_mismatch');
+    assert.equal(s.events.find(x=>x.stage==='settlement_scan').status,'error');
     assert.equal(s.calls.filter(x=>x.action==='settle').length,1);
   }
 });
@@ -356,6 +404,8 @@ test('a delayed source is flagged without turning an open trade into a loss',asy
   assert.equal((await runDriver(s.args)).ok,false);
   const check=s.events.find(e=>e.stage==='settle');
   assert.equal(check.status,'blocked');assert.equal(check.overdue,1);
+  const scan=s.events.find(e=>e.stage==='settlement_scan');
+  assert.equal(scan.status,'blocked');assert.equal(scan.overdue,1);
   assert.equal(check.realizedPnl,0);assert.equal(check.openCost,100);
   assert.ok(!s.calls.some(x=>x.action==='settle'));
 });
@@ -434,8 +484,10 @@ test('a partial forecast run and a verified opening are distinct in the private 
  assert.doesNotMatch(report,/PRIVATE|bad\|text/);
 });
 
+const oldProp={day:yesterday,fixtureId:'prior',side:'no',marketId:'pm:1',tokenId:'111',startsAt:yesterday+'T20:00:00Z'};
+const resolveProps=async p=>p.map(({marketId,side,tokenId})=>({marketId,side,tokenId,outcome:'win',source:'https://gamma-api.polymarket.com/markets/1'}));
 test('settle can price an existing forecast and reconcile a prop with no paid call or replacement forecast',async()=>{
- const old={day:yesterday,fixtureId:'prior',side:'no',marketId:'pm:1',tokenId:'111'};
+ const old=oldProp;
  const s=setup({mode:'settle',alterState(st){
    if(st.day===day)st.picks=[{fixtureId:id(day),anchor:'claude',strategy:'independent-v2',winnerProbability:.56}];
   },alterWrite(action,b,st){
@@ -444,12 +496,110 @@ test('settle can price an existing forecast and reconcile a prop with no paid ca
     assert.equal(b.quotes.length,1);assert.equal(b.quotes[0].identitySha256,'a'.repeat(64));
     st.picks[0].paper={decision:'pass'};return {ok:true,picks:0,passes:1};
    }
-   if(action==='grade-paper'){assert.equal(b.day,yesterday);assert.equal(b.results[0].fixtureId,'prior');return {ok:true,graded:1};}
+   if(action==='grade-paper'){
+    assert.equal(b.day,yesterday);assert.equal(b.results[0].fixtureId,'prior');
+    st.picks=[{fixtureId:'prior',paper:{decision:'pick',category:'prop',marketId:'pm:1',side:'no',outcome:'win'}}];
+    return {ok:true,graded:1};
+   }
   }});
  Object.assign(s.args.ops,{attachLines:async rows=>rows.map(f=>({...f,offers:[{americanOdds:-110}]})),
-  settleProps:async p=>p.map(({marketId,side,tokenId})=>({marketId,side,tokenId,outcome:'win',source:'https://gamma-api.polymarket.com/markets/1'}))});
+  settleProps:resolveProps});
  const r=await runDriver(s.args);assert.equal(r.ok,true);
  assert.ok(s.events.some(e=>e.stage==='paper'&&e.passes===1&&e.confirmed===1));
  assert.ok(s.events.some(e=>e.stage==='paper_grades'&&e.graded===1));assert.equal(s.models.length,0);
  assert.ok(!s.calls.some(c=>['claim','finish'].includes(c.action)));
+});
+test('an unresolved paper prop stays visible and ungraded, even with no new receipts',async()=>{
+ const s=setup({mode:'settle',alterWrite(action){
+  if(action==='pending-paper')return {ok:true,positions:[oldProp]};
+ },overrides:{settleProps:async()=>[]}});
+ const result=await runDriver(s.args),event=result.stages.find(e=>e.stage==='paper_grades');
+ assert.equal(event.status,'review');assert.equal(event.pending,1);assert.equal(event.overdue,1);
+ assert.equal(event.graded,0);
+ assert.ok(!s.calls.some(c=>c.action==='grade-paper'));
+});
+test('the paper summary separates the queue boundary, missed lookups and checks still awaiting resolution',async()=>{
+ const positions=Array.from({length:400},(_,i)=>({...oldProp,marketId:'pm:'+(i+1),tokenId:String(i+1),
+  contractUrl:'https://gamma-api.polymarket.com/markets/'+(i+1),player:'Test Player',metric:'points',
+  question:'Test Player: Points O/U 20.5',line:20.5}));
+ for(const total of [400,401]){
+  const s=setup({mode:'settle',alterWrite(action){
+   if(action==='pending-paper')return {ok:true,positions,total,truncated:total>400};
+  }});
+  const original=s.args.get,lookups=[];
+  s.args.get=async(url,init)=>{
+   if(!url.startsWith('https://gamma-api.polymarket.com/'))return original(url,init);
+   lookups.push(url);
+   return new Response('',{status:503});
+  };
+  const result=await runDriver(s.args),grades=result.stages.find(e=>e.stage==='paper_grades');
+  assert.equal(result.ok,true);assert.equal(s.models.length,0);
+  assert.equal(lookups.length,128);
+  assert.equal(lookups[0],positions[0].contractUrl,'the site already rotated this page');
+  assert.equal(grades.status,'review');
+  assert.equal(grades.pending,128);assert.equal(grades.skipped,272);assert.equal(grades.overdue,400);
+  assert.ok(!s.calls.some(c=>c.action==='grade-paper'));
+  const {runSummary}=await import('./driver.mjs'),summary=runSummary(result);
+  assert.match(summary,/128 contracts pending/);assert.match(summary,/272 not checked/);
+  if(total>400)assert.match(summary,/400 of 401.*1 deferred/);
+  else assert.doesNotMatch(summary,/queue rows returned/);
+  assert.doesNotMatch(summary,/Test Player|gamma-api/);
+ }
+});
+test('inconsistent paper page metadata fails closed before any lookups',async()=>{
+ for(const queue of [{total:0,truncated:false},{total:2,truncated:false},{total:1,truncated:true},{total:'1',truncated:false}]){
+  const s=setup({mode:'settle',alterWrite(action){
+   if(action==='pending-paper')return {ok:true,positions:[oldProp],...queue};
+  },overrides:{settleProps:assert.fail}});
+  const r=await runDriver(s.args);
+  assert.equal(r.ok,false);
+  assert.ok(r.stages.some(e=>e.stage==='paper_grades'&&e.code==='invalid_paper_queue'));
+ }
+});
+test('a malformed or conflicting market is withheld on both sides without blocking unrelated prop grades',async()=>{
+ const second={...oldProp,marketId:'pm:2',fixtureId:'independent',tokenId:'222'};
+ for(const invalid of [{...oldProp,question:'different text'},{...oldProp,tokenId:null},{...oldProp,tokenId:'bad'}]){
+  const positions=[oldProp,second,{...oldProp,side:'yes',tokenId:'112'},invalid];
+  const s=setup({mode:'settle',alterWrite(action,b,st){
+   if(action==='pending-paper')return {ok:true,positions};
+   if(action==='grade-paper'){
+    assert.deepEqual(b.results.map(r=>r.marketId),['pm:2']);
+    st.picks=[{fixtureId:'independent',paper:{decision:'pick',category:'prop',marketId:'pm:2',side:'no',outcome:'win'}}];
+    return {ok:true,graded:1};
+   }
+  },overrides:{settleProps:async rows=>{assert.deepEqual(rows,[second]);return resolveProps(rows)}}});
+  const result=await runDriver(s.args);
+  assert.equal(result.ok,false);
+  assert.ok(result.stages.some(e=>e.code==='invalid_paper_queue'&&e.status==='error'&&e.withheld===3));
+  assert.ok(result.stages.some(e=>e.day===yesterday&&e.stage==='paper_grades'&&e.graded===1));
+  assert.equal(s.calls.filter(c=>c.action==='grade-paper').length,1);
+ }
+});
+test('an entirely malformed prop queue never reaches the resolver',async()=>{
+ const s=setup({mode:'settle',alterWrite(action){
+  if(action==='pending-paper')return {ok:true,positions:[null,{},oldProp,{...oldProp,tokenId:null}]};
+ },overrides:{settleProps:assert.fail}});
+ const r=await runDriver(s.args);
+ assert.equal(r.ok,false);
+ assert.ok(r.stages.some(e=>e.code==='invalid_paper_queue'&&e.withheld===4));
+ assert.ok(!s.calls.some(c=>c.action==='grade-paper'));
+});
+test('invalid prop queues and lost or mismatched grades never pass verification or trigger a second write',async()=>{
+ for(const mode of ['empty_reply','lost','ungraded','conflict','partial']){
+  const s=setup({mode:'settle',alterWrite(action,b,st){
+   if(action==='pending-paper')return mode==='empty_reply'?{ok:true}:{ok:true,positions:[oldProp]};
+   if(action==='grade-paper'){
+    if(mode==='lost')throw Object.assign(Error('private transport'),{code:'unknown_ack'});
+    const paper={decision:'pick',category:'prop',marketId:'pm:1',side:'no'};
+    if(mode==='conflict')st.picks=[{fixtureId:'prior',paper:{...paper,outcome:'loss'}}];
+    if(mode==='partial')st.picks=[{fixtureId:'prior',paper:{...paper,outcome:'win'}},{fixtureId:'prior',paper}];
+    return {ok:true,graded:1};
+   }
+  },overrides:{settleProps:resolveProps}});
+  const r=await runDriver(s.args);
+  assert.equal(r.ok,false,mode);
+  assert.ok(r.stages.some(e=>e.stage==='paper_grades'&&e.status==='error'),mode);
+  assert.equal(s.calls.filter(c=>c.action==='grade-paper').length,mode==='empty_reply'?0:1);
+  assert.deepEqual(s.models,[]);
+ }
 });

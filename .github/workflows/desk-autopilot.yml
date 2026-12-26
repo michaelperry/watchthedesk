@@ -11,6 +11,12 @@ on:
       - 'desk-recovery/nightly/**'
   schedule:
     - cron: '7,37 * * * *'
+    # Preserve the eight Pacific recovery windows that previously relied
+    # on completion of a retired Morning Picks render.
+    - cron: '3,22,46 8,9 * * *'
+      timezone: America/Los_Angeles
+    - cron: '3,22 10 * * *'
+      timezone: America/Los_Angeles
   # Independent scheduled jobs also wake reconciliation if GitHub delays this cron.
   # Use only the trusted default branch. No triggering artifacts or inputs are read.
   workflow_run:
@@ -19,7 +25,6 @@ on:
       - Desk nightly credential preflight
       - Desk nightly picks coverage gate
       - Refresh Desk sports evidence
-      - Desk Morning Picks and reels
     branches: [main]
     types: [completed]
   workflow_dispatch:

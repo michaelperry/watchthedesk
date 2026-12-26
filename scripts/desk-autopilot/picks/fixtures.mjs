@@ -131,8 +131,20 @@ function parseEvent(e,league,day,url) {
   if (String(c?.id)!==String(e.id) || !Number.isFinite(start) || utc(e.date)!==start) throw Error('inconsistent_event');
   if (pacific.format(start)!==day) return null;
   if (c.competitors?.length!==2 || !Array.isArray(c.competitors)) throw Error('invalid_competitors');
-  const a=team(league,c.competitors.find(x=>x?.homeAway==='away')), h=team(league,c.competitors.find(x=>x?.homeAway==='home'));
+  const away=c.competitors.find(x=>x?.homeAway==='away'),home=c.competitors.find(x=>x?.homeAway==='home');
+  const a=team(league,away),h=team(league,home);
   if (a.teamId===h.teamId || a.abbr===h.abbr) throw Error('ambiguous_teams');
+  const state=status(e,c);
+  // Check supplied metadata before comparing the field-normalized copies
+  // of a weekly event that can appear on two adjacent scoreboard pages.
+  if ((state==='scheduled'||state==='final') &&
+      c.competitors.some(side=>side.id!=null&&String(side.id)!==String(side.team.id)))
+    throw Error(state==='final'?'inconsistent_final_team':'inconsistent_pregame_team');
+  if (state==='final') {
+    const av=score(a.score),hv=score(h.score);
+    if ((away.winner!=null&&away.winner!==(av>hv))||(home.winner!=null&&home.winner!==(hv>av)))
+      throw Error('inconsistent_final_winner');
+  }
   const month=Number(day.slice(5,7)), season=Number(day.slice(0,4))+(month>=11?1:0);
   if (league==='NCAAM' && (!a.records.length || !h.records.length) && a.sample && h.sample &&
       (month>=11 || month<=4) && e.season?.year===season && e.season.type===2 && e.season.slug==='regular-season') {
@@ -143,7 +155,7 @@ function parseEvent(e,league,day,url) {
   if(league==='NCAAM' && !a.records.length && h.records.length && c.neutralSite===false &&
      e.season?.year===season && e.season.type===2 && e.season.slug==='regular-season' &&
      c.competitors.every(t=>String(t.id)===String(t.team.id)))kind='interdivision';
-  return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state:status(e,c),url,
+  return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state,url,
     ...(kind?{kind,year:e.season.year}:{})};
 }
 async function page(league,day,get) {
@@ -245,10 +257,12 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
   const observed=clock(now), observedAt=iso(observed);
   for (const [index,league] of selected.entries()) {
     const pages=data[index], candidates=new Map(), ambiguous=new Set(), seen=new Set();
-    const report={league,state:'ok',scheduled:0,eligible:0,finals:0,rejected:0,errors:[],urls:pages.map(p=>p.url)};
+    const report={league,observedAt,state:'ok',scheduled:0,eligible:0,finals:0,rejected:0,errors:[],urls:pages.map(p=>p.url)};
+    let unbound=0;
     reports.push(report);
     const reject=(reason,espnEventId,fixtureId)=>{
       rejected.push({league,espnEventId,fixtureId,reason}); report.rejected++;
+      if(!fixtureId||!seen.has(fixtureId)||reason==='ambiguous_schedule')unbound++;
     };
     for (const p of pages) {
       if (p.error || p.truncated) report.errors.push({url:p.url,reason:p.error??'truncated'});
@@ -336,6 +350,10 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       if (leagueOf(p.league)!==league || !Number.isFinite(utc(p.startsAt)) || pacific.format(utc(p.startsAt))!==datePT || seen.has(entryId(p))) continue;
       reject('missing_from_feed',p.espnEventId,entryId(p));
     }
+    // A verified game can lack player evidence or be past the filing
+    // deadline. Neither means the schedule itself lost that game.
+    report.scheduleComplete=!report.errors.length&&!unbound;
+    report.unbound=unbound;
     report.state=pages.every(p=>p.error)?'unavailable':report.errors.length||report.rejected?'partial':!report.scheduled?'empty':'ok';
   }
   const sort=(a,b)=>utc(a.startsAt)-utc(b.startsAt)||a.fixtureId.localeCompare(b.fixtureId);

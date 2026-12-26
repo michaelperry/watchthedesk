@@ -44,6 +44,23 @@ test('a complete public day costs one signed pass and no extra claims, including
     assert.match(runSummary(r),/1 of 1 games with five picks, 5 of 5 published/);
   }
 });
+test('the public summary distinguishes publication age, old upcoming fixtures and past coverage without adding claims',async()=>{
+  const response=view();
+  const byLeague={NHL:{eligible:1,oldestEligibleAgeSeconds:2710,staleEligible:1,dueWithoutPicks:0,
+    pastStart:4,pastStartWithoutPicks:1,pastStartPartial:2}};
+  Object.assign(response.status[0],{publicationAgeSeconds:16,byLeague});
+  const {r,runs,waits,events}=await simulate([[success]],[response]);
+  assert.equal(r.ok,true);assert.equal(runs.length,1);assert.deepEqual(waits,[]);
+  const row=events.find(e=>e.stage==='coverage'&&e.day===day);
+  assert.deepEqual(row.byLeague,byLeague);
+  assert.equal(row.publicationAgeSeconds,16);
+  const text=runSummary(r);
+  assert.match(text,/board age 16s/);
+  assert.match(text,/NHL oldest eligible fixture 2710s/);
+  assert.match(text,/NHL 4 past start \(1 without validated picks, 2 partial\)/);
+  const unsafe=runSummary({stages:[{...row,byLeague:{'PRIVATE|bad':byLeague.NHL,NBA:{...byLeague.NHL,pastStartPartial:'PRIVATE'}}}]});
+  assert.doesNotMatch(unsafe,/PRIVATE/);
+});
 test('check, settle and Astra retain their exact scope',async()=>{
   for(const mode of ['check','settle','astra']){
     const {runs,reads}=await simulate([[rejected]],[],{mode});
@@ -93,6 +110,22 @@ test('unhealthy sources, an unmatched fixture or stale eligibility never authori
     assert.equal(r.ok,false);assert.equal(runs.length,1);
   }
 });
+test('an unavailable feed identifies the affected Pacific date and league without retrying complete picks',async()=>{
+ const bad=view();
+ bad.ready=false;
+ bad.scheduledCheck.healthyFeed=false;
+ bad.scheduledCheck.feedFailures=[
+  {day:tomorrow,code:'source_unavailable',count:2,leagues:['NBA','NCAAM']},
+  {day,code:'board_stale',count:1,ageSeconds:3012}
+ ];
+ const {r,runs,events}=await simulate([[success]],[bad,bad]);
+ assert.equal(r.ok,false);
+ assert.equal(runs.length,1);
+ assert.deepEqual(events.find(e=>e.stage==='coverage_check').feedFailures,bad.scheduledCheck.feedFailures);
+ const summary=runSummary(r);
+ assert.ok(summary.includes(tomorrow+' source_unavailable (2, NBA NCAAM)'));
+ assert.ok(summary.includes(day+' board_stale (1, 3012s)'));
+});
 test('a later completed game cannot conceal a failed settlement or Astra stage',async()=>{
   const error={stage:'settle',day,status:'error',code:'settle_readback_mismatch'};
   const {r}=await simulate([[rejected,error],[success]],[view(1),view()]);
@@ -136,4 +169,14 @@ test('an evening review waits out the receipt window only for a due signed follo
   assert.equal(done.r.ok,true);assert.deepEqual(done.waits,[905000]);
   const late=await simulate([[{...gap,recheckAt:Date.parse('2026-12-22T08:01Z')}]], [view(1,tomorrow)],{at});
   assert.equal(late.runs.length,1);
+});
+
+test('workflow warnings use the latest validated counts without retrying closed games',async()=>{
+ const {coverageWarnings}=await import('./daily.mjs');
+ const stage=byLeague=>({stage:'coverage',day:'2026-12-26',byLeague});
+ const rows=[stage({NBA:{dueWithoutPicks:10}}),stage({NHL:{pastStartWithoutPicks:2,pastStartPartial:1},
+  NBA:{dueWithoutPicks:0},NCAAF:{lastCompleteAgeSeconds:2701,scheduleIncomplete:true,unbound:3},'private ::error::':{pastStartWithoutPicks:128}})];
+ assert.deepEqual(coverageWarnings(rows),[
+  '2026-12-26 NHL 2 started games without forecasts, 1 started games with partial forecasts',
+  '2026-12-26 NCAAF incomplete schedule, last complete publication 2701s ago, 3 unmatched schedule rows']);
 });

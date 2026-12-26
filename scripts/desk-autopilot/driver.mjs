@@ -7,7 +7,7 @@ import {attachLines} from './picks/lines.mjs';
 // schedule updates. A durable server claim is required for every model call.
 import {createHmac} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {discoverSlate} from './picks/fixtures.mjs';
+import {discoverSlate,LEAGUES} from './picks/fixtures.mjs';
 import {reviewFinals} from './picks/review-finals.mjs';
 import {runPicks} from './picks/run-picks.mjs';
 import {PRICES} from './picks/prices.mjs';
@@ -219,20 +219,65 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     emit('paper',date,counts.pending?'pending':'verified',{quotes:quotes.length,priced:result.picks,passes:result.passes,confirmed:filed.length,...counts});
   }
   async function gradePaper(){
-    const {positions=[]}=ok(await write('pending-paper',{day}));
+    const {positions,total,truncated}=ok(await write('pending-paper',{day}));
+    const paged=total!==undefined||truncated!==undefined;
+    if(!Array.isArray(positions)||positions.length>400||
+       paged&&(!Number.isSafeInteger(total)||total<positions.length||truncated!==(total>positions.length)))
+      fail('invalid_paper_queue');
+    if(truncated)emit('paper_queue',day,'partial',{total,returned:positions.length,deferred:total-positions.length});
+    if(truncated&&!positions.length)fail('invalid_paper_queue');
     if(!positions.length)return;
-    const results=await active.settleProps(positions,{get,clock:now});
-    const dates=new Map();
+    const key=p=>JSON.stringify([p.marketId,p.tokenId,p.side]);
+    const due=new Map(),dates=new Map(),blocked=new Set(),seen=new Set();
+    // A conflicting or incomplete ticket makes its whole contract unsafe
+    // to grade, including the opposite side. Other markets are independent.
+    for(const p of positions){
+      if(!dayOK(p?.day)||p.day>day||!p.fixtureId||!p.marketId||typeof p.tokenId!=='string'||
+         !/^\d{1,100}$/.test(p.tokenId)||!['yes','no','over','under'].includes(p.side)||
+         !Number.isFinite(Date.parse(p.startsAt))||seen.has(key(p)))blocked.add(p?.marketId);
+      else seen.add(key(p));
+    }
+    for(const p of positions){
+      if(blocked.has(p?.marketId))continue;
+      due.set(key(p),p);
+      if(!dates.has(p.day))dates.set(p.day,{batch:[],waiting:new Set()});
+      dates.get(p.day).waiting.add(p);
+    }
+    if(blocked.size)emit('paper_grades',day,'error',{code:'invalid_paper_queue',withheld:positions.length-due.size});
+    if(!due.size)return;
+    const skippedMarkets=new Set(),withheldMarkets=new Set();
+    const results=await active.settleProps([...due.values()],{get,clock:now,rotated:paged,
+      onSkipped:id=>skippedMarkets.add(id),onWithheld:id=>withheldMarkets.add(id)});
     for(const r of results){
-      const p=positions.find(p=>p.marketId===r.marketId&&p.side===r.side&&p.tokenId===r.tokenId);
-      if(!p||!dayOK(p.day)||p.day>day)continue;
-      if(!dates.has(p.day))dates.set(p.day,[]);
-      dates.get(p.day).push({...r,fixtureId:p.fixtureId});
+      const p=due.get(key(r));
+      if(!p||skippedMarkets.has(p.marketId)||withheldMarkets.has(p.marketId)||
+         !dates.get(p.day).waiting.delete(p))fail('invalid_paper_result');
+      dates.get(p.day).batch.push({...r,fixtureId:p.fixtureId});
     }
-    for(const [d,batch] of dates){
-      const response=ok(await write('grade-paper',{day:d,results:batch}));
-      emit('paper_grades',d,'verified',{graded:response.graded});
-    }
+    for(const [d,{batch,waiting}] of dates)await guarded('paper_grades',d,async()=>{
+      let graded=0;
+      if(batch.length){
+        const response=ok(await write('grade-paper',{day:d,results:batch}));
+        // The queue combines anchors with identical tickets. Verify every
+        // published ticket for each outcome, including concurrent completions.
+        const {picks}=await state(d);
+        let confirmed=0;
+        for(const r of batch){
+          const tickets=picks.filter(p=>fid(p)===r.fixtureId&&p.paper?.decision==='pick'&&
+            p.paper.category==='prop'&&p.paper.marketId===r.marketId&&p.paper.side===r.side);
+          if(!tickets.length||tickets.some(p=>p.paper.outcome!==r.outcome))fail('paper_grade_readback_mismatch');
+          confirmed+=tickets.length;
+        }
+        graded=response.graded;
+        if(!Number.isSafeInteger(graded)||graded<0||graded>confirmed)fail('paper_grade_readback_mismatch');
+      }
+      const overdue=[...waiting].filter(p=>Date.parse(p.startsAt)<=now()-8*3600000).length;
+      const skipped=[...waiting].filter(p=>skippedMarkets.has(p.marketId)).length;
+      const withheld=[...waiting].filter(p=>withheldMarkets.has(p.marketId)).length;
+      const pending=waiting.size-skipped-withheld;
+      emit('paper_grades',d,withheld?'error':overdue?'review':skipped?'partial':pending?'pending':'verified',
+        {graded,pending,skipped,overdue,...(withheld?{withheld,code:'invalid_paper_queue'}:{})});
+    });
   }
   async function picks(date,source) {
     if (!source) fail('missing_slate');
@@ -301,10 +346,15 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       return id?{...g,id,fixtureId:id}:g;
     });
     async function readback(){
-      const after=await state(date),filed=new Map(after.picks.map(p=>[identity(p),p]));
+      const after=await state(date),filed=new Map();
+      for(const p of after.picks){
+        const key=identity(p);
+        filed.set(key,filed.has(key)?null:p);
+      }
       for (const row of expected) {
         const saved=filed.get(identity(row));
-        if (!saved || (row.call && ['kind','team','points'].some(k=>row.call[k]!==saved.call?.[k])) || ['winner','awayScore','homeScore','receivedAt'].some(k=>saved[k]!=null && row[k]!==saved[k])) fail('pick_readback_mismatch');
+        if (!saved || (row.call && ['kind','team','points'].some(k=>row.call[k]!==saved.call?.[k])) ||
+            ['winner','awayScore','homeScore','receivedAt'].some(k=>row[k]!==saved[k])) fail('pick_readback_mismatch');
       }
       return after;
     }
@@ -390,14 +440,15 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
   async function settle() {
     // A schedule feed outage cannot turn outstanding trades into a successful
     // empty scan. Also audit today's and yesterday's completed books.
-    const recent=[(await todayTask)?.stored,(await priorTask)?.stored].filter(Boolean);
-    if(!recent.length)recent.push(await state(day));
     const dates=new Set();
-    for(const s of recent){
+    for(const [d,task] of [[day,todayTask],[yesterday,priorTask]])await guarded('settlement_queue',d,async()=>{
+      // The queue includes only open positions. A failed slate refresh must
+      // still recover this day's own book, even if the other slate succeeded.
+      const s=(await task)?.stored??await state(d);
+      if(s.astraState==='published')dates.add(d);
       if(!Array.isArray(s.unsettled)||s.unsettled.some(d=>!dayOK(d)||d>day))fail('invalid_settlement_queue');
       for(const d of s.unsettled)dates.add(d);
-      if(s.astraState==='published')dates.add(s.day);
-    }
+    });
     async function book(d){
       const data=JSON.parse(await publicText('/api/desk-autopilot/trades?day='+d,get));
       if(data.state!=='published'||data.day!==d||data.snapshot?.day!==d)fail('trade_book_unavailable');
@@ -440,7 +491,10 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       if(overdue)codes.push('awaiting_final_over_8h');
       emit('settle',d,overdue?'blocked':'checked',{graded:results.length,pending:open.length,overdue,...ledger,codes});
     });
-    emit('settlement_scan',day,'checked',{editions:dates.size});
+    const reports=stages.filter(s=>s.stage==='settle'||s.stage==='settlement_queue');
+    const errors=reports.filter(s=>s.status==='error').length;
+    const overdue=reports.reduce((sum,s)=>sum+(s.overdue??0),0);
+    emit('settlement_scan',day,errors?'error':overdue?'blocked':'checked',{editions:dates.size,errors,overdue});
   }
   async function forecasts() {
     await guarded('picks',day,async()=>picks(day,await todayTask));
@@ -450,7 +504,11 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     (doSettle||check)&&guarded('forecast_finals',day,recoverFinals),
     doSettle&&guarded('paper_grades',day,gradePaper),
     doSettle&&guarded('host_settlement_scan',day,()=>reconcileHosts({day,write,now,get,emit,sleep})),
-    mode==='settle'&&guarded('paper',day,async()=>priceBoard(day,(await todayTask).stored)),
+    mode==='settle'&&guarded('paper',day,async()=>{
+      const current=await todayTask;
+      if(!current)return emit('paper',day,'skipped',{reason:'missing_slate'});
+      await priceBoard(day,current.stored);
+    }),
     doSettle&&guarded('settlement_scan',day,settle)]);
   return {day,mode,stages,ok:!stages.some(s=>['error','incomplete','held','preflight_blocked','not_claimed','blocked'].includes(s.status))};
 }
@@ -476,15 +534,19 @@ export function runSummary({stages}) {
       if(Number.isSafeInteger(s.remainingPickCents))details.push(n(s.remainingPickCents)+' cents available for picks');
     }
     if(s.stage==='astra'&&s.positions!=null)details.push(n(s.positions)+' simulated positions');
-    if(s.stage==='paper')details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' paper passes']));
+    if(s.stage==='paper'&&s.quotes!=null)details.push(n(s.quotes)+' priced games',...(s.priced==null?[]:[n(s.priced)+' paper picks',n(s.passes)+' paper passes']));
     if(s.stage==='paper'&&s.limits!=null)details.push(n(s.rechecked)+' rechecked',n(s.limits)+' limits',
       n(s.listed)+' with listings',n(s.riskBlocked)+' held for risk',n(s.pending)+' waiting for odds');
-    if(s.stage==='paper_grades')details.push(n(s.graded)+' props graded');
+    if(s.stage==='paper_queue')details.push(n(s.returned)+' of '+n(s.total)+' queue rows returned',n(s.deferred)+' deferred to later passes');
+    if(s.stage==='paper_grades'&&s.graded!=null)details.push(n(s.graded)+' prop tickets graded',n(s.pending)+' contracts pending',
+      ...(s.skipped?[n(s.skipped)+' not checked']:[]),n(s.overdue)+' overdue');
+    if(s.stage==='paper_grades'&&s.withheld)details.push(n(s.withheld)+' queue rows withheld for review');
     if(s.stage==='forecast_finals'&&s.status!=='error'){
       details.push(n(s.checked)+' overdue games checked',n(s.graded)+' finals added',n(s.picks)+' forecasts graded');
       if(s.verified)details.push(n(s.verified)+' ready in check mode');
       if(s.deferred)details.push(n(s.deferred)+' deferred to a later pass');
       if(s.overdue)details.push(n(s.overdue)+' pending over 8h');
+      if(s.overdueDeferred)details.push(n(s.overdueDeferred)+' of those deferred');
       for(const g of s.waiting??[])if(dayOK(g.day)&&typeof g.id==='string'&&/^[a-z0-9._-]{1,100}$/i.test(g.id))
         details.push(g.day+' '+g.id+' '+clean(g.code));
     }
@@ -500,8 +562,30 @@ export function runSummary({stages}) {
       }
       if(s.locked||s.unverified)details.push(n(s.locked)+' locked games',n(s.unverified)+' awaiting evidence');
       if(s.stale)details.push(n(s.stale)+' stale fixtures');
+      if(s.publicationAgeSeconds!=null)details.push('board age '+n(s.publicationAgeSeconds)+'s');
+      for(const league of LEAGUES){
+        const row=s.byLeague?.[league];
+        if(!row)continue;
+        if(Object.hasOwn(row,'lastCompleteAgeSeconds'))details.push(league+(row.lastCompleteAgeSeconds==null?
+          ' no verified complete publication':' last complete publication '+n(row.lastCompleteAgeSeconds)+'s ago'));
+        if(row.scheduleIncomplete)details.push(league+' schedule incomplete');
+        if(row.unbound)details.push(league+' unmatched rows '+n(row.unbound));
+        if(row.oldestEligibleAgeSeconds!=null)details.push(league+' oldest eligible fixture '+n(row.oldestEligibleAgeSeconds)+'s');
+        if(row.staleEligible)details.push(league+' stale '+n(row.staleEligible));
+        if(row.dueWithoutPicks)details.push(league+' due without picks '+n(row.dueWithoutPicks));
+        if(row.pastStart)details.push(league+' '+n(row.pastStart)+' past start ('+n(row.pastStartWithoutPicks)+
+          ' without validated picks, '+n(row.pastStartPartial)+' partial)');
+      }
+    }
+    if(s.stage==='coverage_check')for(const f of s.feedFailures??[]){
+      const info=[n(f.count)];
+      if(Number.isSafeInteger(f.ageSeconds))info.push(n(f.ageSeconds)+'s');
+      const leagues=LEAGUES.filter(l=>Array.isArray(f.leagues)&&f.leagues.includes(l));
+      if(leagues.length)info.push(leagues.join(' '));
+      if(dayOK(f.day))details.push(f.day+' '+clean(f.code)+' ('+info.join(', ')+')');
     }
     if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
+    if(s.stage==='settlement_scan'&&s.editions!=null)details.push(n(s.editions)+' Astra books',n(s.overdue)+' overdue',n(s.errors)+' errors');
     if(s.stage==='host_settlement_scan'&&s.editions!=null)details.push(n(s.editions)+' trader days',n(s.overdue)+' overdue');
     if(s.stage==='host_settle'){
       if(s.accounts!=null)details.push(n(s.accounts)+' accounts',n(s.checked)+' checked',n(s.graded)+' newly settled',

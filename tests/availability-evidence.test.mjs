@@ -19,6 +19,15 @@ function fakeGet(overrides={}){
  };return {get,calls};
 }
 
+test('unconfigured, intentionally disabled and production mode requirements remain distinct and make no calls',async()=>{
+ for(const [cfg,reason] of [[{},'missing_api_key'],[{...config,SPORTSDATAIO_DATA_MODE:'disabled'},'operator_disabled'],
+  [{...config,SPORTSDATAIO_DATA_MODE:'trial'},'production_mode_required']]){
+  const r=await collectAvailabilityEvidence([nflFixture],[nflPlayer],cfg,()=>assert.fail('No provider call'),NOW);
+  assert.equal(r.status.reason,reason);
+  assert.equal(r.status.state,'disabled');
+  assert.deepEqual(r.audit,[]);
+ }
+});
 test('missing credentials or explicit production mode makes zero requests and preserves baseline',async()=>{
  for(const cfg of [{},{SPORTSDATAIO_DATA_MODE:'production'},{SPORTSDATAIO_API_KEY:'secret'},{...config,SPORTSDATAIO_DATA_MODE:'trial'}]){
   const r=await collectAvailabilityEvidence([nflFixture],[nflPlayer],cfg,()=>assert.fail('No network allowed'),NOW);
@@ -52,6 +61,18 @@ test('per-league and projections keys are isolated; one entitlement failure is p
  const r=await collectAvailabilityEvidence([nflFixture,nbaFixture],[nflPlayer,nbaPlayer],cfg,get,NOW);
  assert.equal(r.status.state,'partial');assert.equal(r.players[0].availabilityEvidence,undefined);assert.equal(r.players[1].availabilityEvidence.status,'questionable');assert.equal(calls.length,4);assert.equal(calls.find(c=>c.url.includes('/nfl/scores/')).init.headers['Ocp-Apim-Subscription-Key'],'nfl-roster-key');assert.equal(calls.find(c=>c.url.includes('/nfl/projections/')).init.headers['Ocp-Apim-Subscription-Key'],'nfl-projections-key');assert.ok(r.audit.some(a=>a.reason==='source_not_authorized'));assert.ok(!JSON.stringify(r).includes('-key'));
  const onlyNfl={SPORTSDATAIO_DATA_MODE:'production',SPORTSDATAIO_NFL_API_KEY:'nfl-only'},one=fakeGet();const missing=await collectAvailabilityEvidence([nflFixture,nbaFixture],[nflPlayer,nbaPlayer],onlyNfl,one.get,NOW);assert.equal(missing.status.state,'partial');assert.equal(one.calls.length,2);assert.ok(missing.audit.some(a=>a.league==='nba'&&a.reason==='missing_api_key'));
+});
+test('access failures and rate limits survive the status projection without raw provider detail',async()=>{
+ for(const [status,reason] of [[401,'source_not_authorized'],[403,'source_not_authorized'],[429,'rate_limited']]){
+  const {get}=fakeGet({'nfl:injuries':new Response('Private provider response',{status})});
+  const r=await collectAvailabilityEvidence([nflFixture,nbaFixture],[nflPlayer,nbaPlayer],config,get,NOW);
+  assert.equal(r.status.state,'partial');assert.equal(r.status.reason,reason);
+  assert.equal(r.status.authorizationFailures,status===429?0:1);assert.equal(r.status.rateLimitedFeeds,status===429?1:0);
+  assert.equal(r.players[1].availabilityEvidence.status,'questionable');
+  assert.doesNotMatch(JSON.stringify(r),/Private provider response/);
+ }
+ const failed=await collectAvailabilityEvidence([nflFixture],[nflPlayer],config,async()=>{throw Error('source_'+config.SPORTSDATAIO_API_KEY);},NOW);
+ assert.doesNotMatch(JSON.stringify(failed),/test-secret-never-log/);
 });
 test('malformed, oversized, stale and redirected feeds preserve baseline and never forward credentials',async()=>{
  for(const response of [new Response('{bad json'),new Response(JSON.stringify({Message:'not an array'})),new Response(JSON.stringify([{unexpected:'schema'}])),new Response('[]',{headers:{'Content-Length':String(13*1024*1024)}}),new Response('[]',{headers:{Age:'901'}}),new Response('',{status:302,headers:{Location:'https://evil.invalid/?key=not-forwarded'}})]){

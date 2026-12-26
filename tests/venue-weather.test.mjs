@@ -27,3 +27,48 @@ test('provider outages and out-of-range fixtures preserve explicit unavailabilit
 
 
 test('non-numeric coordinates and off-provider forecast URLs are rejected',async()=>{for(const point of [{geometry:{coordinates:['bad','bad']},properties:{forecastHourly:'https://api.weather.gov/gridpoints/LOT/76,72/forecast/hourly'}},{geometry:{coordinates:[-87.6167,41.8623]},properties:{forecastHourly:'https://example.com/forecast'}}]){const {get,calls}=mock({point});const r=await collectVenueWeather([fixture()],get,now);assert.equal(r.fixtures[0].weather.reason,'invalid_nws_forecast_mapping');assert.equal(calls.length,1);}});
+
+test('an NFL game late in a mixed slate still gets the exact Arrowhead forecast',async()=>{
+ const point={geometry:{coordinates:[-94.484,39.049]},properties:{forecastHourly:'https://api.weather.gov/gridpoints/EAX/50,40/forecast/hourly'}};
+ const {get,calls}=mock({point});
+ const field=fixture({venue:{id:'3622',fullName:'Arrowhead Stadium',indoor:false}});
+ const result=await collectVenueWeather([...Array.from({length:96},()=>({league:'nba',date})),field],get,now);
+ assert.equal(result.fixtures.at(-1).weather.available,true);
+ assert.equal(result.fixtures.at(-1).weather.venue.coordinateVerifiedAt,'2026-12-25');
+ assert.equal(calls[0].url,'https://api.weather.gov/points/39.0490,-94.4840');
+ assert.equal(calls.length,2);
+ assert.equal(result.status.fixtures,1);
+ const {status}=await collectVenueWeather(Array.from({length:81},()=>field),get,now);
+ assert.equal(status.available,80);
+ assert.equal(status.unavailableByReason.fixture_limit,1);
+});
+
+test('separate unknown roof conditions, missing coordinates, indoor exclusions and supplier failures',async()=>{
+ const roofs=[['3812','Lucas Oil Stadium'],['3687','AT&T Stadium'],['5348','Mercedes-Benz Stadium']];
+ const fields=roofs.map(([id,fullName])=>fixture({venue:{id,fullName,indoor:true}}));
+ const get=async()=>{throw Error('private transport payload')};
+ const result=await collectVenueWeather([...fields,fixture({venue:{...stadium,roofStatus:'closed'}}),
+  fixture({venue:{id:9999,fullName:'Arrowhead Stadium',indoor:false}}),fixture()],get,now);
+ assert.equal(result.status.notApplicable,1);
+ assert.equal(result.status.unavailable,5);
+ assert.equal(result.status.unconfirmedRoofs,3);
+ assert.equal(result.status.unmappedVenues,1);
+ assert.equal(result.status.forecastFailures,1);
+ assert.equal(result.status.unavailableByReason.roof_status_unconfirmed,3);
+ assert.deepEqual(result.status.unavailableVenueIds.roof_status_unconfirmed,['3687','3812','5348']);
+ assert.deepEqual(result.status.unavailableVenueIds.forecast_unavailable,['3933']);
+ assert.doesNotMatch(JSON.stringify(result),/private transport/);
+ assert.equal(result.audit.length,2);
+});
+
+test('an explicit open roof permits a verified venue lookup while unconfirmed retractable roofs stay out',async()=>{
+ const point={geometry:{coordinates:[-97.0928,32.748]},properties:{forecastHourly:'https://api.weather.gov/gridpoints/FWD/80,60/forecast/hourly'}};
+ const {get,calls}=mock({point});
+ const venue={id:'3687',fullName:'AT&T Stadium',indoor:true};
+ const {fixtures}=await collectVenueWeather([fixture({venue}),fixture({venue:{...venue,roofStatus:'open'}}),
+  fixture({venue:{...venue,fullName:'Unknown name'}})],get,now);
+ assert.equal(fixtures[0].weather.reason,'roof_status_unconfirmed');
+ assert.equal(fixtures[1].weather.provider,'NWS');
+ assert.equal(fixtures[2].weather.reason,'roof_status_unconfirmed');
+ assert.equal(calls.length,2);
+});

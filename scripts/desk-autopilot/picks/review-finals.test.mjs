@@ -33,9 +33,20 @@ test('mismatched receipts, unexpected writes in preview and ambiguous identities
 test('a long backlog rotates, with a hard bound on work even when a feed is slow',async()=>{
   const games=Array.from({length:42},(_,i)=>game(i));
   const a=plan(games),b=plan(games,{now:()=>at+1800000});
-  assert.equal((await a.execute()).deferred,6);assert.equal((await b.execute()).checked,36);
+  const result=await a.execute();
+  assert.equal(result.deferred,6);assert.equal((await b.execute()).checked,36);
+  assert.equal(result.overdue,6);assert.equal(result.overdueDeferred,6);
   assert.notDeepEqual(a.calls[0].ids,b.calls[0].ids);
   let t=at;
   const c=plan(games,{now:()=>{t+=50000;return t;}});
   assert.equal((await c.execute()).checked,3);
+});
+test('only still-due games count toward the eight-hour warning when review runs out of time',async()=>{
+  const games=[game(1),game(2),game(3),game(4),game(5,day)];
+  let t=at;
+  const {execute,calls}=plan(games,{now:()=>{t+=50000;return t;}});
+  const r=await execute();
+  assert.equal(calls.length,1);
+  assert.equal(r.deferred,2);assert.equal(r.overdue,1);
+  assert.equal(r.overdueDeferred,1);assert.equal(r.graded,3);
 });

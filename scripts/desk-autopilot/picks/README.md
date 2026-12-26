@@ -15,7 +15,7 @@ Requests use the five model IDs and endpoint shapes from the December 16 recover
 
 ## Schedule integration
 
-The main workflow requests a full reconciliation at minutes 7 and 37 each hour. Scheduled completions of the evidence, morning show, sportsbook, credential and coverage workflows can also wake it. The coverage workflow runs at 17 minutes past midnight, 2, 4, 6 and 8 AM and 2, 7 and 8 PM Pacific. GitHub can delay these events. All signed runs share one queue. An owner release of the reader, driver, picks code or workflow runs a signed schedule check without model calls.
+The main workflow requests a full reconciliation at minutes 7 and 37 each hour. It also runs at 3, 22 and 46 minutes past 8 and 9 AM and at 3 and 22 minutes past 10 AM Pacific. These morning checks continue independently of the retired Morning Picks show. Scheduled completions of the evidence, sportsbook, credential and coverage workflows can also wake it. The coverage workflow runs at 17 minutes past midnight, 2, 4, 6 and 8 AM and 2, 7 and 8 PM Pacific. GitHub can delay these events. All signed runs share one queue. An owner release of the reader, driver, picks code or workflow runs a signed schedule check without model calls.
 
 The entry point is `desk-recovery/nightly/daily.mjs`. In `all` and `picks` modes it checks the public terminal against the live schedule after each pass. Run `node desk-recovery/nightly/readiness.mjs --post-rollover --picks-only` for the same public check without trading checks or writes. A complete day has five verified forecasts per eligible upcoming game. Check the per-agent counts, earliest incomplete start, stale data and games waiting on evidence. A canceled game is excluded. Tomorrow first becomes due at 7 PM Pacific.
 

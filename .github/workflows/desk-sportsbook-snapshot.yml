@@ -26,6 +26,7 @@ jobs:
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
           DESK_EVIDENCE_SYNC_TOKEN: ${{ secrets.DESK_EVIDENCE_SYNC_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
+          DAILY_CREDITS: ${{ vars.DESK_SPORTSBOOK_DAILY_CREDITS }}
         run: |
           node --input-type=module <<'JS'
           import {appendFileSync} from 'node:fs';
@@ -87,14 +88,18 @@ jobs:
            return [...found].filter(([k])=>!collisions.has(k)).map(([,v])=>v);
           }
           
-          export async function captureSportsbookBatch({fixtures=[],featuredNFLFixtureId=null,key,get,clock=Date.now,reserve,expectedDay}){
+          export async function captureSportsbookBatch({fixtures=[],featuredNFLFixtureId=null,key,get,clock=Date.now,reserve,expectedDay,dailyBudget=0,eventName='schedule',validThrough}){
            const start=clock(),day=pacific.format(start);
            if(day!==expectedDay||typeof get!=='function'||typeof reserve!=='function'||typeof key!=='string'||!key.trim())return {state:'disabled'};
            const eventList=fixtures.filter(f=>inWindow(f,start));
            if(new Set(eventList.map(f=>f.id)).size!==eventList.length||!eventList.length)return {state:'no_verified_fixtures'};
+           if(!Number.isSafeInteger(dailyBudget)||dailyBudget<1||dailyBudget>8)return {state:'budget_disabled'};
+           const open=at=>pacific.format(at)===day&&slotOpen(eventName,at)&&(validThrough===undefined||at<=validThrough)&&eventList.every(f=>inWindow(f,at));
+           if(!open(start))return {state:'capture_window_closed'};
            const eligible=Object.keys(leagues).filter(k=>eventList.some(f=>f.league===k));
            const propFixture=eventList.find(f=>f.id===featuredNFLFixtureId&&f.league==='nfl');
            const maximumCredits=eligible.length*2+(propFixture?4:0);
+           if(maximumCredits>dailyBudget)return {state:'daily_budget_insufficient',day,maximumCredits};
            let remaining=null,credits=0,oddsCalls=0,claimed=false;
            const batches=[],failures=[];
            async function pull(path,allowance){
@@ -109,13 +114,15 @@ jobs:
             const meta=await pull('/?all=true',0);
             const active=new Set(meta.data.filter(s=>s?.active===true).map(s=>s.key));
             if(remaining<maximumCredits)return {state:'insufficient_quota',day,maximumCredits,oddsCalls,credits};
+            if(!open(clock()))return {state:'capture_window_closed',day,maximumCredits,oddsCalls,credits};
+            if(!eligible.some(league=>active.has(leagues[league])))return {state:'no_active_leagues',day,maximumCredits,oddsCalls,credits};
             const claim=await reserve({day,maximumCredits,remaining,scope:'sportsbook_daily_v1'});
             if(!claim)return {state:'already_reserved_or_budget_blocked',day,maximumCredits,oddsCalls,credits};
             claimed=true;
             let propEvent=null;
             for(const league of eligible){
              if(!active.has(leagues[league])){failures.push({league,reason:'inactive'});continue;}
-             if(remaining<2||pacific.format(clock())!==day)throw Error('capture_window_or_quota');
+             if(remaining<2||!open(clock()))throw Error('capture_window_or_quota');
              ++oddsCalls;
              const {data,now}=await pull('/'+leagues[league]+'/odds?markets=h2h%2Cspreads&oddsFormat=decimal&bookmakers=draftkings%2Cfanduel%2Cbetmgm%2Ccaesars%2Cbetrivers%2Cfanatics',2);
              for(const f of eventList.filter(f=>f.league===league)){
@@ -130,7 +137,7 @@ jobs:
             }
             if(propFixture&&!propEvent)failures.push({fixtureId:propFixture.id,reason:'props_fixture_not_verified'});
             if(propEvent){
-             if(remaining<4||pacific.format(clock())!==day)throw Error('capture_window_or_quota');
+             if(remaining<4||!open(clock()))throw Error('capture_window_or_quota');
              const kinds=Object.keys(props);++oddsCalls;
              const {data,now}=await pull('/'+leagues.nfl+'/events/'+propEvent.id+'/odds?markets='+kinds.join('%2C')+'&oddsFormat=decimal&bookmakers=draftkings%2Cfanduel%2Cbetmgm%2Ccaesars%2Cbetrivers%2Cfanatics',4);
              const quotes=data?.id===propEvent.id?normalize(data,propFixture,now,kinds):[];
@@ -139,7 +146,7 @@ jobs:
             }
             return {state:batches.length?(failures.length?'partial':'ready'):'unavailable',day,maximumCredits,oddsCalls,credits,batches,failures};
            }catch(e){
-            const reason=/^http_[45][0-9]{2}$/.test(e?.message)?e.message:'capture_or_meter_unverified';
+            const reason=/^http_[45][0-9]{2}$/.test(e?.message)||['capture_window_or_quota','usage_unknown_or_over_bound','invalid_feed'].includes(e?.message)?e.message:'capture_or_meter_unverified';
             return {state:'unavailable',day,maximumCredits,oddsCalls,verifiedCreditsLowerBound:credits,keepReservation:claimed,reason};
            }
           }
@@ -154,10 +161,15 @@ jobs:
           }
           
           /* CAPTURE RUNNER */
-          const captureDayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',dateStyle:'short'});
           const localHour=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Los_Angeles',hour:'2-digit',hourCycle:'h23'});
-          const day=captureDayFormat.format(new Date());
           const base='https://watchthedesk.com';
+          const readOptions={method:'GET',headers:{'X-Desk-QA':'1'},redirect:'error',cache:'no-store'};
+          const ageLimit=45*60000;
+          export const creditLimit=v=>typeof v==='string'&&/^[1-8]$/.test(v)?Number(v):0;
+          export function slotOpen(eventName,at){
+           const hour=Number(localHour.format(at));
+           return eventName==='workflow_dispatch'||eventName==='schedule'&&hour>=6&&hour<9;
+          }
           const leagueMap={'NFL':'nfl','NBA':'nba','NCAA men’s basketball':'ncaab','NCAA football':'ncaaf'};
           const books=['draftkings','fanduel','betmgm','caesars','betrivers','fanatics'];
           export function decodeFixtures(source){
@@ -168,26 +180,100 @@ jobs:
             return [{...f,league:'nba',neutralCup:true}];
            });
           }
-          async function main(){
-           if(process.env.EVENT_NAME==='schedule'&&localHour.format(new Date())!=='06'){
-            console.log('Skipping UTC slot outside the 6 a.m. Pacific window');return;
+          const upstream={
+           nba:['NBA','basketball/nba',''],nfl:['NFL','football/nfl',''],
+           ncaaf:['NCAAF','football/college-football','&groups=80'],
+           ncaab:['NCAAM','basketball/mens-college-basketball','&groups=50']
+          };
+          const utc=value=>{
+           if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value))return NaN;
+           const n=Date.parse(value);
+           return Number.isFinite(n)&&iso(n).slice(0,19)===value.slice(0,19)?n:NaN;
+          };
+          const numericId=value=>typeof value==='string'&&/^[1-9]\d{0,17}$/.test(value);
+          const teamCode=value=>typeof value==='string'&&/^[A-Z0-9][A-Z0-9 .&'/-]{0,39}$/.test(value)&&value===value.trim();
+          const leagueOf=f=>f?.league==='NBA Cup'?'nba':Object.hasOwn(leagueMap,f?.league)?leagueMap[f.league]:null;
+          // Only the current board can make a game eligible. The legacy
+          // calendar can veto a conflict or confirm an existing Cup ID.
+          export function decodeBoard(board,calendar,day,now){
+           const stop=reason=>({fixtures:[],reason});
+           if(board?.day!==day||pacific.format(now)!==day||!Array.isArray(board.fixtures)||board.fixtures.length>500||
+            !Array.isArray(board.finals)||!Array.isArray(board.reports))return stop('invalid_board');
+           if(!Number.isSafeInteger(board.updatedAt)||board.updatedAt>now||now-board.updatedAt>ageLimit)return stop('stale_board');
+           if(!board.fixtures.length)return stop('empty_board');
+           const rejects={},fixtures=[],finals=new Set(board.finals.flatMap(f=>[f?.fixtureId,f?.id,f?.espnEventId]).filter(Boolean));
+           const reject=code=>{rejects[code]=(rejects[code]||0)+1;};
+           const overlaps=(f,g)=>['away','home'].some(a=>['away','home'].some(b=>
+            name(f[a])===name(g[b])||f[a+'Code']===g[b+'Code']||f[a+'TeamId']===g[b+'TeamId']));
+           let validThrough=board.updatedAt+ageLimit;
+           for(const f of board.fixtures){
+            const league=leagueOf(f);
+            if(!league){reject('unsupported_league');continue;}
+            if(f.state!=='scheduled'||f.forecastStatus!=='eligible'||finals.has(f.id)||finals.has(f.espnEventId)){reject('not_eligible');continue;}
+            const start=utc(f.startsAt),seen=utc(f.observedAt);
+            if(!Number.isFinite(start)||pacific.format(start)!==day||!inWindow({...f,league},now)){reject('outside_pregame');continue;}
+            if(!Number.isFinite(seen)||seen>board.updatedAt||now-seen>ageLimit){reject('stale_fixture');continue;}
+            const [code,path,groups]=upstream[league],reports=board.reports.filter(r=>r?.league===code);
+            if(reports.length!==1||reports[0].state!=='ok'||reports[0].rejected!==0||
+             !Number.isSafeInteger(reports[0].eligible)||reports[0].eligible<1||reports[0].eligible>reports[0].scheduled||
+             reports[0].scheduled!==board.fixtures.filter(g=>leagueOf(g)===league).length){reject('unverified_league');continue;}
+            const expected=date=>'https://site.api.espn.com/apis/site/v2/sports/'+path+'/scoreboard?dates='+date.replaceAll('-','')+'&limit=500'+groups;
+            if(![expected(day),expected(iso(start).slice(0,10))].includes(f.source)||
+             ![f.espnEventId,f.awayTeamId,f.homeTeamId].every(numericId)||f.awayTeamId===f.homeTeamId||
+             ![f.awayCode,f.homeCode].every(teamCode)||f.awayCode===f.homeCode||f.fixtureId!==f.id){
+             reject('invalid_identity');continue;
+            }
+            const related=board.fixtures.filter(g=>g&&(f.id===g.id||f.id===g.fixtureId||f.espnEventId===g.espnEventId||
+             leagueOf(g)===league&&(f.sourceFixtureId===g.sourceFixtureId||Math.abs(start-utc(g.startsAt))<=hours&&overlaps(f,g))));
+            if(related.length!==1){reject('ambiguous_fixture');continue;}
+            const linked=calendar.filter(g=>g.id===f.id||g.league===league&&
+             (g.sourceFixtureId===f.sourceFixtureId||timestamp(g.startsAt)===start&&overlaps(f,g)));
+            const known=linked[0],neutralCup=f.league==='NBA Cup';
+            if(known){
+             if(linked.length!==1||known.id!==f.id||known.league!==league||known.sourceFixtureId!==f.sourceFixtureId||
+              known.espnEventId!=null&&known.espnEventId!==f.espnEventId||
+              known.neutralCup!==neutralCup||known.order!==f.order||timestamp(known.startsAt)!==start||
+              ['away','home'].some(s=>name(known[s])!==name(f[s])||known[s+'Code']&&known[s+'Code']!==f[s+'Code']||
+               known[s+'TeamId']&&String(known[s+'TeamId'])!==f[s+'TeamId'])){reject('calendar_conflict');continue;}
+            }else if(neutralCup||f.order!=='at'||f.sourceFixtureId!==f.espnEventId||f.id!==code.toLowerCase()+'-espn-'+f.espnEventId){
+             reject('unverified_fixture');continue;
+            }
+            validThrough=Math.min(validThrough,seen+ageLimit);
+            fixtures.push({id:f.id,startsAt:f.startsAt,away:f.away,home:f.home,league,neutralCup});
            }
-           if(process.env.GITHUB_REF!=='refs/heads/main'||process.env.GITHUB_RUN_ATTEMPT!=='1')throw Error();
-           const key=process.env.THE_ODDS_API_KEY, token=process.env.DESK_EVIDENCE_SYNC_TOKEN;
-           if(!key||!token){console.log('Required capture credentials were not provided');throw Error();}
-           const get=(u,o)=>fetch(u,{redirect:'error',signal:AbortSignal.timeout(12000),...o});
+           const reason=fixtures.length?null:Object.keys(rejects).length===1?Object.keys(rejects)[0]:'no_verified_fixtures';
+           return {fixtures,validThrough,reason,rejects};
+          }
+          export async function loadBoard(get,day,clock=Date.now){
+           const [board,calendar]=await Promise.all([
+            get(base+'/api/desk-autopilot/board?day='+day,readOptions),get(base+'/desk-schedule.js',readOptions)
+           ]);
+           if(!board.ok||!calendar.ok)return {fixtures:[],reason:!board.ok?'board_http_error':'calendar_http_error'};
+           const [packet,source]=await Promise.all([board.json(),calendar.text()]);
+           return decodeBoard(packet,decodeFixtures(source),day,clock());
+          }
+          export async function main({env=process.env,fetchImpl=fetch,log=console.log}={}){
+           const nowAtStart=Date.now(),day=pacific.format(nowAtStart),eventName=env.EVENT_NAME,dailyBudget=creditLimit(env.DAILY_CREDITS);
+           const skip=(reason,rejects={})=>log('SPORTSBOOK_CAPTURE '+JSON.stringify({day,at:iso(Date.now()),state:'skipped',reason,rejects,oddsCalls:0}));
+           if(!slotOpen(eventName,nowAtStart))return skip('outside_pacific_window');
+           if(!dailyBudget)return skip('budget_disabled');
+           if(env.GITHUB_REF!=='refs/heads/main'||env.GITHUB_RUN_ATTEMPT!=='1')throw Error();
+           const key=env.THE_ODDS_API_KEY,token=env.DESK_EVIDENCE_SYNC_TOKEN;
+           if(!key?.trim()||!token?.trim()){skip('missing_credentials');throw Error();}
+           const get=(u,o)=>fetchImpl(u,{redirect:'error',signal:AbortSignal.timeout(12000),...o});
            async function send(route,payload){
             return get(base+'/api/desk-sportsbook/'+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
            }
-           const schedule=await get(base+'/desk-schedule.js',{cache:'no-store'});
-           if(!schedule.ok){console.log('Schedule HTTP '+schedule.status);throw Error();}
-           const fixtures=decodeFixtures(await schedule.text());
+           const slate=await loadBoard(get,day).catch(()=>({fixtures:[],reason:'board_or_calendar_unreadable'}));
+           if(!slate.fixtures.length)return skip(slate.reason,slate.rejects);
            let lease=null;
-           const receipt=await captureSportsbookBatch({fixtures,key,expectedDay:day,get,reserve:async claim=>{
+           const receipt=await captureSportsbookBatch({fixtures:slate.fixtures,validThrough:slate.validThrough,dailyBudget,eventName,key,expectedDay:day,get,reserve:async claim=>{
             const r=await send('reserve',claim);
             if(r.status===409)return false;
-            if(r.status!==201){console.log('Snapshot reservation HTTP '+r.status);throw Error();}
-            lease=(await r.json()).lease;return Boolean(lease);
+            if(r.status!==201){log('Snapshot reservation HTTP '+r.status);throw Error();}
+            lease=(await r.json()).lease;
+            if(typeof lease!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(lease))throw Error();
+            return true;
            }});
            const candidates=new Map(), now=Date.now();
            for(const q of receipt.batches??[]){
@@ -200,17 +286,17 @@ jobs:
             const r=await send('publish',{day,lease,rows:[...candidates.values()]});
             if(r.status===201){
              published=(await r.json()).count;
-             const res=await get(base+'/api/desk-sportsbook',{cache:'no-store'});
+             const res=await get(base+'/api/desk-sportsbook',readOptions);
              const rows=(await res.json()).quotes??[];
              readback=res.ok&&[...candidates.values()].every(q=>rows.some(x=>x.fixtureId===q.fixtureId&&x.kind===q.kind&&x.sourceSeenAt===q.sourceSeenAt));
             }
            }
            const paperCandidate=readback&&[...candidates.values()].some(q=>q.bookmaker==='draftkings'&&q.kind==='h2h'&&Date.parse(q.sourceSeenAt)>=Date.now()-240000);
-           if(process.env.GITHUB_OUTPUT)appendFileSync(process.env.GITHUB_OUTPUT,'verified='+String(readback)+'\npaper_candidate='+String(paperCandidate)+'\n');
-           const rejects={};
+           if(env.GITHUB_OUTPUT)appendFileSync(env.GITHUB_OUTPUT,'verified='+String(readback)+'\npaper_candidate='+String(paperCandidate)+'\n');
+           const rejects={...slate.rejects};
            for(const row of receipt.failures??[])rejects[row.reason]=(rejects[row.reason]??0)+1;
-           console.log('SPORTSBOOK_CAPTURE '+JSON.stringify({state:receipt.state,credits:receipt.credits??receipt.verifiedCreditsLowerBound??null,maximumCredits:receipt.maximumCredits??null,oddsCalls:receipt.oddsCalls??0,published,readback,rejects}));
-           if(!readback&&receipt.state!=='already_reserved_or_budget_blocked')process.exitCode=1;
+           log('SPORTSBOOK_CAPTURE '+JSON.stringify({day,at:iso(Date.now()),state:receipt.state,reason:receipt.reason,dailyBudget,credits:receipt.credits??receipt.verifiedCreditsLowerBound??null,maximumCredits:receipt.maximumCredits??null,oddsCalls:receipt.oddsCalls??0,published,readback,rejects}));
+           if(!readback&&!['already_reserved_or_budget_blocked','daily_budget_insufficient','capture_window_closed','no_verified_fixtures','no_active_leagues'].includes(receipt.state))process.exitCode=1;
           }
           main().catch(()=>{console.error('Sportsbook capture could not complete. No raw data logged.');process.exitCode=1;});
           JS

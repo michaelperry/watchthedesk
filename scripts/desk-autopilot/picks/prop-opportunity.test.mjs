@@ -106,6 +106,55 @@ test('one authoritative read settles both sides and multiple agents holding the 
     {marketId:'pm:30',tokenId:'301',side:'over',outcome:'win',source:p.contractUrl}
   ]);
 });
+const propRow=(n,side='over')=>({fixtureId:'game'+n,marketId:'pm:'+n,side,tokenId:n+(side==='over'?'1':'0'),
+  metric:'points',line:20.5,startsAt:fixture.startsAt,player:'Test Player',question:contract().question,
+  contractUrl:'https://gamma-api.polymarket.com/markets/'+n});
+test('rotating the 128-request budget reaches mixed sides and never separates a market',async()=>{
+  const clock=at+7*3600000,positions=Array.from({length:399},(_,i)=>propRow(i+1,i%3?'under':'over'));
+  positions.push(propRow(399,'over'));
+  const all=new Set();
+  for(let pass=0;pass<7;pass++){
+    const reads=new Set(),skipped=new Set();
+    const get=async url=>{
+      const id=url.split('/').at(-1);assert.ok(!reads.has(id));reads.add(id);all.add(id);
+      return Response.json({...contract(id),closed:true,acceptingOrders:false,umaResolutionStatus:'resolved',outcomePrices:['0','1']});
+    };
+    const results=await settleProps(positions,{clock:clock+pass*1800000,get,onSkipped:id=>skipped.add(id)});
+    assert.equal(reads.size,128);
+    assert.equal(skipped.size,399-128);
+    assert.equal(results.filter(r=>r.marketId==='pm:399').length,reads.has('399')?2:0);
+    assert.ok(results.every(r=>!skipped.has(r.marketId)&&r.outcome===(r.side==='under'?'loss':'win')));
+  }
+  assert.equal(all.size,399);
+});
+test('an unresolved source, the proof request cap and the clock budget are distinct from an unattempted market',async()=>{
+  const base=at+7*3600000,positions=Array.from({length:170},(_,i)=>propRow(i+1));
+  for(const slow of [true,false]){
+    let elapsed=0,requests=0;
+    const checked=new Set(),skipped=new Set();
+    const get=async url=>{
+      requests++;
+      if(slow)elapsed+=3000;
+      if(url.includes('/resolutions?'))return Response.json({data:[]});
+      const id=url.split('/').at(-1);checked.add('pm:'+id);
+      return Response.json({...contract(id),closed:true,acceptingOrders:false,conditionId:'0x'+id.padStart(64,'0')});
+    };
+    const rows=await settleProps(positions,{get,clock:()=>base+elapsed,onSkipped:id=>skipped.add(id)});
+    assert.deepEqual(rows,[]);
+    assert.equal(requests,slow?5:128);
+    assert.equal(skipped.size,positions.length-checked.size);
+    assert.ok([...skipped].every(id=>!checked.has(id)));
+  }
+});
+test('an invalid side blocks its paired contract before any lookups while independent markets continue',async()=>{
+  const reads=[],withheld=new Set();
+  const rows=await settleProps([propRow(1),{...propRow(1,'under'),contractUrl:'https://invalid.example'},propRow(2)],{
+    get:async url=>{reads.push(url);return Response.json(contract('2'))},clock:at+7*3600000,onWithheld:id=>withheld.add(id)
+  });
+  assert.deepEqual(rows,[]);
+  assert.deepEqual(reads,[propRow(2).contractUrl]);
+  assert.deepEqual([...withheld],['pm:1']);
+});
 test('unresolved, conflicting, misidentified and nonbinary contracts are never treated as a loss or refund',async()=>{
   const q=(await snap()).prop.quote, p=position(q), clock=()=>at+7*3600000;
   for(const change of [

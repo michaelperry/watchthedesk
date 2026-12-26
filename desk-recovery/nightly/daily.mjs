@@ -77,12 +77,14 @@ export async function runDaily({env=process.env,now=Date.now,wait=sleep,drive=ru
       const row={stage:'coverage',day:d.day,status:d.gate,eligible:d.eligible,expected:d.duePicks,
         published:d.postedValidatedPicks,missing:d.dueMissing,full:d.fullCoverageFixtures,
         earliestIncompleteStart:d.earliestIncompleteStart,byAnchor:d.completeByAnchor,
+        publicationAgeSeconds:d.publicationAgeSeconds,byLeague:d.byLeague,
         unverified:d.unverified,locked:d.locked,stale:d.staleEligible,pass};
       stages.push(row);log(row);
     }
     const {healthyFeed,verifiedSchedule,waitingForEvidence}=report.scheduledCheck;
     if(!healthyFeed||!verifiedSchedule||waitingForEvidence||report.status.some(s=>s.staleEligible)){
-      const row={stage:'coverage_check',day,status:'blocked',codes:[
+      const row={stage:'coverage_check',day,status:'blocked',
+       ...(!healthyFeed?{feedFailures:report.scheduledCheck.feedFailures??[]}:{}),codes:[
         ...(!healthyFeed?['feed_unavailable_or_stale']:[]),...(!verifiedSchedule?['schedule_unverified']:[]),
         ...(waitingForEvidence?['pregame_evidence_missing']:[]),
         ...(report.status.some(s=>s.staleEligible)?['stale_fixture']:[])
@@ -105,10 +107,34 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(Date.parse(VALID_UNTIL)-Date.now()<7*86400000)
     console.log('::warning::Verify the forecast rate card before '+VALID_UNTIL+'. Stale rates block purchases.');
   runDaily().then(result=>{
+    for(const message of coverageWarnings(result.stages))console.log('::warning::'+message);
     for(const s of result.stages)if(s.stage==='forecast_finals'&&s.overdue>0)
       console.log('::warning::'+s.overdue+' games still lack verified finals after 8 hours. See forecast_finals in the run summary. Future runs will retry.');
     if(process.env.GITHUB_ACTIONS==='true'&&process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY,runSummary(result));
     if(!result.ok)process.exitCode=2;
   }).catch(()=>{console.error('Desk reconciliation failed');process.exitCode=1;});
+}
+
+// Report the last read of each day only. Historical gaps do not authorize a
+// replacement prediction and cannot trigger an extra pass or provider call.
+export function coverageWarnings(stages){
+ const latest=new Map(),warnings=[];
+ for(const s of stages)if(s.stage==='coverage'&&/^\d{4}-\d\d-\d\d$/.test(s.day)&&s.byLeague)latest.set(s.day,s.byLeague);
+ for(const [day,leagues] of latest)for(const league of ['NBA','NFL','NHL','NCAAF','NCAAM']){
+  const row=leagues[league];
+  if(!row)continue;
+  const details=[];
+  if(row.scheduleIncomplete)details.push('incomplete schedule');
+  if(Object.hasOwn(row,'lastCompleteAgeSeconds')){
+   if(row.lastCompleteAgeSeconds==null)details.push('no verified complete publication');
+   else if(row.lastCompleteAgeSeconds>2700)details.push('last complete publication '+row.lastCompleteAgeSeconds+'s ago');
+  }
+  for(const [key,label] of [['unbound','unmatched schedule rows'],['dueWithoutPicks','due games without forecasts'],
+   ['pastStartWithoutPicks','started games without forecasts'],['pastStartPartial','started games with partial forecasts']]){
+   if(Number.isSafeInteger(row[key])&&row[key]>0)details.push(row[key]+' '+label);
+  }
+  if(details.length)warnings.push([day,league,details.join(', ')].join(' '));
+ }
+ return warnings;
 }
