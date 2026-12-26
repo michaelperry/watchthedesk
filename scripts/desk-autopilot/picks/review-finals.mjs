@@ -22,7 +22,11 @@ export async function reviewFinals({day,write,preview,now}){
   // Keep the review bounded. Rotate the starting batch so permanently
   // ambiguous games cannot starve the next group during a backlog.
   const offset=batches.length>limit?Math.floor(started/1800000)%batches.length:0;
-  const out={due:games.length,checked:0,graded:0,picks:0,verified:0,overdue:0,waiting:[],deferred:0};
+  // A work limit defers the read, not the eight-hour warning. Remove each
+  // checked game from this count whether it was graded or held for review.
+  const late=g=>started-Date.parse(g.startsAt)>=8*hour;
+  const out={due:games.length,checked:0,graded:0,picks:0,verified:0,overdue:0,waiting:[],deferred:0,
+    overdueDeferred:games.filter(late).length};
   for(const {slate,rows} of [...batches.slice(offset),...batches.slice(0,offset)].slice(0,limit)){
     if(now()-started>=90000)break;
     const ids=rows.map(g=>g.id);
@@ -33,15 +37,17 @@ export async function reviewFinals({day,write,preview,now}){
          !Number.isSafeInteger(r.picks)||r.picks<0||
          r.code==='graded'&&(preview||!r.picks||r.picks>5)||r.code==='verified'&&!preview)fail('invalid_final_receipt');
       out.checked++;
+      const overdue=late(rows[i]);
+      if(overdue)out.overdueDeferred--;
       if(r.code==='graded'){out.graded++;out.picks+=r.picks;}
       else if(r.code==='verified')out.verified++;
       else if(r.code!=='already_final'){
-        const overdue=started-Date.parse(rows[i].startsAt)>=8*hour;
         if(overdue)out.overdue++;
         out.waiting.push({day:slate,id:r.id,code:r.code,overdue});
       }
     }
   }
   out.deferred=out.due-out.checked;
+  out.overdue+=out.overdueDeferred;
   return out;
 }

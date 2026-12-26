@@ -18,6 +18,64 @@ function program(){
 }
 const check=p=>checkChannelEvidence(async()=>Response.json(p),()=>now);
 
+function exchange(){
+ const p=program();
+ p.cues[2].who='muse';
+ p.cues[0].game.priceCheck.rows=[{kalshi:620,poly:621},{kalshi:390,poly:380}];
+ p.cues[0].text='We checked Prediction Markets dot U.S. on December 21 at 2:21 PM Pacific. Grok, where was it cheaper to back the Patriots?';
+ p.cues[1].text='Kalshi had the Patriots at 62 cents before fees. Polymarket U.S. showed 62.1 cents. Muse, did that hold for the Chiefs?';
+ p.cues[2].text='It flips. Polymarket U.S. was cheaper by a cent. 38 cents there, 39 cents on Kalshi.';
+ return p;
+}
+
+test('verify rotating analysts, team handoffs, price differences and the source time on the new show',async()=>{
+ assert.equal((await check(exchange())).state,'script_verified');
+ const pair=exchange();
+ pair.cues[2].who='claude';
+ pair.cues[1].text=pair.cues[1].text.replace('Muse','Claude');
+ assert.equal((await check(pair)).state,'script_verified');
+ for(const edit of [
+  p=>p.cues[2].who='astra',p=>p.cues[1].who='muse',
+  p=>p.cues[0].text=p.cues[0].text.replace('Grok','Dot'),
+  p=>p.cues[0].text=p.cues[0].text.replace('2:21','2:20'),
+  p=>p.cues[0].text=p.cues[0].text.replace('Patriots','Chiefs'),
+  p=>p.cues[1].text=p.cues[1].text.replace('Muse','Dot'),
+  p=>p.cues[1].text=p.cues[1].text.replace('Chiefs','Patriots'),
+  p=>p.cues[1].text=p.cues[1].text.replace('62.1','62.01'),
+  p=>p.cues[1].text=p.cues[1].text.replace('before fees','after fees'),
+  p=>p.cues[2].text=p.cues[2].text.replace('It flips.','Yes.'),
+  p=>p.cues[2].text=p.cues[2].text.replace('by a cent','by less than a cent'),
+  p=>p.cues[2].text=p.cues[2].text.replace('Polymarket U.S.','Kalshi'),
+  p=>p.cues[2].text=p.cues[2].text.replace('39 cents','39.1 cents'),
+  p=>p.cues[2].game.priceCheck.rows[0].kalshi=619.9,
+  p=>p.cues[2].game.priceCheck.rows[0].kalshi='620',
+  p=>p.cues[2].game.priceCheck.rows.reverse()
+ ]){
+  const p=exchange();edit(p);
+  assert.notEqual((await check(p)).state,'script_verified',String(edit));
+ }
+});
+
+test('accept the short handoff, college names, tied offers and repeated-line alternatives',async()=>{
+ const p=exchange();
+ for(const g of [p.board[0],...p.cues.map(c=>c.game)]){
+  g.league='NCAAM';g.teams=['Duke Blue Devils','Kansas Jayhawks'];
+ }
+ p.cues[0].game.priceCheck.rows=[{kalshi:500,poly:500},{kalshi:500,poly:499.9}];
+ p.cues[0].text='We checked Prediction Markets dot U.S. on December 21 at 2:21 PM Pacific. Grok, any difference on Duke?';
+ p.cues[1].text='No. Kalshi and Polymarket U.S. both showed 50 cents before fees. And Kansas?';
+ p.cues[2].text='Not this time. Polymarket U.S. was cheaper by less than a cent. 49.99 cents there, 50 cents on Kalshi.';
+ assert.equal((await check(p)).state,'script_verified');
+ p.cues[1].text='No difference for Duke. Both showed 50 cents before fees. Muse, did they match on Kansas too?';
+ p.cues[2].text='No. Kansas cost 49.99 cents on Polymarket U.S. and 50 cents on Kalshi.';
+ assert.equal((await check(p)).state,'script_verified');
+ p.cues[2].game.priceCheck.rows[1].poly=500;
+ p.cues[2].text='They did. Both were at 50 cents for Kansas. Fees could still make a difference.';
+ assert.equal((await check(p)).state,'script_verified');
+ p.cues[2].text=p.cues[2].text.replace('Kansas','Duke');
+ assert.equal((await check(p)).state,'price_mismatch');
+});
+
 test('verifies fractional prices, ties and opposite winners using one credential-free public read',async()=>{
  const p=program(),requests=[];
  const report=await checkChannelEvidence(async(url,options)=>{

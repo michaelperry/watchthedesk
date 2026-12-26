@@ -3,11 +3,14 @@
 // Recheck prices before changing models, regions, tools or processing tiers.
 // The dates are fixed so a redeploy cannot silently renew a stale rate card.
 export const VERIFIED_AT = '2026-12-16T19:01:46.000Z';
-export const VALID_UNTIL = '2027-01-15T19:01:46.000Z';
+// Preserve the original effective date for replay of earlier receipts.
+// A review is recorded only after checking each model and cache surcharge.
+export const REVIEWED_AT = '2026-12-26T03:20:00.000Z';
+export const VALID_UNTIL = '2027-01-25T03:20:00.000Z';
 
 function card(model,inputUsdPerMillion,outputUsdPerMillion,source,notes) {
   return Object.freeze({model,inputUsdPerMillion,outputUsdPerMillion,
-    verifiedAt:VERIFIED_AT,validUntil:VALID_UNTIL,verifiedUntil:Date.parse(VALID_UNTIL),
+    verifiedAt:VERIFIED_AT,reviewedAt:REVIEWED_AT,validUntil:VALID_UNTIL,verifiedUntil:Date.parse(VALID_UNTIL),
     includesWorstCase:true,source,notes});
 }
 

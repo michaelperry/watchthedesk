@@ -2,6 +2,7 @@
 import {pathToFileURL} from 'node:url';
 import {fixtureSlot} from '../../public/desk-fixture-aliases.js';
 import {parseSchedule} from '../../scripts/desk-autopilot/schedule.mjs';
+import {LEAGUES} from '../../scripts/desk-autopilot/picks/fixtures.mjs';
 import {MODEL} from '../../scripts/desk-autopilot/astra/analyze.mjs';
 import {auditLedger} from '../../scripts/desk-autopilot/astra/ledger.mjs';
 import {DAILY_BUDGET,MIN_BUY,purchaseBudget} from '../../scripts/desk-autopilot/astra/policy.mjs';
@@ -23,6 +24,9 @@ export const offsetDay=(day,offset)=>new Date(Date.parse(day+'T12:00:00Z')+offse
 export const upcomingDays=time=>[1,2].map(n=>offsetDay(dayAt(time),n));
 const targetDays=(now,postRollover)=>postRollover?[dayAt(now),offsetDay(dayAt(now),1)]:upcomingDays(now);
 const leagues=new Set(['NBA','NBA Cup','NHL','NFL','NCAA football','NCAA men’s basketball']);
+const leagueCode=name=>name==='NCAA football'?'NCAAF':name==='NCAA men’s basketball'?'NCAAM':name==='NBA Cup'?'NBA':name;
+const ageSeconds=(at,now)=>Number.isFinite(at)&&at<=now+30000?Math.ceil(Math.max(0,now-at)/1000):null;
+const observed=f=>typeof f?.observedAt==='string'?Date.parse(f.observedAt):NaN;
 const label=x=>typeof x==='string' && x.trim() && x.length<=1000 && !/[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]/u.test(x);
 function sourceUrl(value){
  try {const u=new URL(value);return u.protocol==='https:' && !u.username && !u.password;}
@@ -65,6 +69,44 @@ function expectedFixtures(schedule,day,packet){
  }
  return {canonical,conflicts,liveAdded,aliases};
 }
+// The release gate only covers future eligible games. Retain a separate,
+// read-only count after kickoff, when eligibility can no longer be inferred.
+function leagueCoverage(index,live,pending,uncovered,stale,counts,now,reports){
+ const oldest=new Map(),out={};
+ for(const f of live){
+  if(!f||!pending.has(f.id))continue;
+  const age=ageSeconds(observed(f),now);
+  if(age!==null)oldest.set(f.id,Math.max(age,oldest.get(f.id)??0));
+ }
+ for(const [id,f] of index){
+  const league=leagueCode(f.league);
+  if(!LEAGUES.includes(league))continue;
+  const past=Date.parse(f.startsAt)<=now;
+  if(!past&&!pending.has(id))continue;
+  const row=out[league]??={eligible:0,oldestEligibleAgeSeconds:null,staleEligible:0,dueWithoutPicks:0,
+   pastStart:0,pastStartWithoutPicks:0,pastStartPartial:0};
+  if(past){
+   row.pastStart++;
+   const n=counts.get(id)??0;
+   if(!n)row.pastStartWithoutPicks++;
+   else if(n<OWNERS.length)row.pastStartPartial++;
+   continue;
+  }
+  row.eligible++;
+  if(uncovered.has(id))row.dueWithoutPicks++;
+  if(stale.has(id))row.staleEligible++;
+  if(oldest.has(id))row.oldestEligibleAgeSeconds=Math.max(oldest.get(id),row.oldestEligibleAgeSeconds??0);
+ }
+ for(const r of Array.isArray(reports)?reports:[]){
+  const code=leagueCode(r?.league);
+  if(!LEAGUES.includes(code)||!Object.hasOwn(r,'lastCompleteAt'))continue;
+  const row=out[code]??={};
+  row.lastCompleteAgeSeconds=ageSeconds(Date.parse(r.lastCompleteAt),now);
+  row.scheduleIncomplete=r.scheduleComplete!==true;
+  if(Number.isSafeInteger(r.unbound)&&r.unbound>=0)row.unbound=r.unbound;
+ }
+ return out;
+}
 export function assessNightly({schedule,board,now,postRollover=false,overlays}){
  const status=[];
  for(const day of targetDays(now,postRollover)){
@@ -89,23 +131,32 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
   const beforeStart=f=>Date.parse(f?.startsAt)>now;
   const unverified=live.filter(f=>beforeStart(f)&&f.forecastStatus==='insufficient_evidence').length;
   const locked=live.filter(f=>beforeStart(f)&&f.forecastStatus==='locked').length;
-  const stale=new Set(live.filter(f=>pending.has(f?.id)&&!fresh(Date.parse(f.observedAt),now)).map(f=>f.id));
+  const stale=new Set(live.filter(f=>f&&pending.has(f.id)&&!fresh(observed(f),now)).map(f=>f.id));
   const incompleteStale=new Set(stale);
+  const counts=new Map();
   const games=new Map();for(const g of edition?.games||[]){if(games.has(g.id))invalid.add(g.id);games.set(g.id,g);}
   for(const [id,f] of index){
    if(invalid.has(id))continue;
    const row=games.get(id);if(!row)continue;
    if(row.away!==f.away||row.home!==f.home){mismatches++;continue;}
    matched++;
-   if(tracked&&!pending.has(id))continue;
+   const current=!tracked||pending.has(id);
+   if(!current&&beforeStart(f))continue;
    const valid=new Set();const picks=Array.isArray(row.picks)?row.picks:[];
+   if(picks.some(p=>p==null)){
+    if(current)invalid.add(id);
+    continue;
+   }
    for(const a of OWNERS){
     const rs=picks.filter(p=>p.anchor===a);
     if(rs.length!==1)continue;
-    const x=rs[0].forecast,t=Date.parse(x?.receivedAt),start=Date.parse(f.startsAt);
+    const x=rs[0].forecast,t=typeof x?.receivedAt==='string'?Date.parse(x.receivedAt):NaN,start=Date.parse(f.startsAt);
     if(!x||!Number.isFinite(t)||t>=start||t>now||![row.away,row.home].includes(x.team)||!Number.isInteger(x.awayScore)||!Number.isInteger(x.homeScore)||x.awayScore<0||x.homeScore<0||x.awayScore===x.homeScore||(x.awayScore>x.homeScore?row.away:row.home)!==x.team)continue;
-    valid.add(a);completeByAnchor[a]++;
+    valid.add(a);
    }
+   if(editions.length===1)counts.set(id,valid.size);
+   if(!current)continue;
+   for(const a of valid)completeByAnchor[a]++;
    if(valid.size && uncovered.delete(id))coverageByCount[valid.size]++;
    if(valid.size===OWNERS.length){complete++;incompleteStale.delete(id);incomplete.delete(id);}
    else if(Date.parse(f.startsAt)<=now)noPregame++;
@@ -121,6 +172,8 @@ export function assessNightly({schedule,board,now,postRollover=false,overlays}){
   const gate=conflicts.size?'fixture_identity_gap':!canonical.length?'no_verified_schedule':!edition?'edition_not_exposed':!shapeOK?'fixture_identity_gap':
     !due?'not_due':dueMissing?'picks_incomplete':'complete';
   status.push({day,gate,liveAdded,aliases,eligible,duePicks,dueMissing,unverified,locked,staleEligible:stale.size,
+   publicationAgeSeconds:ageSeconds(overlays?.[day]?.updatedAt,now),
+   byLeague:leagueCoverage(index,live,pending,uncovered,stale,counts,now,overlays?.[day]?.reports),
    dueWithoutPicks:uncovered.size,coverageByCount,earliestUncoveredStart:earliest(uncovered),earliestIncompleteStart:earliest(incomplete),
    staleIncompleteDue:due?incompleteStale.size:0,listedFixtures:canonical.length,eligibleFixtures:eligible,liveMatchedFixtures:matched,
    expectedPicks:eligible*OWNERS.length,postedValidatedPicks,fullCoverageFixtures:complete,completeByAnchor,invalidIds:invalid.size,mismatches,noPregame});
@@ -236,6 +289,37 @@ export async function inspectTraders(now=Date.now(),get=fetch){
   }catch{return {day,ready:false,state:'competition_unavailable'};}
 }
 
+// Emit counts and known league codes only. No schedule text, URLs, or
+// upstream errors belong in a public workflow log.
+function feedFailures(day,packet,now){
+ const failures=[];
+ const single=(code,extra)=>failures.push({day,code,count:1,...extra});
+ const grouped=(code,rows)=>{
+  if(!rows.length)return;
+  const codes=new Set(rows.map(r=>leagueCode(r?.league)));
+  failures.push({day,code,count:rows.length,leagues:LEAGUES.filter(l=>codes.has(l))});
+ };
+ if(!Number.isFinite(packet.updatedAt))single('board_time_missing');
+ else if(!fresh(packet.updatedAt,now))single(packet.updatedAt>now?'board_in_future':'board_stale',
+  {ageSeconds:Math.ceil(Math.abs(now-packet.updatedAt)/1000)});
+ if(!packet.fixtures.length)single('board_empty');
+ if(!Array.isArray(packet.reports)||!packet.reports.length)single('reports_missing');
+ else{
+  grouped('source_unavailable',packet.reports.filter(r=>!r||r.state==='unavailable'));
+  // Older servers have no such field. Only a league's own timestamp can
+  // renew its freshness, even if a score or a different league just changed.
+  const tracked=packet.reports.filter(r=>r&&Object.hasOwn(r,'lastCompleteAt')&&LEAGUES.includes(leagueCode(r.league)));
+  grouped('no_complete_schedule',tracked.filter(r=>!Number.isFinite(Date.parse(r.lastCompleteAt))));
+  grouped('league_schedule_stale',tracked.filter(r=>Number.isFinite(Date.parse(r.lastCompleteAt))&&!fresh(Date.parse(r.lastCompleteAt),now)));
+ }
+ // The public board closes both cancellations and unconfirmed games.
+ // Flag a future uncertainty without making the game eligible for filing.
+ grouped('fixture_unconfirmed',packet.fixtures.filter(f=>f?.state==='unconfirmed'&&Date.parse(f.startsAt)>now));
+ grouped('invalid_forecast_status',packet.fixtures.filter(f=>
+  !['eligible','insufficient_evidence','closed','locked'].includes(f?.forecastStatus)));
+ return failures;
+}
+
 export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false}={}){
  const site='https://watchthedesk.com', schedule=site+'/desk-schedule.js';
  const days=targetDays(now,postRollover);
@@ -247,14 +331,13 @@ export async function liveReadiness({now=Date.now(),get=fetch,postRollover=false
  const report=assessNightly({schedule:parseSchedule(a),board:JSON.parse(b),now,postRollover,overlays});
  if(!postRollover)return report;
  const needsAstra=openingDue(now);
- const healthyFeed=days.every(d=>{const packet=overlays[d];return fresh(packet.updatedAt,now)&&packet.fixtures.length>0&&
-   packet.reports?.length>0&&packet.reports.every(r=>r.state!=='unavailable')&&
-   packet.fixtures.every(f=>['eligible','insufficient_evidence','closed','locked'].includes(f.forecastStatus))});
+ const failures=days.flatMap(day=>feedFailures(day,overlays[day],now));
+ const healthyFeed=failures.length===0;
  const verifiedSchedule=report.status.every(x=>['complete','picks_incomplete','not_due'].includes(x.gate));
  // A scheduled matchup waiting for evidence must be reported even though
  // the signed writer cannot yet authorize any forecasts for that game.
  const waitingForEvidence=report.status.filter(s=>s.gate!=='not_due').reduce((n,s)=>n+s.unverified+s.locked,0);
- report.scheduledCheck={healthyFeed,verifiedSchedule,needsAstra,waitingForEvidence};
+ report.scheduledCheck={healthyFeed,feedFailures:failures,verifiedSchedule,needsAstra,waitingForEvidence};
  report.ready=healthyFeed&&verifiedSchedule&&!waitingForEvidence&&report.status.every(day=>!day.dueMissing&&!day.staleEligible);
  return report;
 }

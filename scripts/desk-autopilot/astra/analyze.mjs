@@ -1,7 +1,6 @@
 // Read-only pregame analysis. The caller must reserve plan.maxCents durably BEFORE calling analyzeAstra.
-// Global standard text rates checked 2026-12-16 at https://developers.openai.com/api/docs/pricing
-// Reserve base $8 plus the maximum $20 cache write, and $40 output per million tokens.
-// The Jan 15 deadline is a local review cutoff, not a promise by the provider.
+// Use the forecast card's review deadline and worst-case standard rates.
+import {PRICES,VALID_UNTIL} from '../picks/prices.mjs';
 import {inWindow} from './inplay.mjs';
 import {deskPacing} from './pacing.mjs';
 import {ACTIVE,OPENING_SLOTS,MIN_BUY,DAILY_BUDGET,clearsReturn,activeThreshold,exposureKey} from './policy.mjs';
@@ -10,7 +9,7 @@ import { createHash } from 'node:crypto';
 import {hasVerifiedPropTiming} from './markets.mjs';
 
 export const MODEL = 'gpt-6.3-astra';
-export const VALID_UNTIL = '2027-01-15T19:01:46.000Z';
+export {VALID_UNTIL};
 const endpoint = 'https://api.openai.com/v1/responses';
 const cap = 100, maxOutputTokens = 3200, maxPromptBytes = 22600, dayMs = 86400000;
 const kinds = ['player_prop', 'h2h', 'spreads', 'totals'];
@@ -32,9 +31,9 @@ function clock(now) {
  return t;
 }
 function rate(t){
- if(t>=Date.parse(VALID_UNTIL))fail('pricing_expired');
+ if(t>=Date.parse(VALID_UNTIL)||PRICES.openai.model!==MODEL)fail('pricing_expired');
 }
-const costMicros = (input,output) => 28*input+40*output;
+const costMicros = (input,output) => PRICES.openai.inputUsdPerMillion*input+PRICES.openai.outputUsdPerMillion*output;
 const norm = x => String(x).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[.'’\-]/g,'').toLowerCase()
  .replace(/[^a-z0-9]+/g,' ').trim().replace(/^la (lakers|clippers|rams|chargers|kings)$/,'los angeles $1');
 const same = (x,y) => clean(x,120)&&clean(y,120)&&!!norm(x)&&(norm(x)===norm(y)||norm(x).endsWith(' '+norm(y))||norm(y).endsWith(' '+norm(x)));

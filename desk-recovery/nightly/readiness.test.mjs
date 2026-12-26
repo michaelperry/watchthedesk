@@ -13,7 +13,7 @@ const extra={...liveFixture,id:'game_x.10',awayCode:'XC',homeCode:'YD',away:'Ext
  startsAt:'2026-12-08T03:00:00Z'};
 const publicExtra={id:extra.id,away:extra.away,home:extra.home,picks:g.picks.map(p=>({...p,forecast:{...p.forecast,team:extra.away}}))};
 const overlay=(day,fixtures)=>({day,fixtures,picks:[],finals:[],reports:[]});
-const packets=()=>({[d1]:overlay(d1,[{...scheduled,source:'https://example.org/1'},extra]),[d2]:overlay(d2,[liveFixture])});
+const packets=()=>({[d1]:overlay(d1,[{...scheduled,source:'https://example.org/1'},{...extra}]),[d2]:overlay(d2,[{...liveFixture}])});
 const dynamicBoard=()=>{const out=structuredClone(board);out.days[0].games.push(structuredClone(publicExtra));return out;};
 const inspect=(overlays=packets(),published=dynamicBoard())=>assessNightly({schedule:[scheduled],board:published,
  now:afterMidnight,postRollover:true,overlays});
@@ -145,6 +145,129 @@ test('45-minute freshness applies separately to the latest board and each eligib
  assert.equal(stale.ready,false);assert.equal(stale.status[0].staleEligible,2);assert.equal(stale.status[0].staleIncompleteDue,0);
 });
 
+test('a recent day write cannot hide one league with old fixtures or a game with zero validated forecasts',()=>{
+ const overlays=packets(),published=dynamicBoard();
+ const [first,second]=overlays[d1].fixtures;
+ overlays[d1].updatedAt=afterMidnight-31001;
+ first.forecastStatus=second.forecastStatus='eligible';
+ first.observedAt=new Date(afterMidnight-46*60000).toISOString();
+ second.league='NCAA men’s basketball';
+ second.observedAt=new Date(afterMidnight-5000).toISOString();
+ published.days[0].games[0].picks=[];
+ const tomorrow=overlays[d2].fixtures[0];
+ tomorrow.forecastStatus='eligible';
+ published.days[1].games[0].picks=[];
+ const [today,next]=inspect(overlays,published).status;
+ assert.equal(today.publicationAgeSeconds,32);
+ assert.deepEqual(today.byLeague.NHL,{eligible:1,oldestEligibleAgeSeconds:2760,staleEligible:1,dueWithoutPicks:1,
+   pastStart:0,pastStartWithoutPicks:0,pastStartPartial:0});
+ assert.equal(today.byLeague.NCAAM.oldestEligibleAgeSeconds,5);
+ assert.equal(today.byLeague.NCAAM.staleEligible,0);
+ assert.equal(today.byLeague.NCAAM.dueWithoutPicks,0);
+ assert.equal(next.publicationAgeSeconds,null);
+ assert.equal(next.byLeague.NHL.oldestEligibleAgeSeconds,null);
+ assert.equal(next.byLeague.NHL.staleEligible,1);
+ assert.equal(next.byLeague.NHL.dueWithoutPicks,0);
+});
+test('kickoff leaves a record of missing or partial forecasts without reopening the pregame gate',()=>{
+ const overlays=packets(),published=dynamicBoard();
+ for(const packet of Object.values(overlays))for(const row of packet.fixtures){
+   row.forecastStatus='eligible';
+   row.observedAt=f.startsAt;
+ }
+ const [a,b]=published.days[0].games;
+ a.picks=[a.picks[0],a.picks[0]];
+ b.picks[0].forecast.receivedAt=f.startsAt;
+ const check=now=>assessNightly({schedule:[scheduled],board:published,now,postRollover:true,overlays}).status[0];
+ const before=check(Date.parse(f.startsAt)-1);
+ assert.equal(before.dueMissing,6);
+ assert.equal(before.byLeague.NHL.dueWithoutPicks,1);
+ const at=check(Date.parse(f.startsAt));
+ assert.equal(at.dueMissing,0);
+ assert.equal(at.gate,'complete');
+ assert.equal(at.postedValidatedPicks,0);
+ assert.deepEqual(at.byLeague.NHL,{eligible:0,oldestEligibleAgeSeconds:null,staleEligible:0,dueWithoutPicks:0,
+   pastStart:2,pastStartWithoutPicks:1,pastStartPartial:1});
+ overlays[d1].fixtures.forEach(r=>r.forecastStatus='closed');
+ assert.deepEqual(check(Date.parse(f.startsAt)+60000).byLeague,at.byLeague);
+});
+test('diagnostics preserve identity failures and never hide a stale duplicate behind a newer observation',()=>{
+ const p=packets(),rows=p[d1].fixtures;
+ const old={...rows[0],forecastStatus:'eligible',observedAt:new Date(afterMidnight-3600000).toISOString()};
+ const current={...old,observedAt:new Date(afterMidnight).toISOString()};
+ for(const pair of [[old,current],[current,old]]){
+   p[d1].fixtures=[...pair,null];
+   const [day]=inspect(p).status;
+   assert.equal(day.gate,'fixture_identity_gap');
+   assert.equal(day.byLeague.NHL.eligible,1);
+   assert.equal(day.byLeague.NHL.staleEligible,1);
+   assert.equal(day.byLeague.NHL.oldestEligibleAgeSeconds,3600);
+ }
+});
+test('a malformed historical receipt cannot interrupt validation of current forecasts',()=>{
+ const overlays=packets(),published=dynamicBoard();
+ overlays[d1].fixtures.forEach(f=>f.forecastStatus='closed');
+ const row=published.days[0].games[0];
+ row.picks[0].forecast.receivedAt={toString:null};
+ const [day]=assessNightly({schedule:[scheduled],board:published,now:Date.parse(f.startsAt),postRollover:true,overlays}).status;
+ assert.equal(day.gate,'complete');
+ assert.equal(day.byLeague.NHL.pastStartPartial,1);
+ assert.equal(day.byLeague.NHL.pastStartWithoutPicks,0);
+});
+test('a null pick cannot greenlight a board and duplicate daily editions cannot establish past coverage',()=>{
+ const overlays=packets(),published=dynamicBoard();
+ overlays[d1].fixtures.forEach(f=>f.forecastStatus='eligible');
+ published.days[0].games[0].picks.push(null);
+ assert.equal(inspect(overlays,published).status[0].gate,'fixture_identity_gap');
+ published.days[0].games[0].picks.pop();
+ published.days.push({day:d1,games:[]});
+ for(const days of [published.days,[...published.days].reverse()]){
+   const [day]=assessNightly({schedule:[scheduled],board:{days},now:Date.parse(f.startsAt),postRollover:true,overlays}).status;
+   assert.equal(day.gate,'fixture_identity_gap');
+   assert.equal(day.byLeague.NHL.pastStartWithoutPicks,2);
+ }
+});
+test('a complete forecast board still explains every failed feed check without echoing provider text',async()=>{
+ const inputs=structuredClone(packets());
+ for(const p of Object.values(inputs)){
+  p.updatedAt=afterMidnight;
+  p.reports=[{league:'NHL',state:'partial'}];
+  for(const f of p.fixtures){f.forecastStatus='eligible';f.observedAt=new Date(afterMidnight).toISOString();}
+ }
+ const read=()=>liveReadiness({now:afterMidnight,postRollover:true,get:async url=>{
+  if(url.endsWith('.js'))return new Response('const publishedFixtures=Object.freeze(['+JSON.stringify(scheduled)+']);');
+  if(url.endsWith('.json'))return Response.json(dynamicBoard());
+  return Response.json(inputs[new URL(url).searchParams.get('day')]);
+ }});
+ const initial=await read();
+ assert.equal(initial.ready,true);
+ assert.deepEqual(initial.scheduledCheck.feedFailures,[]);
+ inputs[d1].reports=['NCAAM','NBA','NCAAM','private | ::warning::'].map(league=>({league,state:'unavailable',errors:['private']}));
+ inputs[d2].updatedAt-=46*60000;
+ const blocked=await read();
+ assert.equal(blocked.ready,false);
+ assert.equal(blocked.scheduledCheck.healthyFeed,false);
+ assert.equal(blocked.scheduledCheck.verifiedSchedule,true);
+ assert.equal(blocked.status[0].postedValidatedPicks,blocked.status[0].duePicks);
+ assert.deepEqual(blocked.scheduledCheck.feedFailures,[
+  {day:d1,code:'source_unavailable',count:4,leagues:['NBA','NCAAM']},
+  {day:d2,code:'board_stale',count:1,ageSeconds:2760}
+ ]);
+ assert.doesNotMatch(JSON.stringify(blocked),/private|::warning/);
+ inputs[d1].reports=[];
+ inputs[d1].fixtures=[];
+ inputs[d1].updatedAt=null;
+ inputs[d2].updatedAt=afterMidnight+30001;
+ inputs[d2].fixtures[0].forecastStatus='private';
+ const invalid=await read();
+ assert.deepEqual(invalid.scheduledCheck.feedFailures,[
+  {day:d1,code:'board_time_missing',count:1},{day:d1,code:'board_empty',count:1},
+  {day:d1,code:'reports_missing',count:1},{day:d2,code:'board_in_future',count:1,ageSeconds:31},
+  {day:d2,code:'invalid_forecast_status',count:1,leagues:['NHL']}
+ ]);
+ assert.doesNotMatch(JSON.stringify(invalid),/private/);
+});
+
 test('morning opening is due by 06:30 Pacific in both standard and daylight time',async()=>{
  const {openingDue}=await import('./readiness.mjs');
  for(const instant of ['2026-12-17T14:30:00Z','2027-06-17T13:30:00Z']){
@@ -173,6 +296,37 @@ test('the morning report flags scheduled games without evidence, excluding cance
  }
 });
 
+test('a future unconfirmed game blocks feed readiness without creating a filing obligation',async()=>{
+ const raw='const publishedFixtures = Object.freeze(['+JSON.stringify(scheduled)+']);';
+ const check=async(state,now)=>{
+  const overlays=packets(),terminal=dynamicBoard();
+  for(const packet of Object.values(overlays)){
+   packet.updatedAt=now;
+   packet.reports=[{league:'NHL',state:'partial'}];
+   for(const row of packet.fixtures){
+    row.forecastStatus='eligible';
+    row.observedAt=new Date(now).toISOString();
+   }
+  }
+  Object.assign(overlays[d1].fixtures[0],{state,forecastStatus:'closed'});
+  terminal.days[0].games[0].picks=[];
+  return liveReadiness({now,postRollover:true,get:async url=>{
+   if(url.endsWith('.js'))return new Response(raw);
+   if(url.endsWith('.json'))return Response.json(terminal);
+   return Response.json(overlays[new URL(url).searchParams.get('day')]);
+  }});
+ };
+ const pending=await check('unconfirmed',afterMidnight);
+ assert.equal(pending.ready,false);
+ assert.equal(pending.scheduledCheck.healthyFeed,false);
+ assert.deepEqual(pending.scheduledCheck.feedFailures,[{day:d1,code:'fixture_unconfirmed',count:1,leagues:['NHL']}]);
+ const first=pending.status[0];
+ assert.deepEqual([first.eligible,first.duePicks,first.dueMissing,first.dueWithoutPicks],[1,5,0,0]);
+ assert.equal((await check('canceled',afterMidnight)).ready,true);
+ const started=await check('unconfirmed',Date.parse(scheduled.startsAt));
+ assert.equal(started.ready,true);
+ assert.equal(started.status[0].byLeague.NHL.pastStartWithoutPicks,1);
+});
 test('the fallback distinguishes empty games from partial coverage and excludes tomorrow before prep',()=>{
  const overlays=packets();
  for(const packet of Object.values(overlays))for(const row of packet.fixtures)row.forecastStatus='eligible';
@@ -207,4 +361,31 @@ test('a missing terminal row, conflicting matchup, duplicate anchor or late fore
    assert.equal(check.dueWithoutPicks,1);
    assert.deepEqual(check.coverageByCount,[1,0,0,0,0,0]);
  }
+});
+
+test('fresh scores cannot reset a stale or never verified league schedule',async()=>{
+ const inputs=packets();
+ for(const p of Object.values(inputs)){
+  p.updatedAt=afterMidnight;
+  p.reports=[{league:'NHL',state:'partial',scheduleComplete:false,unbound:1,lastCompleteAt:new Date(afterMidnight-2700000).toISOString()}];
+  for(const f of p.fixtures){f.forecastStatus='eligible';f.observedAt=new Date(afterMidnight).toISOString();}
+ }
+ const read=()=>liveReadiness({now:afterMidnight,postRollover:true,get:async url=>{
+  if(url.endsWith('.js'))return new Response('const publishedFixtures=Object.freeze(['+JSON.stringify(scheduled)+']);');
+  if(url.endsWith('.json'))return Response.json(dynamicBoard());
+  return Response.json(inputs[new URL(url).searchParams.get('day')]);
+ }});
+ const atLimit=await read();
+ assert.equal(atLimit.scheduledCheck.healthyFeed,true);
+ assert.equal(atLimit.status[0].byLeague.NHL.lastCompleteAgeSeconds,2700);
+ inputs[d1].reports[0].lastCompleteAt=new Date(afterMidnight-2700001).toISOString();
+ inputs[d2].reports[0].lastCompleteAt=null;
+ const stale=await read();
+ assert.equal(stale.status[0].publicationAgeSeconds,0);
+ assert.equal(stale.status[0].byLeague.NHL.unbound,1);
+ assert.equal(stale.status[1].byLeague.NHL.lastCompleteAgeSeconds,null);
+ assert.equal(stale.ready,false);
+ assert.deepEqual(stale.scheduledCheck.feedFailures,[
+  {day:d1,code:'league_schedule_stale',count:1,leagues:['NHL']},
+  {day:d2,code:'no_complete_schedule',count:1,leagues:['NHL']}]);
 });

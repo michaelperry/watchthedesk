@@ -229,6 +229,88 @@ test('HTTP authentication is visible without extra probes or secret exposure', a
   assert.ok(!JSON.stringify([rejected,authenticated]).includes(config.THE_ODDS_API_KEY));
 });
 
+test('disabling the optional provider stops calls even if an existing key is configured', async () => {
+  const result=await collectSportsbookEvidence([fixture],[prop],{...config,THE_ODDS_API_ENABLED:'false'},()=>assert.fail('No provider call'),now);
+  assert.equal(result.status.state,'disabled');assert.equal(result.status.reason,'operator_disabled');
+  assert.equal(result.status.requests,0);assert.equal(result.status.authentication,'unverified');
+});
+test('only documented provider codes distinguish key rejection from credits and rate limits', async () => {
+  for(const [code,http,reason] of [['INVALID_KEY',401,'authentication_rejected'],['MISSING_KEY',400,'authentication_rejected'],
+    ['DEACTIVATED_KEY',403,'authentication_rejected'],['OUT_OF_USAGE_CREDITS',401,'usage_credits_exhausted'],
+    ['EXCEEDED_FREQ_LIMIT',429,'rate_limited']]){
+    const response=Response.json({error_code:code,message:config.THE_ODDS_API_KEY},{status:http});
+    const r=await collectSportsbookEvidence([fixture],[prop],config,async()=>response,now);
+    assert.equal(r.status.requests,1);assert.equal(r.status.providerCode,code);assert.equal(r.status.reason,reason);
+    assert.equal(r.status.authentication,reason==='authentication_rejected'?'rejected':'unverified');
+    assert.equal(r.status.quota.remaining,null);assert.ok(!JSON.stringify(r).includes(config.THE_ODDS_API_KEY));
+  }
+  for(const body of [{error_code:'private\n::warning::injected'},{error_code:'INVALID_KEY',details:'private'.repeat(1000)}]){
+    const r=await collectSportsbookEvidence([fixture],[prop],config,async()=>Response.json(body,{status:403}),now);
+    assert.equal(r.status.providerCode,undefined);assert.equal(r.status.reason,'authentication_rejected');
+    assert.doesNotMatch(JSON.stringify(r),/private|injected/);
+  }
+});
+test('a rejected or rate-limited request halts the whole collection without inventing a quota balance', async () => {
+  const nba={...fixture,league:'nba'},points={...prop,marketId:'nba-1',league:'nba',stat:'points'};
+  for(const status of [401,403,429])for(const remaining of ['73','0',null,'']){
+    let calls=0;
+    const headers=remaining===null?{}:{'x-requests-remaining':remaining};
+    const out=await collectSportsbookEvidence([fixture,nba],[prop,points],config,async()=>{
+      calls++;
+      return new Response('private provider message',{status,headers});
+    },now);
+    assert.equal(calls,1);
+    assert.equal(out.status.requests,1);
+    assert.equal(out.status.estimatedCredits,0);
+    assert.equal(out.status.failures,1);
+    assert.equal(out.status.quota.remaining,remaining?Number(remaining):null);
+    assert.equal(out.status.quota.remaining,out.audit[0].remaining??null);
+    assert.equal(out.status.authentication,status===429?'unverified':'rejected');
+    assert.equal(out.status.reason,status===429?'rate_limited':'authentication_rejected');
+    assert.equal(out.status.state,'unavailable');
+    assert.equal(out.status.capped,false);
+    assert.doesNotMatch(JSON.stringify(out),/private provider message/);
+  }
+});
+
+test('a blocked odds lookup preserves earlier matches and the last reported balance without a retry',async()=>{
+  const dates=[0,2,4].map(hours=>new Date(Date.parse(startsAt)+hours*3600000).toISOString());
+  const fixtures=dates.map(date=>({...fixture,date}));
+  const props=dates.map((startsAt,i)=>({...prop,startsAt,marketId:'prop-'+i}));
+  const events=dates.map((commence_time,i)=>({...event,commence_time,id:'event-'+i}));
+  for(const status of [401,403,429]){
+    const requests=[];
+    const out=await collectSportsbookEvidence(fixtures,props,config,async url=>{
+      requests.push(new URL(url).pathname);
+      if(requests.length===1)return Response.json(events,{headers:{'x-requests-remaining':'100'}});
+      if(requests.length===2)return Response.json({...events[0],bookmakers:[book([source()])]},
+        {headers:{'x-requests-remaining':'98','x-requests-used':'12','x-requests-last':'2'}});
+      return new Response('',{status});
+    },now);
+    assert.equal(requests.length,3);
+    assert.match(requests[2],/event-1\/odds$/);
+    assert.equal(out.status.state,'partial');
+    assert.equal(out.status.authentication,status===429?'accepted':'rejected');
+    assert.deepEqual(out.status.quota,{remaining:98,used:12,last:2,chargedCreditsObserved:2});
+    assert.deepEqual(out.byMarket.map(m=>m.marketId),['prop-0']);
+    assert.equal(out.audit[2].remaining,undefined);
+    assert.equal(out.status.estimatedCredits,4);
+  }
+});
+
+test('an exhausted or blank remaining header still blocks paid requests after a successful lookup',async()=>{
+  for(const remaining of ['0',' ']){
+    let calls=0;
+    const out=await collectSportsbookEvidence([fixture],[prop],config,async()=>{
+      calls++;
+      return Response.json([event],{headers:{'x-requests-remaining':remaining}});
+    },now);
+    assert.equal(calls,1);
+    assert.equal(out.status.capped,true);
+    assert.equal(out.status.estimatedCredits,0);
+    assert.equal(out.status.quota.remaining,remaining==='0'?0:null);
+  }
+});
 
 test('all three source commencement times must remain pregame before any odds request', async () => {
   const lateNow=Date.parse(startsAt)-5*60000;

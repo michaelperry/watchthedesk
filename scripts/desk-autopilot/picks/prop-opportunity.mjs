@@ -89,11 +89,16 @@ export async function attachProps(fixtures,{get=fetch,clock=Date.now,marketIds=[
 }
 
 // Only the exact registered contract and outcome token may be graded.
-// gradeEdition admits one selection per market. Split positive and negative
-// entries into two groups and share the same resolution snapshot across both.
-export async function settleProps(positions,{get=fetch,clock=Date.now}={}) {
-  const at=asClock(clock)(), groups=[new Map(),new Map()], conflicts=new Set();
-  const read=boundedRead(get,15000,128), responses=new Map();
+// gradeEdition admits one selection per market. Read one side of each market
+// in queue order, then use its exact snapshot for any opposite ticket.
+export async function settleProps(positions,{get=fetch,clock=Date.now,rotated=false,onSkipped,onWithheld}={}) {
+  const now=asClock(clock),at=now(),markets=new Map(),conflicts=new Set();
+  const attempted=new Set(),responses=new Map();
+  const read=boundedRead((url,init)=>{
+    if(now()-at>=15000)throw Error('research_limit');
+    attempted.add(url);
+    return get(url,init);
+  },15000,128);
   const lookup=async(url,init)=>{
     if(!responses.has(url))responses.set(url,read(url,init));
     const r=await responses.get(url);
@@ -105,24 +110,37 @@ export async function settleProps(positions,{get=fetch,clock=Date.now}={}) {
        !cleanName(p.player)||!(supported.nba.has(p.metric)||supported.nfl.has(p.metric))||
        !Number.isFinite(p.line)||p.line<0||p.line>1000||typeof p.question!=='string'||
        !p.question.startsWith(p.player+':')||!['yes','no','over','under'].includes(p.side)||
-       typeof p.tokenId!=='string'||!/^\d{1,100}$/.test(p.tokenId)||!(Date.parse(p.startsAt)<at))continue;
-    const group=groups[Number(above(p.side))], prior=group.get(p.marketId);
-    if(prior&&['fixtureId','player','metric','question','startsAt','line','tokenId','side'].some(k=>prior[k]!==p[k]))
+       typeof p.tokenId!=='string'||!/^\d{1,100}$/.test(p.tokenId)||!(Date.parse(p.startsAt)<at)){
+      conflicts.add(p?.marketId);continue;
+    }
+    const pair=markets.get(p.marketId)??[];
+    const i=Number(above(p.side)),prior=pair[i],other=pair[1-i];
+    if(pair.some(row=>['fixtureId','player','metric','question','startsAt','line'].some(k=>row[k]!==p[k]))||
+       prior&&(prior.tokenId!==p.tokenId||prior.side!==p.side)||
+       other&&(other.tokenId===p.tokenId||!['yes/no','no/yes','over/under','under/over'].includes(p.side+'/'+other.side)))
       conflicts.add(p.marketId);
-    const other=groups[Number(!above(p.side))].get(p.marketId);
-    if(other&&(other.tokenId===p.tokenId||['fixtureId','player','metric','question','startsAt','line'].some(k=>other[k]!==p[k])))
-      conflicts.add(p.marketId);
-    group.set(p.marketId,{...p,kind:'player_prop'});
+    pair[i]={...p,kind:'player_prop'};
+    markets.set(p.marketId,pair);
+  }
+  for(const id of conflicts){markets.delete(id);onWithheld?.(id);}
+  const queue=[...markets.values()];
+  // A legacy writer or an isolated replay may hand us a fixed ordering.
+  // The current writer already rotated the entire backlog before paging.
+  if(!rotated&&queue.length){
+    const step=queue.length%61?61:queue.length%59?59:53;
+    const shift=Math.floor(at/1800000)*step%queue.length;
+    if(shift)queue.unshift(...queue.splice(-shift));
   }
   const settled=[];
-  for(const group of groups){
-    const due=[...group.values()].filter(p=>!conflicts.has(p.marketId));
+  for(const due of [queue.map(pair=>pair[0]??pair[1]),queue.filter(pair=>pair[0]&&pair[1]).map(pair=>pair[1])]){
     if(!due.length)continue;
     const {results}=await gradeEdition({positions:due},{get:lookup,now:at});
+    const group=new Map(due.map(p=>[p.marketId,p]));
     for(const {marketId,result,source} of results){
       const {tokenId,side}=group.get(marketId);
       settled.push({marketId,tokenId,side,outcome:result,source});
     }
   }
+  for(const id of markets.keys())if(!attempted.has(contractUrl(id)))onSkipped?.(id);
   return settled;
 }

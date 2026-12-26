@@ -1,11 +1,7 @@
 name: Desk Morning Picks and reels
 on:
-  schedule:
-    # Stage ahead of 9 AM Pacific. Later wakeups verify the release or recover it.
-    - cron: '3,22,46 8,9 * * *'
-      timezone: America/Los_Angeles
-    - cron: '3,22 10 * * *'
-      timezone: America/Los_Angeles
+  # The dated show and its publishing API are retired. The live forecast
+  # runner owns the morning refresh schedule. Keep the archive manual-only.
   workflow_dispatch:
     inputs:
       smoke:
@@ -25,9 +21,8 @@ jobs:
   render:
     if: >-
       github.repository == 'michaelperry/watchthedesk' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' ||
-       (github.event_name == 'workflow_dispatch' && github.actor == 'michaelperry' &&
-        github.triggering_actor == 'michaelperry'))
+      github.event_name == 'workflow_dispatch' && github.actor == 'michaelperry' &&
+      github.triggering_actor == 'michaelperry'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:

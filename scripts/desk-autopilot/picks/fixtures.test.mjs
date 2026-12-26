@@ -122,6 +122,8 @@ test('interdivision coverage confirms both schedules, the host record and the vi
 test('new slate supplies auditable facts and stable ESPN IDs for each of the five agents',async()=>{
   const s=await discover([event()]);
   assert.equal(s.complete,true);assert.equal(s.reports[0].state,'ok');
+  assert.equal(s.reports[0].scheduleComplete,true);
+  assert.equal(s.reports[0].observedAt,s.observedAt);
   const f=s.fixtures[0];
   assert.equal(f.fixtureId,'nba-espn-401000101');assert.equal(f.awayCode,'GSW');assert.equal(f.homeCode,'NYK');
   assert.equal(f.away,'Golden State Warriors');assert.match(f.facts[0],/18-7/);assert.match(f.facts[1],/16-9/);
@@ -233,6 +235,8 @@ test('exact weekly repeats across dates deduplicate but same-page doubles and co
 test('confirmed zero, request failure, source mismatch, partial fetch and truncated feeds are distinct',async()=>{
   assert.equal((await discover([])).reports[0].state,'empty');
   const missing=await discover([],{existing:[canonical]});assert.equal(missing.reports[0].state,'partial');
+  assert.equal(missing.reports[0].scheduleComplete,false);
+  assert.equal(missing.reports[0].unbound,1);
   assert.equal(missing.rejected[0].reason,'missing_from_feed');
   const bad=await discover([],{fetchImpl:async()=>new Response('',{status:503})});
   assert.equal(bad.reports[0].state,'unavailable');assert.equal(bad.complete,false);
@@ -240,6 +244,7 @@ test('confirmed zero, request failure, source mismatch, partial fetch and trunca
   assert.equal(wrong.reports[0].state,'unavailable');
   const partial=await discover([],{fetchImpl:async url=>url.includes('20261216')?Response.json({events:[event()]}):new Response('',{status:502})});
   assert.equal(partial.reports[0].state,'partial');assert.equal(partial.fixtures.length,1);
+  assert.equal(partial.reports[0].scheduleComplete,false);
   const truncated=await discover([],{fetchImpl:getFor([event()],[],{count:800})});
   assert.equal(truncated.complete,false);assert.equal(truncated.reports[0].errors[0].reason,'truncated');
 });
@@ -279,11 +284,73 @@ test('all five league feeds are independent and one failed league never removes 
   assert.equal(s.fixtures.length,4); assert.equal(s.complete,false);
   assert.ok(urls.some(x=>x.includes('groups=50')));assert.ok(urls.some(x=>x.includes('groups=80')));
 });
+test('a conflicting pregame competitor ID prevents signing even with a clean weekly repeat',async()=>{
+  const setup={away:'BUF',home:'GB',aName:'Buffalo Bills',hName:'Green Bay Packers'};
+  const clean=event(setup),bad=event(setup),other=event({id:'401000111',away:'ATL',home:'CAR',
+    aName:'Atlanta Falcons',hName:'Carolina Panthers',aId:'11',hId:'12'});
+  for(const [side,id] of [[0,'90'],[1,91]]){
+    const competitor=bad.competitions[0].competitors[side];
+    competitor.id=id;
+    for(const [first,second] of [[bad,null],[bad,clean],[clean,bad]]){
+      const result=await discover([],{leagues:['NFL'],fetchImpl:getFor([first,other],second?[second]:[])});
+      assert.deepEqual(result.fixtures.map(f=>f.espnEventId),[other.id]);
+      assert.deepEqual(result.scheduled.map(f=>f.espnEventId),[other.id]);
+      assert.ok(result.rejected.some(r=>r.espnEventId===bad.id&&r.reason==='inconsistent_pregame_team'));
+      assert.equal(result.reports[0].state,'partial');
+    }
+    delete competitor.id;
+  }
+});
+test('only consistent competitor identities and winner flags can confirm a final',async()=>{
+  const s=await discover([event()]);
+  for(const [edit,reason] of [
+    [()=>{},null],
+    [(home,away)=>{home.id=91;away.id='90';home.winner=false;away.winner=true},null],
+    [(home,away)=>{home.winner=true;away.winner=false},'inconsistent_final_winner'],
+    [(home,away)=>{away.winner=false},'inconsistent_final_winner'],
+    [home=>{home.winner='false'},'inconsistent_final_winner'],
+    [home=>{home.id='90'},'inconsistent_final_team'],
+    [(home,away)=>{away.id=91},'inconsistent_final_team']
+  ]){
+    const e=event({state:'final'});
+    edit(...e.competitions[0].competitors);
+    const result=await discover([e],{now:after,existing:s.scheduled});
+    assert.equal(result.finals.length,reason?0:1,reason);
+    if(reason)assert.ok(result.rejected.some(r=>r.reason===reason),reason);
+    else assert.equal(result.finals[0].winner,'GSW');
+  }
+});
+test('weekly NFL pages may omit optional fields but cannot disagree with the result',async()=>{
+  const setup={away:'BUF',home:'GB',aName:'Buffalo Bills',hName:'Green Bay Packers'};
+  const first=event(setup),second=event(setup);
+  const [home,away]=first.competitions[0].competitors;
+  home.id='91';away.id=90;second.competitions[0].competitors[1].id='90';
+  const prior=await discover([],{leagues:['NFL'],fetchImpl:getFor([first],[second])});
+  assert.equal(prior.fixtures.length,1);
+  const result=()=>event({...setup,state:'final',awayScore:'24',homeScore:'21'});
+  const detailed=result(),simple=result();
+  const [loser,winner]=detailed.competitions[0].competitors;
+  loser.winner=false;winner.winner=true;loser.id=91;winner.id='90';
+  const read=()=>discover([],{leagues:['NFL'],existing:prior.scheduled,now:after,fetchImpl:getFor([simple],[detailed])});
+  assert.equal((await read()).finals[0].winner,'BUF');
+  winner.winner=false;
+  assert.equal((await read()).finals.length,0);
+  winner.winner=true;loser.id=90;
+  assert.equal((await read()).finals.length,0);
+});
 test('NFL tie stays a tie with no elected winner',async()=>{
   const setup={away:'BUF',home:'GB',aName:'Buffalo Bills',hName:'Green Bay Packers'};
   const s=await discover([event(setup)],{leagues:['NFL']});
   const r=await discover([event({...setup,state:'final',awayScore:'21',homeScore:'21'})],{leagues:['NFL'],existing:s.scheduled,now:after});
   assert.equal(r.finals.length,1);assert.equal(r.finals[0].winner,null);
+  const tie=event({...setup,state:'final',awayScore:'21',homeScore:'21'});
+  for(const team of tie.competitions[0].competitors)team.winner=false;
+  const tied=await discover([tie],{leagues:['NFL'],existing:s.scheduled,now:after});
+  assert.equal(tied.finals[0].winner,null);
+  tie.competitions[0].competitors[0].winner=true;
+  const invalid=await discover([tie],{leagues:['NFL'],existing:s.scheduled,now:after});
+  assert.equal(invalid.finals.length,0);
+  assert.ok(invalid.rejected.some(r=>r.reason==='inconsistent_final_winner'));
 });
 test('college record gaps require paired, consistent current-season samples for the exact teams',async()=>{
   const seed=event({aRecord:null,away:'VIS',home:'HOST',aName:'Visiting College',hName:'Host College'});
