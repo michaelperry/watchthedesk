@@ -58,7 +58,41 @@ test('the complete evidence collector retains exact NFL scoring supplements, sou
  const log=await (await get('https://fixture.invalid/athletes/123/gamelog?')).json();
  const withRow=extra=>({...log,seasonTypes:[{displayName:'Regular Season',
   categories:[{type:'event',events:[{eventId:'12345',...extra}]}]}]});
+ const leagueFilter={name:'league',value:'nfl',options:[{value:'college-football'},{value:'nfl'}]};
+ const seasonFilter={name:'season',value:'2026',options:[{value:'2026'}]};
+ const emptySeason={filters:[leagueFilter,seasonFilter]};
+ await t.test('one NFL season with only confirmed selectors does not suppress another player’s evidence',async()=>{
+  const second={...prop,id:'m2',slug:'second-player-touchdown',question:'Second Player: Anytime Touchdown',
+   description:rules.replace('Test Player','Second Player'),positionIds:['333','444']};
+  const data=await collectResearch(async url=>{
+   if(url.includes('/athletes/456/gamelog?'))return Response.json(emptySeason);
+   if(url.endsWith('/teams/1/roster'))return Response.json({...roster,athletes:[...roster.athletes,{id:'456',displayName:'Second Player'}]});
+   const r=await get(url);
+   if(!url.includes('gamma-api.polymarket.com'))return r;
+   const batch=await r.json();
+   if(batch.data.length)batch.data[0].markets.push(second);
+   return Response.json(batch);
+  },now,{});
+  assert.equal(data.researchCoverage.failureCounts.no_reported_game_log,1);
+  assert.deepEqual(data.unavailableResearch,[]);
+  assert.deepEqual(data.players.map(p=>p.playerId),['123']);
+  const sent=[];
+  const report=await publishResearch(data,async(action,body)=>{
+   sent.push(body.league??action);
+   return {updated:true,records:1,league:body.league,players:1};
+  });
+  assert.deepEqual(sent,['evidence','nfl']);
+  assert.deepEqual(report.issues,[]);
+  assert.equal(report.players,1);
+ });
  for(const [path,invalid] of [
+  ...[{}, {filters:[]}, {filters:[leagueFilter,leagueFilter]},
+   {filters:[leagueFilter,{...seasonFilter,value:'2025',options:[{value:'2025'}]}]},
+   {filters:[{...leagueFilter,value:'college-football'},seasonFilter]},
+   {filters:[leagueFilter,{...seasonFilter,options:[]}]},
+   {filters:[leagueFilter,{...seasonFilter,options:[{value:'2025'}]}]},
+   {...emptySeason,events:{}},{...emptySeason,error:'unavailable'}
+  ].map(value=>['/athletes/123/gamelog?',value]),
   ['/teams/1/roster'],['/athletes/123/gamelog?'],
   ['/teams/1/roster',{...roster,season:undefined}],
   ['/teams/1/roster',{...roster,athletes:undefined}],

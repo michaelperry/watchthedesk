@@ -36,6 +36,8 @@ Compare `distinctEvents` with `totalReported` in each discovery series. A short 
 
 A malformed roster or game log blocks the affected league’s player batch with `research_incomplete`. A documented absence, a future game and a recorded zero are distinct from missing event details or missing statistics. Look at the upload issues alongside provider status. A provider can return HTTP 200 while a series fails validation. A preserved batch keeps its original observation time and can still expire.
 
+The collector logs counts of affected prop requests under `researchPropCounts`. A filters-only NFL response must confirm the selected league and exact roster season in both the selections and the available options. The collector records `no_reported_game_log` for those props and omits that player without inferring participation or assigning zeroes. A partial game table, mismatched selector or error envelope still blocks the league. Counts reflect prop requests, so one missing player can account for several entries.
+
 ## Optional inputs and costs
 
 `SPORTSDATAIO_DATA_MODE=disabled` and `THE_ODDS_API_ENABLED=false` explicitly opt out of their respective supplemental feeds. Check for missing credentials, provider rejection, rate limiting and exhausted credit separately. Weather is withheld for unverified roof positions. ESPN injuries reported in a game summary must match the club and player. No fallback creates another billable lookup.

@@ -212,7 +212,7 @@ if(process.argv[1]===new URL(import.meta.url).pathname){
  // Identify the deployed revision that actually completed the scheduled upload.
  const revision=process.env.RENDER_GIT_COMMIT||process.env.GITHUB_SHA;
  console.log(JSON.stringify({event:'evidence_sources',revision:/^[a-f0-9]{40}$/.test(revision)?revision:undefined,sources:data.sourcesStatus,
-  ...report,marketsScreened:data.discoveryCoverage.marketsScreened}));
+  ...report,marketsScreened:data.discoveryCoverage.marketsScreened,researchPropCounts:data.researchCoverage.failureCounts}));
  warnSupplementalEvidence(data.sourcesStatus,process.env.GITHUB_ACTIONS==='true');
  if(report.issues.length)throw Error('Sports evidence refresh incomplete. See evidence_sources for affected feeds.');
  // Check the show only after the protected evidence uploads have succeeded.
