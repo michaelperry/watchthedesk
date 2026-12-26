@@ -7,7 +7,7 @@ import re
 from threading import Lock
 from time import monotonic
 from urllib.request import Request, urlopen
-from presenters import LEAD_SUFFIX, PRESENTERS
+from presenters import LEAD_SUFFIX, PRESENTERS, presenter_name
 
 CATALOG = 'https://watchthedesk.com/desk/trade-lines'
 KEY = re.compile(r'/trade/([0-9a-f]{64})' + LEAD_SUFFIX + r'\.mp3(\?prepared=1)?')
@@ -24,7 +24,7 @@ def with_presenter(line, lead):
     if who == 'alex':
         return lead, text
     if text.startswith('Alex,'):
-        return who, lead.title() + text[4:]
+        return who, presenter_name(lead) + text[4:]
     raise ValueError('Not a lead line')
 
 

@@ -7,7 +7,7 @@ from prepare_live import LiveAudio, LiveWarmer, address, now_ms
 from onnxruntime import RunOptions
 from speech import render, synthesize
 from voice_lane import VoiceLane
-from presenters import PRESENTERS
+from presenters import PRESENTERS, presenter_name
 from trade_clips import TradeAudio
 from prepare_trades import TradeWarmer
 
@@ -38,7 +38,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204)
             self.send_header('X-Desk-Trade-Ready', warmer.coverage)
             self.send_header('X-Desk-Live-Ready', broadcast.coverage)
-            self.send_header('X-Desk-Presenters', ','.join(['alex', *PRESENTERS]))
+            seats = ['alex', *PRESENTERS]
+            self.send_header('X-Desk-Presenters', ','.join(seats))
+            self.send_header('X-Desk-Presenter-Names', ','.join(map(presenter_name, seats)))
             self.send_header('Cache-Control', 'no-store')
             self.end_headers()
             return

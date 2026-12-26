@@ -63,9 +63,10 @@ class PublishedMinutes(unittest.TestCase):
             self.assertEqual(get(file)[0], name.encode())
             self.assertEqual(get(file+'?prepared=1')[0], name.encode())
         self.assertEqual(audio.submit.call_count, 6)
-        for name in ('lena', 'marcus', 'maya', 'june', 'diego'):
+        for name, spoken in [('lena', 'Sasha'), ('marcus', 'Marcus'), ('maya', 'Maya'),
+                             ('june', 'June'), ('diego', 'Diego')]:
             get(f'10-{name}.mp3')
-            audio.submit.assert_called_with('dot', f'{name.title()}, why?')
+            audio.submit.assert_called_with('dot', f'{spoken}, why?')
         for name in ('20-marcus.mp3', '0-muse.mp3', '0-alex.mp3', '0-lena.mp3?text=test'):
             with self.assertRaises(ValueError):
                 get(name)
