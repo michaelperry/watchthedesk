@@ -635,3 +635,27 @@ test('each anchor gets just its own research, with original slate and unanimous 
     for(const id of PROVIDERS)assert.equal(prompt.includes(research[id].facts[0]),p===id);
   }
 });
+
+test('the private Dec 28 review counts once against the Pacific spend day, including overnight preparation',async()=>{
+  for(const [when,balance,want] of [
+    ['2026-12-29T03:30:00Z',1500,[904,904]],
+    ['2026-12-28T20:00:00Z',410,[0]],
+    ['2026-12-29T20:00:00Z',1500,[1500]]
+  ]){
+    const seen=[];
+    const ctx=setup({mode:'picks',at:Date.parse(when),alterState:s=>{s.remainingPickCents=balance;}});
+    const discover=ctx.args.ops.discoverSlate;
+    ctx.args.ops.discoverSlate=async opts=>{
+      const slate=await discover(opts);
+      for(const f of slate.fixtures)f.startsAt=new Date(Date.parse(opts.datePT+'T23:00:00Z')+7*3600000).toISOString();
+      return slate;
+    };
+    ctx.args.ops.runPicks=async ({board,refreshBoard})=>{
+      const updated=await refreshBoard();
+      seen.push([board.remainingPickCents,updated.remainingPickCents]);
+      return {ok:true,expected:0,jobs:[],issues:[],rejectionCounts:{},byProvider:{}};
+    };
+    await runDriver(ctx.args);
+    assert.deepEqual(seen,want.map(n=>[n,n]));
+  }
+});

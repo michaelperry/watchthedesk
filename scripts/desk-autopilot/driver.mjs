@@ -113,9 +113,10 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
   async function state(date) {
     const x=ok(await write('state',{day:date}));
     if (x.day!==date || !Array.isArray(x.fixtures) || !Array.isArray(x.picks)) fail('invalid_state');
-    // Include the Dec 28 private comparison in the same Pacific spend-day limit.
+    // Owner comparison runs 52341857326 and 52345717588 used 5,951,759 microdollars
+    // outside the public ledger. Round up once for both boards on this spend day only.
     if(day==='2026-12-28'&&Number.isSafeInteger(x.remainingPickCents)&&x.remainingPickCents>=0)
-      return {...x,remainingPickCents:Math.max(0,x.remainingPickCents-900)};
+      return {...x,remainingPickCents:Math.max(0,x.remainingPickCents-596)};
     return x;
   }
   const [published,terminal]=await Promise.all([
