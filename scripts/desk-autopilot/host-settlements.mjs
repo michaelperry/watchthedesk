@@ -27,17 +27,24 @@ const teams=new Map(Object.entries({
   UTA:'Utah Mammoth',VAN:'Vancouver Canucks',VGK:'Vegas Golden Knights',WSH:'Washington Capitals',WPG:'Winnipeg Jets'
 }).map(([symbol,name])=>[name,symbol]));
 const eastern=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'2-digit',month:'short',day:'2-digit'});
-export const hostMarketId=id=>typeof id==='string'&&/^(?:pm:\d{1,25}|kalshi:KXNHLSPREAD-\d{2}[A-Z]{3}\d{2}[A-Z]{4,6}-[A-Z]{2,3}2)$/.test(id);
-function hockeyContract(p){
+export function hostMarketId(id){
+  if(typeof id!=='string')return false;
+  if(/^pm:\d{1,25}$/.test(id))return true;
+  const match=/^kalshi:KXNHL(GAME|SPREAD)-\d{2}[A-Z]{3}\d{2}[A-Z]{4,6}-[A-Z]{2,3}(2?)$/.exec(id);
+  return !!match&&match[2]===(match[1]==='GAME'?'':'2');
+}
+function hockeyContract(p,holding=false){
   const away=teams.get(p.away),home=teams.get(p.home),yes=p.outcome==='yes';
   if(!away||!home||away===home||p.league!=='nhl'||p.venue!=='Kalshi'||(!yes&&p.outcome!=='no'))return false;
+  const winner=p.marketId.startsWith('kalshi:KXNHLGAME-');
+  if(winner&&!yes||(holding||p.kind!==undefined)&&p.kind!==(winner?'h2h':'spreads'))return false;
   const start=Date.parse(p.startsAt);
   if(!Number.isFinite(start))return false;
   const d=Object.fromEntries(eastern.formatToParts(start).map(x=>[x.type,x.value]));
-  const prefix='KXNHLSPREAD-'+d.year+d.month.toUpperCase()+d.day+away+home+'-';
+  const prefix=(winner?'KXNHLGAME-':'KXNHLSPREAD-')+d.year+d.month.toUpperCase()+d.day+away+home+'-';
   return [away,home].some((team,i)=>{
-    const ticker=prefix+team+'2',selected=(i===0)===yes?p.away:p.home;
-    return p.marketId==='kalshi:'+ticker&&p.selection===selected+(yes?' -1.5':' +1.5')&&
+    const ticker=prefix+team+(winner?'':'2'),selected=(i===0)===yes?p.away:p.home;
+    return p.marketId==='kalshi:'+ticker&&p.selection===selected+(winner?'':yes?' -1.5':' +1.5')&&
       p.source==='https://external-api-read.kalshi.com/trade-api/v2/markets/'+ticker;
   });
 }
@@ -103,7 +110,7 @@ export function auditHostAccount(a,day,now){
   for(const p of a.holdings){
     const lot=lots.get(p.marketId);
     check(lot&&!lot.closed&&!lot.held&&identity(p)===lot.key&&equal(lot.cost,p.cost)&&equal(lot.shares,p.shares));
-    if(p.marketId.startsWith('kalshi:'))check(p.kind==='spreads'&&hockeyContract(p),'host_hockey_mismatch');
+    if(p.marketId.startsWith('kalshi:'))check(hockeyContract(p,true),'host_hockey_mismatch');
     lot.held=true;
     if(Date.parse(p.startsAt)<=now)pending.push({who:a.who,marketId:p.marketId,
       overdue:now-Date.parse(p.startsAt)>=8*3600000,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {auditHostAccount,inspectHostSettlements,reconcileHosts} from './host-settlements.mjs';
+import {auditHostAccount,hostMarketId,inspectHostSettlements,reconcileHosts} from './host-settlements.mjs';
 import {runSummary} from './driver.mjs';
 import {purchaseBudget} from './astra/policy.mjs';
 
@@ -94,6 +94,46 @@ test('automatic NHL shares bind both sides to the Eastern game date and preserve
     const remaining=outcome==='yes'?94.99:94.41;
     assert.deepEqual(purchaseBudget({events:a.fills,cash:a.cash}),
       {purchases:outcome==='yes'?5.0016:5.5825,remainingBudget:remaining,buyingPower:remaining});
+  }
+});
+
+function winner(exit='win',ticker='KXNHLGAME-26DEC22COLANA-COL',selection='Colorado Avalanche'){
+  const a=hockey(exit);
+  for(const row of [...a.holdings,...a.fills]){
+    row.selection=selection;
+    row.marketId='kalshi:'+ticker;
+    row.source='https://external-api-read.kalshi.com/trade-api/v2/markets/'+ticker;
+  }
+  for(const p of a.holdings)p.kind='h2h';
+  return a;
+}
+
+test('automatic NHL winner receipts require the exact team YES contract on both sides of a matchup',()=>{
+  assert.equal(hostMarketId('kalshi:KXNHLGAME-26DEC27COLANA-COL'),true);
+  for(const [symbol,team] of [['COL','Colorado Avalanche'],['ANA','Anaheim Ducks']]){
+    for(const exit of ['pending','win','loss']){
+      const a=winner(exit,'KXNHLGAME-26DEC22COLANA-'+symbol,team);
+      const r=auditHostAccount(a,day,now);
+      assert.equal(r.open,Number(exit==='pending'));assert.equal(r.settled,1-r.open);assert.equal(r.sold,0);
+    }
+  }
+  for(const ticker of ['KXNHLGAME-26DEC22COLANA-COL2','KXNHLSPREAD-26DEC22COLANA-COL',
+    'KXNHLGAME-26DEC22COLANA-COL | untrusted'])assert.equal(hostMarketId('kalshi:'+ticker),false);
+  for(const ticker of ['KXNHLGAME-26DEC22COLANA-ANA','KXNHLGAME-26DEC22ANACOL-COL',
+    'KXNHLGAME-26DEC23COLANA-COL','KXNHLSPREAD-26DEC22COLANA-COL2']){
+    assert.throws(()=>auditHostAccount(winner('win',ticker),day,now));
+  }
+  for(const change of [
+    a=>a.fills.forEach(f=>{f.outcome='no';f.selection='Anaheim Ducks';}),
+    a=>a.fills.forEach(f=>f.selection='Colorado Avalanche -1.5'),
+    a=>a.fills[1].venue='Polymarket',a=>a.fills[0].source=source,a=>a.fills[1].source+='2',
+    a=>a.fills[0].type='SELL',a=>a.fills[1].fee=.2015,a=>a.fills[1].limit=.41,a=>a.playReviews={}
+  ]){
+    const a=winner();change(a);assert.throws(()=>auditHostAccount(a,day,now));
+  }
+  for(const [a,wrongKind] of [[winner('pending'),'spreads'],[hockey('pending'),'h2h']]){
+    a.holdings[0].kind=wrongKind;assert.throws(()=>auditHostAccount(a,day,now));
+    delete a.holdings[0].kind;assert.throws(()=>auditHostAccount(a,day,now));
   }
 });
 
