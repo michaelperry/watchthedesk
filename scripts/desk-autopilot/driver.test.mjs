@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {createWriter,runDriver,parseSchedule} from './driver.mjs';
 import {MODELS,KEYS,PROVIDERS} from './picks/collect.mjs';
+import {methods} from './picks/methods.mjs';
 const key='test-signing-key-at-least-thirty-two-bytes-long',day='2026-12-16',tomorrow='2026-12-17',yesterday='2026-12-15';
 const noon=Date.parse('2026-12-16T20:00:00Z'),night=Date.parse('2026-12-17T03:20:00Z');
 const id=d=>'g-'+d;
@@ -602,4 +603,35 @@ test('invalid prop queues and lost or mismatched grades never pass verification 
   assert.equal(s.calls.filter(c=>c.action==='grade-paper').length,mode==='empty_reply'?0:1);
   assert.deepEqual(s.models,[]);
  }
+});
+
+test('each anchor gets just its own research, with original slate and unanimous votes preserved',async()=>{
+  const ctx=setup({mode:'picks'}),discover=ctx.args.ops.discoverSlate;
+  ctx.args.ops.discoverSlate=async o=>{
+    const result=await discover(o);
+    for(const f of result.fixtures)f.espnEventId='123456';
+    return result;
+  };
+  const research=Object.fromEntries(PROVIDERS.map(id=>[id,{
+    facts:['Independent evidence for '+id+'.'],depth:'paired',sources:['https://site.api.espn.com/'+id]
+  }]));
+  ctx.args.ops.enrichEvidence=async rows=>rows.map(f=>({...f,facts:[...f.facts,'Do not send aggregate facts.'],
+    evidenceAt:new Date(noon-500).toISOString(),research}));
+  ctx.args.ops.attachLines=ctx.args.ops.attachProps=async rows=>rows;
+  const result=await runDriver(ctx.args);
+  assert.equal(result.ok,true);
+  const {fixtures,picks}=ctx.storage.get(day);
+  assert.equal(picks.length,5);assert.equal(ctx.models.length,5);
+  assert.equal(fixtures[0].research,undefined);
+  assert.deepEqual(fixtures[0].facts,fixture(day).facts);
+  for(const {p,prompt} of ctx.models){
+    const filing=picks.find(x=>x.anchor===p);
+    assert.equal(filing.method,methods[p]);
+    assert.equal(filing.methodDepth,'paired');
+    assert.equal(filing.winner,'AAA');
+    assert.deepEqual(filing.inputFacts,[...fixture(day).facts,...research[p].facts]);
+    assert.deepEqual(filing.sources,[...fixture(day).sources,...research[p].sources]);
+    assert.doesNotMatch(prompt,/aggregate facts/);
+    for(const id of PROVIDERS)assert.equal(prompt.includes(research[id].facts[0]),p===id);
+  }
 });

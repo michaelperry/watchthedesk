@@ -316,12 +316,15 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       fixtures=fixtures.map(f=>{
         const data=a.get(fid(f)),market=b.get(fid(f));
         if(!data||!market||data.identitySha256!==f.identitySha256||market.identitySha256!==f.identitySha256)return f;
-        const {facts,sources,evidenceAt}=data;
-        if(facts.length>f.facts.length)expanded++;
+        const {facts,sources,evidenceAt,research}=data;
+        if(facts.length>f.facts.length||research&&Object.keys(research).length)expanded++;
         if(market.line)lines++;
         if(market.benchmark)benchmarks++;
         const feedback=history?.[f.league];
-        return {...f,facts,sources,evidenceAt,prop:c.get(fid(f))?.prop,line:market.line,benchmark:market.benchmark,feedback};
+        // Keep the original fixture as the common prefix. The collector adds
+        // only the intended provider's independently sourced facts.
+        return {...f,...(research?{research}:{facts,sources}),evidenceAt,
+          prop:c.get(fid(f))?.prop,line:market.line,benchmark:market.benchmark,feedback};
       });
       emit('forecast_inputs',date,'checked',{eligible:due.length,expanded,lines,benchmarks,props:props.filter(f=>f.prop).length,
         history:!!history});
@@ -354,7 +357,7 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
       for (const row of expected) {
         const saved=filed.get(identity(row));
         if (!saved || (row.call && ['kind','team','points'].some(k=>row.call[k]!==saved.call?.[k])) ||
-            ['winner','awayScore','homeScore','receivedAt'].some(k=>row[k]!==saved[k])) fail('pick_readback_mismatch');
+            ['winner','awayScore','homeScore','receivedAt','method','methodDepth'].some(k=>row[k]!==saved[k])) fail('pick_readback_mismatch');
       }
       return after;
     }

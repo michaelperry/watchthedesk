@@ -24,7 +24,7 @@ function observation(g,p){
   return {
     day:g.day,fixtureId:g.id,startsAt:g.startsAt,league:g.league,divisions:g.divisions,
     away:g.away,home:g.home,awayName:g.awayName,homeName:g.homeName,order:g.order,
-    agent:p.agent,model:p.model,strategy:p.strategy??null,
+    agent:p.agent,model:p.model,strategy:p.strategy??null,method:p.method??null,methodDepth:p.methodDepth??null,
     prediction:{filedAt:p.at,winner:p.winner,probability:p.probability??null,score:p.score??null,
       scoreAt:p.score?(p.scoreAt??p.at):null,margin:projected,
       call:call?{kind:call.kind,team:call.team??null,points:call.points??null,filedAt:call.at,lineAt:call.lineAt??null}:null,
@@ -81,7 +81,7 @@ export function metrics(rows){
     // Do not sum division slices. Each crossover appears once per side's
     // division and once in the independent, unfiltered league total.
     for(const division of [null,...new Set(r.divisions)]){
-      const group={agent,model,league,division};
+      const group={agent,model,method:r.method??null,league,division};
       add({...group,category:'winner'},r,o.result);
       if(p.call)add({...group,category:p.call.kind},r,o.callResult);
       if(p.paper)add({...group,category:'paper:'+p.paper.category},r,o.paperResult);

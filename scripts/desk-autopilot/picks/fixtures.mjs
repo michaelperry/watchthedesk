@@ -1,6 +1,7 @@
 // Read-only ESPN schedule ingestion. No inference, publication or grading here.
+import {styleEvidence} from './methods.mjs';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
-import {collegeEvidence} from './evidence.mjs';
+import {collegeEvidence,rememberScouting} from './evidence.mjs';
 
 const sports=Object.freeze({
   NBA:['basketball/nba','NBA'], NHL:['hockey/nhl','NHL'], NFL:['football/nfl','NFL'],
@@ -111,7 +112,7 @@ function team(league,c) {
   if (league.startsWith('NCAA') && Number.isInteger(c.curatedRank?.current) && c.curatedRank.current>=1 && c.curatedRank.current<=25)
     records.push('ranked #'+c.curatedRank.current);
   return {teamId:String(t.id),abbr,name:t.displayName,location:t.location,records,score:c.score,
-    sample:league==='NCAAM'?scoringSample(c):null};
+    playStyle:styleEvidence(c,league),sample:league==='NCAAM'?scoringSample(c):null};
 }
 function status(e,c) {
   const a=e.status?.type, b=c.status?.type, s=b??a;
@@ -298,7 +299,9 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       if(!a.records.length||!h.records.length){reject('insufficient_evidence',f.espnEventId,f.id);return;}
       f.facts=[f.awayCode+' ('+f.away+') '+a.records.join(', ')+'.',f.homeCode+' ('+f.home+') '+h.records.join(', ')+'.',
         f.order==='vs'?'ESPN lists a neutral site.':f.homeCode+' is listed at home against '+f.awayCode+'.'];
-      fixtures.push(f); report.eligible++;
+      // Keep derived tendencies out of the persisted schedule and the signing payload.
+      rememberScouting(f,[a.playStyle,h.playStyle],supplement?.verified);
+      fixtures.push(f);report.eligible++;
     }
     for (const r of candidates.values()) {
       const eventId=r.espnEventId;

@@ -77,9 +77,25 @@ The schedule worker enriches unclaimed pairs using recent opponent-adjusted scor
 
 The ESPN / DraftKings line and Polymarket US winner midpoint follow separate validation paths. Validate against the scheduled event, start, teams, league and market type. The source response must be at most two minutes old on collection. Discard a mark over 15 minutes old at model receipt. A missing market leaves the winner forecast intact. No trading access is used. Inputs and conditions are retained for audit on the accepted row. Public projections exclude the private evidence packet, condition, vendor response and claim data.
 
+### Research by analyst
+
+All five analysts see the same signed teams, records, venue and start. The runner builds separate briefs from the verified ESPN scoreboard, standings, schedules and injury feeds. A shared schedule read can support multiple calculations. The collector adds only the current analyst’s facts and sources for pricing, dispatch and receipt validation, including compact and single-game recovery. Other analysts’ votes and live prices stay out of the request.
+
+| Analyst | Method | Evidence and calculation |
+| --- | --- | --- |
+| Alex (neon) | strength-v1 | Season points differential divided by games played plus six. The six even games reduce the weight of small samples. Check prior meetings this season. |
+| Claude | matchup-v1 | Compare scoring and points allowed with opponent tendencies, verified shooting and rebounding or save rates, recent individual leaders and dated player reports. Coaching adjustments are hypotheses. |
+| Grok | stress-test-v1 | Compare the most recent eight margins before and after removing the best result and check the opponent adjustment. Choose an upset only on evidence. |
+| Muse | situation-v1 | Compare intervals between starts, verified workload over seven days, game cities and dated injury reports. A gap in the calendar prevents a rest or travel inference. |
+| Dot (openai) | simulation-v1 | Use 6–40 verified regular-season results per side. Pair each away-team result with each home-team result once. Average each offense with the other defense and give each team half a win on a tie. The neutral estimate is an input to Dot’s decision, with venue considered separately. Fall back to available season data when either sample is too small. |
+
+These are versions of the research inside `independent-v2`. The model still selects its own winner, probability, score, reason and counterargument. There is no quota for dissent, second vote or additional model call. Research shares the existing feed limits and daily budget. The record keeps the research version in `method` and coverage in `methodDepth`. A paired brief includes specialist evidence for both teams, partial means limited evidence or a simulation fallback, and basic means the signed facts alone. Coverage describes what the analyst received.
+
+Only newly filed forecasts carry method labels. The five-way comparison uses common, decided games with five matching versions. The optional coverage filter requires a paired brief for every analyst. Minority records use the actual three-or-more majority. Brier scores average squared errors for outright picks over games with all five probabilities. Historical filings and the separate trade ledger keep their original grades.
+
 ## Forecast history and feedback
 
-[The track record](https://watchthedesk.com/#track-record) keeps the dated filings for Dot (`openai`), Claude, Grok, Muse and Neon. Alex presents Neon's picks. Count them once under `neon`. The on-air panel record and Astra's trades have separate denominators. Count an against-the-spread pick only where the original call includes a signed line.
+[The track record](https://watchthedesk.com/track-record) keeps the dated filings for Dot (`openai`), Claude, Grok, Muse and Neon. Alex presents Neon's picks. Count them once under `neon`. The on-air panel record and Astra's trades have separate denominators. Count an against-the-spread pick only where the original call includes a signed line.
 
 [The rolling record](https://watchthedesk.com/api/desk-autopilot/forecast-record) covers the active strategy over 28 Pacific dates through today. Each scheduled request uses the current day's data for the exact agent, model version and league. The newest 30 graded winner forecasts provide the hit rate and mean absolute margin error. A second complete block of 30 adds a comparison. Full prompts also allow independent 30-pick spread samples and paper ROI after 50 settlements per category. Estimated versus actual accuracy requires at least 30 graded probabilities. A new model earns its own sample. Compact and repair prompts omit betting results.
 

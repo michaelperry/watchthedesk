@@ -84,3 +84,13 @@ test('a missing page, cursor loop, duplicate, late filing or contradictory grade
     await assert.rejects(readHistory(async()=>Response.json(data)),expected);
   }
 });
+
+test('the same model under a new method starts a separate result series',async()=>{
+  const first=page(),last=page(older);
+  first.previous=older;
+  Object.assign(first.games[0].picks[0],{method:'strength-v1',methodDepth:'partial'});
+  const {rows}=await readHistory(async url=>Response.json(new URL(url).searchParams.has('through')?last:first));
+  assert.equal(rows[1].methodDepth,'partial');
+  const league=metrics(rows).filter(r=>r.division===null&&r.category==='winner');
+  assert.deepEqual(league.map(r=>r.method).sort(),[null,'strength-v1']);
+});

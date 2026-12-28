@@ -1,5 +1,13 @@
 // Pregame-only evidence. Read the current season from ESPN without selecting
 // any market, projection, commentary or betting fields. No model calls.
+import {researchFor} from './methods.mjs';
+// Reuse a schedule only for the exact object discovered in this run.
+// Never serialize provider calendars, players or scouting notes into the
+// signed slate, another job's inputs, or any public response.
+const scouting=new WeakMap();
+export function rememberScouting(f,playStyle,verified){
+  scouting.set(f,{playStyle,verified,identity:f.identitySha256});
+}
 const sports = [
   ['basketball/nba',46,240,['NBA','NBA Cup']],
   ['hockey/nhl',90,30,['NHL']],
@@ -71,6 +79,17 @@ function standings(data,d) {
   }
   return {season:data.season?.year,teams};
 }
+function recentLeader(own,d){
+  const field=d.max===240?'points':d.max===120||d.max===160?'passingLeader':null;
+  if(!field||!Array.isArray(own.leaders))return;
+  const records=own.leaders.filter(x=>x?.name===field);
+  if(records.length!==1||!Array.isArray(records[0].leaders)||records[0].leaders.length!==1)return;
+  const {athlete,value}=records[0].leaders[0]??{};
+  if(!numeric(athlete?.id)||!Number.isSafeInteger(value)||value<=0||value>(field==='points'?d.max:900)||
+    !/^[\p{L}][\p{L}\p{M} .’'-]{1,36}$/u.test(athlete.displayName??'')||
+    (athlete.team?.id!=null&&String(athlete.team.id)!==String(own.id)))return;
+  return athlete.displayName+' led with '+value+(field==='points'?' points':' passing yards');
+}
 function schedule(data,id,d,at) {
   if(String(data?.team?.id)!==id||data.status!=='success'||!Array.isArray(data.events)||
      !fresh(date(data.timestamp),at,6*hour)||data.events.length>160)return;
@@ -86,7 +105,7 @@ function schedule(data,id,d,at) {
        !['home','away'].includes(own.homeAway)||other.homeAway!==(own.homeAway==='away'?'home':'away'))continue;
     const status=c.status?.type, opp=String(other.team.id);
     const pre=status?.state==='pre'&&status.completed===false&&status.name==='STATUS_SCHEDULED';
-    const row={key,t,opp,pre,neutral:c.neutralSite===true,side:own.homeAway,phase:e.seasonType?.type};
+    const row={key,t,opp,pre,city:c.venue?.address?.city,neutral:c.neutralSite===true,side:own.homeAway,phase:e.seasonType?.type};
     events.set(key,row);
     if(t>=at||e.seasonType?.type!==2||status?.state!=='post'||status.completed!==true||
        !['STATUS_FINAL','STATUS_FINAL_OVERTIME','STATUS_FINAL_SHOOTOUT'].includes(status.name))continue;
@@ -94,7 +113,7 @@ function schedule(data,id,d,at) {
     if(![pf,pa].every(v=>Number.isSafeInteger(v)&&v>=(d.max===240?1:0)&&v<=d.max)||
        (pf===pa&&d.league!==28)|| (typeof own.winner==='boolean'&&own.winner!==(pf>pa))||
        (typeof other.winner==='boolean'&&other.winner!==(pa>pf)))continue;
-    games.push({...row,pf,pa,margin:pf-pa,teamCode:own.team.abbreviation,teamName:own.team.displayName});
+    games.push({...row,pf,pa,leader:recentLeader(own,d),margin:pf-pa,teamCode:own.team.abbreviation,teamName:own.team.displayName});
   }
   return {season:data.season?.year,events,games:games.sort((a,b)=>b.t-a.t)};
 }
@@ -115,7 +134,7 @@ export async function collegeEvidence({f,a,h,year,kind},{fetchImpl,now,deadline}
   const sources=[a,h].map(team=>d.base+'/teams/'+team.teamId+'/schedule'+
     (bowl?'?season='+year+'&seasontype=2':''));
   const data=await Promise.all(sources.map(url=>read(url,fetchImpl,now,deadline)));
-  const at=clock(now),facts=[];
+  const at=clock(now),facts=[],verified=[];
   if(!(date(f.startsAt)>at+120000))return;
   for(const [i,team] of [a,h].entries()){
     const raw=data[i],s=schedule(raw,team.teamId,d,at);
@@ -126,6 +145,7 @@ export async function collegeEvidence({f,a,h,year,kind},{fetchImpl,now,deadline}
     if(raw.team.abbreviation!==team.abbr&&!(bowl&&/^[A-Z0-9]{1,8}$/.test(raw.team.abbreviation??'')&&
        raw.team.displayName===team.name&&s.games.length>=2&&
        s.games.every(g=>g.teamCode===team.abbr&&g.teamName===team.name)))return;
+    verified.push({id:team.teamId,source:sources[i],at,calendar:s});
     if(!bowl){
       const target=s.events.get(f.espnEventId);
       if(!target?.pre||target.phase!==2||target.t!==date(f.startsAt)||target.opp!==(i?a:h).teamId||
@@ -146,20 +166,37 @@ export async function collegeEvidence({f,a,h,year,kind},{fetchImpl,now,deadline}
     if(!form||!team.records.includes('overall '+raw.team.recordSummary))return;
     facts.push((bowl?'':'Division I, ')+form);
   }
-  return {facts,sources};
+  return {facts,sources,verified};
 }
 function profile(f,side,d,table,history) {
   const id=String(f[side+'TeamId']),opponent=String(f[side==='home'?'awayTeamId':'homeTeamId']);
   const code=f[side+'Code'],target=history?.events.get(String(f.espnEventId)),start=date(f.startsAt);
   const year=seasonFor(d,f),teams=table?.season===year?table.teams:null,total=teams?.get(id);
+  // The current bowl schedule may contain only the postseason. Reuse the
+  // regular-season scores already reconciled with both team records. Do
+  // not infer rest or travel from a partial calendar.
+  const regular=f.collegeEvidence==='bowl'&&history?.season===year&&history.games.length>=2&&
+    history.games.every(g=>g.t<start&&g.teamName===f[side])&&history.regularURL;
   const info=[],sources=[];
+  const study={total,games:[],adjusted:[],target,opponent,uninterrupted:false,
+    tableURL:standingsUrl(d),scheduleURL:d.base+'/teams/'+id+'/schedule'};
+  if(regular){
+    study.games=history.games;
+    study.regularOnly=true;
+    study.scheduleURL=regular;
+    if(!total){
+      study.tableURL=regular;
+      study.total={n:history.games.length,pf:sum(history.games,'pf'),pa:sum(history.games,'pa')};
+    }
+  }
   if(total){
     info.push('season '+total.n+' games: '+(total.pf/total.n).toFixed(1)+' scored, '+(total.pa/total.n).toFixed(1)+' allowed/game');
     sources.push(standingsUrl(d));
   }
-  if(history?.season===year&&target?.pre&&target.t===start&&target.opp===opponent&&
+  if(!regular&&history?.season===year&&target?.pre&&target.t===start&&target.opp===opponent&&
      target.neutral===(f.order==='vs')&&(target.neutral||target.side===side)&&history.games.length){
-    const games=history.games, recent=games.slice(0,8),adjusted=[];
+    const games=history.games, recent=games.slice(0,8),adjusted=study.adjusted;
+    study.games=games;
     // Add each opponent's season margin in OTHER games. Remove every
     // head-to-head game, then shrink toward zero by four neutral games.
     for(const g of recent){
@@ -178,11 +215,12 @@ function profile(f,side,d,table,history) {
     }
     // Do not call the gap "rest" when a game intervenes or is ongoing.
     const latest=games[0].t;
-    if(![...history.events.values()].some(r=>r.t>latest&&r.t<start))
+    study.uninterrupted=![...history.events.values()].some(r=>r.t>latest&&r.t<start);
+    if(study.uninterrupted)
       info.push(Math.round((start-latest)/hour)+'h between starts');
     if(info.length>Number(!!total))sources.push(d.base+'/teams/'+id+'/schedule');
   }
-  if(info.length)return {fact:code+' '+info.join(', ')+'.',sources};
+  return {study,...(info.length?{fact:code+' '+info.join(', ')+'.',sources}:{})};
 }
 function injuryReport(f,side,d,data,at){
   if(data?.status!=='success'||!Array.isArray(data.injuries)||data.season?.year!==seasonFor(d,f)||
@@ -212,6 +250,19 @@ export async function enrichEvidence(fixtures,{now=Date.now,fetchImpl=fetch}={})
        String(f.awayTeamId)===String(f.homeTeamId)||!Array.isArray(f.facts)||!Array.isArray(f.sources)||
        f.evidenceAt||f.facts.length>=10||f.sources.length>=8)continue;
     usable.push(f);
+    // The signed slate already read and checked both college schedules.
+    // Reuse those exact snapshots in this invocation to leave the bounded
+    // team-read queue available for other games on large slates.
+    const prior=scouting.get(f);
+    const verified=prior?.identity===f.identitySha256?prior?.verified:undefined;
+    for(const r of verified??[]){
+      if(!fresh(r.at,start,6*hour)||!f.sources.includes(r.source)||!numeric(r.id)||
+        !sides.some(s=>String(f[s+'TeamId'])===r.id)||r.calendar?.season!==seasonFor(d,f))continue;
+      const url=d.base+'/teams/'+r.id+'/schedule';
+      if(f.collegeEvidence==='interdivision'&&r.source===url)data.set(url,r.calendar);
+      if(f.collegeEvidence==='bowl'&&r.source===url+'?season='+r.calendar.season+'&seasontype=2')
+        data.set(url,{...r.calendar,regularURL:r.source});
+    }
     jobs.set(standingsUrl(d),x=>standings(x,d));
     if([28,46,90].includes(d.league))jobs.set(d.base+'/injuries',x=>x);
   }
@@ -221,7 +272,8 @@ export async function enrichEvidence(fixtures,{now=Date.now,fetchImpl=fetch}={})
     const d=definitions.get(f.league);
     for(const side of sides){
       const id=String(f[side+'TeamId']);
-      jobs.set(d.base+'/teams/'+id+'/schedule',x=>schedule(x,id,d,clock(now)));
+      const url=d.base+'/teams/'+id+'/schedule';
+      if(!data.has(url))jobs.set(url,x=>schedule(x,id,d,clock(now)));
     }
   }
   const queue=jobs.entries(),deadline=AbortSignal.timeout(12000);
@@ -238,13 +290,17 @@ export async function enrichEvidence(fixtures,{now=Date.now,fetchImpl=fetch}={})
     if(!eligible.has(f)||!(date(f.startsAt)>at+120000))return f;
     const d=definitions.get(f.league),facts=[...f.facts],sources=new Set(f.sources);
     const entries=sides.map(side=>profile(f,side,d,data.get(standingsUrl(d)),data.get(d.base+'/teams/'+f[side+'TeamId']+'/schedule')));
-    for(const side of sides)entries.push(injuryReport(f,side,d,data.get(d.base+'/injuries'),at));
-    for(const item of entries){
-      if(!item||facts.length>=10||new Set([...sources,...item.sources]).size>8||
+    const injuries=sides.map(side=>injuryReport(f,side,d,data.get(d.base+'/injuries'),at));
+    const prior=scouting.get(f);
+    const playStyle=prior?.identity===f.identitySha256?prior?.playStyle:null;
+    const research=researchFor({...f,playStyle},entries.map(x=>x.study),injuries);
+    for(const item of [...entries,...injuries]){
+      if(!item?.fact||facts.length>=10||new Set([...sources,...item.sources]).size>8||
          Buffer.byteLength(JSON.stringify([...facts,item.fact]))>680)continue;
       facts.push(item.fact);
       for(const source of item.sources)sources.add(source);
     }
-    return facts.length===f.facts.length?f:{...f,facts,sources:[...sources],evidenceAt:new Date(at).toISOString()};
+    return facts.length===f.facts.length&&!Object.keys(research).length?f:
+      {...f,facts,sources:[...sources],evidenceAt:new Date(at).toISOString(),research};
   });
 }

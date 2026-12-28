@@ -75,8 +75,22 @@ function normalize(datePT,fixtures) {
     return {fixtureId,away,home,league:f.league,startsAt:f.startsAt,facts:[...f.facts],sources:[...f.sources],
       busySlate:f.busySlate===true,single:Array.isArray(f.single)?PROVIDERS.filter(p=>f.single.includes(p)):[],
       scoreOnly:Array.isArray(f.scoreOnly)?PROVIDERS.filter(p=>f.scoreOnly.includes(p)):[],
-      line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop};
+      line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop,research:f.research};
   });
+}
+// Plan with the same bounded facts that will be priced, sent, cited and
+// stored. Planning may reuse one fixture for all five providers.
+function brief(f,provider,now) {
+  const {research,...base}=f;
+  const study=research?.[provider],when=utc(f.evidenceAt);
+  const fallback={...base,provider,methodDepth:'basic'};
+  if(research)delete fallback.evidenceAt;
+  if(!study||!['paired','partial'].includes(study.depth)||!(when<=now&&when<utc(f.startsAt))||
+     !Array.isArray(study.facts)||!study.facts.length||!study.facts.every(s=>validText(s,3,800))||
+     !Array.isArray(study.sources)||!study.sources.length||!study.sources.every(s=>sourceOK(s)&&new URL(s).hostname==='site.api.espn.com'))return fallback;
+  const facts=[...f.facts,...study.facts],sources=[...new Set([...f.sources,...study.sources])];
+  if(facts.length>10||sources.length>8||Buffer.byteLength(JSON.stringify(facts))>680)return fallback;
+  return {...base,provider,facts,sources,methodDepth:study.depth};
 }
 export function planBatches({datePT,fixtures,now,missing=null}) {
   const t = clock(now), rows = normalize(datePT,fixtures);
@@ -88,14 +102,15 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
   const plan = [];
   for (const provider of PROVIDERS) {
     const wanted = missing === null ? null : new Set(missing[provider] ?? []);
+    const size=group=>Buffer.byteLength(prompt(group.map(f=>brief(f,provider,t)),provider));
     let batch = [], slot = 0;
     const push = ()=>{ plan.push({provider,datePT,fixtures:batch,slot:slot++}); batch=[]; };
     for (const f of upcoming) {
       if (wanted && !wanted.has(f.fixtureId)) continue;
-      if (Buffer.byteLength(prompt([f],provider)) > MAX_BYTES) fail('fixture_too_large');
+      if (size([f]) > MAX_BYTES) fail('fixture_too_large');
       const mode=format(f,provider);
       if (batch.length && (format(batch[0],provider)!==mode || batch.length>=batchLimit(provider,mode) ||
-          Buffer.byteLength(prompt([...batch,f],provider)) > MAX_BYTES)) push();
+          size([...batch,f]) > MAX_BYTES)) push();
       batch.push(f);
     }
     if (batch.length) push();
@@ -163,7 +178,7 @@ function charge(p,input,output) {
 function prepare({provider,datePT,fixtures,pricing,now}) {
   const t = clock(now);
   if (!PROVIDERS.includes(provider)) fail('unknown_provider');
-  const rows = normalize(datePT,fixtures);
+  const rows = normalize(datePT,fixtures).map(f=>brief(f,provider,t));
   const mode=format(rows[0],provider),score=mode!=='full';
   if (rows.length > batchLimit(provider,mode) || rows.some(f=>utc(f.startsAt)<=t+LEAD||format(f,provider)!==mode)) fail('ineligible_batch');
   const rate = rates(provider,pricing,t), model=MODELS[provider], input=prompt(rows,provider);

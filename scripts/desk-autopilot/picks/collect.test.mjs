@@ -563,3 +563,43 @@ test('Grok pairs require a prediction per ordered ID and reserve the exact schem
     assert.equal((await collect(first.with(0,'nba-2').with(1,'CCC').with(7,0))).rejected[0].reason,'invalid_evidence');
   }
 });
+
+test('the priced request and signed receipt use only the assigned method in all five transports, including repairs',async()=>{
+ const research=Object.fromEntries(PROVIDERS.map((p,i)=>[p,{facts:['Own research '+p],depth:'paired',
+   sources:['https://site.api.espn.com/evidence/'+i]}]));
+ const {methods}=await import('./methods.mjs');
+ for(const provider of PROVIDERS)for(const mode of ['full','scoreOnly','single']){
+   const enriched={...base,evidenceAt:new Date(now-500).toISOString(),research,...(mode==='full'?{}:{[mode]:[provider]})};
+   const batch=planBatches({datePT,fixtures:[enriched],now}).find(b=>b.provider===provider);
+   const config=opts(provider,batch),q=quoteBatch(config);
+   const response=await collectBatch({...config,...q,fetchImpl:async(_,req)=>{
+     const b=JSON.parse(req.body),input=b.input??b.messages?.[0].content??b.contents[0].parts[0].text;
+     assert.equal(createHash('sha256').update(req.body).digest('hex'),q.requestSha256);
+     assert.deepEqual(JSON.parse(input.split('\n').at(-1))[0][5].map(x=>x[1]),[...base.facts,...research[provider].facts]);
+     assert.match(input,/Cite a specialist fact/);
+     for(const other of PROVIDERS)assert.equal(input.includes('Own research '+other),provider===other);
+     const pick=mode==='single'?[row[0],row[1],row[2],'BBB',row[3],row[4],row[5],2,1,59]:
+       [...row.slice(0,6),2,1,59,...(mode==='full'?['SU',null,null,null,null,'I expect a five-point margin.']:[])];
+     return Response.json(bodyFor(provider,[pick]));
+   }});
+   const p=response.accepted[0];
+   assert.equal(p.method,methods[provider]);assert.equal(p.methodDepth,'paired');
+   assert.equal(p.winner,row[1]);assert.equal(p.winnerProbability,.59);
+   assert.deepEqual(p.inputFacts,[...base.facts,...research[provider].facts]);
+   assert.deepEqual(p.sources,[...base.sources,...research[provider].sources]);
+   assert.deepEqual(p.factIndices,[2,1]);assert.equal(p.research,undefined);
+ }
+});
+test('future, unsafe or oversized briefs cannot taint a model request or its research label',async()=>{
+ const mk=change=>({facts:['Improved form away.'],sources:['https://site.api.espn.com/team'],depth:'partial',...change});
+ const provider='grok';
+ for(const [brief,at] of [[mk({}),now+1],[mk({facts:['z'.repeat(690)]}),now],
+    [mk({sources:['https://example.org/untrusted']}),now],[mk({facts:['<invalid>']}),now],[mk({sources:[]}),now]]){
+   const f={...base,evidenceAt:new Date(at).toISOString(),research:{grok:brief}};
+   const cfg=opts(provider,{fixtures:[f]});
+   assert.equal(quoteBatch(cfg).requestSha256,quoteBatch(opts(provider)).requestSha256);
+   const result=await collectBatch(cfg);
+   assert.equal(result.accepted[0].methodDepth,'basic');assert.deepEqual(result.accepted[0].inputFacts,base.facts);
+   assert.equal(result.accepted[0].evidenceAt,undefined);
+ }
+});
