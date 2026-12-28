@@ -9,7 +9,7 @@ export async function sample({secret,signal,get=fetch,read=getQuotes,follow}){
  if(!Array.isArray(sets)||sets.length>4)throw Error('invalid_contracts');
  let accepted=0,requested=0,live=false;
  const scoreCache=new Map();
- for(const {day,positions} of sets){
+ for(const {day,positions,supplement} of sets){
    if(signal.aborted)break;
    if(!Array.isArray(positions)||positions.length>100||!positions.some(Boolean)||!/^\d{4}-\d\d-\d\d$/.test(day))throw Error('invalid_contracts');
    const playing=positions.some(p=>p?.inPlay===true);
@@ -26,7 +26,10 @@ export async function sample({secret,signal,get=fetch,read=getQuotes,follow}){
    }))).flat();
    if(signal.aborted)break;
    const samples=quotes.map((quote,i)=>quote&&positions[i]?{marketId:positions[i].marketId,tokenId:positions[i].tokenId,quote}:null);
-   if(!samples.some(Boolean)&&!playing)continue;
+   // The Site can have its own verified pregame book even when every
+   // international quote is missing. This is only a wake-up. The signed
+   // packet has the original slot count and never carries other prices.
+   if(!samples.some(Boolean)&&!playing&&supplement!==true)continue;
    const packet={action:'samples',day,samples};
    if(propTracking===1&&playing&&samples.some((s,i)=>s?.quote?.live&&positions[i].kind==='player_prop'&&positions[i].league==='nba')){
      // No extra live reads. If the supplement is unavailable or would push

@@ -1,6 +1,8 @@
 // Public receipt replay for the five paper traders. The signed runner and
 // the independent read-only check use the same arithmetic. No model keys.
 import {pathToFileURL} from 'node:url';
+import {DAILY_BUDGET,MIN_BUY,purchaseBudget} from './astra/policy.mjs';
+import {deskPacing} from './astra/pacing.mjs';
 const pt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'});
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00Z')+n*86400000).toISOString().slice(0,10);
 const validDay=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&shift(d,0)===d;
@@ -13,7 +15,51 @@ function check(ok,code='host_ledger_mismatch'){
   if(!ok)throw Object.assign(Error(code),{code});
 }
 const identity=p=>JSON.stringify([p.league,p.away,p.home,p.startsAt,p.selection]);
+// Rebuild the exchange ticker independently from the public matchup. NHL
+// symbols on Kalshi differ from some of the Desk's scoreboard abbreviations.
+const teams=new Map(Object.entries({
+  ANA:'Anaheim Ducks',BOS:'Boston Bruins',BUF:'Buffalo Sabres',CGY:'Calgary Flames',CAR:'Carolina Hurricanes',
+  CHI:'Chicago Blackhawks',COL:'Colorado Avalanche',CBJ:'Columbus Blue Jackets',DAL:'Dallas Stars',
+  DET:'Detroit Red Wings',EDM:'Edmonton Oilers',FLA:'Florida Panthers',LA:'Los Angeles Kings',MIN:'Minnesota Wild',
+  MTL:'Montreal Canadiens',NSH:'Nashville Predators',NJ:'New Jersey Devils',NYI:'New York Islanders',
+  NYR:'New York Rangers',OTT:'Ottawa Senators',PHI:'Philadelphia Flyers',PIT:'Pittsburgh Penguins',
+  SJ:'San Jose Sharks',SEA:'Seattle Kraken',STL:'St. Louis Blues',TB:'Tampa Bay Lightning',TOR:'Toronto Maple Leafs',
+  UTA:'Utah Mammoth',VAN:'Vancouver Canucks',VGK:'Vegas Golden Knights',WSH:'Washington Capitals',WPG:'Winnipeg Jets'
+}).map(([symbol,name])=>[name,symbol]));
+const eastern=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'2-digit',month:'short',day:'2-digit'});
+export const hostMarketId=id=>typeof id==='string'&&/^(?:pm:\d{1,25}|kalshi:KXNHLSPREAD-\d{2}[A-Z]{3}\d{2}[A-Z]{4,6}-[A-Z]{2,3}2)$/.test(id);
+function hockeyContract(p){
+  const away=teams.get(p.away),home=teams.get(p.home),yes=p.outcome==='yes';
+  if(!away||!home||away===home||p.league!=='nhl'||p.venue!=='Kalshi'||(!yes&&p.outcome!=='no'))return false;
+  const start=Date.parse(p.startsAt);
+  if(!Number.isFinite(start))return false;
+  const d=Object.fromEntries(eastern.formatToParts(start).map(x=>[x.type,x.value]));
+  const prefix='KXNHLSPREAD-'+d.year+d.month.toUpperCase()+d.day+away+home+'-';
+  return [away,home].some((team,i)=>{
+    const ticker=prefix+team+'2',selected=(i===0)===yes?p.away:p.home;
+    return p.marketId==='kalshi:'+ticker&&p.selection===selected+(yes?' -1.5':' +1.5')&&
+      p.source==='https://external-api-read.kalshi.com/trade-api/v2/markets/'+ticker;
+  });
+}
+function hockeyEntry(a,f,time,start){
+  const book=Date.parse(f.bookAt),review=a.playReviews?.[f.teamFixture];
+  if(!/^nhl-espn-\d+$/.test(f.teamFixture)||review?.automatic!==true||review.action!=='buy'||
+     review.fill!==f.id||review.at!==f.targetAt||f.live!==false||
+     !(Date.parse(a.started)<book&&Date.parse(f.targetAt)<book&&book<=time&&time-book<10000&&
+       time+45000<start&&pt.format(start)===pt.format(time)))return false;
+  // Whole shares at whole-cent asks, with the quadratic fee rounded up
+  // once per order to a hundredth of a cent.
+  const cents=Math.round(f.rawPrice*100);
+  if(!(cents>0&&cents<100&&f.rawPrice===cents/100&&f.shares<=DAILY_BUDGET*100))return false;
+  const fee=Math.ceil(7*f.shares*cents*(100-cents)/100)/10000;
+  return f.fee===fee&&equal(f.amount,f.shares*f.rawPrice+fee)&&f.amount>=MIN_BUY&&
+    Number.isFinite(f.limit)&&f.limit<1&&f.price<=f.limit;
+}
 function proof(f){
+  if(f.marketId.startsWith('kalshi:')){
+    const settled=Date.parse(f.settledAt);
+    return settled>=Date.parse(f.startsAt)&&settled<=Date.parse(f.at)&&(f.price===0||f.price===1);
+  }
   return f.source==='https://gamma-api.polymarket.com/markets/'+f.marketId.slice(3)||
     /^https:\/\/data-api\.polymarket\.com\/v2\/resolutions\?condition=0x[a-f0-9]{64}$/i.test(f.source);
 }
@@ -27,8 +73,12 @@ export function auditHostAccount(a,day,now){
   check(Number.isFinite(at)&&pt.format(at)===day&&at<=now);
   for(const [i,f] of a.fills.toReversed().entries()){
     const time=Date.parse(f.at),start=Date.parse(f.startsAt);
-    check(f.id===day+'-'+(i+1)&&/^pm:\d{1,25}$/.test(f.marketId)&&[start,f.shares,f.price].every(Number.isFinite)&&
+    check(f.id===day+'-'+(i+1)&&hostMarketId(f.marketId)&&[start,f.shares,f.price].every(Number.isFinite)&&
       time>=at&&time<=now&&f.amount>=0&&f.shares>0&&equal(f.price*f.shares,f.amount));
+    if(f.marketId.startsWith('kalshi:')){
+      check(hockeyContract(f)&&Number.isSafeInteger(f.shares)&&
+        (f.type==='SETTLE'||f.type==='BUY'&&!lots.has(f.marketId)&&hockeyEntry(a,f,time,start)),'host_hockey_mismatch');
+    }
     at=time;
     const lot=lots.get(f.marketId)??{key:identity(f),shares:0,cost:0};
     check(lot.key===identity(f)&&!lot.closed,'host_duplicate_or_changed_trade');
@@ -53,10 +103,17 @@ export function auditHostAccount(a,day,now){
   for(const p of a.holdings){
     const lot=lots.get(p.marketId);
     check(lot&&!lot.closed&&!lot.held&&identity(p)===lot.key&&equal(lot.cost,p.cost)&&equal(lot.shares,p.shares));
+    if(p.marketId.startsWith('kalshi:'))check(p.kind==='spreads'&&hockeyContract(p),'host_hockey_mismatch');
     lot.held=true;
     if(Date.parse(p.startsAt)<=now)pending.push({who:a.who,marketId:p.marketId,
       overdue:now-Date.parse(p.startsAt)>=8*3600000,
-      reason:/^[a-z_]{1,60}$/.test(p.resultPending)?p.resultPending:'awaiting_verified_result'});
+      reason:typeof p.resultPending==='string'&&/^[a-z_]{1,60}$/.test(p.resultPending)?p.resultPending:'awaiting_verified_result'});
+  }
+  if(a.fills.some(f=>f.marketId.startsWith('kalshi:'))){
+    const buys=a.fills.filter(f=>f.type==='BUY'&&!f.live);
+    const cap=deskPacing(day,Date.parse(buys[0].at))?.pregameLimit??40;
+    check(purchaseBudget({events:a.fills,cash}).purchases<=DAILY_BUDGET&&
+      purchaseBudget({events:buys,cash}).purchases<=cap,'host_spending_mismatch');
   }
   check(a.open===a.holdings.length&&a.open+sold+settled===lots.size&&sold===a.sold&&settled===a.settled&&
     equal(cash,a.cash)&&equal(pnl,a.realizedPnl)&&equal(cost,a.openCost)&&equal(cash+cost,100+pnl));

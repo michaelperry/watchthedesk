@@ -41,7 +41,9 @@ export function deskFunds(book,plan,budget=purchaseBudget(book)){
   if(plan.day!==book.day)return {pregameAvailable:0,liveAvailable:0,liveReserved:0};
   let played=0;
   for(const e of book.events)if(e.type==='BUY'&&e.live)played+=cents(e.amount);
-  const spent=cents(budget.purchases),left=cents(budget.buyingPower);
+  // A taker fee can leave a fractional cent. Never release that cent
+  // again when a later order uses the last pregame or live allowance.
+  const spent=Math.ceil(budget.purchases*100-1e-8),left=cents(budget.buyingPower);
   const available=Math.max(0,Math.min(left,cents(plan.released)-spent));
   const before=Math.max(0,Math.min(available,cents(plan.pregameLimit)-spent+played));
   const reserved=Math.max(0,Math.min(left,cents(DAILY_BUDGET-pregame)-played));

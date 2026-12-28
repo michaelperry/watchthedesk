@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {auditHostAccount,inspectHostSettlements,reconcileHosts} from './host-settlements.mjs';
 import {runSummary} from './driver.mjs';
+import {purchaseBudget} from './astra/policy.mjs';
 
 const day='2026-12-22',prior='2026-12-21',now=Date.parse('2026-12-23T05:00Z');
 const owners=['alex','claude','grok','muse','dot'];
@@ -66,6 +67,63 @@ test('additions, complete sales and verified payouts replay to the cent on indep
   ]){
     const a=book();change(a);assert.throws(()=>auditHostAccount(a,day,now));
   }
+});
+
+function hockey(exit='win',outcome='yes'){
+  const ticker='KXNHLSPREAD-26DEC22COLANA-COL2',teamFixture='nhl-espn-401893011';
+  const common={league:'nhl',away:'Colorado Avalanche',home:'Anaheim Ducks',startsAt:'2026-12-23T01:00:00Z',
+    selection:outcome==='yes'?'Colorado Avalanche -1.5':'Anaheim Ducks +1.5',venue:'Kalshi',outcome,
+    marketId:'kalshi:'+ticker,source:'https://external-api-read.kalshi.com/trade-api/v2/markets/'+ticker};
+  const shares=outcome==='yes'?12:11,rawPrice=outcome==='yes'?.40:.49,fee=outcome==='yes'?.2016:.1925;
+  const amount=outcome==='yes'?5.0016:5.5825;
+  const entry={...common,type:'BUY',teamFixture,id:day+'-1',targetAt:day+'T12:00Z',bookAt:day+'T18:00Z',at:day+'T18:00:01Z',
+    live:false,rawPrice,fee,shares,amount,price:amount/shares,cash:100-amount,limit:.52};
+  const a={...empty('alex'),fills:[entry],cash:entry.cash,
+    playReviews:{[teamFixture]:{fill:entry.id,at:entry.targetAt,action:'buy',automatic:true}}};
+  if(exit==='pending')return {...a,open:1,openCost:amount,holdings:[{...common,kind:'spreads',shares,cost:amount}]};
+  const payout=exit==='win'?shares:0;
+  a.fills.unshift({...common,type:'SETTLE',id:day+'-2',at:'2026-12-23T04:05Z',settledAt:'2026-12-23T04:01Z',
+    result:exit,shares,price:payout/shares,amount:payout,cash:entry.cash+payout,pnl:payout-amount});
+  return {...a,cash:entry.cash+payout,settled:1,realizedPnl:payout-amount};
+}
+
+test('automatic NHL shares bind both sides to the Eastern game date and preserve sub-cent fees after payout',()=>{
+  for(const outcome of ['yes','no'])for(const exit of ['win','loss','pending']){
+    const a=hockey(exit,outcome),r=auditHostAccount(a,day,now);
+    assert.equal(r.open,Number(exit==='pending'));assert.equal(r.settled,1-r.open);assert.equal(r.sold,0);
+    const remaining=outcome==='yes'?94.99:94.41;
+    assert.deepEqual(purchaseBudget({events:a.fills,cash:a.cash}),
+      {purchases:outcome==='yes'?5.0016:5.5825,remainingBudget:remaining,buyingPower:remaining});
+  }
+});
+
+test('rejects mismatched NHL identities, ineligible entries, sales, and invalid resolution receipts',()=>{
+  for(const change of [
+    a=>a.fills.forEach(f=>{f.marketId=f.marketId.replace('22COLANA','23COLANA');f.source=f.source.replace('22COLANA','23COLANA');}),
+    a=>a.fills.forEach(f=>{f.marketId=f.marketId.replace('COL2','ANA2');f.source=f.source.replace('COL2','ANA2');}),
+    a=>a.fills.forEach(f=>f.selection='Colorado Avalanche +1.5'),a=>a.fills[1].outcome='no',
+    a=>a.fills[1].venue='Polymarket',a=>a.fills[1].source=source,a=>a.fills[0].source=source,
+    a=>a.fills[1].fee=.2015,a=>a.fills[1].rawPrice=.41,a=>a.fills[1].limit=.4167,
+    a=>a.fills[1].live=true,a=>a.fills[1].bookAt=a.fills[1].targetAt,a=>a.playReviews={},
+    a=>a.fills[1].teamFixture='nhl-espn-1',a=>a.fills[0].type='SELL',a=>a.fills[0].settledAt=a.fills[1].at,
+    a=>a.fills[0].settledAt='2026-12-23T04:06Z',a=>a.fills[0].result='loss',
+    a=>a.fills.unshift({...a.fills[0],id:day+'-3'})
+  ]){
+    const a=hockey();change(a);assert.throws(()=>auditHostAccount(a,day,now));
+  }
+  const a=hockey('pending');a.holdings[0].source+='?other=1';
+  assert.throws(()=>auditHostAccount(a,day,now));
+});
+
+test('signed readback reports an overdue NHL market without admitting arbitrary summary text',async()=>{
+  const s=scenario(),a=s.current.accounts[0]=hockey('pending');
+  for(const row of [...a.holdings,...a.fills])row.startsAt=day+'T20:00:00Z';
+  s.due.receipts=1;
+  s.settle=()=>({ok:true,day,who:'alex',checked:1,receipts:[]});
+  await s.run();assert.equal(s.stages.at(-1).status,'blocked');
+  assert.match(runSummary(s),/alex kalshi:KXNHLSPREAD-26DEC22COLANA-COL2 awaiting_verified_result/);
+  s.stages.at(-2).waiting[0].marketId+=' | untrusted';
+  assert.doesNotMatch(runSummary(s),/untrusted/);
 });
 
 test('the independent check is read-only, recognizes earlier rosters, and surfaces a hold after eight hours',async()=>{

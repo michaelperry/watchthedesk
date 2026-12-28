@@ -15,7 +15,7 @@ import {captureMarkets} from './astra/markets.mjs';
 import {prepareAstra,analyzeAstra} from './astra/analyze.mjs';
 import {gradeEdition} from './astra/settle.mjs';
 import {auditLedger,matches,receiptsApplied} from './astra/ledger.mjs';
-import {reconcileHosts} from './host-settlements.mjs';
+import {hostMarketId,reconcileHosts} from './host-settlements.mjs';
 import {parseSchedule} from './schedule.mjs';
 export {parseSchedule};
 
@@ -591,7 +591,7 @@ export function runSummary({stages}) {
       if(s.accounts!=null)details.push(n(s.accounts)+' accounts',n(s.checked)+' checked',n(s.graded)+' newly settled',
         n(s.settled)+' settled',n(s.sold)+' sold',n(s.pending)+' open',n(s.started)+' started',n(s.overdue)+' overdue');
       for(const x of s.issues??[])details.push((x.who?clean(x.who)+' ':'')+clean(x.code));
-      for(const x of s.waiting??[])if(/^pm:\d+$/.test(x.marketId))
+      for(const x of s.waiting??[])if(hostMarketId(x.marketId))
         details.push(clean(x.who)+' '+x.marketId+' '+clean(x.reason));
     }
     if(s.stage==='settle'&&Number.isFinite(s.cash))details.push(n(s.graded)+' newly graded',n(s.settled)+' settled',

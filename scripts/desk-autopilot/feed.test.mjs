@@ -32,6 +32,16 @@ test('an outage does not publish made-up fills',async()=>{
  assert.equal(calls,1);
 });
 
+test('a supplemental book can wake on an empty price cycle without inventing a quote or new slot',async()=>{
+ const calls=[];
+ const get=async(url,init)=>{
+   const body=JSON.parse(init.body);calls.push(body);
+   return Response.json(body.action==='contracts'?{ok:true,sets:[{day,positions,supplement:true}]}:{ok:true,accepted:0});
+ };
+ assert.deepEqual(await sample({secret,signal,get,read:async()=>[null,null]}),{requested:1,accepted:0});
+ assert.deepEqual(calls,[{action:'contracts'},{action:'samples',day,samples:[null,null]}]);
+});
+
 test('research marks have their own signed endpoint action, never a new control slot',async()=>{
  const {researchMarks}=await import('./feed.mjs'),calls=[];
  const p=positions[1],research=[{day,positions:[p]}],marks={bid:.50,ask:.51};
