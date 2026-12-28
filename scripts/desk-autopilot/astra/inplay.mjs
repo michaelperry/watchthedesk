@@ -1,3 +1,4 @@
+import {gameTimeMatches} from './nhl-time.mjs';
 // A score is evidence for a decision, never proof of a contract's payout.
 // The same limits apply on the relay, at review and again at execution.
 export const LIVE_TTL=25000, LIVE_INTERVAL=10000, LIVE_WINDOW=6*3600000;
@@ -13,7 +14,7 @@ export function gamePhase(status){
 export function liveScore(p,data,now){
  const g=p?.game,start=Date.parse(p?.startsAt),l=p?.league;
  if(!inWindow(start,now)||!Object.hasOwn(caps,l)||!g||!data||g.league!==l||g.fixtureId!==p.fixtureId||
-   Date.parse(g.date)!==start||!/^\d+$/.test(data.eventId)||data.eventId!==String(g.espnEventId)||
+   !gameTimeMatches(p,g)||!/^\d+$/.test(data.eventId)||data.eventId!==String(g.espnEventId)||
    !Array.isArray(g.teams)||g.teams.length!==2||data.awayId===data.homeId)return;
  for(const side of ['away','home']){
    const id=data[side+'Id'],score=data[side];

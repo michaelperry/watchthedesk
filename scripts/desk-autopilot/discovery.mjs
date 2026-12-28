@@ -1,6 +1,7 @@
 // Read-only market discovery runs separately from paper marks. The Site owns
 // the scan window, model dispatch, quote verification and any ledger updates.
 import {setTimeout as wait} from 'node:timers/promises';
+import {nhlRead} from './astra/nhl-time.mjs';
 
 const endpoint='https://watchthedesk.com/api/desk-autopilot/price-feed';
 const leagues=['NBA','NFL','NHL','NCAAM','NCAAF'];
@@ -33,7 +34,7 @@ function publicReads(get,signal){
  return async (url,options={})=>{
   const u=new URL(url),method=options.method??'GET';
   const books=method==='POST'&&u.hostname==='clob.polymarket.com'&&u.pathname==='/books';
-  const publicGet=method==='GET'&&['gamma-api.polymarket.com','site.api.espn.com','site.web.api.espn.com'].includes(u.hostname);
+  const publicGet=method==='GET'&&(nhlRead(u)||['gamma-api.polymarket.com','site.api.espn.com','site.web.api.espn.com'].includes(u.hostname));
   if(u.protocol!=='https:'||u.port||u.username||u.password||(!books&&!publicGet))fail('invalid_public_read');
   const init={method,credentials:'omit',cache:'no-store',redirect:'error',signal:together(signal,options.signal),
     headers:{accept:'application/json',...(books?{'content-type':'application/json'}:{})},...(books?{body:options.body}:{})};

@@ -1,6 +1,7 @@
 // Public, read-only settlement for paper editions. No order, wallet, key or paid feed.
 // Input fields and handling of pending rows are documented in SETTLEMENT.md.
 import {totalIndex,collegeAlias} from './totals.mjs';
+import {gameTimeMatches} from './nhl-time.mjs';
 const paths = {nba:'basketball/nba',nfl:'football/nfl',nhl:'hockey/nhl',
   ncaam:'basketball/mens-college-basketball',ncaaf:'football/college-football'};
 const cap = {nba:240,ncaam:240,nhl:30,nfl:120,ncaaf:160};
@@ -25,7 +26,7 @@ const outcomeSide = x => ({over:true,yes:true,under:false,no:false})[String(x).t
 export function verifyGame(p) {
   const g=p.game, league=g?.league, event=String(g?.espnEventId ?? '');
   if (!Object.hasOwn(paths,league) || !numeric(event) || g.fixtureId!==p.fixtureId ||
-      !sameTime(g.date,p.startsAt) || !Array.isArray(g.teams) || g.teams.length!==2 ||
+      !gameTimeMatches(p,g) || !Array.isArray(g.teams) || g.teams.length!==2 ||
       (p.league && String(p.league).toLowerCase()!==league)) return null;
   const away=byId(g.teams,'side','away'),home=byId(g.teams,'side','home');
   if (!numeric(away?.id) || !numeric(home?.id) || String(away.id)===String(home.id) ||
@@ -133,7 +134,7 @@ export function observeGame(p,data){
   const meta=verifyGame(p),header=data?.header;
   if(!meta||String(header?.id)!==meta.event||array(header.competitions).length!==1)return;
   const game=byId(header.competitions,'id',meta.event);
-  if(!game||!sameTime(game.date,p.startsAt)||game.timeValid===false||array(game.competitors).length!==2||
+  if(!game||!(sameTime(game.date,p.game.date)||sameTime(game.date,p.startsAt))||game.timeValid===false||array(game.competitors).length!==2||
     data.meta?.gameState&&data.meta.gameState!=='in')return;
   const status=game.status;
   let clock=status?.displayClock;

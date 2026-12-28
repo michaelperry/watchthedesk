@@ -3,6 +3,7 @@
 // validation routines. Keep this file portable for the isolated Node runner.
 // Verified read-only Gamma discovery. No provider credentials or model calls.
 import {gamePhase,inWindow,LIVE_WINDOW} from './inplay.mjs';
+import {nhlMarketTimes,nhlRead} from './nhl-time.mjs';
 import {totalLine,collegeAlias} from './totals.mjs';
 import {DAILY_BUDGET,MIN_BUY} from './policy.mjs';
 const liveCollege={ncaaf:'12756',ncaam:'10470'};
@@ -276,6 +277,9 @@ function parseMarket(m,e,teams,league,fixtures,now,end,skip){
  const matches=fixtures.filter(f=>f.league===league&&Date.parse(f.startsAt)===kickoff&&matched(teams,f));
  if(matches.length!==1)return skip('fixture_unverified');
  const f=matches[0],type=m.sportsMarketType;
+ if(f.nhlClock&&(Date.parse(e.startTime)!==kickoff||Date.parse(m.gameStartTime)!==kickoff||
+   m.eventStartTime!=null&&Date.parse(m.eventStartTime)!==kickoff||
+   !['moneyline','spreads','totals'].includes(type)))return skip('nhl_time_unconfirmed');
  if(started&&(f.state!=='live'||!(closes>=kickoff)||!m.conditionId))return skip('unconfirmed_live');
  const prop=PROP_TYPES.has(type)?propDescriptor(m):null;
  if(PROP_TYPES.has(type)&&(!prop||prop.excludedReason))return skip(prop?.excludedReason||'unverified_prop_rules');
@@ -396,7 +400,12 @@ async function scoreboard(fixtures,read,clock,study=false){
    if(evidence.some(x=>x.fixtureId===pair[0].id)){blocked.add(pair[0].id);continue;}
    const now=clock(),matchedGame={fixtureId:pair[0].id,league,espnEventId:id,date:e.date,teams,source:url,observedAt:iso(now)};
    if(inPlay)matchedGame.inPlay=true;
-   evidence.push(matchedGame);
+   if(pair[0].nhlClock&&(c.timeValid!==true||c.neutralSite!==false||c.id!==id||
+      Date.parse(c.date)!==Date.parse(e.date)||teams.some(t=>t.name!==pair[0][t.side]))){
+     blocked.add(pair[0].id);continue;
+   }
+   // ESPN reference lines stay on ESPN time. The exchange has its own clock.
+   evidence.push(pair[0].nhlClock?{...matchedGame,nhlClock:pair[0].nhlClock}:matchedGame);
    if(!inPlay)espnMarkets.push(...espnPrices(pair[0],c,matchedGame,now));
    // A change to an ESPN display name should never re-rank the control
    // shortlist. Keep verified, ID-bound reference pairs out of that list.
@@ -525,13 +534,13 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const deadline=AbortSignal.timeout(45000);
  const request=async(url,options={})=>{
   const u=new URL(url);
-  if(!['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com','site.web.api.espn.com'].includes(u.host)||u.protocol!=='https:'||
+  if(!nhlRead(u)&&!['gamma-api.polymarket.com','clob.polymarket.com','site.api.espn.com','site.web.api.espn.com'].includes(u.host)||u.protocol!=='https:'||
    ((options.method||'GET')!=='GET'&&!(u.host==='clob.polymarket.com'&&u.pathname==='/books'&&options.method==='POST')))throw Error('Invalid public endpoint');
   counters.requests++;
   try{
    const r=await get(url,{...options,headers:{Accept:'application/json',...(options.body?{'Content-Type':'application/json'}:{})},cache:'no-store',redirect:'error',signal:AbortSignal.any([deadline,AbortSignal.timeout(7000)])});
    const date=r.headers?.get?.('date'),age=r.headers?.get?.('age');
-   if(date&&(!Number.isFinite(Date.parse(date))||Date.parse(date)>clock()+10000||Date.parse(date)<clock()-120000)||
+   if(nhlRead(u)&&(!date||r.redirected)||date&&(!Number.isFinite(Date.parse(date))||Date.parse(date)>clock()+10000||Date.parse(date)<clock()-120000)||
     age!=null&&(!Number.isFinite(Number(age))||Number(age)<0||Number(age)>120))throw Error('Stale public feed');
    if(!r.ok)counters.failedReads++;
    return r;
@@ -540,8 +549,12 @@ export async function captureMarkets({fixtures,get=fetch,clock=Date.now,hours=72
  const read=async(url,options)=>{try{const r=await request(url,options);return r.ok?await r.json():null;}catch{return null;}};
  const leagues=[...new Set(games.map(f=>f.league))].filter(l=>Object.hasOwn(SPORTS_SERIES,l)||
    liveCollege[l]&&(winnersOnly||games.some(f=>f.league===l&&f.state==='live')));
+ const clocks=intraday?await nhlMarketTimes(games,read,now):new Map();
+ const original=games.map(f=>clocks.has(f.id)?{...f,nhlClock:clocks.get(f.id)}:f);
+ const exchange=original.map(f=>f.nhlClock?{...f,startsAt:f.nhlClock.startsAt}:f);
  const [groups,{evidence,blocked,espnMarkets,studyPrices}]=await Promise.all([
-  Promise.all(leagues.map(l=>discovery(l,games,now,end,read,counters,winnersOnly))),scoreboard(games,read,clock,intraday?.study===1)]);
+  Promise.all(leagues.map(l=>discovery(l,exchange,now,end,read,counters,winnersOnly))),scoreboard(original,read,clock,intraday?.study===1)]);
+ for(const id of clocks.keys())if(!evidence.some(g=>g.fixtureId===id&&g.nhlClock))blocked.add(id);
  const all=groups.flat().filter(m=>!blocked.has(m.fixtureId)),idCount=countBy(all,m=>m.id),
   tokenCount=countBy(all.flatMap(m=>m.outcomes),o=>o.tokenId);
  let candidates=all.filter(m=>idCount[m.id]===1&&m.outcomes.every(o=>tokenCount[o.tokenId]===1));

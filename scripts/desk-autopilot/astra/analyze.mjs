@@ -2,6 +2,7 @@
 // Use the forecast card's review deadline and worst-case standard rates.
 import {PRICES,VALID_UNTIL} from '../picks/prices.mjs';
 import {inWindow} from './inplay.mjs';
+import {gameTimeMatches} from './nhl-time.mjs';
 import {deskPacing} from './pacing.mjs';
 import {ACTIVE,OPENING_SLOTS,MIN_BUY,DAILY_BUDGET,clearsReturn,activeThreshold,exposureKey} from './policy.mjs';
 import {totalLine} from './totals.mjs';
@@ -44,7 +45,7 @@ const numeric = v => /^\d{1,24}$/.test(String(v));
 function validGame(m,now){
  const g=m.evidence?.game;
  if(!g||!id(m.fixtureId)||g.fixtureId!==m.fixtureId||g.league!==m.league||!['nba','nfl','nhl','ncaam','ncaaf'].includes(g.league)||
-    !numeric(g.espnEventId)||ms(g.date)!==ms(m.startsAt)||!recent(g.observedAt,now,300000)||!validLink(g.source,'espn.com')||
+    !numeric(g.espnEventId)||!gameTimeMatches(m,g)||!recent(g.observedAt,now,300000)||!validLink(g.source,'espn.com')||
     !Array.isArray(g.teams)||g.teams.length!==2||String(g.teams[0]?.id)===String(g.teams[1]?.id)||same(m.home,m.away))return false;
  return ['home','away'].every(side=>{
    const team=g.teams.find(t=>t?.side===side);
