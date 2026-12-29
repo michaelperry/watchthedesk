@@ -159,6 +159,26 @@ function parseEvent(e,league,day,url) {
   return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state,url,
     ...(kind?{kind,year:e.season.year}:{})};
 }
+// ESPN can remove a postponed game from its original scoreboard once a
+// new date is set. The adjacent page is already part of this observation.
+// Account for the omission only. Never update the old fixture or offer
+// forecasts for the new date until its own slate is independently bound.
+function movedPostponement(prior,league,pages,nextDay,observed,identityKey) {
+  if (prior.state!=='postponed' || !numeric(prior.espnEventId) || !idOK(entryId(prior)) ||
+      !(utc(prior.observedAt)<=observed) || !['at','vs'].includes(prior.order) ||
+      (prior.identitySha256 && prior.identitySha256!==fixtureIdentity(prior)) ||
+      (prior.identitySignature && !verifyFixtureIdentity(prior,identityKey)) ||
+      pages.some(p=>p.error||p.truncated)) return;
+  const same=e=>String(e?.id)===String(prior.espnEventId);
+  const matches=pages[1].events.filter(same);
+  if (matches.length!==1 || pages[0].events.some(same)) return;
+  let moved;
+  try {moved=parseEvent(matches[0],league,nextDay,pages[1].url);} catch {return;}
+  if (!moved || !['scheduled','live','final'].includes(moved.state) ||
+      moved.neutral!==(prior.order==='vs') || moved.away.teamId!==prior.awayTeamId ||
+      moved.home.teamId!==prior.homeTeamId) return;
+  return moved;
+}
 async function page(league,day,get) {
   const url=href(league,day), limit=16*1024*1024;
   try {
@@ -351,6 +371,12 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
     }
     for (const p of existing) {
       if (leagueOf(p.league)!==league || !Number.isFinite(utc(p.startsAt)) || pacific.format(utc(p.startsAt))!==datePT || seen.has(entryId(p))) continue;
+      const moved=movedPostponement(p,league,pages,days[1],observed,identityKey);
+      if (moved) {
+        changes.push({league,espnEventId:moved.espnEventId,awayCode:p.awayCode,homeCode:p.homeCode,
+          startsAt:iso(moved.start),reason:'moved_after_postponement'});
+        continue;
+      }
       reject('missing_from_feed',p.espnEventId,entryId(p));
     }
     // A verified game can lack player evidence or be past the filing

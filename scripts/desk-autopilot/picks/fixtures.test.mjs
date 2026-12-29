@@ -248,6 +248,42 @@ test('confirmed zero, request failure, source mismatch, partial fetch and trunca
   const truncated=await discover([],{fetchImpl:getFor([event()],[],{count:800})});
   assert.equal(truncated.complete,false);assert.equal(truncated.reports[0].errors[0].reason,'truncated');
 });
+test('a verified move after postponement leaves the old book closed and other games current',async()=>{
+  const signed=(await discover([event()])).scheduled;
+  const prior=(await discover([event({state:'postponed'})],{existing:signed})).scheduled[0];
+  const saved=structuredClone(prior);
+  const moved=event({start:'2026-12-18T00:00Z'});
+  const other=event({id:'401000222',aId:'7',hId:'8',away:'ATL',home:'BOS'});
+  for(const old of [prior,{...prior,identitySignature:undefined,identitySha256:undefined}]){
+    const result=await discover([],{existing:[old],fetchImpl:getFor([other],[moved])});
+    assert.equal(result.reports[0].unbound,0);
+    assert.equal(result.reports[0].scheduleComplete,true);
+    assert.deepEqual(result.fixtures.map(f=>f.espnEventId),[other.id]);
+    assert.deepEqual(result.scheduled,result.fixtures);
+    assert.deepEqual(result.finals,[]);
+    assert.equal(result.changes[0].reason,'moved_after_postponement');
+    assert.equal(result.changes[0].startsAt,'2026-12-18T00:00:00.000Z');
+  }
+  assert.deepEqual(prior,saved);
+  const next=await discover([],{datePT:'2026-12-17',fetchImpl:getFor([],[moved])});
+  assert.equal(next.fixtures[0].espnEventId,prior.espnEventId);
+  assert.notEqual(next.fixtures[0].identitySignature,prior.identitySignature);
+});
+test('a missing game stays unbound without a unique matching next-day event and recorded postponement',async()=>{
+  const old=(await discover([event({state:'postponed'})])).scheduled[0];
+  const later=extras=>event({start:'2026-12-18T00:00Z',...extras});
+  for(const [prior,events] of [
+    [{...old,state:'scheduled'},[later()]], [{...old,state:'unconfirmed'},[later()]],
+    [{...old,identitySignature:'a'.repeat(64)},[later()]], [{...old,observedAt:null},[later()]],
+    [old,[]],[old,[later(),later()]],[old,[later({aId:'32'})]],[old,[later({neutral:true})]],
+    [old,[later({id:'401000222'})]],[old,[later({state:'postponed'})]]
+  ]){
+    const s=await discover([],{existing:[prior],fetchImpl:getFor([],events)});
+    assert.equal(s.reports[0].unbound,1);
+    assert.equal(s.reports[0].scheduleComplete,false);
+    assert.equal(s.fixtures.length,0);
+  }
+});
 test('only confirmed pregame states with records for both sides produce eligible inputs',async()=>{
   for (const e of [event({state:'postponed'}),event({state:'live'}),event({state:'canceled'}),event({aRecord:'0-0'}),
     event({hRecord:'<bad>'}),event({start:'2026-12-16T16:19Z'}),event({start:'2026-12-16T16:16Z'})]){

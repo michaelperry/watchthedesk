@@ -278,6 +278,55 @@ test('a 57-game slate clears in bounded rounds when signed receipts release enou
   assert.equal(new Set(s.calls.flatMap(c=>c.ids.map(id=>c.provider+id))).size,285);
 });
 
+test('100 mixed games spread first coverage across agents without borrowing against future receipts',async()=>{
+  const {PRICES}=await import('./prices.mjs');
+  const ids=slate(100).map(f=>f.id),short=ids.filter((_,i)=>i%5===0);
+  const board={day,games:[],picks:[],remainingPickCents:904,
+    scoreOnly:Object.fromEntries(PROVIDERS.map(p=>[p,short])),
+    available:Object.fromEntries(PROVIDERS.map(p=>[p,ids]))};
+  const s=setup({count:100,board,pricing:PRICES,now:Date.parse('2026-12-16T21:30:00Z'),
+    modifyRows:(_,rows)=>rows.map(r=>short.includes(r[0])?[...r,55]:r)});
+  const r=await runPicks(s.args);
+  assert.equal(r.gamesWithPicks,100);
+  assert.equal(r.rejected,0);
+  assert.ok(r.reservedCents<=board.remainingPickCents);
+  assert.ok(r.byProvider.grok.claimed<30,'avoid queuing every game behind one provider');
+  assert.ok(PROVIDERS.every(p=>r.byProvider[p].accepted>0));
+  assert.ok(s.stats.peak<=3&&!s.stats.overlap);
+  assert.ok(s.calls.every(c=>c.ids.every(id=>short.includes(id)===short.includes(c.ids[0]))));
+});
+test('a partial 100-game slate fills all 415 gaps across signed readbacks and preserves existing picks',async()=>{
+  const {PRICES}=await import('./prices.mjs');
+  const ids=slate(100).map(f=>f.id),filed=PROVIDERS.flatMap(p=>ids.slice(0,p==='grok'?53:8).map(id=>all(p,id)));
+  const short=ids.filter((_,i)=>i%5===0),pairs=new Set(filed.map(p=>p.anchor+':'+p.fixtureId));
+  let balance=7570000;
+  const holds=new Map();
+  const s=limitedSlate(100,{pricing:PRICES,now:Date.parse('2026-12-16T21:30:00Z'),
+    modifyRows:(_,rows)=>rows.map(r=>short.includes(r[0])?[...r,55]:r),
+    writer:async(a,b)=>{
+      if(a==='claim'){
+        for(const id of b.slots){
+          const key=b.provider+':'+id;
+          assert.ok(!pairs.has(key));pairs.add(key);
+        }
+        balance-=b.maxCents*10000;assert.ok(balance>=0);
+        holds.set(b.key,b.maxCents*10000);
+      }else if(a==='finish'){
+        balance+=holds.get(b.key)-b.receipt.costMicros;holds.delete(b.key);
+        filed.push(...b.accepted);
+      }
+    }});
+  const board=()=>({day,games:[],picks:[...filed],remainingPickCents:Math.floor(balance/10000),
+    scoreOnly:Object.fromEntries(PROVIDERS.map(p=>[p,short])),
+    available:Object.fromEntries(PROVIDERS.map(p=>[p,ids.filter(id=>!pairs.has(p+':'+id))]))});
+  for(let pass=0;pass<3&&filed.length<500;pass++){
+    const r=await runPicks({...s.args,board:board(),refreshBoard:async()=>{assert.equal(holds.size,0);return board();}});
+    assert.equal(r.rejected,0);
+    assert.ok(r.rounds<=3);
+  }
+  assert.equal(holds.size,0);assert.equal(filed.length,500);assert.equal(pairs.size,500);
+  assert.equal(s.calls.flatMap(c=>c.ids).length,415);
+});
 test('an empty game with a single authorized anchor takes priority over the last missing slot elsewhere',async()=>{
   const board={picks:PROVIDERS.slice(1).map(p=>all(p,'game-1')),games:[],remainingPickCents:1,
     available:{openai:['game-1'],muse:['game-2']}};

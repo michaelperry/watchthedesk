@@ -88,14 +88,21 @@ function jobsFor(rows,day,pricing,at) {
     return {batch,quote,slots,key:claimKey(day,p,slots)+suffix,maxCents:Math.ceil(quote.maxCostMicros/10000)};
   });
 }
+// Incompatible formats split a request even when there is room for more
+// fixtures. Pack like requests together, but keep start time as the funding
+// tie-breaker and dispatch the selected batches in chronological order.
+const batchOrder=(a,b)=>a.f.scoreOnly.join().localeCompare(b.f.scoreOnly.join())||
+  a.f.single.join().localeCompare(b.f.single.join())||order(a.f,b.f);
+const firstStart=(a,b)=>order(a.batch.fixtures[0],b.batch.fixtures[0]);
 // Optimize whole-game coverage before allocating any residual budget to games
 // where another agent is unavailable. Each option prices every missing provider
 // for a prefix of at most four fixtures. Earlier starts break coverage ties.
-function allocateGroups(rows,day,rates,at,cap) {
-  const full=rows.filter(r=>r.allowed.length===r.missing.length)
-    .sort((a,b)=>a.missing.length-b.missing.length||order(a.f,b.f));
-  const partial=rows.filter(r=>r.allowed.length!==r.missing.length)
-    .sort((a,b)=>order(a.f,b.f));
+function allocateGroups(rows,day,rates,at,cap,firstOnly=false) {
+  const load=Object.fromEntries(PROVIDERS.map(p=>[p,0]));
+  const full=rows.filter(r=>firstOnly||r.allowed.length===r.missing.length)
+    .sort((a,b)=>a.missing.length-b.missing.length||batchOrder(a,b));
+  const partial=rows.filter(r=>!firstOnly&&r.allowed.length!==r.missing.length)
+    .sort(batchOrder);
   const selected=[];
   let left=cap;
   for (const pool of [full,partial]) {
@@ -105,8 +112,11 @@ function allocateGroups(rows,day,rates,at,cap) {
     for (let i=0;i<pool.length;i+=4) {
       const options=[];
       for (let n=1;n<=Math.min(4,pool.length-i);n++) {
-        const part=pool.slice(i,i+n),jobs=jobsFor(part,day,rates,at);
+        const part=pool.slice(i,i+n);
+        const jobs=firstOnly?firstJobs(part,day,rates,at,load):jobsFor(part,day,rates,at);
         const cents=jobs.reduce((v,j)=>v+j.maxCents,0);
+        // Count just the full group, not every overlapping prefix.
+        if(firstOnly && n===Math.min(4,pool.length-i))for(const j of jobs)load[j.batch.provider]++;
         if (cents<=left && jobs.length) options.push({jobs,cents,count:n,priority:part.reduce((v,r)=>v+priority.get(r.f.fixtureId),0)});
       }
       // Descending traversal prevents combining two overlapping prefixes.
@@ -125,9 +135,26 @@ function allocateGroups(rows,day,rates,at,cap) {
       (dp[i].count===dp[best].count && dp[i].priority>dp[best].priority))) best=i;
     const groups=[];
     for (let p=dp[best];p?.previous;p=p.previous) groups.unshift(p.jobs);
-    selected.push(...groups.flat()); left-=best;
+    selected.push(...groups.flat().sort(firstStart)); left-=best;
   }
   return selected;
+}
+// The cheapest single-game quote can still be a slow, expensive way to
+// cover a full slate (e.g. two Grok requests versus one four-game request).
+// Spread these first opportunities across authorized providers only when
+// the same games fit in fewer requests at no greater total reservation.
+function firstJobs(group,day,rates,at,load) {
+  const singles=group.map(r=>{
+    const agent=r.allowed.reduce((a,b)=>r.costs[b]<r.costs[a]?b:a);
+    return {...r,allowed:[agent]};
+  });
+  const baseline=jobsFor(singles,day,rates,at);
+  if (baseline.length<2) return baseline;
+  const bound=baseline.reduce((n,j)=>n+j.maxCents,0);
+  const alternatives=jobsFor(group,day,rates,at).filter(j=>
+    j.slots.length===group.length && j.maxCents<=bound);
+  alternatives.sort((a,b)=>load[a.batch.provider]-load[b.batch.provider]||a.maxCents-b.maxCents);
+  return alternatives.length?[alternatives[0]]:baseline;
 }
 // Preserve normal batches when every empty game is already in the plan.
 // On tight days, reserve a first opportunity for each uncovered game before
@@ -156,11 +183,7 @@ function allocate(rows,day,rates,at,cap) {
     });
   }
   if (blank.every(r=>targeted.has(r.f.fixtureId))) return standard;
-  const first=blank.map(r=>{
-    const agent=r.allowed.reduce((a,b)=>r.costs[b]<r.costs[a]?b:a);
-    return {...r,allowed:[agent],missing:[agent]};
-  });
-  const base=allocateGroups(first,day,rates,at,cap);
+  const base=allocateGroups(blank,day,rates,at,cap,true);
   const chosen=new Map(base.flatMap(j=>j.slots.map(id=>[id,j.batch.provider])));
   const rest=rows.map(r=>{
     const agent=chosen.get(r.f.fixtureId);
