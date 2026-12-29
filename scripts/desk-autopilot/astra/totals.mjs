@@ -10,9 +10,22 @@ const schools=new Map([['app state mountaineers','appalachian state'],['middle t
  ['stanford cardinal','stanford'],['oregon state beavers','oregon state'],
  ['liberty flames','liberty'],['new mexico lobos','new mexico']]);
 export const schoolMatch=(label,team)=>schools.get(normalize(team))===normalize(label);
-const basketball=new Map([['uconn huskies','connecticut huskies'],['se louisiana lions','southeastern louisiana lions']]);
-export const collegeAlias=(label,team,league)=>league==='ncaaf'?schoolMatch(label,team):
- league==='ncaam'&&basketball.get(normalize(team))===normalize(label);
+// ESPN display name -> exchange outcome. Share the same league-specific
+// pairs across discovery, quote checks and settlement. Keep the additional
+// aliases out of the separate total-line parser, which has no league input.
+const football=new Map([...schools,
+ ['east carolina pirates','east carolina'],['south carolina gamecocks','south carolina'],
+ ['oklahoma state cowboys','oklahoma state'],['clemson tigers','clemson'],
+ ['houston cougars','houston'],['oregon ducks','oregon']]);
+const basketball=new Map([
+ ['uconn huskies','connecticut huskies'],['se louisiana lions','southeastern louisiana lions'],
+ ['ualbany great danes','albany great danes'],['seattle u redhawks','seattle redhawks'],
+ ['merrimack warriors','merrimack college warriors'],['nc state wolfpack','north carolina state wolfpack'],
+ ['pennsylvania quakers','penn quakers'],['ut rio grande valley vaqueros',normalize('Texas-Rio Grande Valley Vaqueros')]]);
+export const collegeAlias=(label,team,league)=>{
+ const aliases=league==='ncaaf'?football:league==='ncaam'?basketball:null;
+ return !!aliases&&aliases.get(normalize(team))===normalize(label);
+};
 const match=(short,full)=>schoolMatch(short,full)||short.length>=3&&(short===full||full.endsWith(' '+short));
 export function totalLine(question,rules,line,away,home){
  const m=String(question).match(/^(.+?) vs\.? (.+?): O\/U (\d{1,3}\.5)$/i);
