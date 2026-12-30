@@ -4,7 +4,7 @@
 // Verified read-only Gamma discovery. No provider credentials or model calls.
 import {gamePhase,inWindow,LIVE_WINDOW} from './inplay.mjs';
 import {nhlMarketTimes,nhlRead} from './nhl-time.mjs';
-import {totalLine,collegeAlias} from './totals.mjs';
+import {totalLine,exchangeAlias,footballSchool} from './totals.mjs';
 import {DAILY_BUDGET,MIN_BUY} from './policy.mjs';
 const liveCollege={ncaaf:'12756',ncaam:'10470'};
 export const SPORTS_SERIES={nba:'10345',nfl:'12185',nhl:'10346'};
@@ -173,7 +173,7 @@ const nameKey=s=>normTeam(s).replace(/^la (clippers|lakers|rams|chargers|kings)$
 const teamSide=(name,f)=>{
  const value=nameKey(name);
  if(!value||value.length<3)return null;
- const sides=['away','home'].filter(s=>nameKey(f[s])===value||nameKey(f[s]).endsWith(' '+value)||collegeAlias(name,f[s],f.league));
+ const sides=['away','home'].filter(s=>nameKey(f[s])===value||nameKey(f[s]).endsWith(' '+value)||exchangeAlias(name,f[s],f.league));
  return sides.length===1?sides[0]:null;
 };
 const matched=(teams,f)=>Array.isArray(teams)&&teams.length===2&&teams.every(t=>teamSide(t,f))&&teamSide(teams[0],f)!==teamSide(teams[1],f);
@@ -227,8 +227,13 @@ export function hasVerifiedPropTiming(m){
 }
 const count=(obj,k)=>obj[k]=(obj[k]||0)+1;
 const countBy=(rows,get)=>{const v=Object.create(null);for(const row of rows)count(v,get(row));return v;};
-const getTeamNames=event=>{
- const names=asArray(event?.teams).map(t=>t?.name||t?.alias).filter(Boolean);
+const getTeamNames=(event,league)=>{
+ const teams=asArray(event?.teams);
+ // Two schools may share a mascot. Verify the exchange's school and
+ // mascot together when supplied, never discard a conflicting school.
+ if(league==='ncaaf'&&teams.length===2&&teams.some(t=>t?.alias))
+  return teams.map(t=>footballSchool(t?.alias,t?.name));
+ const names=teams.map(t=>t?.name||t?.alias).filter(Boolean);
  if(names.length===2)return names;
  return asArray(asArray(event?.markets).find(m=>m?.sportsMarketType==='moneyline')?.outcomes);
 };
@@ -317,7 +322,7 @@ async function discovery(league,fixtures,now,end,read,diagnostics,winnersOnly=fa
   const before=seen.size;
   for(const e of batch){
    const id=String(e?.id||e?.slug||'');if(!id||seen.has(id))continue;
-   seen.add(id);events.push(e);names.set(id,getTeamNames(e));
+   seen.add(id);events.push(e);names.set(id,getTeamNames(e,league));
   }
   if(!(data?.pagination?.hasMore??batch.length===20))break;
   if(before===seen.size||page===9){skip('discovery_incomplete');diagnostics.incompleteLeagues.push(league);break;}

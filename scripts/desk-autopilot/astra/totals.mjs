@@ -1,3 +1,5 @@
+import {footballTeams} from './college-football.mjs';
+
 // Only full-game binary, half-point O/U contracts. Reject first-half, team
 // totals and any mismatch between the question, written payout and line.
 const normalize=s=>String(s??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -13,28 +15,63 @@ export const schoolMatch=(label,team)=>schools.get(normalize(team))===normalize(
 // ESPN display name -> exchange outcome. Share the same league-specific
 // pairs across discovery, quote checks and settlement. Keep the additional
 // aliases out of the separate total-line parser, which has no league input.
-const football=new Map([...schools,
- ['east carolina pirates','east carolina'],['south carolina gamecocks','south carolina'],
- ['oklahoma state cowboys','oklahoma state'],['clemson tigers','clemson'],
- ['houston cougars','houston'],['oregon ducks','oregon'],
- ['penn state nittany lions','penn state'],['kentucky wildcats','kentucky'],
- ['miami hurricanes',normalize('Miami (FL)')],['utah utes','utah']]);
-const basketball=new Map([
+// Preserve word boundaries and campus qualifiers. A school by itself, a
+// shared mascot or a provider abbreviation must never establish a new pair.
+const collegeKey=v=>typeof v==='string'?v.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+ .toLowerCase().replace(/[.’']/g,'').replace(/[()]/g,' ').replace(/[\s-]+/g,' ').trim():'';
+const pairs=rows=>new Map(rows.map(([full,label])=>[collegeKey(full),collegeKey(label)]));
+const footballRows=[
+ ...footballTeams.map(([school,mascot])=>[school+' '+mascot,school,mascot]),
+ ['Appalachian State Mountaineers','Appalachian State','Mountaineers'],
+ ['App State Mountaineers','Appalachian State','Mountaineers'],['Miami Hurricanes','Miami (FL)','Hurricanes'],
+ ['Delaware Blue Hens','Delaware',"Fightin' Blue Hens"],['Southern Jaguars','Southern University','Jaguars'],
+ ['Nicholls Colonels','Nicholls State','Colonels'],['UL Monroe Warhawks','Louisiana-Monroe','Warhawks'],
+ ['UAlbany Great Danes','University at Albany','Great Danes'],['Pennsylvania Quakers','Penn','Quakers'],
+ ['Long Island University Sharks','LIU','Sharks'],['Central Connecticut Blue Devils','Central Connecticut State','Blue Devils'],
+ ['Massachusetts Minutemen','UMass','Minutemen'],['UNLV Rebels','UNLV',"Runnin' Rebels"],
+ ['Grambling Tigers','Grambling State','Tigers'],['SE Louisiana Lions','Southeastern Louisiana','Lions'],
+ ['UT Martin Skyhawks','Tennessee-Martin','Skyhawks']
+];
+const football=pairs(footballRows);
+const mascots=pairs(footballRows.map(([,school,mascot])=>[school,mascot]));
+export const footballSchool=(school,mascot)=>
+ mascots.get(collegeKey(school))===collegeKey(mascot)?school:null;
+const basketball=pairs([
  ['uconn huskies','connecticut huskies'],['se louisiana lions','southeastern louisiana lions'],
  ['ualbany great danes','albany great danes'],['seattle u redhawks','seattle redhawks'],
  ['merrimack warriors','merrimack college warriors'],['nc state wolfpack','north carolina state wolfpack'],
- ['pennsylvania quakers','penn quakers'],['ut rio grande valley vaqueros',normalize('Texas-Rio Grande Valley Vaqueros')],
+ ['pennsylvania quakers','penn quakers'],['ut rio grande valley vaqueros','Texas-Rio Grande Valley Vaqueros'],
  ['american university eagles','american eagles'],['unc greensboro spartans','uncg spartans'],
  ['detroit mercy titans','detroit titans'],['iu indianapolis jaguars','iu indy jaguars'],
  ['siu edwardsville cougars','siue cougars'],['boston university terriers','boston terriers'],
- ['covenant fighting scots','covenant scots'],['thomas night hawks',normalize('Thomas (GA) Night Hawks')],
- // The schedule uses a space where the exchange uses a hyphen. Keep
- // the accepted spellings explicit when rechecking the outcome token.
- ['culver stockton wildcats',normalize('Culver-Stockton Wildcats')],
- ['minnesota morris cougars',normalize('Minnesota-Morris Cougars')]]);
-export const collegeAlias=(label,team,league)=>{
+ ['covenant fighting scots','covenant scots'],['thomas night hawks','Thomas (GA) Night Hawks'],
+ // Remaining non-identical names in the ESPN Division I and Gamma cbb
+ // directories. Do not expand abbreviations outside these complete names.
+ ['App State Mountaineers','Appalachian State Mountaineers'],
+ ['Cal State Bakersfield Roadrunners','Bakersfield Roadrunners'],
+ ['Cal State Northridge Matadors','CSUN Matadors'],
+ ['Central Connecticut Blue Devils','Central Connecticut State Blue Devils'],
+ ['Delaware Blue Hens',"Delaware Fightin' Blue Hens"],
+ ['Florida International Panthers','Florida International Golden Panthers'],
+ ['Grambling Tigers','Grambling State Tigers'],['Grand Canyon Lopes','Grand Canyon Antelopes'],
+ ['LSU New Orleans Privateers','New Orleans Privateers'],['Long Island University Sharks','LIU Sharks'],
+ ["Louisiana Ragin' Cajuns","Louisiana-Lafayette Ragin' Cajuns"],['McNeese Cowboys','McNeese State Cowboys'],
+ ['Queens University Royals','Queens (NC) Royals'],['South Carolina Upstate Spartans','USC Upstate Spartans'],
+ ['St. Thomas Tommies','St. Thomas (MN) Tommies'],['UC San Diego Tritons','California-San Diego Tritons'],
+ ['UL Monroe Warhawks','Louisiana-Monroe Warhawks'],['UMass Lowell River Hawks','Massachusetts-Lowell River Hawks'],
+ ['UNC Wilmington Seahawks','UNCW Seahawks'],['UNLV Rebels',"UNLV Runnin' Rebels"],
+ ['Bowie State Bulldogs','Bowie St. Bulldogs'],
+ ['Park University Gilbert Buccaneers','Park-Gilbert Buccaneers'],
+ // CUNE and the host confirm the Nebraska campus despite ESPN's nickname.
+ // https://gobison.com/game-center/17747 and https://www.cune.edu/athletics/teams/basketball/schedule
+ ['Concordia (NE) Clippers','Concordia (NE) Bulldogs']
+]);
+export const exchangeAlias=(label,team,league)=>{
+ if(league==='nhl')return collegeKey(team)==='utah mammoth'&&collegeKey(label)==='utah';
  const aliases=league==='ncaaf'?football:league==='ncaam'?basketball:null;
- return !!aliases&&aliases.get(normalize(team))===normalize(label);
+ if(!aliases)return false;
+ const full=collegeKey(team),short=collegeKey(label);
+ return !!full&&!!short&&(league==='ncaam'&&full===short||aliases.get(full)===short);
 };
 const match=(short,full)=>schoolMatch(short,full)||short.length>=3&&(short===full||full.endsWith(' '+short));
 export function totalLine(question,rules,line,away,home){

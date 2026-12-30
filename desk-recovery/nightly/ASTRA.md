@@ -40,3 +40,11 @@ node desk-recovery/nightly/readiness.mjs --traders-only
 ```
 
 The scheduled readiness check includes these results from 6:15 AM until 8 PM Pacific. Forecast-only checks remain separate. A recorded pass counts as a review. A verified automatic entry and a fresh search with no markets are reported separately. A missing decision with listed markets calls for a check of the scanner, executable quotes, provider access and the existing price and spending limits. Preserve the books and let the authenticated scanner use the next eligible window.
+
+### Automatic entries
+
+The signed market search and quote sampler share one check of the day's price limits per five-minute window from 6 AM until 8 PM Pacific. The sampler allows the quarter-hour search one minute to start, then takes over if needed. It can build the list even if the model shortlist is unavailable. A late result cannot replace the next window's work. No viewer or additional model call is required.
+
+Each check starts from that Pacific day's published picks and verified limits, including previously passed bets with a confirmed price. It drops postponed games, finals and games within three minutes of the start from new searches. A listed contract still needs a later executable quote, the owner's exact selection, sufficient liquidity, a current game check and available funds. A filled play cannot trigger again. The next check revisits missing contracts without changing the wager or price.
+
+The daily reader compares the public picks to the scanner's per-trader list and checks automatic buy receipts against the owner's review, price ceiling and quote time. A new price can wait one cycle. An unlisted line can stay on hold. Missing checks, unresolved team or schedule identities, conflicting listings and failed feeds are reported separately from passing on a bet. A catalog ten minutes old when price targets are due needs investigation. Compare the same team's discovery, quote and settlement rules in both the deployed Site and the background scanner before changing any mapping.

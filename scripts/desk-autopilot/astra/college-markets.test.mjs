@@ -3,9 +3,20 @@ import assert from 'node:assert/strict';
 import {captureMarkets} from './markets.mjs';
 import {bindPublicPosition} from './quotes.mjs';
 import {gradeEdition} from './settle.mjs';
+import {footballTeams} from './college-football.mjs';
+import {exchangeAlias,footballSchool} from './totals.mjs';
 
 const startsAt='2026-12-29T22:30:00.000Z',start=Date.parse(startsAt);
 const games=[
+ ['ncaaf','Louisville Cardinals','Auburn Tigers','Louisville','Auburn'],
+ ['ncaaf','BYU Cougars','Georgia Bulldogs','BYU','Georgia'],
+ ['ncaam','Bowie State Bulldogs','Howard Bison','Bowie St. Bulldogs','Howard Bison'],
+ ['ncaam','Park University Gilbert Buccaneers','Omaha Mavericks','Park-Gilbert Buccaneers','Omaha Mavericks'],
+ ['ncaam','Concordia (NE) Clippers','North Dakota State Bison','Concordia (NE) Bulldogs','North Dakota State Bison'],
+ ['ncaam','Queens University Royals','St. Thomas Tommies','Queens (NC) Royals','St. Thomas (MN) Tommies'],
+ ['ncaam','App State Mountaineers','Cal State Northridge Matadors','Appalachian State Mountaineers','CSUN Matadors'],
+ ['ncaam','UL Monroe Warhawks','Delaware Blue Hens','Louisiana-Monroe Warhawks',"Delaware Fightin' Blue Hens"],
+ ['nhl','Colorado Avalanche','Utah Mammoth','Colorado Avalanche','Utah'],
  ['ncaaf','East Carolina Pirates','South Carolina Gamecocks','East Carolina','South Carolina'],
  ['ncaaf','Oklahoma State Cowboys','Clemson Tigers','Oklahoma State','Clemson'],
  ['ncaaf','Houston Cougars','Oregon Ducks','Houston','Oregon'],
@@ -40,8 +51,29 @@ function setup([league,away,home,visitor,host]){
  const scan=()=>captureMarkets({fixtures:[fixture],clock:()=>start-3600000,winnersOnly:true,research:false,
   get:async url=>url.includes('scoreboard')?Response.json({events:[game]}):
     Response.json([{id:'91',slug:'college-game',teams,markets:[market]}])});
- return {fixture,market,scan};
+ return {fixture,market,teams,scan};
 }
+
+test('football team identity needs both fields, even for an all-Tigers matchup',async()=>{
+ const names=new Set();
+ for(const [school,mascot] of footballTeams){
+  assert.equal(names.has(school),false);names.add(school);
+  assert.equal(footballSchool(school,mascot),school);
+  assert.equal(exchangeAlias(school,school+' '+mascot,'ncaaf'),true);
+  assert.equal(exchangeAlias(school,school+' '+mascot,'ncaam'),false);
+ }
+ const {teams,scan}=setup(['ncaaf','Auburn Tigers','Clemson Tigers','Auburn','Clemson']);
+ assert.equal((await scan()).listings.length,0);
+ teams[0].alias='Auburn';teams[1].alias='Clemson';
+ assert.equal((await scan()).listings.length,1);
+ teams[0].alias='LSU';assert.equal((await scan()).listings.length,0);
+ teams[0].alias='Auburn';teams[0].name='Bulldogs';assert.equal((await scan()).listings.length,0);
+ assert.equal(exchangeAlias('St. Thomas (CAN) Tommies','St. Thomas Tommies','ncaam'),false);
+ assert.equal(exchangeAlias('Concordia (MI) Cardinals','Concordia (NE) Clippers','ncaam'),false);
+ assert.equal(exchangeAlias('Utah','Utah Jazz','nba'),false);
+ assert.equal(exchangeAlias('Utah','Utah Mammoth','ncaaf'),false);
+ assert.equal(exchangeAlias('State','Kansas State Wildcats','ncaaf'),false);
+});
 
 for(const row of games) test('college pick keeps its exact outcome through quote and resolution for '+row[1],async()=>{
  const {fixture,market,scan}=setup(row);

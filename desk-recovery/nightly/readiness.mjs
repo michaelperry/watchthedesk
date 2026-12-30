@@ -222,6 +222,92 @@ export async function inspectOpening(day,get=fetch){
 // new quotes alone can change asOf. Neither fills nor marks prove a review.
 const traders=['alex','claude','dot','grok','muse'];
 const near=(a,b)=>Number.isFinite(a)&&Math.abs(a-b)<1e-6;
+function automaticReceipts(a,day,now){
+  const receipts=new Map();
+  for(const [id,r] of Object.entries(a.playReviews??{})){
+    if(!r?.automatic)continue;
+    if(!r.fill||r.action!=='buy'||receipts.has(r.fill))return false;
+    receipts.set(r.fill,{id,at:r.at});
+  }
+  for(const f of a.fills){
+    if(f.type!=='BUY'||!f.targetAt)continue;
+    const review=receipts.get(f.id),book=Date.parse(f.bookAt),at=Date.parse(f.at);
+    if(!review||f.teamFixture&&f.teamFixture!==review.id||review.at!==f.targetAt||
+       f.live||!(Date.parse(f.targetAt)<book&&book<=at&&at-book<60000&&at<=now&&at<Date.parse(f.startsAt))||
+       dayAt(book)!==day||!Number.isFinite(f.price)||!Number.isFinite(f.limit)||
+       !(f.price>0&&f.price<=f.limit&&f.limit<1))return false;
+    receipts.delete(f.id);
+  }
+  return receipts.size===0;
+}
+
+// Cross-check independently published price targets. A normal market scan
+// can be fresh even when a whole owner's limits never reached the sampler.
+// A missing line is an ordinary hold. A failed search is not evidence of one.
+function limitHealth(book,panel){
+  const {day,now,hostScan:scan}=book;
+  if(panel?.day!==day||!Number.isSafeInteger(panel.now)||Math.abs(now-panel.now)>60000||
+      !Array.isArray(panel.games))return {ready:false,state:'stale_picks'};
+  const limits=scan?.limits,coverage=scan?.limitCoverage;
+  const expected=new Map(),summary=Object.fromEntries(traders.map(who=>[who,{targets:0,listed:0,unlisted:0}]));
+  for(const g of panel.games){
+    if(g.state!=='scheduled'||!(Date.parse(g.startsAt)>now+180000))continue;
+    for(const {who,paper} of g.picks){
+      if(!traders.includes(who)||paper?.entryLimit==null)continue;
+      const key=who+'|'+g.id;
+      if(!KEY.test(g.id)||expected.has(key)||!Number.isFinite(paper.entryLimit)||
+         !(paper.entryLimit>0&&paper.entryLimit<1&&Date.parse(paper.at)<=panel.now))
+        return {ready:false,state:'invalid_price_target',who};
+      expected.set(key,{who,id:g.id,at:Date.parse(paper.at),limit:paper.entryLimit});
+      summary[who].targets++;
+    }
+  }
+  if(!expected.size&&!limits)return {ready:true,state:'no_targets'};
+  if(!Number.isSafeInteger(limits?.at)||limits.at>now||now-limits.at>=600000||dayAt(limits.at)!==day||
+     !coverage||typeof coverage!=='object'||Array.isArray(coverage))return {ready:false,state:'catalog_unverified'};
+  const seen=new Map();
+  let listed=0;
+  for(const [who,groups] of Object.entries(coverage)){
+    if(!traders.includes(who))return {ready:false,state:'invalid_catalog'};
+    for(const [status,ids] of Object.entries(groups)){
+      if(!['listed','unlisted','identity','schedule','ambiguous','unavailable'].includes(status)||!Array.isArray(ids))
+        return {ready:false,state:'invalid_catalog',who};
+      for(const id of ids){
+        const key=who+'|'+id;
+        if(!KEY.test(id)||seen.has(key))return {ready:false,state:'invalid_catalog',who};
+        seen.set(key,status);
+        if(status==='listed')listed++;
+      }
+    }
+  }
+  if(limits.checked!==seen.size||limits.matched!==listed)return {ready:false,state:'catalog_count_mismatch'};
+  const gaps=[];
+  let pending=0;
+  for(const [key,{who,id,at,limit}] of expected){
+    const status=seen.get(key);
+    // A filing between the two snapshots can wait for one normal cycle.
+    if(at>limits.at&&now-at<300000){pending++;continue;}
+    if(status==='unlisted'){summary[who].unlisted++;continue;}
+    if(status!=='listed'){gaps.push({who,id,reason:status??'not_checked'});continue;}
+    const account=book.accounts.find(a=>a?.who===who),s=summary[who];
+    s.listed++;
+    const quote=account?.limitQuotes?.find(q=>q.fixtureId===id);
+    const buy=account?.fills?.find(f=>f.type==='BUY'&&
+      (f.teamFixture===id||account.playReviews?.[id]?.fill===f.id));
+    if(quote&&(!near(quote.limit,limit)||Date.parse(quote.targetAt)!==at||
+       !(Date.parse(quote.quotedAt)>at&&Date.parse(quote.quotedAt)<=now&&quote.expires>now)))
+      gaps.push({who,id,reason:'quote_mismatch'});
+    if(buy?.targetAt&&Date.parse(buy.targetAt)===at&&!near(buy.limit,limit))
+      gaps.push({who,id,reason:'receipt_limit_mismatch'});
+    // Do not require a transaction or a fresh two-sided market for every
+    // contract. Rotation, liquidity and daily funding can all pause a watch.
+    const evidence=buy?'bought':quote||account?.matchedLimits?.includes(id)?'watched':'awaiting_quote';
+    s[evidence]=(s[evidence]??0)+1;
+  }
+  return {ready:!gaps.length,state:gaps.length?'incomplete':'checked',summary,pending,
+    ...(gaps.length?{missing:gaps.length,gaps:gaps.slice(0,25)}:{})};
+}
+
 function traderState(a,{day,now,hostPacing},empty){
   if(!a)return 'missing_account';
   const start=Date.parse(a.started);
@@ -233,6 +319,7 @@ function traderState(a,{day,now,hostPacing},empty){
      !Object.keys(budget).every(k=>near(a[k],budget[k]))||
      a.fills.some(f=>!['BUY','SELL','SETTLE'].includes(f.type)||!Number.isFinite(f.amount)||
        f.type==='BUY'&&f.amount<MIN_BUY))return 'budget_mismatch';
+  if(!automaticReceipts(a,day,now))return 'automatic_receipt_mismatch';
   const pace=deskPacing(day,now);
   if(pace){
     if(hostPacing?.day!==day||hostPacing.pregameLimit!==pace.pregameLimit||
@@ -282,9 +369,13 @@ export async function inspectTraders(now=Date.now(),get=fetch){
     const end=book.hostPriceEnd;
     const pricing=!Number.isSafeInteger(end)?'unknown':end<=book.now?'expired':
       end-book.now<=7*86400000?'expiring':'current';
-    const ready=scanning&&['current','expiring'].includes(pricing)&&
+    let limits;
+    try{
+      limits=limitHealth(book,JSON.parse(await read('https://watchthedesk.com/api/desk-autopilot/anchor-picks?day='+day,get)));
+    }catch{limits={ready:false,state:'picks_unavailable'};}
+    const ready=scanning&&limits.ready&&['current','expiring'].includes(pricing)&&
       Object.values(agents).every(state=>['reviewed','no_markets','automatic_fill'].includes(state));
-    return {day,ready,scanning,markets:scanning?scan.count:null,pricing,
+    return {day,ready,scanning,markets:scanning?scan.count:null,pricing,limits,
       ...(Number.isSafeInteger(end)?{priceEnd:new Date(end).toISOString()}:{}),agents};
   }catch{return {day,ready:false,state:'competition_unavailable'};}
 }
