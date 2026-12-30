@@ -21,7 +21,12 @@ const games=[
  ['ncaam','The Citadel Bulldogs','UNC Greensboro Spartans','The Citadel Bulldogs','UNCG Spartans'],
  ['ncaam','Milwaukee Panthers','Detroit Mercy Titans','Milwaukee Panthers','Detroit Titans'],
  ['ncaam','IU Indianapolis Jaguars','Northern Kentucky Norse','IU Indy Jaguars','Northern Kentucky Norse'],
- ['ncaam','Lindenwood Lions','SIU Edwardsville Cougars','Lindenwood Lions','SIUE Cougars']
+ ['ncaam','Lindenwood Lions','SIU Edwardsville Cougars','Lindenwood Lions','SIUE Cougars'],
+ ['ncaam','Boston University Terriers','Loyola Maryland Greyhounds','Boston Terriers','Loyola Maryland Greyhounds'],
+ ['ncaam','Covenant Fighting Scots','Samford Bulldogs','Covenant Scots','Samford Bulldogs'],
+ ['ncaam','Thomas Night Hawks','Florida A&M Rattlers','Thomas (GA) Night Hawks','Florida A&M Rattlers'],
+ ['ncaam','Culver Stockton Wildcats','Western Illinois Leathernecks','Culver-Stockton Wildcats','Western Illinois Leathernecks'],
+ ['ncaam','Minnesota Morris Cougars','North Dakota Fighting Hawks','Minnesota-Morris Cougars','North Dakota Fighting Hawks']
 ];
 
 function setup([league,away,home,visitor,host]){

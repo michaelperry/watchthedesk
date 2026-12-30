@@ -26,7 +26,12 @@ const basketball=new Map([
  ['pennsylvania quakers','penn quakers'],['ut rio grande valley vaqueros',normalize('Texas-Rio Grande Valley Vaqueros')],
  ['american university eagles','american eagles'],['unc greensboro spartans','uncg spartans'],
  ['detroit mercy titans','detroit titans'],['iu indianapolis jaguars','iu indy jaguars'],
- ['siu edwardsville cougars','siue cougars']]);
+ ['siu edwardsville cougars','siue cougars'],['boston university terriers','boston terriers'],
+ ['covenant fighting scots','covenant scots'],['thomas night hawks',normalize('Thomas (GA) Night Hawks')],
+ // The schedule uses a space where the exchange uses a hyphen. Keep
+ // the accepted spellings explicit when rechecking the outcome token.
+ ['culver stockton wildcats',normalize('Culver-Stockton Wildcats')],
+ ['minnesota morris cougars',normalize('Minnesota-Morris Cougars')]]);
 export const collegeAlias=(label,team,league)=>{
  const aliases=league==='ncaaf'?football:league==='ncaam'?basketball:null;
  return !!aliases&&aliases.get(normalize(team))===normalize(label);
