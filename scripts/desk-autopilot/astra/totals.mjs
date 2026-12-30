@@ -16,12 +16,17 @@ export const schoolMatch=(label,team)=>schools.get(normalize(team))===normalize(
 const football=new Map([...schools,
  ['east carolina pirates','east carolina'],['south carolina gamecocks','south carolina'],
  ['oklahoma state cowboys','oklahoma state'],['clemson tigers','clemson'],
- ['houston cougars','houston'],['oregon ducks','oregon']]);
+ ['houston cougars','houston'],['oregon ducks','oregon'],
+ ['penn state nittany lions','penn state'],['kentucky wildcats','kentucky'],
+ ['miami hurricanes',normalize('Miami (FL)')],['utah utes','utah']]);
 const basketball=new Map([
  ['uconn huskies','connecticut huskies'],['se louisiana lions','southeastern louisiana lions'],
  ['ualbany great danes','albany great danes'],['seattle u redhawks','seattle redhawks'],
  ['merrimack warriors','merrimack college warriors'],['nc state wolfpack','north carolina state wolfpack'],
- ['pennsylvania quakers','penn quakers'],['ut rio grande valley vaqueros',normalize('Texas-Rio Grande Valley Vaqueros')]]);
+ ['pennsylvania quakers','penn quakers'],['ut rio grande valley vaqueros',normalize('Texas-Rio Grande Valley Vaqueros')],
+ ['american university eagles','american eagles'],['unc greensboro spartans','uncg spartans'],
+ ['detroit mercy titans','detroit titans'],['iu indianapolis jaguars','iu indy jaguars'],
+ ['siu edwardsville cougars','siue cougars']]);
 export const collegeAlias=(label,team,league)=>{
  const aliases=league==='ncaaf'?football:league==='ncaam'?basketball:null;
  return !!aliases&&aliases.get(normalize(team))===normalize(label);

@@ -14,7 +14,14 @@ const games=[
  ['ncaam','Iona Gaels','Merrimack Warriors','Iona Gaels','Merrimack College Warriors'],
  ['ncaam','NC State Wolfpack','Miami Hurricanes','North Carolina State Wolfpack','Miami Hurricanes'],
  ['ncaam','Pennsylvania Quakers','Michigan State Spartans','Penn Quakers','Michigan State Spartans'],
- ['ncaam','UT Rio Grande Valley Vaqueros','Arkansas Razorbacks','Texas-Rio Grande Valley Vaqueros','Arkansas Razorbacks']
+ ['ncaam','UT Rio Grande Valley Vaqueros','Arkansas Razorbacks','Texas-Rio Grande Valley Vaqueros','Arkansas Razorbacks'],
+ ['ncaaf','Penn State Nittany Lions','Kentucky Wildcats','Penn State','Kentucky'],
+ ['ncaaf','Miami Hurricanes','Utah Utes','Miami (FL)','Utah'],
+ ['ncaam','American University Eagles','Lehigh Mountain Hawks','American Eagles','Lehigh Mountain Hawks'],
+ ['ncaam','The Citadel Bulldogs','UNC Greensboro Spartans','The Citadel Bulldogs','UNCG Spartans'],
+ ['ncaam','Milwaukee Panthers','Detroit Mercy Titans','Milwaukee Panthers','Detroit Titans'],
+ ['ncaam','IU Indianapolis Jaguars','Northern Kentucky Norse','IU Indy Jaguars','Northern Kentucky Norse'],
+ ['ncaam','Lindenwood Lions','SIU Edwardsville Cougars','Lindenwood Lions','SIUE Cougars']
 ];
 
 function setup([league,away,home,visitor,host]){
@@ -49,6 +56,17 @@ for(const row of games) test('college pick keeps its exact outcome through quote
    assert.equal(bindPublicPosition(invalid,market),null);
    assert.equal((await grade(invalid)).results.length,0);
   }
+ }
+});
+
+test('the exchange must disambiguate Miami in football',async()=>{
+ const {market,scan}=setup(games.find(g=>g[1]==='Miami Hurricanes'));
+ const [m]=(await scan()).listings;
+ const position={...m,...m.outcomes[1]};
+ for(const label of ['Miami','Miami (OH)','Miami University']){
+  market.outcomes[1]=label;
+  assert.equal((await scan()).listings.length,0);
+  assert.equal(bindPublicPosition(position,market),null);
  }
 });
 
