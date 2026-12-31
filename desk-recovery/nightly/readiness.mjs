@@ -252,6 +252,13 @@ function limitHealth(book,panel){
   const expected=new Map(),summary=Object.fromEntries(traders.map(who=>[who,{targets:0,listed:0,unlisted:0}]));
   for(const g of panel.games){
     if(g.state!=='scheduled'||!(Date.parse(g.startsAt)>now+180000))continue;
+    // The signed scanner retires a corroborated college listing at the
+    // earlier market time. A different game or a stale note cannot hide a gap.
+    const m=scan?.marketStarts?.[g.id];
+    if(m&&g.league==='NCAA men’s basketball'&&/^ncaam-espn-\d+$/.test(g.id)&&
+       g.away&&g.home&&g.away===m.away&&g.home===m.home&&g.startsAt===m.schoolStart&&
+       Date.parse(g.startsAt)-Date.parse(m.startsAt)===3600000&&dayAt(m.startsAt)===day&&
+       Date.parse(m.startsAt)<=now+180000)continue;
     for(const {who,paper} of g.picks){
       if(!traders.includes(who)||paper?.entryLimit==null)continue;
       const key=who+'|'+g.id;

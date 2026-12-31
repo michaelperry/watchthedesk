@@ -141,6 +141,22 @@ test('a fresh shortlist cannot hide missed daily limits, stale discovery or a si
   assert.equal((await inspect(b,{...p,day:'2026-12-23'})).limits.state,'stale_picks');
 });
 
+test('the earlier confirmed college cutoff retires only the same matchup from the catalog check',async()=>{
+  const b=fresh(),id='ncaam-espn-401913427';
+  const g={id,league:'NCAA men’s basketball',away:'Utah Tech',home:'Idaho',state:'scheduled',startsAt:iso(now+61*minute),
+    picks:[{who:'dot',paper:{decision:'pass',entryLimit:.5,at:iso(first)}}]};
+  const p={day,now,games:[g]},note={startsAt:iso(now+minute),schoolStart:g.startsAt,away:g.away,home:g.home};
+  Object.assign(b.hostScan,{limits:{at:now-minute,checked:0,matched:0},limitCoverage:{},marketStarts:{[id]:note}});
+  assert.equal((await inspect(b,p)).ready,true);
+  for(const patch of [{away:'Other'},{schoolStart:iso(now+62*minute)},{startsAt:iso(now-3*minute)}]){
+    b.hostScan.marketStarts[id]={...note,...patch};
+    assert.equal((await inspect(b,p)).limits.gaps[0].reason,'not_checked');
+  }
+  g.startsAt=iso(now+65*minute);
+  b.hostScan.marketStarts[id]={...note,schoolStart:g.startsAt,startsAt:iso(now+5*minute)};
+  assert.equal((await inspect(b,p)).ready,false);
+});
+
 test('new prices get one five-minute window to appear and do not require a purchase',async()=>{
   const b=fresh();
   Object.assign(b.hostScan,{limits:{at:now-6*minute,checked:0,matched:0},limitCoverage:{}});

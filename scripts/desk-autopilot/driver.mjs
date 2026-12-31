@@ -12,6 +12,7 @@ import {reviewFinals} from './picks/review-finals.mjs';
 import {runPicks} from './picks/run-picks.mjs';
 import {PRICES} from './picks/prices.mjs';
 import {captureMarkets} from './astra/markets.mjs';
+import {marketFixture} from './astra/market-start.mjs';
 import {prepareAstra,analyzeAstra} from './astra/analyze.mjs';
 import {gradeEdition} from './astra/settle.mjs';
 import {auditLedger,matches,receiptsApplied} from './astra/ledger.mjs';
@@ -182,14 +183,14 @@ export async function runDriver({env=process.env,get=fetch,now=Date.now,log=valu
     if (dayOf(now())!==day) fail('day_changed');
     return get(url,init);
   };
-  // Price only pregame forecasts with independent probabilities. An outage
-  // leaves the decision open for the next scheduled review. A pass is final,
-  // but an old illustrative price can receive a separate two-sided reference.
+  // A pass stays on record. Only a signed request from the writer can
+  // qualify it for a separate, later two-sided reference.
   async function priceBoard(date,after,recheckOnly=false){
     const open=recheckOnly?[]:after.picks.filter(p=>p.strategy==='independent-v2'&&!p.paper&&(p.winnerProbability||p.propMarketId));
     const requested=recheckOnly?after.picks.filter(p=>p.paper?.recheckDue||p.paper?.listingDue):[];
     const watch=new Set(requested.map(fid)),ids=new Set([...open.map(fid),...watch]);
-    const due=after.fixtures.filter(f=>ids.has(fid(f))&&f.state==='scheduled'&&f.identitySignature&&Date.parse(f.startsAt)>now()+120000);
+    const due=after.fixtures.filter(f=>ids.has(fid(f))&&f.state==='scheduled'&&f.identitySignature)
+      .map(f=>marketFixture(f,now())).filter(f=>f&&Date.parse(f.startsAt)>now()+120000);
     if(!due.length)return;
     const fixtures=due.filter(f=>watch.has(fid(f)));
     const marketIds=[...new Set(open.map(p=>p.propMarketId).filter(Boolean))];
