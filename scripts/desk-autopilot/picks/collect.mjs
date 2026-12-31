@@ -38,6 +38,9 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const stamp = ms => new Date(ms).toISOString();
 const utc = s => typeof s === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(s)
   && Number.isFinite(Date.parse(s)) && stamp(Date.parse(s)).slice(0,19) === s.slice(0,19) ? Date.parse(s) : NaN;
+// Keep the official start in the prompt. An earlier feed time may only
+// shorten planning, request and receipt windows.
+const filingDeadline=f=>Math.min(utc(f.startsAt),utc(f.forecastCutoff??f.startsAt));
 const nonnegative = n => Number.isSafeInteger(n) && n >= 0;
 const positive = n => nonnegative(n) && n > 0;
 const validText = (s,min,max) => typeof s === 'string' && s.trim().length >= min && s.length <= max
@@ -66,13 +69,14 @@ function normalize(datePT,fixtures) {
     ids.add(fixtureId);
     if (!leagues.has(f.league)) fail('unsupported_league');
     if (![away,home].every(s=>typeof s === 'string' && s === s.trim() && /^[A-Z0-9][A-Z0-9 .&'/-]{0,39}$/.test(s)) ||
-        away === home || !Number.isFinite(utc(f.startsAt)) || pacific.format(utc(f.startsAt)) !== datePT)
+        away === home || !Number.isFinite(filingDeadline(f)) || pacific.format(utc(f.startsAt)) !== datePT)
       fail('invalid_fixture_identity');
     if (!Array.isArray(f.facts) || f.facts.length < 2 || f.facts.length > 16 ||
         !f.facts.every(x=>validText(x,3,800)) || new Set(f.facts.map(x=>x.trim().toLowerCase())).size < 2 ||
         !Array.isArray(f.sources) || !f.sources.length || f.sources.length > 20 || !f.sources.every(sourceOK))
       fail('invalid_fixture_evidence');
     return {fixtureId,away,home,league:f.league,startsAt:f.startsAt,facts:[...f.facts],sources:[...f.sources],
+      ...(f.forecastCutoff!=null?{forecastCutoff:f.forecastCutoff}:{}),
       busySlate:f.busySlate===true,single:Array.isArray(f.single)?PROVIDERS.filter(p=>f.single.includes(p)):[],
       scoreOnly:Array.isArray(f.scoreOnly)?PROVIDERS.filter(p=>f.scoreOnly.includes(p)):[],
       line:f.line,benchmark:f.benchmark,feedback:f.feedback,evidenceAt:f.evidenceAt,prop:f.prop,research:f.research};
@@ -85,7 +89,7 @@ function brief(f,provider,now) {
   const study=research?.[provider],when=utc(f.evidenceAt);
   const fallback={...base,provider,methodDepth:'basic'};
   if(research)delete fallback.evidenceAt;
-  if(!study||!['paired','partial'].includes(study.depth)||!(when<=now&&when<utc(f.startsAt))||
+  if(!study||!['paired','partial'].includes(study.depth)||!(when<=now&&when<filingDeadline(f))||
      !Array.isArray(study.facts)||!study.facts.length||!study.facts.every(s=>validText(s,3,800))||
      !Array.isArray(study.sources)||!study.sources.length||!study.sources.every(s=>sourceOK(s)&&new URL(s).hostname==='site.api.espn.com'))return fallback;
   const facts=[...f.facts,...study.facts],sources=[...new Set([...f.sources,...study.sources])];
@@ -97,8 +101,8 @@ export function planBatches({datePT,fixtures,now,missing=null}) {
   if (missing !== null && (!missing || typeof missing !== 'object' || Array.isArray(missing) ||
       Object.entries(missing).some(([p,ids])=>!PROVIDERS.includes(p) || !Array.isArray(ids) ||
         ids.some(id=>!rows.some(f=>f.fixtureId===id))))) fail('invalid_missing_map');
-  const upcoming = rows.filter(f=>utc(f.startsAt)>t+LEAD)
-    .sort((a,b)=>utc(a.startsAt)-utc(b.startsAt) || a.fixtureId.localeCompare(b.fixtureId));
+  const upcoming = rows.filter(f=>filingDeadline(f)>t+LEAD)
+    .sort((a,b)=>filingDeadline(a)-filingDeadline(b) || a.fixtureId.localeCompare(b.fixtureId));
   const plan = [];
   for (const provider of PROVIDERS) {
     const wanted = missing === null ? null : new Set(missing[provider] ?? []);
@@ -180,7 +184,7 @@ function prepare({provider,datePT,fixtures,pricing,now}) {
   if (!PROVIDERS.includes(provider)) fail('unknown_provider');
   const rows = normalize(datePT,fixtures).map(f=>brief(f,provider,t));
   const mode=format(rows[0],provider),score=mode!=='full';
-  if (rows.length > batchLimit(provider,mode) || rows.some(f=>utc(f.startsAt)<=t+LEAD||format(f,provider)!==mode)) fail('ineligible_batch');
+  if (rows.length > batchLimit(provider,mode) || rows.some(f=>filingDeadline(f)<=t+LEAD||format(f,provider)!==mode)) fail('ineligible_batch');
   const rate = rates(provider,pricing,t), model=MODELS[provider], input=prompt(rows,provider);
   if (Buffer.byteLength(input)>MAX_BYTES) fail('batch_too_large');
   // Leave room for reasoning and all 15 forecast fields. Reserve the entire
@@ -269,10 +273,10 @@ function validateRows(provider,rows,receipt,text) {
     const prev=byId.get(item[0])??[]; prev.push(item); byId.set(item[0],prev);
   }
   for (const f of rows) {
-    const {fixtureId,away,home,league,startsAt,sources}=f;
+    const {fixtureId,away,home,league,sources}=f;
     const matches=byId.get(fixtureId)??[];
     const reject = reason=>rejected.push({anchor:provider,fixtureId,reason});
-    if (utc(startsAt)<=utc(receipt.receivedAt)) {reject('late_receipt'); continue;}
+    if (filingDeadline(f)<=utc(receipt.receivedAt)) {reject('late_receipt'); continue;}
     if (!validEnvelope) {reject(text===null?'incomplete_response':'invalid_response'); continue;}
     if (!matches.length) {reject('omitted'); continue;}
     if (matches.length!==1) {reject('duplicate'); continue;}
@@ -358,7 +362,7 @@ export async function collectBatch(options) {
   if (typeof apiKey!=='string' || !apiKey.trim() || /\s/.test(apiKey)) fail('missing_environment_key');
   if (!positive(timeoutMs) || timeoutMs>transportLimit(provider) || typeof fetchImpl!=='function' ||
       (saveRawReceipt!=null && typeof saveRawReceipt!=='function')) fail('invalid_runtime');
-  const pregameMs=Math.min(...rows.map(f=>utc(f.startsAt)))-t-15_000;
+  const pregameMs=Math.min(...rows.map(filingDeadline))-t-15_000;
   const {bytes,headers}=await postOnce(fetchImpl,provider,apiKey,body,Math.min(timeoutMs,pregameMs));
   const end=clock(now);
   if (end<t) fail('clock_reversed',true);

@@ -348,6 +348,23 @@ test('a lost response, storage failure, provider rejection or timeout makes one 
   }
   await assert.rejects(()=>collectBatch(opts('grok',{saveRawReceipt:async()=>{throw Error('private');}})),/receipt_storage_failed/);
 });
+test('an earlier forecast cutoff survives batch planning, quoting, dispatch and receipt validation',async()=>{
+  const cutoff='2026-12-17T01:00:00Z',close=Date.parse(cutoff);
+  const game={...base,forecastCutoff:cutoff};
+  const [batch]=planBatches({datePT,fixtures:[game],now});
+  assert.equal(batch.fixtures[0].startsAt,base.startsAt);
+  assert.equal(batch.fixtures[0].forecastCutoff,cutoff);
+  assert.deepEqual(planBatches({datePT,fixtures:[game],now:close-120000}),[]);
+  assert.throws(()=>quoteBatch(opts('openai',{...batch,now:close-120000})),/ineligible_batch/);
+  let calls=0;
+  await assert.rejects(()=>collectBatch(opts('openai',{...batch,now:close,fetchImpl:async()=>calls++})),/ineligible_batch/);
+  assert.equal(calls,0);
+  let phase=0;
+  const r=await withRows([row],{...batch,now:()=>phase++?close:now});
+  assert.deepEqual(r.rejected,[{anchor:'openai',fixtureId:base.id,reason:'late_receipt'}]);
+  assert.deepEqual(planBatches({datePT,fixtures:[{...game,forecastCutoff:'2026-12-17T03:00:00Z'}],
+    now:Date.parse(base.startsAt)}),[]);
+});
 test('late responses are rejected per fixture even when another game in the same batch remains pregame',async()=>{
   let phase=0;
   const r=await withRows([row,row.with(0,'nba-2')],{now:()=>phase++?Date.parse(base.startsAt):now,

@@ -225,6 +225,78 @@ test('late starts, changed opponents and ambiguous canonical rows are quarantine
     assert.equal(r.reports[0].state,'partial');
   }
 });
+async function schoolSchedules(){
+  const at=Date.parse('2026-12-31T14:00Z'),original='2027-01-01T02:00Z',early='2027-01-01T01:00Z';
+  const make=(start,state)=>{const e=event({start,state,id:'401913427',away:'UTU',home:'IDHO',
+    aId:'3101',hId:'70',aName:'Utah Tech Trailblazers',hName:'Idaho Vandals'});
+    e.competitions[0].venue={id:'7264'};return e;};
+  const card=(owner,other,hour,where)=>({'@type':'SportsEvent',homeTeam:{name:owner},awayTeam:{name:other},
+    name:owner+where+other,startDate:'2026-12-31T'+hour+':00:00',eventStatus:null,
+    location:{name:'ICCU Arena',address:{streetAddress:'Moscow, Idaho'}}});
+  const pages={'govandals.com':[card('University of Idaho','Utah Tech',18,' Vs ')],
+    'utahtechtrailblazers.com':[card('Utah Tech University','Idaho',19,' At ')]};
+  const reads=[];
+  const run=(e,existing=[],extra={})=>discoverSlate({datePT:'2026-12-31',leagues:['NCAAM'],now:at,existing,identityKey,
+    fetchImpl:async (url,init)=>{
+      const {hostname,pathname}=new URL(url);
+      if(hostname==='site.api.espn.com')return Response.json({events:url.includes('20261231')?[e]:[]});
+      reads.push(hostname);
+      assert.equal(pathname,'/sports/mens-basketball/schedule/2026-27');
+      assert.equal(init.method,'GET');assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
+      if(!pages[hostname])return new Response('',{status:503});
+      return new Response('<script type="application/ld+json">'+JSON.stringify(pages[hostname])+'</script>');
+    },...extra});
+  const [prior]=(await run(make(original))).scheduled;
+  return {prior,pages,reads,early,make,run,game:make(early)};
+}
+test('both schools retain the signed Pacific start and only the four unfiled slots need forecasts',async()=>{
+  const {prior,game,reads,early,run}=await schoolSchedules();
+  assert.deepEqual(reads,[]);
+  const s=await run(game,[prior]),[f]=s.fixtures;
+  assert.equal(s.complete,true);assert.equal(s.scheduled.length,1);assert.equal(s.reports[0].unbound,0);
+  assert.equal(f.startsAt,prior.startsAt);assert.equal(f.identitySignature,prior.identitySignature);
+  assert.equal(f.identitySha256,prior.identitySha256);assert.ok(verifyFixtureIdentity(f,identityKey));
+  assert.deepEqual(f.sources.slice(1).map(url=>new URL(url).hostname),['utahtechtrailblazers.com','govandals.com']);
+  assert.equal(Date.parse(f.forecastCutoff),Date.parse(early));
+  const missing=Object.fromEntries(['openai','grok','muse','claude'].map(p=>[p,[prior.id]]));
+  const plan=planBatches({...s,now:Date.parse(early)-180000,missing});
+  assert.deepEqual(plan.map(x=>x.provider),Object.keys(missing));
+  assert.equal((await run(game,[f],{now:Date.parse(early)-120000})).fixtures.length,0);
+  const pub={...prior,forecastStatus:'eligible'};delete pub.identitySha256;delete pub.identitySignature;
+  const audit=await run(game,[pub],{identityKey:undefined});
+  assert.equal(audit.fixtures[0].identitySignature,undefined);
+  assert.equal(audit.fixtures[0].startsAt,prior.startsAt);
+  assert.equal((await run(game,[pub])).fixtures.length,0);
+});
+test('a single calendar, ambiguous dates, changed opponent, court, signature or unsupported clock cannot clear a time conflict',async()=>{
+  for(const mutate of [
+    w=>delete w.pages['govandals.com'],
+    w=>w.pages['utahtechtrailblazers.com'][0].startDate='2026-12-31T18:00:00',
+    w=>w.pages['govandals.com'].push(w.pages['govandals.com'][0]),
+    w=>w.pages['govandals.com'][0].eventStatus='EventPostponed',
+    w=>w.pages['utahtechtrailblazers.com'][0].awayTeam.name='Idaho State',
+    w=>w.pages['govandals.com'][0].location.name='Other arena',
+    w=>w.game.competitions[0].competitors[0].team.id='99',
+    w=>w.game.competitions[0].venue.id='9999',
+    w=>w.prior.identitySignature='0'.repeat(64),
+    w=>w.game=w.make('2027-01-01T00:00Z'),
+    w=>w.prior.state='postponed'
+  ]){
+    const w=await schoolSchedules();mutate(w);
+    const s=await w.run(w.game,[w.prior]);
+    assert.equal(s.scheduled.length,0,String(mutate));assert.ok(s.reports[0].unbound);
+    assert.equal(s.reports[0].scheduleComplete,false);
+  }
+});
+test('a school schedule cannot reopen canceled or started games, or grant a final with a changed time',async()=>{
+  const {run,make,early,prior}=await schoolSchedules();
+  for(const state of ['canceled','postponed','live','final']){
+    const s=await run(make(early,state),[prior],{now:Date.parse('2027-01-01T05:00Z')});
+    assert.equal(s.fixtures.length,0);assert.equal(s.finals.length,0);
+    assert.equal(s.scheduled[0].state,state);
+    if(state==='final')assert.equal(s.rejected[0].reason,'changed_start');
+  }
+});
 test('exact weekly repeats across dates deduplicate but same-page doubles and conflicting snapshots cannot pass',async()=>{
   const first=event(), alternate=event({aRecord:'19-7'});
   assert.equal((await discover([],{fetchImpl:getFor([first],[first])})).fixtures.length,1);

@@ -2,6 +2,7 @@
 import {styleEvidence} from './methods.mjs';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {collegeEvidence,rememberScouting} from './evidence.mjs';
+import {schoolStartSources} from './school-start.mjs';
 
 const sports=Object.freeze({
   NBA:['basketball/nba','NBA'], NHL:['hockey/nhl','NHL'], NFL:['football/nfl','NFL'],
@@ -157,6 +158,7 @@ function parseEvent(e,league,day,url) {
      e.season?.year===season && e.season.type===2 && e.season.slug==='regular-season' &&
      c.competitors.every(t=>String(t.id)===String(t.team.id)))kind='interdivision';
   return {espnEventId:String(e.id),league,start,away:a,home:h,neutral:c.neutralSite===true,state,url,
+    ...(league==='NCAAM'&&c.neutralSite===false&&numeric(c.venue?.id)?{venueId:String(c.venue.id)}:{}),
     ...(kind?{kind,year:e.season.year}:{})};
 }
 // ESPN can remove a postponed game from its original scoreboard once a
@@ -205,7 +207,7 @@ async function page(league,day,get) {
 const catalogPair=p=>!p.espnEventId && !p.identitySha256 && !p.identitySignature &&
   p.order==='vs' && ((leagueOf(p.league)==='NCAAM' && /^ncaam-ncaa-\d+$/.test(entryId(p))) ||
     (leagueOf(p.league)==='NCAAF' && /^fbs-ncaa-\d+$/.test(entryId(p))));
-function bind(row,existing,datePT,identityKey) {
+async function bind(row,existing,datePT,identityKey,readSchools) {
   const {league,espnEventId,start,away,home,neutral}=row;
   const relevant=existing.filter(p=>leagueOf(p.league)===league);
   const linked=relevant.filter(p=>String(p.espnEventId??'')===espnEventId || entryId(p)===league.toLowerCase()+'-espn-'+espnEventId);
@@ -236,8 +238,17 @@ function bind(row,existing,datePT,identityKey) {
   if (linked.length && linked[0]!==p) throw Error('changed_identity');
   if (p && (reverse && !(neutral && p.order==='vs') || p.espnEventId && String(p.espnEventId)!==espnEventId ||
       p.order && (p.order==='vs')!==neutral && !catalogPair(p))) throw Error('changed_identity');
-  if (p && utc(p.startsAt)!==start) throw Error('changed_start');
   if (p && (!idOK(entryId(p)) || (p.fixtureId && p.id && p.id!==p.fixtureId))) throw Error('invalid_prior');
+  let calendars=[];
+  if (p && utc(p.startsAt)!==start) {
+    // A public audit can check the same dates but cannot sign anything.
+    // The writer must authenticate the original before retaining its time.
+    const trusted=identityKey?verifyFixtureIdentity(p,identityKey):
+      !p.identitySignature&&!p.identitySha256&&['eligible','closed'].includes(p.forecastStatus);
+    const proof=trusted&&readSchools&&linked[0]===p&&!reverse&&await schoolStartSources(row,p,readSchools);
+    if (!proof) throw Error('changed_start');
+    calendars=proof;
+  }
   // Do not produce a second game if only one side of an existing matchup changed.
   if (!p && relevant.some(v=>utc(v.startsAt)===start && [away,home].some(t=>matchCode(league,v,'away',t)||matchCode(league,v,'home',t))))
     throw Error('conflicting_matchup');
@@ -247,9 +258,10 @@ function bind(row,existing,datePT,identityKey) {
   const awayCode=p?.awayCode??a.abbr, homeCode=p?.homeCode??h.abbr;
   if (!codeOK(awayCode)||!codeOK(homeCode)||awayCode===homeCode) throw Error('invalid_team_code');
   const fixture={id,fixtureId:id,league:p?.league && names.has(p.league)?p.league:sports[league][1],
-    startsAt:iso(start),awayCode,homeCode,away:p?.awayCode&&nameOK(p.away)?p.away:a.name,home:p?.homeCode&&nameOK(p.home)?p.home:h.name,
+    startsAt:iso(p?utc(p.startsAt):start),awayCode,homeCode,away:p?.awayCode&&nameOK(p.away)?p.away:a.name,home:p?.homeCode&&nameOK(p.home)?p.home:h.name,
     awayTeamId:a.teamId,homeTeamId:h.teamId,order:neutral?'vs':'at',sourceFixtureId:String(p?.sourceFixtureId??espnEventId),
-    espnEventId,source:row.url,sources:[row.url],state:row.state};
+    espnEventId,source:row.url,sources:[row.url,...calendars],state:row.state,
+    ...(calendars.length?{forecastCutoff:iso(start)}:{})};
   fixture.identitySha256=fixtureIdentity(fixture);
   if (p?.identitySha256 && p.identitySha256!==fixture.identitySha256) throw Error('changed_identity');
   return {fixture,prior:p,a,h,alias};
@@ -327,7 +339,7 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       const eventId=r.espnEventId;
       if (ambiguous.has(eventId)) {reject('ambiguous_feed',eventId);continue;}
       let b;
-      try {b=bind(r,existing,datePT,identityKey);} catch(e) {
+      try {b=await bind(r,existing,datePT,identityKey,report.errors.length?null:fetchImpl);} catch(e) {
         reject(e.message,eventId);
         changes.push({league,espnEventId:eventId,awayCode:r.away.abbr,homeCode:r.home.abbr,startsAt:iso(r.start),reason:e.message});
         continue;
@@ -346,13 +358,16 @@ export async function discoverSlate({datePT,existing=[],now=Date.now,fetchImpl=f
       else if (identityKey && r.state==='scheduled' && r.start>observed+120000) f.identitySignature=signature(f,identityKey);
       scheduled.push(f); report.scheduled++;
       if (r.state==='final') {
+        // The existing reviewed-final path checks both times and the actual
+        // opening play. An alternate schedule alone cannot authorize a grade.
+        if (f.forecastCutoff) {reject('changed_start',eventId,f.id);continue;}
         try {finals.push(finalFor(f,prior,a,h,observed,identityKey));report.finals++;}
         catch(e) {reject(e.message,eventId,f.id);}
         continue;
       }
       if (r.state==='live') continue;
       if (r.state!=='scheduled') {reject(r.state,eventId,f.id);continue;}
-      if (r.start<=observed+120000) {reject('pregame_closed',eventId,f.id);continue;}
+      if (r.start<=clock(now)+120000) {reject('pregame_closed',eventId,f.id);continue;}
       if(r.kind && extra.length<48)extra.push({f,a,h,year:r.year,kind:r.kind});
       else prepare(f,a,h);
     }
