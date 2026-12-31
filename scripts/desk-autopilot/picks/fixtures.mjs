@@ -260,8 +260,10 @@ async function bind(row,existing,datePT,identityKey,readSchools) {
   const fixture={id,fixtureId:id,league:p?.league && names.has(p.league)?p.league:sports[league][1],
     startsAt:iso(p?utc(p.startsAt):start),awayCode,homeCode,away:p?.awayCode&&nameOK(p.away)?p.away:a.name,home:p?.homeCode&&nameOK(p.home)?p.home:h.name,
     awayTeamId:a.teamId,homeTeamId:h.teamId,order:neutral?'vs':'at',sourceFixtureId:String(p?.sourceFixtureId??espnEventId),
-    espnEventId,source:row.url,sources:[row.url,...calendars],state:row.state,
-    ...(calendars.length?{forecastCutoff:iso(start)}:{})};
+    espnEventId,source:row.url,sources:[row.url],state:row.state,
+    // Calendar pages corroborate time only. Keep them out of the citations
+    // for team facts, which the forecast writer validates independently.
+    ...(calendars.length?{forecastCutoff:iso(start),scheduleSources:calendars}:{})};
   fixture.identitySha256=fixtureIdentity(fixture);
   if (p?.identitySha256 && p.identitySha256!==fixture.identitySha256) throw Error('changed_identity');
   return {fixture,prior:p,a,h,alias};

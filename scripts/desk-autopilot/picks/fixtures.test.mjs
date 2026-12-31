@@ -256,11 +256,16 @@ test('both schools retain the signed Pacific start and only the four unfiled slo
   assert.equal(s.complete,true);assert.equal(s.scheduled.length,1);assert.equal(s.reports[0].unbound,0);
   assert.equal(f.startsAt,prior.startsAt);assert.equal(f.identitySignature,prior.identitySignature);
   assert.equal(f.identitySha256,prior.identitySha256);assert.ok(verifyFixtureIdentity(f,identityKey));
-  assert.deepEqual(f.sources.slice(1).map(url=>new URL(url).hostname),['utahtechtrailblazers.com','govandals.com']);
+  assert.deepEqual(f.scheduleSources.map(url=>new URL(url).hostname),['utahtechtrailblazers.com','govandals.com']);
+  assert.deepEqual(f.sources,[f.source]);
   assert.equal(Date.parse(f.forecastCutoff),Date.parse(early));
   const missing=Object.fromEntries(['openai','grok','muse','claude'].map(p=>[p,[prior.id]]));
   const plan=planBatches({...s,now:Date.parse(early)-180000,missing});
   assert.deepEqual(plan.map(x=>x.provider),Object.keys(missing));
+  for(const {fixtures:[input]} of plan){
+    assert.equal(input.scheduleSources,undefined);
+    assert.deepEqual(input.sources,[f.source]);
+  }
   assert.equal((await run(game,[f],{now:Date.parse(early)-120000})).fixtures.length,0);
   const pub={...prior,forecastStatus:'eligible'};delete pub.identitySha256;delete pub.identitySignature;
   const audit=await run(game,[pub],{identityKey:undefined});
