@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runDaily} from './daily.mjs';
+import {checkPaperTrading,runDaily} from './daily.mjs';
 import {dayAt,offsetDay} from './readiness.mjs';
 import {runSummary} from '../../scripts/desk-autopilot/driver.mjs';
 
@@ -19,6 +19,30 @@ function view(missing=0,date=day) {
       earliestIncompleteStart:gap?'2026-12-21T16:00:00Z':null};
   })};
 }
+test('scheduled trading verification runs once after reconciliation, with no calls in isolated modes or outside hours',async()=>{
+  const now=Date.parse('2026-12-21T15:05Z'),base={day,mode:'all',ok:true,stages:[success]};
+  let reads=0;
+  const check=async at=>{
+    reads++;assert.equal(at,now);
+    return {ready:true,agents:{alex:'reviewed',dot:'reviewed',grok:'reviewed',claude:'no_markets',muse:'automatic_fill'},
+      limits:{ready:true,summary:{dot:{targets:3,listed:2},alex:{targets:1,listed:1}},prices:{waiting:5,held:2}}};
+  };
+  for(const mode of ['picks','astra','settle'])assert.equal((await checkPaperTrading({...base,mode},now,check)).stages.length,1);
+  assert.equal(await checkPaperTrading(base,start,check),base);
+  assert.equal(reads,0);
+  const healthy=await checkPaperTrading(base,now,check);
+  assert.equal(reads,1);assert.equal(healthy.ok,true);assert.equal(healthy.stages.length,2);
+  assert.match(runSummary(healthy),/host_trading \| verified \| 5 accounts, 3 of 4 limits listed, 5 awaiting prices, 2 on hold/);
+  assert.equal((await checkPaperTrading({...base,ok:false},now,check)).ok,false);
+  const gap=await checkPaperTrading({...base,mode:'check'},now,async()=>({ready:false,
+    agents:{muse:'reviewed'},limits:{ready:false,state:'incomplete',gaps:[{who:'muse',reason:'price_not_checked'}]}}));
+  assert.equal(gap.ok,false);assert.match(runSummary(gap),/muse_price_not_checked/);
+  const failed=await checkPaperTrading(base,now,async()=>{throw Error('private');});
+  assert.equal(failed.ok,false);assert.match(runSummary(failed),/competition_unavailable/);
+  assert.doesNotMatch(runSummary(failed),/private/);
+  assert.equal(base.stages.length,1);
+});
+
 async function simulate(replies,views,{mode='all',at=start,jump=0}={}) {
   const runs=[],reads=[],waits=[],events=[];
   let clock=at;

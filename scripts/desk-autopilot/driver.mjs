@@ -594,6 +594,8 @@ export function runSummary({stages}) {
     }
     if(s.stage==='slate')details.push(n(s.eligible)+' eligible games');
     if(s.stage==='settlement_scan'&&s.editions!=null)details.push(n(s.editions)+' Astra books',n(s.overdue)+' overdue',n(s.errors)+' errors');
+    if(s.stage==='host_trading')details.push(n(s.accounts)+' accounts',n(s.listed)+' of '+n(s.targets)+' limits listed',
+      n(s.waiting)+' awaiting prices',n(s.held)+' on hold');
     if(s.stage==='host_settlement_scan'&&s.editions!=null)details.push(n(s.editions)+' trader days',n(s.overdue)+' overdue');
     if(s.stage==='host_settle'){
       if(s.accounts!=null)details.push(n(s.accounts)+' accounts',n(s.checked)+' checked',n(s.graded)+' newly settled',

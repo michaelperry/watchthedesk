@@ -241,6 +241,27 @@ function automaticReceipts(a,day,now){
   return receipts.size===0;
 }
 
+// Match the owner's own pregame receipt against the published choice.
+function followsPick(fill,game,pick){
+  const t=pick.paper,f=fill.filed;
+  if(!f||Date.parse(f.at)!==Date.parse(pick.at)||Date.parse(fill.targetAt)!==Date.parse(t.at)||
+     !near(fill.limit,t.entryLimit)||fill.away!==game.away||fill.home!==game.home)return false;
+  if(!fill.teamFixture){
+    // The published prop uses an inequality. The exchange uses the outcome name.
+    const m=Number.isFinite(t.cents)&&t.selection?.match(/^(.+) ([>≥<≤]) (.+)$/);
+    if(!m)return false;
+    return (['>','≥'].includes(m[2])?['over','yes']:['under','no'])
+      .some(side=>fill.selection===m[1]+' '+side+' '+m[3]);
+  }
+  if(!Array.isArray(f.score)||f.score.length!==2||
+     !f.score.every((n,i)=>Number.isInteger(n)&&n===pick.score?.[i]))return false;
+  const line=t.passLine??t;
+  if(Number.isFinite(line.points))return fill.selection===line.selection;
+  const side=pick.winner===game.awayCode?'away':pick.winner===game.homeCode?'home':null;
+  return !!side&&fill.selection===game[side]&&f.team===f.winner&&f.team===pick.winner&&
+    (side==='away'?f.score[0]>f.score[1]:f.score[1]>f.score[0]);
+}
+
 // Cross-check independently published price targets. A normal market scan
 // can be fresh even when a whole owner's limits never reached the sampler.
 // A missing line is an ordinary hold. A failed search is not evidence of one.
@@ -249,6 +270,7 @@ function limitHealth(book,panel){
   if(panel?.day!==day||!Number.isSafeInteger(panel.now)||Math.abs(now-panel.now)>60000||
       !Array.isArray(panel.games))return {ready:false,state:'stale_picks'};
   const limits=scan?.limits,coverage=scan?.limitCoverage;
+  const prices=new Map(),screened=new Map(),priceCounts={waiting:0,held:0,workflow:0,pending:0};
   const expected=new Map(),summary=Object.fromEntries(traders.map(who=>[who,{targets:0,listed:0,unlisted:0}]));
   for(const g of panel.games){
     if(g.state!=='scheduled'||!(Date.parse(g.startsAt)>now+180000))continue;
@@ -259,17 +281,25 @@ function limitHealth(book,panel){
        g.away&&g.home&&g.away===m.away&&g.home===m.home&&g.startsAt===m.schoolStart&&
        Date.parse(g.startsAt)-Date.parse(m.startsAt)===3600000&&dayAt(m.startsAt)===day&&
        Date.parse(m.startsAt)<=now+180000)continue;
-    for(const {who,paper} of g.picks){
-      if(!traders.includes(who)||paper?.entryLimit==null)continue;
+    for(const pick of g.picks){
+      const {who,paper}=pick;
+      if(!traders.includes(who))continue;
       const key=who+'|'+g.id;
-      if(!KEY.test(g.id)||expected.has(key)||!Number.isFinite(paper.entryLimit)||
+      if(!KEY.test(g.id)||expected.has(key)||prices.has(key))return {ready:false,state:'invalid_price_target',who};
+      if(paper?.entryLimit==null){
+        const at=Date.parse(paper?.at??pick.at);
+        if(!(at<=panel.now))return {ready:false,state:'invalid_price_check',who};
+        prices.set(key,{who,id:g.id,at,pass:paper?.decision==='pass'});
+        continue;
+      }
+      if(!Number.isFinite(paper.entryLimit)||
          !(paper.entryLimit>0&&paper.entryLimit<1&&Date.parse(paper.at)<=panel.now))
         return {ready:false,state:'invalid_price_target',who};
-      expected.set(key,{who,id:g.id,at:Date.parse(paper.at),limit:paper.entryLimit});
+      expected.set(key,{who,id:g.id,at:Date.parse(paper.at),limit:paper.entryLimit,game:g,pick});
       summary[who].targets++;
     }
   }
-  if(!expected.size&&!limits)return {ready:true,state:'no_targets'};
+  if(!expected.size&&!prices.size&&!limits)return {ready:true,state:'no_targets'};
   if(!Number.isSafeInteger(limits?.at)||limits.at>now||now-limits.at>=600000||dayAt(limits.at)!==day||
      !coverage||typeof coverage!=='object'||Array.isArray(coverage))return {ready:false,state:'catalog_unverified'};
   const seen=new Map();
@@ -289,29 +319,56 @@ function limitHealth(book,panel){
   }
   if(limits.checked!==seen.size||limits.matched!==listed)return {ready:false,state:'catalog_count_mismatch'};
   const gaps=[];
-  let pending=0;
-  for(const [key,{who,id,at,limit}] of expected){
+  let pending=0,samplingDue=false;
+  // An empty catalog used to look healthy when every forecast lacked
+  // prices. Account separately for holds and genuinely missing pairs.
+  for(const [who,groups] of Object.entries(scan.priceChecks?.byOwner??{})){
+    if(!traders.includes(who))return {ready:false,state:'invalid_price_check'};
+    for(const [status,ids] of Object.entries(groups)){
+      if(!['held','waiting','workflow','pending','unavailable','deferred'].includes(status)||
+         !Array.isArray(ids))return {ready:false,state:'invalid_price_check',who};
+      for(const id of ids){
+        const key=who+'|'+id;
+        if(!KEY.test(id)||screened.has(key)||seen.has(key))return {ready:false,state:'invalid_price_check',who};
+        screened.set(key,status);
+      }
+    }
+  }
+  for(const [key,{who,id,at,pass}] of prices){
+    if(at>limits.at&&now-at<300000){pending++;continue;}
+    const status=screened.get(key);
+    if(status==='held'&&!pass||status==='workflow'&&pass||status==='pending'&&limits.at-at>=300000)
+      gaps.push({who,id,reason:'price_state_mismatch'});
+    else if(Object.hasOwn(priceCounts,status))priceCounts[status]++;
+    else gaps.push({who,id,reason:status?'price_'+status:'price_not_checked'});
+  }
+  for(const [key,{who,id,at,limit,game,pick}] of expected){
     const status=seen.get(key);
+    const account=book.accounts.find(a=>a?.who===who),s=summary[who];
+    const buy=account?.fills?.find(f=>f.type==='BUY'&&
+      (f.teamFixture===id||account.playReviews?.[id]?.fill===f.id));
+    if(buy?.targetAt&&!followsPick(buy,game,pick))
+      gaps.push({who,id,reason:'automatic_pick_mismatch'});
     // A filing between the two snapshots can wait for one normal cycle.
     if(at>limits.at&&now-at<300000){pending++;continue;}
     if(status==='unlisted'){summary[who].unlisted++;continue;}
     if(status!=='listed'){gaps.push({who,id,reason:status??'not_checked'});continue;}
-    const account=book.accounts.find(a=>a?.who===who),s=summary[who];
     s.listed++;
     const quote=account?.limitQuotes?.find(q=>q.fixtureId===id);
-    const buy=account?.fills?.find(f=>f.type==='BUY'&&
-      (f.teamFixture===id||account.playReviews?.[id]?.fill===f.id));
     if(quote&&(!near(quote.limit,limit)||Date.parse(quote.targetAt)!==at||
        !(Date.parse(quote.quotedAt)>at&&Date.parse(quote.quotedAt)<=now&&quote.expires>now)))
       gaps.push({who,id,reason:'quote_mismatch'});
-    if(buy?.targetAt&&Date.parse(buy.targetAt)===at&&!near(buy.limit,limit))
-      gaps.push({who,id,reason:'receipt_limit_mismatch'});
     // Do not require a transaction or a fresh two-sided market for every
     // contract. Rotation, liquidity and daily funding can all pause a watch.
     const evidence=buy?'bought':quote||account?.matchedLimits?.includes(id)?'watched':'awaiting_quote';
     s[evidence]=(s[evidence]??0)+1;
+    if(!buy&&now-at>=600000)samplingDue=true;
   }
-  return {ready:!gaps.length,state:gaps.length?'incomplete':'checked',summary,pending,
+  // A fresh list alone does not prove the authenticated quote loop ran.
+  // Allow time for the first new listing and a complete sampler rotation.
+  if(samplingDue&&(!Number.isSafeInteger(scan.sampledAt)||scan.sampledAt>now||now-scan.sampledAt>=600000))
+    gaps.push({reason:'quote_sample_stale'});
+  return {ready:!gaps.length,state:gaps.length?'incomplete':'checked',summary,pending,prices:priceCounts,
     ...(gaps.length?{missing:gaps.length,gaps:gaps.slice(0,25)}:{})};
 }
 

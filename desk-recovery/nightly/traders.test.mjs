@@ -95,6 +95,33 @@ test('automatic fills, pacing and daily spend survive an exit without requiring 
     Object.assign(invalid.accounts[0].fills[1],patch);
     assert.equal((await inspect(invalid)).agents.alex,'automatic_receipt_mismatch');
   }
+  const g={id:'game',startsAt:iso(now+60*minute),state:'scheduled',away:'Bearcats',home:'Tigers',
+    awayCode:'BC',homeCode:'TG',picks:[{who:'alex',winner:'BC',score:[27,21],at:iso(first-5000),
+      paper:{decision:'pick',at:iso(first),entryLimit:.44}}]};
+  const p={day,now,games:[g]};
+  Object.assign(b.hostScan,{limits:{at:now-minute,checked:1,matched:1},limitCoverage:{alex:{listed:['game']}}});
+  const buy=a.fills[1];
+  Object.assign(buy,{away:g.away,home:g.home,startsAt:g.startsAt,selection:g.away,
+    filed:{at:g.picks[0].at,team:'BC',winner:'BC',score:[27,21]}});
+  assert.equal((await inspect(b,p)).ready,true);
+  for(const patch of [{selection:g.home},{filed:{...buy.filed,score:[28,20]}},{limit:.49},
+    {filed:{...buy.filed,winner:'TG'}},{away:'Other'},{filed:{...buy.filed,at:iso(first)}}]){
+    const invalid=structuredClone(b);
+    Object.assign(invalid.accounts[0].fills[1],patch);
+    assert.equal((await inspect(invalid,p)).limits.gaps[0].reason,'automatic_pick_mismatch');
+  }
+  const t=g.picks[0].paper;
+  t.passLine={selection:'Bearcats -2.5',points:-2.5};
+  buy.selection=t.passLine.selection;
+  assert.equal((await inspect(b,p)).ready,true);
+  buy.selection='Bearcats -3.5';
+  assert.equal((await inspect(b,p)).limits.gaps[0].reason,'automatic_pick_mismatch');
+  delete t.passLine;delete buy.teamFixture;
+  Object.assign(t,{selection:'Player > 2.5 assists',cents:44});
+  buy.selection='Player over 2.5 assists';
+  assert.equal((await inspect(b,p)).ready,true);
+  buy.selection='Player under 2.5 assists';
+  assert.equal((await inspect(b,p)).limits.gaps[0].reason,'automatic_pick_mismatch');
   a.buyingPower=100;
   assert.equal((await inspect(b)).agents.alex,'budget_mismatch');
   a.buyingPower=80;a.pacing.pregameAvailable=20;
@@ -103,15 +130,39 @@ test('automatic fills, pacing and daily spend survive an exit without requiring 
   assert.equal((await inspect(b)).agents.alex,'budget_mismatch');
 });
 
+test('an empty set of limits must account for every published pick and distinguish holds from failed reads',async()=>{
+  const b=fresh(),g={id:'event',startsAt:iso(now+60*minute),state:'scheduled',
+    picks:roster.map((who,i)=>({who,at:iso(first),...(i===0?{paper:{decision:'pass',at:iso(first)}}:{})}))};
+  const p={day,now,games:[g]},byOwner=Object.fromEntries(roster.map(w=>[w,{waiting:[g.id]}]));
+  byOwner.alex={held:[g.id]};
+  Object.assign(b.hostScan,{limits:{at:now-minute,checked:0,matched:0},limitCoverage:{},priceChecks:{byOwner}});
+  const report=await inspect(b,p);
+  assert.equal(report.ready,true);
+  assert.deepEqual(report.limits.prices,{waiting:4,held:1,pending:0,workflow:0});
+  delete byOwner.dot;
+  assert.deepEqual((await inspect(b,p)).limits.gaps,[{who:'dot',id:g.id,reason:'price_not_checked'}]);
+  for(const status of ['unavailable','deferred','held','pending']){
+    byOwner.dot={[status]:[g.id]};
+    assert.equal((await inspect(b,p)).limits.gaps[0].reason,
+      ['held','pending'].includes(status)?'price_state_mismatch':'price_'+status);
+  }
+  g.picks[2].at=iso(now-2*minute);
+  assert.equal((await inspect(b,p)).ready,true);
+  byOwner.dot.waiting=[g.id];
+  assert.equal((await inspect(b,p)).limits.state,'invalid_price_check');
+});
+
 test('a fresh shortlist cannot hide missed daily limits, stale discovery or a single skipped owner',async()=>{
   const b=fresh(),scan=b.hostScan;
   const game={id:'nhl-espn-123',startsAt:iso(now+2*3600000),state:'scheduled',
     picks:roster.map(who=>({who,paper:{decision:who==='dot'?'pass':'pick',at:iso(first),entryLimit:.44}}))};
   const p={day,now,games:[game,{...game,id:'postponed',state:'postponed'},
     {...game,id:'live',state:'live'},{...game,id:'near',startsAt:iso(now+60000)},
-    {...game,id:'risk',picks:[{who:'muse',paper:{decision:'pass'}}]}]};
+    {...game,id:'risk',picks:[{who:'muse',paper:{decision:'pass',at:iso(first)}}]}]};
   assert.equal((await inspect(b,p)).limits.state,'catalog_unverified');
   scan.limits={at:now-2*minute,checked:4,matched:3};
+  scan.priceChecks={byOwner:{muse:{held:['risk']}}};
+  scan.sampledAt=now-minute;
   scan.limitCoverage={alex:{listed:[game.id]},grok:{listed:[game.id]},claude:{listed:[game.id]},muse:{unlisted:[game.id]}};
   const missing=await inspect(b,p);
   assert.equal(missing.ready,false);
@@ -126,6 +177,11 @@ test('a fresh shortlist cannot hide missed daily limits, stale discovery or a si
   assert.equal(complete.ready,true);
   assert.deepEqual(complete.limits.summary.muse,{targets:1,listed:0,unlisted:1});
   assert.equal(complete.limits.summary.dot.awaiting_quote,1);
+  for(const stale of [undefined,null,now+minute,now-10*minute]){
+    scan.sampledAt=stale;
+    assert.equal((await inspect(b,p)).limits.gaps[0].reason,'quote_sample_stale');
+  }
+  scan.sampledAt=now-minute;
   b.accounts[2].limitQuotes=[{fixtureId:game.id,targetAt:iso(first),quotedAt:iso(now-1000),limit:.44,expires:now+5000}];
   assert.equal((await inspect(b,p)).limits.summary.dot.watched,1);
   b.accounts[2].limitQuotes[0].limit=.55;

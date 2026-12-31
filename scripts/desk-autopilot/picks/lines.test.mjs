@@ -88,6 +88,8 @@ test('identity conflicts, schedule changes and activity invalidate both markets'
     s=>s.game.date='2026-12-18T00:01:00Z', s=>s.game.id='321',
     s=>s.espn.events.push(s.espn.events[0]),s=>s.espn.leagues[0].slug='nfl',
     s=>s.game.status={type:{name:'STATUS_IN_PROGRESS',state:'in',completed:false}},
+    s=>s.game.status={type:{...status.type,description:'Postponed'}},
+    s=>s.game.status={type:{...status.type,shortDetail:'PPD'}},
     s=>s.fixture.state='live',s=>s.fixture.espnEventId='99',s=>s.fixture.homeTeamId='42',
     s=>s.fixture.startsAt=stamp, s=>s.fixture.order='vs',s=>s.game.timeValid=false]) {
     const s=sample();change(s);assert.deepEqual(await get(s),{...s.fixture,offers:[]},change.toString());

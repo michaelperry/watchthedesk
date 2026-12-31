@@ -4,7 +4,7 @@ import {appendFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {runDriver,runSummary} from '../../scripts/desk-autopilot/driver.mjs';
 import {VALID_UNTIL} from '../../scripts/desk-autopilot/picks/prices.mjs';
-import {dayAt,liveReadiness} from './readiness.mjs';
+import {dayAt,inspectTraders,liveReadiness,tradersDue} from './readiness.mjs';
 
 const minute=60_000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -103,10 +103,36 @@ export async function runDaily({env=process.env,now=Date.now,wait=sleep,drive=ru
   return {day,mode,ok:false,stages};
 }
 
+// Check the public books only after the driver and all forecast follow-ups
+// finish. This result can flag the run but never start a paid retry.
+export async function checkPaperTrading(result,now=Date.now(),inspect=inspectTraders){
+  if(!['check','all'].includes(result.mode)||!tradersDue(now))return result;
+  const report=await inspect(now).catch(()=>({ready:false,state:'competition_unavailable'}));
+  const {agents={},limits={},scanning,pricing,state}=report;
+  const counts=Object.values(limits.summary??{});
+  const sum=field=>counts.reduce((n,s)=>n+(s[field]??0),0);
+  const codes=new Set();
+  if(!report.ready){
+    if(state)codes.add(state);
+    if(scanning===false)codes.add('market_scan_stale');
+    if(pricing==='expired'||pricing==='unknown')codes.add('pricing_'+pricing);
+    for(const [who,status] of Object.entries(agents))
+      if(!['reviewed','no_markets','automatic_fill'].includes(status))codes.add(who+'_'+status);
+    if(limits.ready===false)codes.add(limits.state);
+    for(const gap of limits.gaps??[])codes.add((gap.who?gap.who+'_':'')+gap.reason);
+  }
+  const row={stage:'host_trading',day:dayAt(now),status:report.ready?'verified':'error',
+    accounts:Object.keys(agents).length,targets:sum('targets'),listed:sum('listed'),
+    waiting:limits.prices?.waiting??0,held:limits.prices?.held??0,codes:[...codes]};
+  return {...result,ok:result.ok&&report.ready,stages:[...result.stages,row]};
+}
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   if(Date.parse(VALID_UNTIL)-Date.now()<7*86400000)
     console.log('::warning::Verify the forecast rate card before '+VALID_UNTIL+'. Stale rates block purchases.');
-  runDaily().then(result=>{
+  runDaily().then(result=>checkPaperTrading(result)).then(result=>{
+    const last=result.stages.at(-1);
+    if(last?.stage==='host_trading')console.log(JSON.stringify(last));
     for(const message of coverageWarnings(result.stages))console.log('::warning::'+message);
     for(const s of result.stages)if(s.stage==='forecast_finals'&&s.overdue>0)
       console.log('::warning::'+s.overdue+' games still lack verified finals after 8 hours. See forecast_finals in the run summary. Future runs will retry.');
