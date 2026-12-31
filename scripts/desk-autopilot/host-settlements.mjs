@@ -26,31 +26,49 @@ const teams=new Map(Object.entries({
   SJ:'San Jose Sharks',SEA:'Seattle Kraken',STL:'St. Louis Blues',TB:'Tampa Bay Lightning',TOR:'Toronto Maple Leafs',
   UTA:'Utah Mammoth',VAN:'Vancouver Canucks',VGK:'Vegas Golden Knights',WSH:'Washington Capitals',WPG:'Winnipeg Jets'
 }).map(([symbol,name])=>[name,symbol]));
+const schools=new Map([
+  ['Sarah Lawrence Gryphons','SLC'],
+  ['Columbia Lions','CLMB'],
+  ['Regent Regent Royals','REGU'],
+  ['Hampton Pirates','HAMP'],
+  ['Bowie State Bulldogs','BWST'],
+  ['Howard Bison','HOW'],
+  ['Concordia (NE) Clippers','CUNE'],
+  ['North Dakota State Bison','NDSU'],
+  ['Park University Gilbert Buccaneers','PUG'],
+  ['Omaha Mavericks','NEOM'],
+  ['Life Pacific Warriors','LPC'],
+  ['San Diego State Aztecs','SDSU'],
+  ['Cornell Big Red','COR'],
+  ['Gonzaga Bulldogs','GONZ']
+]);
 const eastern=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'2-digit',month:'short',day:'2-digit'});
 export function hostMarketId(id){
   if(typeof id!=='string')return false;
   if(/^pm:\d{1,25}$/.test(id))return true;
+  if(/^kalshi:KXNCAAMBGAME-\d{2}[A-Z]{3}\d{2}[A-Z]{4,8}-[A-Z]{2,4}$/.test(id))return true;
   const match=/^kalshi:KXNHL(GAME|SPREAD)-\d{2}[A-Z]{3}\d{2}[A-Z]{4,6}-[A-Z]{2,3}(2?)$/.exec(id);
   return !!match&&match[2]===(match[1]==='GAME'?'':'2');
 }
-function hockeyContract(p,holding=false){
-  const away=teams.get(p.away),home=teams.get(p.home),yes=p.outcome==='yes';
-  if(!away||!home||away===home||p.league!=='nhl'||p.venue!=='Kalshi'||(!yes&&p.outcome!=='no'))return false;
-  const winner=p.marketId.startsWith('kalshi:KXNHLGAME-');
+function kalshiContract(p,holding=false){
+  const college=p.marketId.startsWith('kalshi:KXNCAAMBGAME-'),codes=college?schools:teams;
+  const away=codes.get(p.away),home=codes.get(p.home),yes=p.outcome==='yes';
+  if(!away||!home||away===home||p.league!==(college?'ncaam':'nhl')||p.venue!=='Kalshi'||(!yes&&p.outcome!=='no'))return false;
+  const winner=college||p.marketId.startsWith('kalshi:KXNHLGAME-');
   if(winner&&!yes||(holding||p.kind!==undefined)&&p.kind!==(winner?'h2h':'spreads'))return false;
   const start=Date.parse(p.startsAt);
   if(!Number.isFinite(start))return false;
   const d=Object.fromEntries(eastern.formatToParts(start).map(x=>[x.type,x.value]));
-  const prefix=(winner?'KXNHLGAME-':'KXNHLSPREAD-')+d.year+d.month.toUpperCase()+d.day+away+home+'-';
+  const prefix=(college?'KXNCAAMBGAME-':winner?'KXNHLGAME-':'KXNHLSPREAD-')+d.year+d.month.toUpperCase()+d.day+away+home+'-';
   return [away,home].some((team,i)=>{
     const ticker=prefix+team+(winner?'':'2'),selected=(i===0)===yes?p.away:p.home;
     return p.marketId==='kalshi:'+ticker&&p.selection===selected+(winner?'':yes?' -1.5':' +1.5')&&
       p.source==='https://external-api-read.kalshi.com/trade-api/v2/markets/'+ticker;
   });
 }
-function hockeyEntry(a,f,time,start){
+function kalshiEntry(a,f,time,start){
   const book=Date.parse(f.bookAt),review=a.playReviews?.[f.teamFixture];
-  if(!/^nhl-espn-\d+$/.test(f.teamFixture)||review?.automatic!==true||review.action!=='buy'||
+  if(!/^(?:nhl|ncaam)-espn-\d+$/.test(f.teamFixture)||!f.teamFixture.startsWith(f.league+'-')||review?.automatic!==true||review.action!=='buy'||
      review.fill!==f.id||review.at!==f.targetAt||f.live!==false||
      !(Date.parse(a.started)<book&&Date.parse(f.targetAt)<book&&book<=time&&time-book<10000&&
        time+45000<start&&pt.format(start)===pt.format(time)))return false;
@@ -83,8 +101,8 @@ export function auditHostAccount(a,day,now){
     check(f.id===day+'-'+(i+1)&&hostMarketId(f.marketId)&&[start,f.shares,f.price].every(Number.isFinite)&&
       time>=at&&time<=now&&f.amount>=0&&f.shares>0&&equal(f.price*f.shares,f.amount));
     if(f.marketId.startsWith('kalshi:')){
-      check(hockeyContract(f)&&Number.isSafeInteger(f.shares)&&
-        (f.type==='SETTLE'||f.type==='BUY'&&!lots.has(f.marketId)&&hockeyEntry(a,f,time,start)),'host_hockey_mismatch');
+      check(kalshiContract(f)&&Number.isSafeInteger(f.shares)&&
+        (f.type==='SETTLE'||f.type==='BUY'&&!lots.has(f.marketId)&&kalshiEntry(a,f,time,start)),'host_hockey_mismatch');
     }
     at=time;
     const lot=lots.get(f.marketId)??{key:identity(f),shares:0,cost:0};
@@ -110,7 +128,7 @@ export function auditHostAccount(a,day,now){
   for(const p of a.holdings){
     const lot=lots.get(p.marketId);
     check(lot&&!lot.closed&&!lot.held&&identity(p)===lot.key&&equal(lot.cost,p.cost)&&equal(lot.shares,p.shares));
-    if(p.marketId.startsWith('kalshi:'))check(hockeyContract(p,true),'host_hockey_mismatch');
+    if(p.marketId.startsWith('kalshi:'))check(kalshiContract(p,true),'host_hockey_mismatch');
     lot.held=true;
     if(Date.parse(p.startsAt)<=now)pending.push({who:a.who,marketId:p.marketId,
       overdue:now-Date.parse(p.startsAt)>=8*3600000,

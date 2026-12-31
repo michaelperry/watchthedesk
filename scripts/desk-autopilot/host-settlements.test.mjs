@@ -108,6 +108,32 @@ function winner(exit='win',ticker='KXNHLGAME-26DEC22COLANA-COL',selection='Color
   return a;
 }
 
+test('college winners require a verified school, game date, YES side and matching automatic receipt',()=>{
+  function college(exit,ticker='KXNCAAMBGAME-26DEC22BWSTHOW-HOW'){
+    const a=winner(exit,ticker,'Howard Bison'),id='ncaam-espn-401123456';
+    for(const row of [...a.fills,...a.holdings]){
+      Object.assign(row,{league:'ncaam',away:'Bowie State Bulldogs',home:'Howard Bison'});
+      if(row.type==='BUY')row.teamFixture=id;
+    }
+    a.playReviews={[id]:Object.values(a.playReviews)[0]};
+    return a;
+  }
+  for(const exit of ['pending','win','loss']){
+    const r=auditHostAccount(college(exit),day,now);
+    assert.equal(r.open,Number(exit==='pending'));assert.equal(r.settled,1-r.open);
+  }
+  for(const ticker of ['KXNCAAMBGAME-26DEC22BWSTHOW-BWST','KXNCAAMBGAME-26DEC22HOWBWST-HOW',
+    'KXNCAAMBGAME-26DEC23BWSTHOW-HOW','KXNHLGAME-26DEC22BWSTHOW-HOW']){
+    assert.throws(()=>auditHostAccount(college('win',ticker),day,now));
+  }
+  for(const patch of [{teamFixture:'nhl-espn-401123456'},{league:'nhl'},{outcome:'no'},
+    {kind:'spreads'},{fee:0},{home:'Howard College'},{selection:'Bowie State Bulldogs'}]){
+    const a=college('pending');
+    Object.assign(a.fills[0],patch);
+    assert.throws(()=>auditHostAccount(a,day,now));
+  }
+});
+
 test('automatic NHL winner receipts require the exact team YES contract on both sides of a matchup',()=>{
   assert.equal(hostMarketId('kalshi:KXNHLGAME-26DEC27COLANA-COL'),true);
   for(const [symbol,team] of [['COL','Colorado Avalanche'],['ANA','Anaheim Ducks']]){
