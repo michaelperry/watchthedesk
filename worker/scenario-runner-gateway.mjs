@@ -7,7 +7,7 @@ const PATH='/api/desk-scenario/runner/compute',MAX_JSON=8*1024*1024;
 const TABLES=new Set(['desk_public_runs','desk_public_ballots','desk_scenario_runner']);
 const FUNCTIONS=new Set(['length','coalesce','ifnull','json_extract','json_set','json_valid','count','max','min','substr','instr','lower','upper','abs','round','typeof']);
 const PARENS=new Set(['in','values','exists','conflict','where','and','or','not','on','when','having']);
-const CONFIG=['PUBLIC_ENABLED','DAILY_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k);
+const CONFIG=['PUBLIC_ENABLED','DAILY_ENABLED','MODEL_REVIEW_MODE','INFERENCE_ENABLED','PILOT_MODE','COMPUTE_MODE','TESTING_UNCAPPED','UNLIMITED_UNTIL','DAILY_LIMIT','QUALITY_PROFILE'].map(k=>'DESK_SCENARIO_'+k).concat('DESK_DAILY_MODE');
 const RECEIPT_STAGE=/^global-review:(dot|grok|muse|claude|neon):(0|[1-9]|1[01])$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});

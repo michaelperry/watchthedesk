@@ -28,6 +28,7 @@ export function readDailyWithLean(request,env,legacy,now=Date.now()){
   (url.searchParams.get('date')&&url.searchParams.get('date')!==today))return legacy(request,env,now);
  return (async()=>{
   let edition;try{edition=await readCurrentLeanEdition(env.DB,now);}catch{}
+  if(!edition&&env.DESK_DAILY_MODE==='lean-v1')return json('unavailable',today,null);
   return edition?Response.json({state:'published',today,selectedDate:today,edition},{
    headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
   }):legacy(request,env,now);

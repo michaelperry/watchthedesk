@@ -3,7 +3,7 @@
 'use strict';
 const anchors=[{id:'dot',name:'Dot',provider:'OpenAI',color:'#d5fa78'},{id:'grok',name:'Grok',provider:'xAI',color:'#a7c9ff'},{id:'muse',name:'Muse',provider:'Meta',color:'#f5be91'},{id:'claude',name:'Claude',provider:'Anthropic',color:'#d4b1f2'},{id:'neon',name:'Neon',provider:'Google',color:'#9ce4d0'}];
 const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
-const pct=n=>(n>0?'+':'')+(n*100).toFixed(1)+'%';
+const pct=n=>n!==0&&Math.abs(n)<.0005?(n>0?'<0.1% gain':'<0.1% loss'):(n>0?'+':'')+(n*100).toFixed(1)+'%';
 const knownCount=value=>Number.isInteger(value)&&value>=0?String(value):'—';
 function acceptedResult(result,run){const global=result?.globalReview===true||run?.packet?.coverage?.modelReviewMode==='global-ballot-v1';return result?.status==='complete'&&(!global||result.selectionConfirmed===true);}
 const activityCount=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
@@ -134,6 +134,45 @@ function mount(root){
  const marketArea=el('section',null,'sl-markets'),searchSummary=el('p','','sl-search-summary');searchSummary.setAttribute('role','status');
  const previewPicks=el('section',null,'sl-method');previewPicks.hidden=true;
  const completionSlot=el('div',null,'sl-completion-slot');completionSlot.dataset.deskCompletionSlot='';
+ const leanScope=el('details',null,'sl-method sl-lean-scope');leanScope.hidden=true;
+ const betaSchedule=el('p','Beta preview · planned daily edition at 6 a.m. Pacific. New-edition alerts aren’t live yet.','sl-fine');betaSchedule.hidden=true;
+ const customInfo=el('p','Planned paid option: choose a different sport, market type or time window for a fresh paper simulation, including NFL player props. You’ll see the price before you run it. Custom runs aren’t open yet.','sl-help');customInfo.hidden=true;
+ form.append(customInfo,betaSchedule);
+ function renderLeanScope(packet){
+  leanScope.replaceChildren();
+  const cover=packet?.coverage;
+  leanScope.hidden=cover?.universe!=='desk-lean-daily-v1'||!cover.byLeagueAndKind;
+  if(leanScope.hidden)return;
+  const names={nba:'NBA',nfl:'NFL',ncaab:'College basketball',ncaaf:'College football'},kinds={Teams:'straight-up',Spreads:'main spread','Player props':'player prop'};
+  const list=el('ul');
+  for(const [key,row] of Object.entries(cover.byLeagueAndKind)){
+   const [league,kind]=key.split(':');
+   if(!Object.hasOwn(names,league)||!Object.hasOwn(kinds,kind)||!Number.isSafeInteger(row?.selected)||row.selected<1)continue;
+   list.append(el('li',names[league]+': '+row.selected+' '+kinds[kind]+' '+(row.selected===1?'market':'markets')));
+  }
+  const summary=Number.isSafeInteger(cover.shortlistMarkets)?'What this simulation used · '+cover.shortlistMarkets+' markets':'What this simulation used';
+  leanScope.append(el('summary',summary),el('p','A shortlist of eligible pregame markets, not the whole board. Unverified lines and unavailable quotes are skipped. Nothing is wagered.','sl-fine'),list);
+  if(!cover.byLeagueAndKind['nfl:Player props']?.selected)leanScope.append(el('p','NFL player props are supported when matched to a pregame fixture, player evidence and an available quote. None made this snapshot.','sl-fine'));
+  if(typeof packet.createdAt==='string'&&Number.isFinite(Date.parse(packet.createdAt)))leanScope.append(el('p','Snapshot: '+time(packet.createdAt)+'.','sl-fine'));
+  if(cover.windowHours===72&&Number.isFinite(Date.parse(cover.windowEndsAt)))leanScope.append(el('p','Next 72 hours at capture · games starting by '+time(cover.windowEndsAt)+'.','sl-fine'));
+
+  const markets=new Map();
+  for(const q of packet.quotes||[]){
+   if(!q?.marketId||typeof q.question!=='string'||!q.question||markets.has(q.marketId))continue;
+   markets.set(q.marketId,q);
+   if(markets.size===32)break;
+  }
+  if(markets.size){
+   const detail=el('details'),items=el('ul');
+   detail.append(el('summary',markets.size===cover.shortlistMarkets?'See the exact markets':'See the available market details'));
+   for(const q of markets.values()){
+    const row=el('li',q.question);
+    if(typeof q.startsAt==='string'&&Number.isFinite(Date.parse(q.startsAt)))row.append(el('span',' · '+time(q.startsAt),'sl-fine'));
+    items.append(row);
+   }
+   detail.append(items);leanScope.append(detail);
+  }
+ }
  const historyArea=el('details',null,'sl-history');historyArea.append(el('summary','Saved scenarios on this browser'));const historyList=el('div');historyArea.append(historyList);
  const method=el('details',null,'sl-method');method.append(el('summary','How to read this simulation'));
  const methodText=el('div');methodText.append(el('p','The percentage beside each profile is its all-time graded game-pick win rate from Track Record. Pending picks, ties and voids are excluded. It is separate from the estimated return of this scenario. A best available pick can stay on the watchlist with a PASS decision and zero dollars allocated.'));
@@ -144,7 +183,7 @@ function mount(root){
  methodText.append(link('Polymarket fee documentation','https://docs.polymarket.com/trading/fees.md'));method.append(methodText);
  const foot=el('footer',null,'sl-foot');foot.append(el('span','SCENARIO BETTING · NO REAL WAGERS'),link('The Desk','https://watchthedesk.com'));
  const feedback=el('section',null,'sl-setup');feedback.hidden=true;
- root.append(hero,form,tools,searchSummary,completionSlot,cards,previewPicks,feedback,marketArea,historyArea,method,foot);
+ root.append(hero,form,leanScope,tools,searchSummary,completionSlot,cards,previewPicks,feedback,marketArea,historyArea,method,foot);
  root.deskScenarioPreview=fixture=>{clearTimeout(poll);current={...fixture,readOnly:true,_preview:true,_activityReceivedAt:Date.now()};render();notice.textContent='Interface preview · fixture progress only. No provider request was sent.';};
  const elapsedTimer=setInterval(()=>{if(root.isConnected===false){clearInterval(elapsedTimer);return;}for(const node of root.querySelectorAll('.sl-activity-elapsed[data-running="true"]'))node.textContent=elapsedLabel(Number(node.dataset.elapsedMs)+Math.max(0,Date.now()-Number(node.dataset.elapsedAt)));},1000);
  window.addEventListener('pagehide',()=>clearInterval(elapsedTimer),{once:true});
@@ -182,6 +221,8 @@ function mount(root){
   if(current?.packet?.coverage)renderSources(current.packet.coverage.sources||[],true);
   else if(current?.status==='starting')renderSources(configuredSources);
   const sharedPacket=current?.packet||current?.results?.find(r=>r.packet)?.packet,coverage=sharedPacket?.coverage;searchSummary.textContent=coverage?coverageSummary({...coverage,marketsScreened:coverage.marketsScreened??sharedPacket.marketsScanned},current.status):'';
+  renderLeanScope(sharedPacket);
+  if(!invitePreview)method.hidden=!leanScope.hidden;
   shareButton.disabled=!current||current.status!=='completed'||current.readOnly||current.source!=='live-api';cards.replaceChildren();
   for(const a of anchors){const saved=current?.results?.find(r=>r.id===a.id),r=saved?.status==='complete'&&!acceptedResult(saved,current)?{...saved,status:'selection_unconfirmed',message:'This earlier report did not confirm the exact question and outcome in its answer. Its probability and ROI are withheld. Start a new simulation for confirmed selection labels.'}:saved,activity=activityView(current,a.id),card=el('article',null,'sl-card'+(activity?.running?' sl-card-live':''));card.style.setProperty('--anchor',a.color);if(activity)card.style.setProperty('--activity-offset',-(activity.elapsed%5000)+'ms');
    const head=el('header'),badge=el('span',a.name[0],'sl-avatar'),name=el('div',null,'sl-profile');name.append(el('h3',a.name),el('span',a.provider));const quality=r?.receipt?.qualityPolicy||current?.progress?.reviews?.[a.id]?.activity?.qualityPolicy||(!current||coverage?.qualityProfile===configuredPolicies.get(a.id)?.qualityProfile?configuredPolicies.get(a.id):null);if(quality?.model&&quality.requestedEffort)name.append(el('small',quality.model+' · '+quality.requestedEffort+' reasoning','sl-model-label'));head.append(badge,name);
@@ -189,8 +230,9 @@ function mount(root){
    win.append(el('small',record?.count?record.wl+' · game picks':'Game picks · ungraded'));
    win.setAttribute('aria-label',a.name+' all-time game-pick win rate: '+(record?.count?record.displayRate+', '+record.wl+' wins–losses':'not yet graded'));
    head.append(win);card.append(head);
+   const entry=coverage?.universe==='desk-lean-daily-v1'&&r?.status==='complete'&&r.paperEntry?.kind==='required_paper_bet'&&r.paperEntry.recommendation===false?r.paperEntry:null;
    const status=r?.status==='complete'?(r.ballot.decision==='pass'?'HOLD CASH':'ALLOCATE'):r?.status==='selection_unconfirmed'?'LABELS UNCONFIRMED':r?.status==='coverage_incomplete'?'INCOMPLETE':r?.status==='error'?'UNAVAILABLE':r?.status==='rejected'?'BALLOT HELD':r?.status==='quotes_only'?'QUOTES ONLY':r?.status==='not_connected'?'NOT CONNECTED':r?.status==='expired'?'QUOTE EXPIRED':r?.status==='no_markets'?'NO MARKETS':r?.status==='no_evidence'?'NO EVIDENCE':current&&current.status!=='completed'?'ANALYZING':'READY';
-   const state=el('div',null,'sl-card-state');state.append(el('span',r?.status==='complete'?'Analysis complete':activity?.running?activity.stage==='capture'?'Capturing the market':activity.stage==='prepare'?'Preparing all options':activity.stage==='queued'?'Queued for provider':activity.stage==='final'?'Final comparison':'Provider analysis':status,'sl-status'));if(r?.status==='complete')state.append(el('strong',r.ballot.decision==='pass'?'PASS · $0 bet':'BET · '+usd(r.ballot.staked),'sl-action'));else if(activity?.running)state.append(el('span',activity.stage==='queued'?'QUEUED':'LIVE','sl-activity-live-label'));card.append(state);
+   const state=el('div',null,'sl-card-state');state.append(el('span',r?.status==='complete'?'Analysis complete':activity?.running?activity.stage==='capture'?'Capturing the market':activity.stage==='prepare'?'Preparing all options':activity.stage==='queued'?'Queued for provider':activity.stage==='final'?'Final comparison':'Provider analysis':status,'sl-status'));if(r?.status==='complete')state.append(el('strong',entry?'PAPER BET · '+usd(entry.stake):r.ballot.decision==='pass'?'PASS · $0 bet':'BET · '+usd(r.ballot.staked),'sl-action'));else if(activity?.running)state.append(el('span',activity.stage==='queued'?'QUEUED':'LIVE','sl-activity-live-label'));card.append(state);
    if(activity?.running)card.append(activityPanel(activity,a));
    if(r?.status==='complete'){
     if(r.reviewCoverage)card.append(el('p',coverage?.modelReviewMode==='global-ballot-v1'?`${knownCount(r.reviewCoverage.modelSuppliedMarkets??r.reviewCoverage.providedMarkets)} markets supplied across ${knownCount(current.progress?.reviews?.[a.id]?.total)} complete-board inputs. The returned plan contains this Anchor’s chosen positions.`:`${r.reviewCoverage.reviewedMarkets} markets evaluated across ${r.reviewCoverage.batches} independent batches before the final comparison.`,'sl-pass-context'));
@@ -199,21 +241,28 @@ function mount(root){
      if(pick.quote.prop)feature.append(el('p',marketOutcome(pick.quote),'sl-outcome'));
      const price=(pick.quote.book.ask*100).toFixed(1)+'¢',prob=pick.probability===null?'Probability not estimated':(pick.probability*100).toFixed(1)+'% model probability';
      feature.append(el('p',price+' ask · '+prob,'sl-pick-meta'),el('p',pick.reason,'sl-best-reason'));
-     const funded=b.plays.find(p=>p.tokenId===pick.tokenId),scenario=payoffFor(funded?.fill??pick.quote.preview,funded?.probability??pick.probability);
+     const funded=b.plays.find(p=>p.tokenId===pick.tokenId)??(entry?.tokenId===pick.tokenId?entry:null),scenario=payoffFor(funded?.fill??pick.quote.preview,funded?.probability??pick.probability);
      if(scenario){const upside=el('section',null,'sl-return-scenario');upside.append(el('p',`${funded?usd(scenario.spent)+' allocated to this pick':'Hypothetical '+usd(scenario.spent)+' on this pick'} · if it wins`,'sl-fine'));
       const nums=el('dl',null,'sl-upside-stats');nums.append(metric('Total returned',usd(scenario.payout)),metric('Net profit',usd(scenario.winProfit)),metric('ROI if win',pct(scenario.winRoi)));upside.append(nums);
       upside.append(el('p',`Break-even win probability: ${(scenario.breakEven*100).toFixed(1)}% after fees.`,'sl-fine'));
       upside.append(el('p',scenario.expectedRoi===null?'Expected ROI is not estimated: no model win probability was supplied.':`Model expected ROI on this pick: ${pct(scenario.expectedRoi)}. This weights winning and losing outcomes.`,'sl-fine'));feature.append(upside);
      }else feature.append(el('p','Not enough captured depth to price the full bankroll on this pick.','sl-fine'));
-     if(b.decision==='pass')feature.append(el('p','Watchlist only · no paper stake','sl-watchlist'));
+     if(entry)feature.append(el('p','Sized at the market minimum','sl-fine'));
+     else if(b.decision==='pass')feature.append(el('p','Watchlist only · no paper stake','sl-watchlist'));
      const url=safeURL(pick.quote.url);if(url)feature.append(link('View market',url));const researchURL=(pick.sources||[]).find(u=>u.includes('espn.com')&&u.includes('gamelog'));if(researchURL&&safeURL(researchURL))feature.append(link('Player game log',researchURL,'sl-research-source'));card.append(feature);
     }else if(b.decision==='pass')card.append(el('p','No best pick was filed in this historical run.','sl-reason'));
+    if(entry){
+     const cash=current.options.stake-entry.fill.spent;
+     stats.append(metric('Paper bet',usd(entry.fill.spent)),metric('Cash held',usd(cash)),metric('Projected bet ROI',Number.isFinite(entry.expectedRoi)?pct(entry.expectedRoi):'Not estimated'));card.append(stats);
+     card.append(el('p',b.reason,'sl-reason'));
+    }else{
     stats.append(metric('Paper bet',usd(returns?.spent??b.staked)),metric('Cash held',usd(returns?.cash??b.cash)),metric('Expected bet ROI',returns?.betRoi==null?'—':pct(returns.betRoi),returns?.betRoi>0?'sl-positive':''));card.append(stats);
     if(b.decision==='pass'){
      const c=(r.packet||sharedPacket)?.coverage,scope=c?(current?.pipeline?c.modelReviewMode==='global-ballot-v1'?`${r.reviewCoverage?.modelSuppliedMarkets??r.reviewCoverage?.providedMarkets??c.modelSuppliedMarkets} executable, evidence-linked markets supplied for comparison after checking ${c.eligibleMarkets} eligible markets. `:`${r.reviewCoverage?.reviewedMarkets??c.modelReviewedMarkets} executable, evidence-linked markets evaluated after checking ${c.eligibleMarkets} eligible markets. `:`${c.selectedMarkets} markets reviewed out of ${c.eligibleMarkets} eligible in the sampled events. `):'';
      card.append(el('p','WHY HOLD CASH?','sl-pass-label'),el('p',b.reason,'sl-reason'),el('p',scope+(current?.pipeline?'This pass applies to the captured market universe, with unavailable contracts listed below. ':'This pass applies to the reviewed sample. ')+((r.reviewCoverage?.byType?.['Player props']?.modelSupplied??c?.byType?.['Player props']?.modelSupplied??c?.byType?.['Player props']?.selected??0)>0?`${r.reviewCoverage?.byType?.['Player props']?.modelSupplied??c.byType['Player props'].modelSupplied??c.byType['Player props'].selected} matched player-prop markets were included.`:'No matched player props were reviewed for this filter and evidence snapshot.'),'sl-pass-context'),el('p',`${usd(returns?.cash??b.cash)} stays in cash. No bet ROI applies; this plan’s bankroll change is $0 (0%).`,'sl-bankroll-note'));
     }else{
      card.append(el('p',returns?.expectedProfit==null?'Expected bankroll return is unavailable.':`Model expected net profit: ${usd(returns.expectedProfit)} · ${pct(returns.bankrollRoi)} of the starting bankroll. Cash held is included.`,'sl-bankroll-note'),el('p',b.reason,'sl-reason'));
+    }
     }
     const detail=el('details',null,'sl-allocation-details');detail.append(el('summary','Full analysis'+(b.plays.length?' & allocations':'')));
     for(const p of b.plays){const block=el('div',null,'sl-pick');block.append(el('span',p.quote.kind,'sl-kicker'),el('h4',p.quote.question),el('p',marketOutcome(p.quote),'sl-outcome'));
@@ -352,7 +401,7 @@ function mount(root){
   intro.textContent='See how five Anchors used the same $100 paper bankroll. One saved preview is open to everyone; more simulations are invite-only.';
   label.hidden=true;command.hidden=true;command.disabled=true;presets.hidden=true;filters.hidden=true;
   help.textContent='Saved NFL analysis, not live odds. Nothing is wagered and no new model calls are made.';
-  timing.hidden=true;sourcePanel.hidden=true;method.hidden=true;example.hidden=true;
+  timing.hidden=true;sourcePanel.hidden=true;method.hidden=true;example.hidden=true;customInfo.hidden=false;betaSchedule.hidden=false;
   try{
    const {response,data}=await timedScenarioFetch('/api/desk-scenario/invite-preview',{cache:'no-store'});
    if(!response.ok)throw Error(data.error||'Preview status unavailable.');
